@@ -1,0 +1,301 @@
+import { useRef, useState } from 'react';
+import {
+  View, Text, StyleSheet, Modal, Pressable, TextInput,
+  KeyboardAvoidingView, Platform, ScrollView, Animated,
+} from 'react-native';
+import { supabase }     from '../lib/supabase';
+import { useAuthStore } from '../store/authStore';
+import { Icons }        from '../theme/icons';
+import { GameButton, InlineBanner } from './ui';
+import { shakeDurations } from '../theme/motion';
+
+interface Props {
+  visible:   boolean;
+  onClose:   () => void;
+}
+
+export function GuestUpgradeModal({ visible, onClose }: Props) {
+  const [username,  setUsername]  = useState('');
+  const [email,     setEmail]     = useState('');
+  const [password,  setPassword]  = useState('');
+  const [showPass,  setShowPass]  = useState(false);
+  const [error,     setError]     = useState('');
+  const [info,      setInfo]      = useState('');
+  const [loading,   setLoading]   = useState(false);
+  const shakeAnim = useRef(new Animated.Value(0)).current;
+  const setSession = useAuthStore(s => s.setSession);
+
+  const shake = () => Animated.sequence([
+    Animated.timing(shakeAnim, { toValue: 10,  duration: shakeDurations[0], useNativeDriver: true }),
+    Animated.timing(shakeAnim, { toValue: -10, duration: shakeDurations[1], useNativeDriver: true }),
+    Animated.timing(shakeAnim, { toValue: 6,   duration: shakeDurations[2], useNativeDriver: true }),
+    Animated.timing(shakeAnim, { toValue: -6,  duration: shakeDurations[3], useNativeDriver: true }),
+    Animated.timing(shakeAnim, { toValue: 0,   duration: shakeDurations[4], useNativeDriver: true }),
+  ]).start();
+
+  const reset = () => {
+    setUsername(''); setEmail(''); setPassword('');
+    setError(''); setInfo(''); setShowPass(false);
+  };
+
+  const handleClose = () => { reset(); onClose(); };
+
+  const handleSubmit = async () => {
+    setError(''); setInfo('');
+    if (!username.trim()) { setError('Choose a username.'); shake(); return; }
+    if (!email.trim())    { setError('Enter your email.'); shake(); return; }
+    if (!password.trim() || password.length < 6) { setError('Password must be at least 6 characters.'); shake(); return; }
+
+    setLoading(true);
+    try {
+      const { data: taken, error: rpcErr } = await supabase.rpc('is_username_taken', { uname: username.trim() });
+      if (rpcErr) {
+        console.error('is_username_taken RPC failed:', rpcErr);
+        setError(`Could not verify username: ${rpcErr.message}`);
+        shake();
+        return;
+      }
+      if (taken)  { setError('Username already taken. Choose another.'); shake(); return; }
+
+      const { data, error: err } = await supabase.auth.signUp({
+        email: email.trim(), password,
+        options: { data: { username: username.trim() } },
+      });
+      if (err) { setError(err.message); shake(); return; }
+
+      if (data.session) {
+        setSession(data.session);
+        reset();
+        onClose();
+      } else {
+        setInfo('Almost there! Check your email to confirm, then sign back in.');
+      }
+    } catch { setError('Something went wrong. Check your connection.'); shake(); }
+    finally { setLoading(false); }
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <View style={s.root}>
+          
+          <View style={s.card}>
+            <View style={s.headerBar}>
+              <Text style={s.headerTitle}>LINK ACCOUNT</Text>
+            </View>
+
+            <View style={s.header}>
+              <View style={s.headerLeft}>
+                <View style={s.iconWrap}>
+                  <Icons.user size={24} color="#7CB3E8" />
+                </View>
+                <View>
+                  <Text style={s.title}>Save to Cloud</Text>
+                  <Text style={s.subtitle}>Never lose your empire</Text>
+                </View>
+              </View>
+              <Pressable onPress={handleClose} hitSlop={10} style={s.closeIconWell}>
+                <Icons.wanted size={18} color="#94A3B8" />
+              </Pressable>
+            </View>
+
+            <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+
+              <View style={s.benefitsCard}>
+                {[
+                  { icon: 'sparkles' as const,  label: 'Cloud save — never lose progress' },
+                  { icon: 'trophy' as const,    label: 'Leaderboard & global rankings' },
+                  { icon: 'refresh' as const,   label: 'Sync across all your devices' },
+                ].map(({ icon, label }) => {
+                  const Ic = Icons[icon];
+                  return (
+                    <View key={label} style={s.benefitRow}>
+                      <View style={s.benefitIconWell}><Ic size={14} color="#7CB3E8" /></View>
+                      <Text style={s.benefitText}>{label}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+
+              <Text style={s.sectionLabel}>YOUR EMPIRE NAME</Text>
+              <InputField
+                icon="user"
+                placeholder="Username (visible on leaderboard)"
+                value={username}
+                onChange={setUsername}
+              />
+
+              <Text style={s.sectionLabel} >ACCOUNT DETAILS</Text>
+              <InputField
+                icon="mail"
+                placeholder="Email address"
+                value={email}
+                onChange={setEmail}
+                keyboardType="email-address"
+                autoComplete="email"
+              />
+              <InputField
+                icon="key"
+                placeholder="Password (min. 6 chars)"
+                value={password}
+                onChange={setPassword}
+                secureTextEntry={!showPass}
+                rightEl={
+                  <Pressable onPress={() => setShowPass(v => !v)} hitSlop={8}>
+                    {showPass ? <Icons.eyeOff size={18} color="#94A3B8" /> : <Icons.eye size={18} color="#94A3B8" />}
+                  </Pressable>
+                }
+              />
+
+              <Animated.View style={{ transform: [{ translateX: shakeAnim }], marginTop: 16 }}>
+                {!!error && <InlineBanner severity="negative" icon="warning" title={error} style={{ marginBottom: 16 }} />}
+                {!!info  && <InlineBanner severity="positive" icon="success" title={info}  style={{ marginBottom: 16 }} />}
+
+                <View style={loading ? { opacity: 0.5, pointerEvents: 'none' } : undefined}>
+                  <GameButton
+                    label={loading ? "SAVING..." : "CREATE ACCOUNT"}
+                    onPress={handleSubmit}
+                    color="green"
+                  />
+                </View>
+              </Animated.View>
+
+              <Text style={s.note}>
+                Your local progress will be synced to your new account automatically.
+              </Text>
+
+            </ScrollView>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+function InputField({
+  icon, placeholder, value, onChange, secureTextEntry, keyboardType, autoComplete, rightEl,
+}: {
+  icon: keyof typeof Icons; placeholder: string; value: string; onChange: (v: string) => void;
+  secureTextEntry?: boolean; keyboardType?: any; autoComplete?: any; rightEl?: React.ReactNode;
+}) {
+  const [focused, setFocused] = useState(false);
+  const IconComp = Icons[icon] as any;
+  return (
+    <View style={[inf.wrap, focused && inf.wrapFocused]}>
+      <IconComp size={16} color={focused ? '#F59E0B' : '#94A3B8'} />
+      <TextInput
+        style={inf.input}
+        placeholder={placeholder}
+        placeholderTextColor="#94A3B8"
+        value={value}
+        onChangeText={onChange}
+        secureTextEntry={secureTextEntry}
+        keyboardType={keyboardType}
+        autoCapitalize="none"
+        autoComplete={autoComplete}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+      />
+      {rightEl}
+    </View>
+  );
+}
+
+const inf = StyleSheet.create({
+  wrap: {
+    flexDirection: 'row', alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    borderTopColor: '#1E293B',
+    borderLeftColor: '#1E293B',
+    borderBottomColor: '#FFFFFF',
+    borderRightColor: '#FFFFFF',
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 12,
+    marginBottom: 8,
+  },
+  wrapFocused: { borderTopColor: '#F59E0B', borderLeftColor: '#F59E0B' },
+  input: { flex: 1, fontFamily: 'Nunito_600SemiBold', fontSize: 14, color: '#1E293B', paddingVertical: 2 },
+});
+
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: 'rgba(45, 58, 92, 0.85)', justifyContent: 'center', padding: 16 },
+  
+  card: {
+    backgroundColor: '#FFF5E4',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: '#1E293B',
+    borderBottomWidth: 4,
+    borderBottomColor: '#1E293B',
+    overflow: 'hidden',
+    maxHeight: '90%',
+  },
+
+  headerBar: {
+    paddingVertical: 8,
+    alignItems: 'center',
+    backgroundColor: '#7CB3E8',
+    borderBottomWidth: 3,
+    borderBottomColor: 'rgba(0,0,0,0.15)',
+  },
+  headerTitle: {
+    fontFamily: 'Nunito_900Black',
+    fontSize: 12,
+    color: '#FFFFFF',
+    textTransform: 'uppercase',
+    letterSpacing: 2,
+    textShadowColor: 'rgba(0,0,0,0.2)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 1,
+  },
+
+  header: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16,
+  },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  iconWrap: {
+    width: 48, height: 48, borderRadius: 24,
+    backgroundColor: '#7CB3E818',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  title:    { fontFamily: 'Nunito_900Black', fontSize: 20, color: '#1E293B' },
+  subtitle: { fontFamily: 'Nunito_600SemiBold', fontSize: 13, color: '#64748B', marginTop: 2 },
+  closeIconWell: {
+    width: 32, height: 32, borderRadius: 16,
+    backgroundColor: '#94A3B818',
+    alignItems: 'center', justifyContent: 'center',
+  },
+
+  body: { paddingHorizontal: 20, paddingBottom: 24 },
+
+  benefitsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1.5, borderColor: '#E2E8F0',
+    borderBottomWidth: 4, borderBottomColor: '#CBD5E1',
+    padding: 16,
+    gap: 12,
+    marginBottom: 20,
+  },
+  benefitRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  benefitIconWell: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#7CB3E818', alignItems: 'center', justifyContent: 'center' },
+  benefitText: { fontFamily: 'Nunito_600SemiBold', color: '#475569', fontSize: 13 },
+
+  sectionLabel: {
+    fontFamily: 'Nunito_800ExtraBold', color: '#94A3B8',
+    marginTop: 8, marginBottom: 8,
+    fontSize: 10, letterSpacing: 1,
+  },
+
+  note: {
+    fontFamily: 'Nunito_600SemiBold', color: '#94A3B8',
+    textAlign: 'center',
+    marginTop: 20,
+    fontSize: 12,
+  },
+});

@@ -1,0 +1,357 @@
+/**
+ * CoachmarkOverlay — full-screen spotlight tutorial layer.
+ *
+ * Rendered once at the root (inside CoachmarkProvider, above NavigationContainer).
+ * Invisible when no tutorial step is active. When active it:
+ *   - dims everything except a circular highlight around the target element
+ *   - shows a tooltip above or below the highlight with step copy + CTA button
+ *   - fades in/out; respects reducedMotion (instant transitions if on)
+ *   - never blocks the game loop (overlay is pointer-events-none everywhere except
+ *     the tooltip card and the backdrop tap-to-skip)
+ *
+ * Steps (tutorialStep → CoachmarkKey):
+ *   0 = not started (show step 1 after onboarding completes)
+ *   1 = 'buy-first-property' shown, waiting for target ref
+ *   2 = 'property-card'     shown after first purchase
+ *   3 = 'sub-businesses'    shown when PropertyDetailModal opens on first owned property
+ *   ≥4 = done (TUTORIAL_DONE sentinel)
+ *
+ * The overlay calls measureInWindow on the registered ref every time its step
+ * becomes active, then renders the spotlight around the result.
+ */
+
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import {
+  View, Text, StyleSheet, Pressable, Dimensions, Platform,
+} from 'react-native';
+import Animated, {
+  useSharedValue, useAnimatedStyle, withTiming, runOnJS,
+} from 'react-native-reanimated';
+
+import { useGameStore }       from '../../store/gameStore';
+import { useCoachmarkContext, CoachmarkKey } from '../../context/CoachmarkContext';
+import { haptics }            from '../../theme/haptics';
+import {
+  bg, border, text, typography, space, radius, brand,
+} from '../../theme/tokens';
+import { duration }           from '../../theme/motion';
+
+// ─── step catalogue ──────────────────────────────────────────────────────────
+
+export const TUTORIAL_DONE = 4;   // tutorialStep value meaning "all done"
+
+interface StepDef {
+  key:        CoachmarkKey;
+  /** tutorialStep value while THIS step is being shown */
+  step:       number;
+  title:      string;
+  body:       string;
+  cta:        string;
+  /** Preferred tooltip position relative to the spotlight */
+  prefer:     'above' | 'below';
+  /** Spotlight padding around the measured rect */
+  padding:    number;
+}
+
+const STEPS: StepDef[] = [
+  {
+    key:     'buy-first-property',
+    step:    1,
+    title:   'Buy your first property',
+    body:    'Tap the BUY button to start earning passive income. Every property ticks money into your pocket every second.',
+    cta:     'Got it',
+    prefer:  'above',
+    padding: 12,
+  },
+  {
+    key:     'property-card',
+    step:    2,
+    title:   'Manage your property',
+    body:    'Tap any property card to open the detail view — hire managers, upgrade income, and unlock sub-businesses.',
+    cta:     'Next',
+    prefer:  'below',
+    padding: 8,
+  },
+  {
+    key:     'sub-businesses',
+    step:    3,
+    title:   'Sub-businesses = free income',
+    body:    'Each property has up to 5 sub-businesses. Level them up to multiply income without buying more properties.',
+    cta:     'Got it',
+    prefer:  'above',
+    padding: 8,
+  },
+];
+
+// ─── layout helpers ───────────────────────────────────────────────────────────
+
+interface Rect { x: number; y: number; w: number; h: number }
+
+const { width: SW, height: SH } = Dimensions.get('window');
+
+const TOOLTIP_W       = Math.min(SW - 48, 320);
+const TOOLTIP_PADDING = space.base;
+const SPOTLIGHT_R     = 8;   // border-radius of the highlight window
+
+/** Returns the tooltip top offset so it doesn't bleed off the screen edges. */
+function tooltipTop(rect: Rect, prefer: 'above' | 'below', tooltipH: number): number {
+  const MARGIN = space.base;
+  if (prefer === 'above') {
+    const above = rect.y - tooltipH - TOOLTIP_PADDING - MARGIN;
+    if (above >= MARGIN) return above;
+    return rect.y + rect.h + TOOLTIP_PADDING + MARGIN;  // fall back to below
+  }
+  const below = rect.y + rect.h + TOOLTIP_PADDING + MARGIN;
+  if (below + tooltipH <= SH - MARGIN) return below;
+  return rect.y - tooltipH - TOOLTIP_PADDING - MARGIN;  // fall back to above
+}
+
+// ─── component ────────────────────────────────────────────────────────────────
+
+export function CoachmarkOverlay() {
+  const tutorialStep    = useGameStore(s => s.tutorialStep);
+  const advanceTutorial = useGameStore(s => s.advanceTutorial);
+  const reducedMotion   = useGameStore(s => s.reducedMotion);
+  const { getRef, setOnRegister } = useCoachmarkContext();
+
+  const currentStep = STEPS.find(s => s.step === tutorialStep) ?? null;
+
+  const [rect, setRect]      = useState<Rect | null>(null);
+  const [visible, setVisible] = useState(false);
+  const tooltipH             = useRef(0);
+  const opacity              = useSharedValue(0);
+  const measureTimer         = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const currentStepRef       = useRef<StepDef | null>(currentStep);
+
+  // Animate in/out
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    // pointerEvents is not an animated prop — handled by the visible state flag
+  }));
+
+  const fadeIn = useCallback(() => {
+    opacity.value = reducedMotion
+      ? 1
+      : withTiming(1, { duration: duration.base });
+  }, [opacity, reducedMotion]);
+
+  const fadeOut = useCallback((onDone: () => void) => {
+    if (reducedMotion) { opacity.value = 0; onDone(); return; }
+    opacity.value = withTiming(0, { duration: duration.fast }, (done) => {
+      if (done) runOnJS(onDone)();
+    });
+  }, [opacity, reducedMotion]);
+
+  // Measure the target ref whenever the active step changes
+  useEffect(() => {
+    if (!currentStep) {
+      // No active step — hide overlay
+      if (visible) {
+        fadeOut(() => setVisible(false));
+      }
+      setRect(null);
+      return;
+    }
+
+    // Small delay: wait one frame so the target element has fully rendered
+    // (especially important for step 3 which appears inside a freshly opened modal).
+    measureTimer.current && clearTimeout(measureTimer.current);
+    measureTimer.current = setTimeout(() => {
+      const ref = getRef(currentStep.key);
+      if (!ref?.current) {
+        // Target not mounted yet — overlay stays hidden and will retry when ref registers
+        return;
+      }
+      ref.current.measureInWindow((x, y, w, h) => {
+        // Sanity-check: if measurement returned all zeros the view isn't laid out yet
+        if (w === 0 && h === 0) return;
+        const pad = currentStep.padding;
+        setRect({ x: x - pad, y: y - pad, w: w + pad * 2, h: h + pad * 2 });
+        setVisible(true);
+        fadeIn();
+      });
+    }, Platform.OS === 'android' ? 100 : 50);
+
+    return () => {
+      if (measureTimer.current) clearTimeout(measureTimer.current);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tutorialStep]);
+
+  // Keep currentStepRef in sync so the onRegister callback can read it without stale closure
+  currentStepRef.current = currentStep;
+
+  // Subscribe to ref-registration events — when the active step's target mounts
+  // after the step is already active (e.g. PropertyDetailModal opening for step 3),
+  // retry measurement without waiting for tutorialStep to change.
+  useEffect(() => {
+    setOnRegister((key) => {
+      const step = currentStepRef.current;
+      if (!step || step.key !== key) return;
+      // Debounce: clear any pending timer and start a fresh one
+      if (measureTimer.current) clearTimeout(measureTimer.current);
+      measureTimer.current = setTimeout(() => {
+        const ref = getRef(key);
+        if (!ref?.current) return;
+        ref.current.measureInWindow((x, y, w, h) => {
+          if (w === 0 && h === 0) return;
+          const pad = step.padding;
+          setRect({ x: x - pad, y: y - pad, w: w + pad * 2, h: h + pad * 2 });
+          setVisible(true);
+          fadeIn();
+        });
+      }, Platform.OS === 'android' ? 120 : 60);
+    });
+    return () => setOnRegister(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleAdvance = useCallback(() => {
+    haptics.success();
+    fadeOut(() => {
+      setVisible(false);
+      setRect(null);
+      advanceTutorial();
+    });
+  }, [advanceTutorial, fadeOut]);
+
+  if (!visible || !currentStep || !rect) return null;
+
+  const ttTop = tooltipTop(rect, currentStep.prefer, tooltipH.current || 130);
+  const ttLeft = Math.max(space.base, Math.min(rect.x + rect.w / 2 - TOOLTIP_W / 2, SW - TOOLTIP_W - space.base));
+
+  return (
+    <Animated.View
+      style={[StyleSheet.absoluteFill, animStyle]}
+      pointerEvents="box-none"
+    >
+      {/* ── Dimmed backdrop ── */}
+      {/* Four rectangles that surround the spotlight rect, creating a cutout effect
+          without needing SVG or canvas. */}
+      {/* Top */}
+      <Pressable
+        style={[s.dim, { top: 0, left: 0, right: 0, height: rect.y }]}
+        onPress={handleAdvance}
+      />
+      {/* Left */}
+      <Pressable
+        style={[s.dim, { top: rect.y, left: 0, width: rect.x, height: rect.h }]}
+        onPress={handleAdvance}
+      />
+      {/* Right */}
+      <Pressable
+        style={[s.dim, { top: rect.y, left: rect.x + rect.w, right: 0, height: rect.h }]}
+        onPress={handleAdvance}
+      />
+      {/* Bottom */}
+      <Pressable
+        style={[s.dim, { top: rect.y + rect.h, left: 0, right: 0, bottom: 0 }]}
+        onPress={handleAdvance}
+      />
+
+      {/* ── Spotlight border ── */}
+      <View
+        pointerEvents="none"
+        style={[s.spotlight, {
+          top:    rect.y,
+          left:   rect.x,
+          width:  rect.w,
+          height: rect.h,
+        }]}
+      />
+
+      {/* ── Tooltip card ── */}
+      <View
+        style={[s.tooltip, { top: ttTop, left: ttLeft, width: TOOLTIP_W }]}
+        onLayout={e => { tooltipH.current = e.nativeEvent.layout.height; }}
+        pointerEvents="box-none"
+      >
+        {/* Connector dot pointing toward the spotlight */}
+        <View style={s.dot} />
+
+        <Text style={s.title}>{currentStep.title}</Text>
+        <Text style={s.body}>{currentStep.body}</Text>
+
+        <View style={s.ctaRow}>
+          <Text style={s.skip} onPress={handleAdvance}>Skip tutorial</Text>
+          <Pressable style={s.ctaBtn} onPress={handleAdvance}>
+            <Text style={s.ctaBtnText}>{currentStep.cta}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Animated.View>
+  );
+}
+
+// ─── styles ───────────────────────────────────────────────────────────────────
+
+const s = StyleSheet.create({
+  dim: {
+    position:        'absolute',
+    backgroundColor: 'rgba(0,0,0,0.78)',
+  },
+  spotlight: {
+    position:      'absolute',
+    borderRadius:  SPOTLIGHT_R,
+    borderWidth:   2,
+    borderColor:   brand[300],
+    // Subtle inner glow via shadow
+    shadowColor:   brand[300],
+    shadowOpacity: 0.6,
+    shadowRadius:  12,
+    shadowOffset:  { width: 0, height: 0 },
+    elevation:     6,
+  },
+  tooltip: {
+    position:        'absolute',
+    backgroundColor: bg.cardElevated,
+    borderRadius:    radius.lg,
+    borderWidth:     1,
+    borderColor:     border.default,
+    padding:         TOOLTIP_PADDING,
+    shadowColor:     '#000',
+    shadowOpacity:   0.5,
+    shadowRadius:    24,
+    shadowOffset:    { width: 0, height: 8 },
+    elevation:       16,
+  },
+  dot: {
+    width:           8,
+    height:          8,
+    borderRadius:    4,
+    backgroundColor: brand[300],
+    alignSelf:       'flex-start',
+    marginBottom:    space.sm,
+  },
+  title: {
+    ...typography.emphasized,
+    color:        text.primary,
+    marginBottom: space.xs,
+  },
+  body: {
+    ...typography.body,
+    color:        text.secondary,
+    lineHeight:   20,
+    marginBottom: space.md,
+  },
+  ctaRow: {
+    flexDirection:  'row',
+    alignItems:     'center',
+    justifyContent: 'space-between',
+  },
+  skip: {
+    ...typography.caption,
+    color: text.muted,
+  },
+  ctaBtn: {
+    backgroundColor: brand[500],
+    borderRadius:    radius.pill,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.base,
+  },
+  ctaBtnText: {
+    ...typography.caption,
+    color:      text.primary,
+    fontWeight: '700' as const,
+  },
+});

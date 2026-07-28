@@ -1,0 +1,1246 @@
+import React, { useState } from 'react';
+import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useGameStore, REGION_CATALOG, OPERATION_CATALOG, PRESTIGE_UPGRADES } from '../store/gameStore';
+import {
+  FLEET_CATALOG, ROUTE_CATALOG, TRANSPORT_DRIVERS, TRANSPORT_UPGRADES, DEMAND_EVENTS,
+  FLEET_SUB_UPGRADES,
+  calcFleetCost, FleetCategory, CATEGORY_COLOR, CATEGORY_EMOJI,
+} from '../data/transportation';
+import type { OperationDef } from '../data/operations';
+import { fmt, fmtMult, fmtTime } from '../theme/tokens';
+import { Icons } from '../theme/icons';
+import { useToast, EmojiIcon, ConfirmDialog } from '../components/ui';
+import {
+  Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Modal3D,
+  T3D, Value, ValueSm, Body, Caption, Label,
+  materialForColor, inkOnDark, type MaterialName, type InkRole,
+} from '../components/ui3d';
+import { useScreenNow } from '../context/ClockContext';
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+const TRANSPORT_ACCENT: MaterialName = 'teal';
+
+type SubTab = 'overview' | 'fleet' | 'routes' | 'drivers' | 'upgrades' | 'regions';
+const SUB_TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'fleet',    label: 'Fleet'    },
+  { key: 'routes',   label: 'Routes'   },
+  { key: 'drivers',  label: 'Drivers'  },
+  { key: 'upgrades', label: 'Upgrades' },
+  { key: 'regions',  label: 'Regions'  },
+];
+
+const UPG_LEVEL_NAMES = ['Base', 'Standard', 'Premium', 'Elite'];
+
+const EFFECT_LABEL: Record<string, string> = {
+  global_income: 'Fleet Income',
+  route_bonus:   'Route Bonus',
+  driver_bonus:  'Driver Boost',
+  smug_mult:     'Smuggling',
+  energy_regen:  'Energy',
+};
+const EFFECT_MATERIAL: Record<string, MaterialName> = {
+  global_income: 'green',
+  route_bonus:   'purple',
+  driver_bonus:  'gold',
+  smug_mult:     'red',
+  energy_regen:  'blue',
+};
+
+function eta(cost: number, money: number, ips: number): string | null {
+  if (money >= cost || ips <= 0) return null;
+  return fmtTime((cost - money) / ips * 1000);
+}
+
+function fmtDuration(ms: number) {
+  const sec = Math.ceil(ms / 1000);
+  if (sec <= 0)   return '0s';
+  if (sec < 60)   return `${sec}s`;
+  if (sec < 3600) return `${Math.floor(sec / 60)}m ${sec % 60}s`;
+  return `${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m`;
+}
+
+function useCountdown(targetMs: number) {
+  const now = useScreenNow();
+  return Math.max(0, targetMs - now);
+}
+
+// ─── Shared presentation ──────────────────────────────────────────────────────
+
+/** A recessed KPI cell. */
+function Cell({ value, label, ink = 'primary' }: { value: string; label: string; ink?: InkRole }) {
+  return (
+    <Well style={s.flex1} contentStyle={s.cell}>
+      <Value size={15} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
+      <Label size={9} align="center" numberOfLines={1}>{label}</Label>
+    </Well>
+  );
+}
+
+/** Small material-tinted status chip. */
+function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
+  return (
+    <Surface3D material={material} radius={8} depth={2} stroke={1.5} contentStyle={s.chip}>
+      <T3D variant="label" size={9} stroke={0}>{label}</T3D>
+    </Surface3D>
+  );
+}
+
+function EtaChip({ label }: { label: string }) {
+  return (
+    <View style={s.etaRow}>
+      <Icons.clock size={13} color={inkOnDark.warn} />
+      <Caption size={11} ink="warn">{label}</Caption>
+    </View>
+  );
+}
+
+function LockChip({ label }: { label: string }) {
+  return (
+    <View style={s.etaRow}>
+      <Icons.locked size={13} color={inkOnDark.muted} />
+      <Caption size={11}>{label}</Caption>
+    </View>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// OVERVIEW TAB
+// ═══════════════════════════════════════════════════════════════════════════════
+function OverviewTab() {
+  const now = useScreenNow();
+  const {
+    ownedFleets, activeRoutes, hiredTransportDrivers,
+    activeSmugRoutes, activeDemandEvent, totalTransportEarned, transportIncomePerSec,
+  } = useGameStore();
+
+  const fleets     = ownedFleets           ?? {};
+  const routes     = activeRoutes          ?? [];
+  const drivers    = hiredTransportDrivers ?? [];
+  const smugRoutes = activeSmugRoutes      ?? [];
+  const ips        = transportIncomePerSec();
+  const totalUnits = Object.values(fleets).reduce((sum: number, e: any) => sum + (e?.count ?? 0), 0);
+  const demandLive = activeDemandEvent && activeDemandEvent.expiresAt > now;
+  const demandDef  = demandLive ? DEMAND_EVENTS.find(e => e.id === activeDemandEvent!.eventId) : null;
+  const weeklyCost = drivers.reduce((sum, did) => sum + (TRANSPORT_DRIVERS.find(d => d.id === did)?.weeklySalary ?? 0), 0);
+
+  // Compute raw (pre-global-multiplier) income per category, then scale by
+  // the ratio ips/rawTotal so category bars sum to the actual multiplied IPS.
+  const catRaw: Record<FleetCategory, number> = { road: 0, rail: 0, sea: 0, air: 0 };
+  for (const [id, entry] of Object.entries(fleets)) {
+    const e   = entry as any;
+    const def = FLEET_CATALOG.find(f => f.id === id);
+    if (!def || !e || e.count < 1) continue;
+    catRaw[def.category] += def.baseIncome * e.count * (def.upgradeMultipliers[e.level ?? 0] ?? 1);
+  }
+  const rawTotal = (catRaw.road + catRaw.rail + catRaw.sea + catRaw.air) || 1;
+  const scale    = ips / rawTotal;
+  const catIPS: Record<FleetCategory, number> = {
+    road: catRaw.road * scale,
+    rail: catRaw.rail * scale,
+    sea:  catRaw.sea  * scale,
+    air:  catRaw.air  * scale,
+  };
+
+  return (
+    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+
+      {demandLive && demandDef && (
+        <Panel padding={12} headerTone={demandDef.mult >= 1 ? 'green' : 'red'}
+          title={`${demandDef.name} ×${demandDef.mult}`}
+          titleIcon={<Icons.income size={17} color="#FFFFFF" />}>
+          <Caption size={12}>
+            {demandDef.description} Affects: {demandDef.category === 'all' ? 'all fleets' : demandDef.category}
+          </Caption>
+          <Caption size={11} ink="warn" style={s.mt4}>
+            Ends in {fmtDuration(activeDemandEvent!.expiresAt - now)}
+          </Caption>
+        </Panel>
+      )}
+
+      <View style={s.tileRow}>
+        <Cell value={fmt(ips)} label="Income/sec" ink="good" />
+        <Cell value={String(totalUnits)} label="Fleet Units" />
+        <Cell value={String(routes.length)} label="Routes" />
+      </View>
+
+      <Panel padding={12} headerTone="gold">
+        <View style={s.rowBetween}>
+          <View style={s.shrink}>
+            <Label>Total Transport Earned</Label>
+            <T3D variant="hero" size={24} ink="money" numberOfLines={1} adjustsFontSizeToFit>{fmt(totalTransportEarned ?? 0)}</T3D>
+          </View>
+          <Icons.trophy size={22} color={inkOnDark.money} />
+        </View>
+        {weeklyCost > 0 && <Caption size={11} style={s.mt8}>Driver payroll: {fmt(weeklyCost)} per week</Caption>}
+      </Panel>
+
+      <T3D variant="heading" size={15} style={s.sectionHead}>Fleet Breakdown</T3D>
+      <View style={s.tileGrid}>
+        {(['road', 'rail', 'sea', 'air'] as FleetCategory[]).map(cat => (
+          <Cell key={cat} value={fmt(catIPS[cat])} label={`${cat}/s`} ink="good" />
+        ))}
+      </View>
+
+      {smugRoutes.length > 0 && (
+        <>
+          <T3D variant="heading" size={15} ink="bad" style={s.sectionHead}>Smuggling Active</T3D>
+          {smugRoutes.map(rid => {
+            const def = ROUTE_CATALOG.find(r => r.id === rid);
+            if (!def) return null;
+            return (
+              <Panel key={rid} padding={12} headerTone="red" title={def.name} titleIcon={<Icons.heat size={17} color="#FFFFFF" />}>
+                <Caption size={12}>+{fmt(def.smugDirtyPerSec)}/s dirty money — raises heat while active</Caption>
+              </Panel>
+            );
+          })}
+        </>
+      )}
+
+      {drivers.length > 0 && (
+        <>
+          <T3D variant="heading" size={15} style={s.sectionHead}>Drivers on Duty</T3D>
+          <Panel flush>
+            {drivers.map((did, i) => {
+              const d = TRANSPORT_DRIVERS.find(x => x.id === did);
+              if (!d) return null;
+              const material = materialForColor(CATEGORY_COLOR[d.specialty], 'blue');
+              return (
+                <Panel.Row key={did} first={i === 0}>
+                  <View style={s.row}>
+                    <Slot3D size={38} material={material} icon={<EmojiIcon emoji={d.emoji} size={18} color="#FFFFFF" fallback="user" />} />
+                    <View style={s.shrink}>
+                      <ValueSm size={14}>{d.name}</ValueSm>
+                      <Caption size={11}>+{Math.round((d.incomeMult - 1) * 100)}% {d.specialty} income</Caption>
+                    </View>
+                  </View>
+                </Panel.Row>
+              );
+            })}
+          </Panel>
+        </>
+      )}
+
+      {totalUnits === 0 && (
+        <Panel padding={22}>
+          <View style={s.emptyBox}>
+            <Slot3D size={64} material={TRANSPORT_ACCENT} icon={<Icons.truck size={30} color="#FFFFFF" />} />
+            <T3D variant="title" size={18} align="center">No Fleet Yet</T3D>
+            <Caption size={13} align="center">Head to the Fleet tab to buy your first vehicle and start earning logistics income.</Caption>
+          </View>
+        </Panel>
+      )}
+
+      <View style={s.bottomPad} />
+    </ScrollView>
+  );
+}
+
+// ─── Category filter bar ─────────────────────────────────────────────────────
+const CAT_KEYS = ['all', 'road', 'rail', 'sea', 'air'] as const;
+type CatKey = typeof CAT_KEYS[number];
+
+function CategoryFilterBar({
+  active, onChange, ownedFleets,
+}: { active: CatKey; onChange: (k: CatKey) => void; ownedFleets: Record<string, any> }) {
+  const unitsByCategory: Record<string, number> = {};
+  for (const [id, entry] of Object.entries(ownedFleets)) {
+    const def = FLEET_CATALOG.find(f => f.id === id);
+    if (!def || !(entry as any)?.count) continue;
+    unitsByCategory[def.category] = (unitsByCategory[def.category] ?? 0) + (entry as any).count;
+  }
+  const totalUnits = Object.values(unitsByCategory).reduce((sum: number, v) => sum + v, 0);
+
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterRow} style={s.filterWrap}>
+      {CAT_KEYS.map(key => {
+        const isActive = key === active;
+        const material: MaterialName = key === 'all' ? TRANSPORT_ACCENT : materialForColor(CATEGORY_COLOR[key as FleetCategory], 'blue');
+        const emoji    = key === 'all' ? '🌐' : CATEGORY_EMOJI[key as FleetCategory];
+        const label    = key === 'all' ? 'All' : key.charAt(0).toUpperCase() + key.slice(1);
+        const count    = key === 'all' ? totalUnits : (unitsByCategory[key] ?? 0);
+
+        return (
+          <Pressable key={key} onPress={() => onChange(key)}>
+            <Surface3D
+              material={isActive ? material : 'dim'}
+              radius={999}
+              depth={isActive ? 3 : 0}
+              stroke={1.5}
+              contentStyle={s.filterPill}
+            >
+              <T3D variant="body" size={14} stroke={0}>{emoji}</T3D>
+              <T3D variant="buttonSm" size={12}>{label}</T3D>
+              {count > 0 && <Chip label={String(count)} material={isActive ? 'gold' : 'slate'} />}
+            </Surface3D>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// FLEET DETAIL MODAL
+// ═══════════════════════════════════════════════════════════════════════════════
+function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClose: () => void }) {
+  const { money, ownedFleets, buyFleet, upgradeFleet } = useGameStore();
+  const fleetSubUpgrades   = useGameStore(s => s.fleetSubUpgrades ?? {});
+  const buyFleetSubUpgrade = useGameStore(s => s.buyFleetSubUpgrade);
+  const toast = useToast();
+
+  const fleet = FLEET_CATALOG.find(f => f.id === fleetId);
+  const entry = (ownedFleets ?? {})[fleetId ?? ''] as { count: number; level: number } | undefined;
+  const owned = entry?.count ?? 0;
+  const level = entry?.level ?? 0;
+  const isOwned = owned > 0;
+
+  if (!fleet || !fleetId) return null;
+
+  const material   = materialForColor(CATEGORY_COLOR[fleet.category], 'blue');
+  const buyCost    = calcFleetCost(fleet, owned);
+  const canAfford  = money >= buyCost;
+  const incPerUnit = fleet.baseIncome * (fleet.upgradeMultipliers[level] ?? 1);
+  const upgCost    = level < fleet.maxLevel ? fleet.upgradeCosts[level] : 0;
+  const canUpgrade = isOwned && level < fleet.maxLevel && money >= upgCost;
+  const purchased  = fleetSubUpgrades[fleetId] ?? [];
+  const subMult    = purchased.reduce((m, uid) => {
+    const su = FLEET_SUB_UPGRADES.find(x => x.id === uid);
+    return su ? m * su.incomeMult : m;
+  }, 1);
+  const totalInc = incPerUnit * owned * subMult;
+  const subs     = FLEET_SUB_UPGRADES.filter(u => u.fleetId === fleetId);
+  const levelPct = fleet.maxLevel > 0 ? level / fleet.maxLevel : 0;
+
+  return (
+    <Modal3D
+      visible={!!fleetId}
+      onClose={onClose}
+      title={fleet.name}
+      titleIcon={<EmojiIcon emoji={fleet.emoji} size={20} color="#FFFFFF" fallback="truck" />}
+      headerTone={material}
+      tone="steel"
+      scrollable
+      maxWidth={440}
+    >
+      <View style={s.row}>
+        <Slot3D size={56} material={material} icon={<EmojiIcon emoji={fleet.emoji} size={26} color="#FFFFFF" fallback="truck" />} />
+        <View style={s.shrink}>
+          <Caption size={12}>{fleet.category.toUpperCase()} · {fleet.description}</Caption>
+          <View style={s.pillsRow}>
+            {isOwned && <Chip label={`×${owned} owned`} material={material} />}
+            {isOwned && <Chip label={UPG_LEVEL_NAMES[level]} material={material} />}
+            {purchased.length > 0 && <Chip label={`+${purchased.length} upgrades`} material="gold" />}
+          </View>
+        </View>
+      </View>
+
+      <Well contentStyle={s.incomeWell}>
+        <Label size={9}>Income / s</Label>
+        <T3D variant="hero" size={24} ink="good" numberOfLines={1} adjustsFontSizeToFit>
+          {isOwned ? fmt(totalInc) : fmt(incPerUnit)}
+        </T3D>
+        {isOwned && subMult > 1 && <Caption size={11}>×{subMult.toFixed(2)} from upgrades</Caption>}
+      </Well>
+
+      {isOwned && (
+        <View>
+          <View style={s.rowBetween}>
+            <Label>Fleet Level</Label>
+            <ValueSm size={12} ink={level >= fleet.maxLevel ? 'money' : 'primary'}>
+              {UPG_LEVEL_NAMES[level]} {level}/{fleet.maxLevel}
+            </ValueSm>
+          </View>
+          <Bar3D value={levelPct} material={material} height={16} style={s.mt8} />
+          {level < fleet.maxLevel && (
+            <Caption size={11} style={s.mt4}>
+              Next: {UPG_LEVEL_NAMES[level + 1]} — ×{fleet.upgradeMultipliers[level + 1]} income
+            </Caption>
+          )}
+        </View>
+      )}
+
+      <Btn3D
+        label={isOwned ? 'Buy Another Unit' : 'Acquire Fleet'}
+        sublabel={fmt(buyCost)}
+        material={material}
+        size="md"
+        fullWidth
+        muted={!canAfford}
+        glow={canAfford}
+        haptic="success"
+        onPress={() => {
+          const ok = buyFleet(fleet.id);
+          if (ok) toast.show({ variant: 'success', title: `${fleet.name} purchased`, subtitle: `×${owned + 1} owned` });
+          else    toast.show({ variant: 'error', title: 'Not enough money' });
+        }}
+      />
+
+      {isOwned && level < fleet.maxLevel && (
+        <Btn3D
+          label={`Upgrade to ${UPG_LEVEL_NAMES[level + 1]}`}
+          sublabel={fmt(upgCost)}
+          material="gold"
+          size="md"
+          fullWidth
+          muted={!canUpgrade}
+          haptic="success"
+          onPress={() => {
+            const ok = upgradeFleet(fleet.id);
+            if (ok) toast.show({ variant: 'success', title: `${fleet.name} upgraded`, subtitle: `Now ${UPG_LEVEL_NAMES[level + 1]}` });
+            else    toast.show({ variant: 'error', title: 'Not enough money' });
+          }}
+        />
+      )}
+
+      {subs.length > 0 && (
+        <>
+          <View style={s.sectionRow}>
+            <T3D variant="heading" size={14} containerStyle={s.shrink}>Fleet Upgrades</T3D>
+            <Chip label={`${purchased.length}/${subs.length}`} material={material} />
+            {purchased.length >= subs.length && <Chip label="Maxed" material="gold" />}
+          </View>
+
+          {!isOwned ? (
+            <Well contentStyle={s.lockWell}>
+              <Caption size={12} align="center">🔒 Acquire this fleet to unlock upgrades</Caption>
+            </Well>
+          ) : subs.map(sub => {
+            const isActive = purchased.includes(sub.id);
+            const canBuy   = !isActive && money >= sub.cost;
+            const pct      = Math.round((sub.incomeMult - 1) * 100);
+            return (
+              <Panel key={sub.id} padding={10} style={s.subCard}>
+                <View style={s.row}>
+                  <Slot3D size={38} material={isActive ? material : 'dim'} locked={!isActive}
+                    icon={<EmojiIcon emoji={sub.emoji} size={18} color="#FFFFFF" fallback="wrench" />} />
+                  <View style={s.shrink}>
+                    <ValueSm size={13} ink={isActive ? 'good' : 'primary'}>{sub.name}</ValueSm>
+                    <Caption size={11} numberOfLines={2}>{sub.description}</Caption>
+                    <ValueSm size={11} ink="good">+{pct}% income</ValueSm>
+                  </View>
+                  <Btn3D
+                    label={isActive ? '✓' : 'Buy'}
+                    sublabel={isActive ? 'Owned' : fmt(sub.cost)}
+                    material={isActive ? 'green' : 'blue'}
+                    size="xs"
+                    muted={!isActive && !canBuy}
+                    disabled={isActive}
+                    haptic="success"
+                    onPress={() => {
+                      const ok = buyFleetSubUpgrade(fleetId, sub.id);
+                      if (ok) toast.show({ variant: 'success', title: sub.name, subtitle: `+${pct}% fleet income` });
+                      else    toast.show({ variant: 'error', title: 'Not enough money' });
+                    }}
+                  />
+                </View>
+              </Panel>
+            );
+          })}
+        </>
+      )}
+    </Modal3D>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// FLEET TAB
+// ═══════════════════════════════════════════════════════════════════════════════
+function FleetTab() {
+  const { money, ownedFleets, unlockedRegions, buyFleet, transportIncomePerSec } = useGameStore();
+  const fleetSubUpgrades = useGameStore(s => s.fleetSubUpgrades ?? {});
+  const toast = useToast();
+  const [catFilter, setCatFilter] = useState<CatKey>('all');
+  const [selectedFleet, setSelectedFleet] = useState<string | null>(null);
+
+  const fleets      = ownedFleets ?? {};
+  const regionCount = (unlockedRegions ?? []).length;
+  const ips         = transportIncomePerSec();
+  const filtered    = FLEET_CATALOG.filter(f => catFilter === 'all' || f.category === catFilter);
+
+  const rawIpsMap: Record<string, number> = {};
+  let rawTotal = 0;
+  for (const def of FLEET_CATALOG) {
+    const entry = fleets[def.id] as { count: number; level: number } | undefined;
+    if (!entry || entry.count < 1) continue;
+    const subMult = (fleetSubUpgrades[def.id] ?? []).reduce((m: number, uid: string) => {
+      const su = FLEET_SUB_UPGRADES.find(x => x.id === uid);
+      return su ? m * su.incomeMult : m;
+    }, 1);
+    const raw = def.baseIncome * entry.count * (def.upgradeMultipliers[entry.level ?? 0] ?? 1) * subMult;
+    rawIpsMap[def.id] = raw;
+    rawTotal += raw;
+  }
+  const scale = rawTotal > 0 ? ips / rawTotal : 0;
+  const fleetIPS: Record<string, number> = {};
+  for (const [id, raw] of Object.entries(rawIpsMap)) fleetIPS[id] = raw * scale;
+
+  const anyRegionLocked = filtered.some(f => f.requiresRegions > regionCount);
+
+  return (
+    <View style={s.flex1}>
+      {selectedFleet && <FleetDetailModal fleetId={selectedFleet} onClose={() => setSelectedFleet(null)} />}
+      <CategoryFilterBar active={catFilter} onChange={setCatFilter} ownedFleets={fleets} />
+
+      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+        {anyRegionLocked && (
+          <Panel padding={12} headerTone="blue" title="Some fleets require unlocked regions" titleIcon={<Icons.globe size={17} color="#FFFFFF" />}>
+            <Caption size={12}>Unlock regions in the Regions tab to access these fleets.</Caption>
+          </Panel>
+        )}
+
+        {filtered.map(fleet => {
+          const entry      = fleets[fleet.id] as { count: number; level: number } | undefined;
+          const owned      = entry?.count ?? 0;
+          const level      = entry?.level ?? 0;
+          const isOwned    = owned > 0;
+          const material   = materialForColor(CATEGORY_COLOR[fleet.category], 'blue');
+          const buyCost    = calcFleetCost(fleet, owned);
+          const locked     = regionCount < fleet.requiresRegions;
+          const canAfford  = money >= buyCost && !locked;
+          const incPerUnit = fleet.baseIncome * (fleet.upgradeMultipliers[level] ?? 1);
+          const purchased  = fleetSubUpgrades[fleet.id] ?? [];
+          const actualInc  = fleetIPS[fleet.id] ?? 0;
+          const etaStr     = !canAfford && !locked ? eta(buyCost, money, ips) : null;
+          const subs       = FLEET_SUB_UPGRADES.filter(u => u.fleetId === fleet.id);
+          const levelPct   = fleet.maxLevel > 0 ? level / fleet.maxLevel : 0;
+          const cardMat: MaterialName = isOwned ? material : locked ? 'dim' : canAfford ? material : 'slate';
+
+          return (
+            <Btn3D
+              key={fleet.id}
+              material="steel"
+              size="md"
+              block
+              fullWidth
+              onPress={() => setSelectedFleet(fleet.id)}
+              contentStyle={s.blockBody}
+            >
+              <View style={s.row}>
+                <Slot3D size={48} material={cardMat} locked={locked} qty={isOwned ? owned : undefined}
+                  icon={<EmojiIcon emoji={fleet.emoji} size={22} color="#FFFFFF" fallback="truck" />} />
+                <View style={s.shrink}>
+                  <Value size={15} numberOfLines={1}>{fleet.name}</Value>
+                  <Caption size={11} numberOfLines={1}>{fleet.description}</Caption>
+                </View>
+                {isOwned ? (
+                  <Chip label={`×${owned}`} material={material} />
+                ) : canAfford ? (
+                  <Chip label="Buy" material="green" />
+                ) : locked ? (
+                  <Chip label="Locked" material="dim" />
+                ) : (
+                  <Chip label="Saving" material="gold" />
+                )}
+              </View>
+
+              <Well style={s.mt10} contentStyle={s.statsRow}>
+                <View style={s.statCol}>
+                  <Label size={9}>{isOwned ? 'Total Income/s' : 'Per Unit/s'}</Label>
+                  <ValueSm size={13} ink={isOwned ? 'good' : 'muted'}>{isOwned ? fmt(actualInc) : fmt(incPerUnit)}</ValueSm>
+                  {isOwned && owned > 1 && <Caption size={9}>×{owned} · {fmt(actualInc / owned)}/ea</Caption>}
+                </View>
+                <View style={s.statDivider} />
+                <View style={s.statCol}>
+                  <Label size={9}>Next Unit</Label>
+                  <ValueSm size={13} ink={canAfford ? 'money' : 'muted'}>{fmt(buyCost)}</ValueSm>
+                </View>
+              </Well>
+
+              {isOwned && (
+                <Bar3D value={levelPct} material={material} height={14} style={s.mt8}
+                  label={`${UPG_LEVEL_NAMES[level]} ${level}/${fleet.maxLevel}${level < fleet.maxLevel ? ` → ×${fleet.upgradeMultipliers[level + 1]}` : ' · MAX'}`} />
+              )}
+
+              {etaStr && <View style={s.mt8}><EtaChip label={`~${etaStr} to afford`} /></View>}
+
+              {isOwned && subs.length > 0 && (
+                <View style={s.subsRow}>
+                  {subs.map(sub => {
+                    const active = purchased.includes(sub.id);
+                    return <Chip key={sub.id} label={sub.name} material={active ? material : 'dim'} />;
+                  })}
+                </View>
+              )}
+
+              {locked && <View style={s.mt8}><LockChip label={`Requires ${fleet.requiresRegions} regions`} /></View>}
+
+              {/* Direct buy — a nested Pressable captures its own touch, so this
+                  fires independently of the card's "open details" onPress. */}
+              {!isOwned && !locked && (
+                <Btn3D
+                  label={canAfford ? 'Buy' : `Need ${fmt(buyCost - money)} more`}
+                  sublabel={canAfford ? fmt(buyCost) : undefined}
+                  material={material}
+                  size="sm"
+                  fullWidth
+                  muted={!canAfford}
+                  haptic="success"
+                  style={s.mt10}
+                  onPress={() => {
+                    const ok = buyFleet(fleet.id);
+                    if (ok) toast.show({ variant: 'success', title: `${fleet.name} acquired`, subtitle: `Earning ${fmt(incPerUnit)}/s` });
+                    else    toast.show({ variant: 'error', title: 'Not enough money' });
+                  }}
+                />
+              )}
+            </Btn3D>
+          );
+        })}
+        <View style={s.bottomPad} />
+      </ScrollView>
+    </View>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ROUTES TAB
+// ═══════════════════════════════════════════════════════════════════════════════
+function RoutesTab() {
+  const { money, activeRoutes, activeSmugRoutes, ownedFleets, unlockedRegions,
+          activateRoute, deactivateRoute, toggleSmugRoute, incomePerSecond } = useGameStore();
+  const toast = useToast();
+  const [confirmClose, setConfirmClose] = useState<string | null>(null);
+
+  const routes      = activeRoutes     ?? [];
+  const smugRoutes  = activeSmugRoutes ?? [];
+  const fleets      = ownedFleets      ?? {};
+  const regionCount = (unlockedRegions ?? []).length;
+  const ips         = incomePerSecond();
+  const networkMult = 1 + routes.length * 0.1;
+
+  const anyRouteRegionLocked = ROUTE_CATALOG.some(r => r.requiresRegions > regionCount);
+
+  return (
+    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+
+      {anyRouteRegionLocked && (
+        <Panel padding={12} headerTone="blue" title="Some routes require unlocked regions" titleIcon={<Icons.globe size={17} color="#FFFFFF" />}>
+          <Caption size={12}>Unlock regions in the Regions tab to access these routes.</Caption>
+        </Panel>
+      )}
+
+      <Panel padding={12} headerTone="purple" title="Network Effect" titleIcon={<Icons.route size={17} color="#FFFFFF" />}>
+        <View style={s.rowBetween}>
+          <Caption size={12}>Each active route adds +10% to all fleet income</Caption>
+          <T3D variant="value" size={20} ink="money">×{networkMult % 1 === 0 ? networkMult.toFixed(0) : networkMult.toFixed(1)}</T3D>
+        </View>
+        <Bar3D value={routes.length / Math.max(1, ROUTE_CATALOG.length)} material="purple" height={14} style={s.mt8} />
+        <Caption size={11} style={s.mt8}>{ROUTE_CATALOG.length - routes.length} routes still available.</Caption>
+      </Panel>
+
+      <ConfirmDialog
+        visible={!!confirmClose}
+        title="Close Route?"
+        description="Closing a route removes the income bonus. You will need to pay the activation cost again to reopen it."
+        confirmLabel="Close Route"
+        variant="danger"
+        onConfirm={() => {
+          if (confirmClose) {
+            const r = ROUTE_CATALOG.find(x => x.id === confirmClose);
+            deactivateRoute(confirmClose);
+            toast.show({ variant: 'info', title: `${r?.name ?? 'Route'} closed`, subtitle: 'Must pay activation cost to reopen' });
+            setConfirmClose(null);
+          }
+        }}
+        onCancel={() => setConfirmClose(null)}
+      />
+
+      {ROUTE_CATALOG.map(route => {
+        const isActive = routes.includes(route.id);
+        const isSmugOn = smugRoutes.includes(route.id);
+        const hasFleet = !route.requiresFleet || ((fleets[route.requiresFleet] as any)?.count > 0);
+        const hasReg   = regionCount >= route.requiresRegions;
+        const locked   = !hasFleet || !hasReg;
+        const canAct   = !locked && money >= route.activationCost && !isActive;
+        const catMat: MaterialName = route.fleetCategory === 'all' ? TRANSPORT_ACCENT : materialForColor(CATEGORY_COLOR[route.fleetCategory as FleetCategory], 'blue');
+        const etaStr   = !canAct && !locked && !isActive ? eta(route.activationCost, money, ips) : null;
+
+        return (
+          <Panel key={route.id} padding={12} style={locked && !isActive ? s.dim : undefined}>
+            <View style={s.row}>
+              <Slot3D size={44} material={isActive ? catMat : 'dim'} icon={<EmojiIcon emoji={route.emoji} size={21} color="#FFFFFF" fallback="route" />} />
+              <View style={s.shrink}>
+                <Value size={15} numberOfLines={1}>{route.name}</Value>
+                <Caption size={11} numberOfLines={2}>{route.description}</Caption>
+              </View>
+              {isActive && <Chip label="Live" material={catMat} />}
+            </View>
+
+            <Well style={s.mt10} contentStyle={s.statsRow}>
+              {route.flatIncomeBonus > 0 && (
+                <View style={s.statCol}>
+                  <Label size={9}>Flat Income</Label>
+                  <ValueSm size={13} ink="good">+{fmt(route.flatIncomeBonus)}/s</ValueSm>
+                </View>
+              )}
+              {route.fleetMult > 1 && (
+                <View style={s.statCol}>
+                  <Label size={9}>{route.fleetCategory} Mult</Label>
+                  <ValueSm size={13} ink="good">×{route.fleetMult}</ValueSm>
+                </View>
+              )}
+              {route.smuggling && (
+                <View style={s.statCol}>
+                  <Label size={9}>Dirty/sec</Label>
+                  <ValueSm size={13} ink="bad">+{fmt(route.smugDirtyPerSec)}</ValueSm>
+                </View>
+              )}
+              <View style={s.statCol}>
+                <Label size={9}>Cost</Label>
+                <ValueSm size={13} ink={canAct ? 'money' : 'muted'}>{fmt(route.activationCost)}</ValueSm>
+              </View>
+            </Well>
+
+            {route.smuggling && (
+              <Caption size={11} ink="bad" style={s.mt8}>
+                Smuggling route — generates dirty money and raises heat while enabled
+              </Caption>
+            )}
+            {!hasFleet && route.requiresFleet && (
+              <View style={s.mt8}><LockChip label={`Requires ${FLEET_CATALOG.find(f => f.id === route.requiresFleet)?.name ?? route.requiresFleet}`} /></View>
+            )}
+            {!hasReg && <View style={s.mt8}><LockChip label={`Requires ${route.requiresRegions} unlocked regions`} /></View>}
+            {etaStr && <View style={s.mt8}><EtaChip label={`~${etaStr} to afford`} /></View>}
+
+            {!isActive ? (
+              <Btn3D
+                label="Activate Route"
+                sublabel={fmt(route.activationCost)}
+                material="blue"
+                size="md"
+                fullWidth
+                muted={!canAct}
+                haptic="success"
+                style={s.mt10}
+                onPress={() => {
+                  const ok = activateRoute(route.id);
+                  if (ok) toast.show({ variant: 'success', title: `${route.name} activated`, subtitle: 'Route is now live' });
+                  else    toast.show({ variant: 'error', title: 'Cannot activate', subtitle: locked ? 'Missing fleet or regions' : 'Not enough money' });
+                }}
+              />
+            ) : (
+              <View style={s.actionRow}>
+                {route.smuggling && (
+                  <Btn3D
+                    label={isSmugOn ? 'Smuggling On' : 'Enable Smuggling'}
+                    material={isSmugOn ? 'red' : 'slate'}
+                    size="sm"
+                    style={s.flex1}
+                    onPress={() => {
+                      toggleSmugRoute(route.id);
+                      toast.show(isSmugOn
+                        ? { variant: 'info', title: 'Smuggling paused', subtitle: 'Heat no longer rising' }
+                        : { variant: 'success', title: 'Smuggling active', subtitle: `+${fmt(route.smugDirtyPerSec)}/s dirty money` });
+                    }}
+                  />
+                )}
+                <Btn3D label="Close Route" material="slate" size="sm" style={s.flex1} onPress={() => setConfirmClose(route.id)} />
+              </View>
+            )}
+          </Panel>
+        );
+      })}
+      <View style={s.bottomPad} />
+    </ScrollView>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// DRIVERS TAB
+// ═══════════════════════════════════════════════════════════════════════════════
+function DriversTab() {
+  const { money, hiredTransportDrivers, hireTransportDriver, fireTransportDriver } = useGameStore();
+  const toast = useToast();
+  const [confirmFire, setConfirmFire] = useState<string | null>(null);
+  const hired = hiredTransportDrivers ?? [];
+  const driverToFire = TRANSPORT_DRIVERS.find(d => d.id === confirmFire);
+
+  return (
+    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      <ConfirmDialog
+        visible={!!confirmFire}
+        title="Fire Driver?"
+        description={driverToFire
+          ? `Remove ${driverToFire.name} from your team? You lose the ×${driverToFire.incomeMult} ${driverToFire.specialty} income bonus. You can rehire later for ${fmt(driverToFire.hiringCost)}.`
+          : 'Remove this driver from your team?'}
+        confirmLabel="Fire"
+        variant="danger"
+        onConfirm={() => {
+          if (confirmFire) {
+            const d = TRANSPORT_DRIVERS.find(x => x.id === confirmFire);
+            fireTransportDriver(confirmFire);
+            toast.show({ variant: 'info', title: `${d?.name ?? 'Driver'} fired`, subtitle: 'Off the payroll' });
+            setConfirmFire(null);
+          }
+        }}
+        onCancel={() => setConfirmFire(null)}
+      />
+
+      <Body ink="soft">Hire specialist operators to multiply income for their fleet category. Salaries are deducted weekly.</Body>
+
+      {TRANSPORT_DRIVERS.map(driver => {
+        const isHired   = hired.includes(driver.id);
+        const canAfford = money >= driver.hiringCost;
+        const material  = materialForColor(CATEGORY_COLOR[driver.specialty], 'blue');
+
+        return (
+          <Panel key={driver.id} padding={12}>
+            <View style={s.row}>
+              <Slot3D size={44} material={isHired ? material : 'dim'} icon={<EmojiIcon emoji={driver.emoji} size={21} color="#FFFFFF" fallback="user" />} />
+              <View style={s.shrink}>
+                <View style={s.titleRow}>
+                  <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{driver.name}</Value>
+                  {isHired && <Chip label="Hired" material={material} />}
+                </View>
+                <Caption size={11}>{driver.role}</Caption>
+              </View>
+            </View>
+
+            <Well style={s.mt10} contentStyle={s.statsRow}>
+              <View style={s.statCol}>
+                <Label size={9}>Income Mult</Label>
+                <ValueSm size={13} ink="good">×{driver.incomeMult}</ValueSm>
+              </View>
+              <View style={s.statDivider} />
+              <View style={s.statCol}>
+                <Label size={9}>Specialty</Label>
+                <ValueSm size={13}>{driver.specialty}</ValueSm>
+              </View>
+              <View style={s.statDivider} />
+              <View style={s.statCol}>
+                <Label size={9}>Weekly Pay</Label>
+                <ValueSm size={13} ink="bad">{fmt(driver.weeklySalary)}</ValueSm>
+              </View>
+            </Well>
+
+            <Caption size={12} style={s.mt8}>{driver.description}</Caption>
+
+            {!isHired ? (
+              <Btn3D
+                label="Hire"
+                sublabel={fmt(driver.hiringCost)}
+                material="blue"
+                size="md"
+                fullWidth
+                muted={!canAfford}
+                haptic="success"
+                style={s.mt10}
+                onPress={() => {
+                  const ok = hireTransportDriver(driver.id);
+                  if (ok) toast.show({ variant: 'success', title: `${driver.name} hired`, subtitle: `×${driver.incomeMult} on ${driver.specialty} fleets` });
+                  else    toast.show({ variant: 'error', title: 'Cannot hire', subtitle: 'Not enough money' });
+                }}
+              />
+            ) : (
+              <Btn3D label="Fire Driver" material="slate" size="md" fullWidth style={s.mt10} onPress={() => setConfirmFire(driver.id)} />
+            )}
+          </Panel>
+        );
+      })}
+      <View style={s.bottomPad} />
+    </ScrollView>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// UPGRADES TAB
+// ═══════════════════════════════════════════════════════════════════════════════
+function UpgradesTab() {
+  const { money, transportUpgrades, buyTransportUpgrade } = useGameStore();
+  const toast = useToast();
+  const owned = transportUpgrades ?? [];
+
+  return (
+    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      <Body ink="soft">One-time global upgrades that permanently boost your entire transport network.</Body>
+
+      {TRANSPORT_UPGRADES.map(upg => {
+        const isPurchased = owned.includes(upg.id);
+        const canAfford   = money >= upg.cost;
+        const material    = EFFECT_MATERIAL[upg.effect] ?? TRANSPORT_ACCENT;
+
+        return (
+          <Panel key={upg.id} padding={12}>
+            <View style={s.row}>
+              <Slot3D size={44} material={isPurchased ? material : 'dim'} icon={<EmojiIcon emoji={upg.emoji} size={21} color="#FFFFFF" fallback="wrench" />} />
+              <View style={s.shrink}>
+                <View style={s.titleRow}>
+                  <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{upg.name}</Value>
+                  {isPurchased && <Chip label="Active" material={material} />}
+                </View>
+                <Caption size={11} numberOfLines={2}>{upg.description}</Caption>
+              </View>
+            </View>
+
+            <Well style={s.mt10} contentStyle={s.statsRow}>
+              <View style={s.statCol}>
+                <Label size={9}>Multiplier</Label>
+                <ValueSm size={13} ink="good">×{upg.value}</ValueSm>
+              </View>
+              <View style={s.statDivider} />
+              <View style={s.statCol}>
+                <Label size={9}>Affects</Label>
+                <ValueSm size={13}>{EFFECT_LABEL[upg.effect]}</ValueSm>
+              </View>
+              <View style={s.statDivider} />
+              <View style={s.statCol}>
+                <Label size={9}>Cost</Label>
+                <ValueSm size={13} ink={isPurchased ? 'muted' : canAfford ? 'money' : 'muted'}>
+                  {isPurchased ? 'Owned' : fmt(upg.cost)}
+                </ValueSm>
+              </View>
+            </Well>
+
+            {!isPurchased && (
+              <Btn3D
+                label="Install"
+                sublabel={fmt(upg.cost)}
+                material="blue"
+                size="md"
+                fullWidth
+                muted={!canAfford}
+                haptic="success"
+                style={s.mt10}
+                onPress={() => {
+                  const ok = buyTransportUpgrade(upg.id);
+                  if (ok) toast.show({ variant: 'success', title: `${upg.name} installed`, subtitle: upg.description });
+                  else    toast.show({ variant: 'error', title: 'Cannot buy', subtitle: 'Not enough money' });
+                }}
+              />
+            )}
+          </Panel>
+        );
+      })}
+      <View style={s.bottomPad} />
+    </ScrollView>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// HERO
+// ═══════════════════════════════════════════════════════════════════════════════
+function HeroBar() {
+  const transportIncomePerSec = useGameStore(st => st.transportIncomePerSec);
+  const ips = transportIncomePerSec();
+
+  return (
+    <View style={s.heroWrap}>
+      <Panel padding={10}>
+        <View style={s.heroRow}>
+          <Slot3D size={40} material={TRANSPORT_ACCENT} icon={<Icons.plane size={19} color="#FFFFFF" />} />
+          <View style={s.shrink}>
+            <Label size={9}>Global Logistics</Label>
+            <T3D variant="hero" size={20} ink="good" numberOfLines={1} adjustsFontSizeToFit>{fmt(ips)}/sec</T3D>
+          </View>
+        </View>
+      </Panel>
+    </View>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// REGIONS TAB (Global Expansion + Special Operations)
+// ═══════════════════════════════════════════════════════════════════════════════
+function OpCountdown({ def, completesAt, payout }: { def: OperationDef; completesAt: number; payout: number }) {
+  const remaining = useCountdown(completesAt);
+  const total     = def.durationSec * 1000;
+  const pct       = Math.max(0, 1 - remaining / total);
+  return (
+    <View style={s.row}>
+      <EmojiIcon emoji={def.emoji} size={18} color={inkOnDark.soft} fallback="route" />
+      <View style={s.shrink}>
+        <View style={s.rowBetween}>
+          <ValueSm size={13}>{def.name}</ValueSm>
+          <ValueSm size={13} ink="money">{fmtDuration(remaining)}</ValueSm>
+        </View>
+        <Bar3D value={pct} material="purple" height={12} style={s.mt4} />
+        <Caption size={10} style={s.mt4}>Potential: +{fmt(payout)} · Risk: {Math.round(def.riskPct * 100)}%</Caption>
+      </View>
+    </View>
+  );
+}
+
+function RegionsTab() {
+  const money             = useGameStore(st => st.money);
+  const reputation        = useGameStore(st => st.reputation);
+  const unlockedRegions   = useGameStore(st => st.unlockedRegions);
+  const activeOps         = useGameStore(st => st.activeOperations);
+  const purchasedPrestige = useGameStore(st => st.purchasedPrestigeUpgrades);
+  const unlockRegion      = useGameStore(st => st.unlockRegion);
+  const startOperation    = useGameStore(st => st.startOperation);
+  const donateToCharity   = useGameStore(st => st.donateToCharity);
+  const runPRCampaign     = useGameStore(st => st.runPRCampaign);
+  const toast             = useToast();
+
+  const repInk: InkRole = reputation >= 70 ? 'good' : reputation >= 40 ? 'warn' : 'bad';
+  const repLabel = reputation >= 80 ? 'Excellent' : reputation >= 60 ? 'Good' : reputation >= 40 ? 'Fair' : reputation >= 20 ? 'Poor' : 'Critical';
+  const repMaterial: MaterialName = reputation >= 70 ? 'green' : reputation >= 40 ? 'gold' : 'red';
+
+  const regionDiscount = purchasedPrestige.reduce((acc: number, id: string) => {
+    const u = PRESTIGE_UPGRADES.find((x: any) => x.id === id);
+    return acc + (u?.regionDiscount ?? 0);
+  }, 0);
+  const effectiveCost = (cost: number) => Math.ceil(cost * (1 - Math.min(regionDiscount, 0.60)));
+
+  return (
+    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+
+      {/* ── Reputation ── */}
+      <Panel padding={12} headerTone={repMaterial}>
+        <View style={s.row}>
+          <Slot3D size={48} material={repMaterial} icon={
+            reputation >= 70 ? <Icons.trophy size={22} color="#FFFFFF" /> : reputation >= 40 ? <Icons.star size={22} color="#FFFFFF" /> : <Icons.warning size={22} color="#FFFFFF" />
+          } />
+          <View style={s.shrink}>
+            <Label>Corporate Reputation</Label>
+            <T3D variant="hero" size={22} ink={repInk}>{Math.round(reputation)}<T3D variant="caption" size={13} stroke={0}> /100</T3D></T3D>
+            <Caption size={12} ink={repInk}>{repLabel} · {fmtMult(0.5 + reputation / 100)} income mult</Caption>
+          </View>
+        </View>
+        <Bar3D value={reputation / 100} material={repMaterial} height={16} style={s.mt10} />
+        <View style={s.actionRow}>
+          <Btn3D
+            label="Donate $50K"
+            sublabel="+10 rep"
+            material="blue"
+            size="sm"
+            style={s.flex1}
+            muted={money < 50_000}
+            onPress={() => {
+              donateToCharity(50_000);
+              toast.show({ variant: 'success', title: '+10 Reputation', subtitle: 'Donation complete' });
+            }}
+          />
+          <Btn3D
+            label="PR Campaign"
+            sublabel="$2M · +15 rep"
+            material="blue"
+            size="sm"
+            style={s.flex1}
+            muted={money < 2_000_000}
+            onPress={() => {
+              const ok = runPRCampaign();
+              if (ok) toast.show({ variant: 'success', title: '+15 Reputation', subtitle: 'PR campaign launched' });
+              else    toast.show({ variant: 'error', title: 'Cannot launch', subtitle: 'Need $2,000,000' });
+            }}
+          />
+        </View>
+      </Panel>
+
+      {/* ── Global expansion ── */}
+      <View style={s.sectionRow}>
+        <T3D variant="heading" size={15} containerStyle={s.shrink}>Global Expansion</T3D>
+        <Caption size={11}>{unlockedRegions.length}/{REGION_CATALOG.length}</Caption>
+      </View>
+
+      {REGION_CATALOG.map((region: any) => {
+        const unlocked  = unlockedRegions.includes(region.id);
+        const cost      = effectiveCost(region.unlockCost);
+        const canAfford = money >= cost;
+        const material  = materialForColor(region.color, 'blue');
+        return (
+          <Panel key={region.id} padding={12}>
+            <View style={s.row}>
+              <Slot3D size={44} material={unlocked ? material : 'dim'} icon={<T3D variant="title" size={22} stroke={0}>{region.flag}</T3D>} />
+              <View style={s.shrink}>
+                <View style={s.titleRow}>
+                  <Value size={15} ink={unlocked ? 'good' : 'primary'} numberOfLines={1} containerStyle={s.shrink}>{region.name}</Value>
+                  {unlocked && <Chip label="Active" material={material} />}
+                </View>
+                <Caption size={11}>{region.description}</Caption>
+                <ValueSm size={11} ink={unlocked ? 'good' : 'soft'}>{region.perks}</ValueSm>
+              </View>
+              {!unlocked && (
+                <Btn3D
+                  label="Unlock"
+                  sublabel={fmt(cost)}
+                  material="blue"
+                  size="sm"
+                  muted={!canAfford}
+                  haptic="success"
+                  onPress={() => {
+                    const ok = unlockRegion(region.id);
+                    if (ok) toast.show({ variant: 'success', title: `${region.name} unlocked`, subtitle: region.perks });
+                    else    toast.show({ variant: 'error', title: 'Cannot unlock', subtitle: `Need ${fmt(cost)}` });
+                  }}
+                />
+              )}
+            </View>
+          </Panel>
+        );
+      })}
+
+      {/* ── Running operations ── */}
+      {activeOps.length > 0 && (
+        <>
+          <View style={s.sectionRow}>
+            <T3D variant="heading" size={15} containerStyle={s.shrink}>Running Operations</T3D>
+            <Caption size={11}>{activeOps.length}/3</Caption>
+          </View>
+          <Panel padding={12} headerTone="purple">
+            <View style={s.opsList}>
+              {activeOps.map((op: any) => {
+                const def = OPERATION_CATALOG.find((o: any) => o.id === op.id)!;
+                return <OpCountdown key={op.id} def={def} completesAt={op.completesAt} payout={op.payout} />;
+              })}
+            </View>
+          </Panel>
+        </>
+      )}
+
+      {/* ── Special operations ── */}
+      <T3D variant="heading" size={15} style={s.sectionHead}>Special Operations</T3D>
+      {OPERATION_CATALOG.map((op: any) => {
+        const isActive  = activeOps.some((a: any) => a.id === op.id);
+        const canAfford = money >= op.cost;
+        const canStart  = !isActive && activeOps.length < 3 && canAfford;
+        const netGain   = Math.floor(op.cost * (op.payoutMult - 1));
+        return (
+          <Panel key={op.id} padding={12}>
+            <View style={s.row}>
+              <Slot3D size={40} material={isActive ? 'purple' : 'dim'} icon={<EmojiIcon emoji={op.emoji} size={19} color="#FFFFFF" fallback="route" />} />
+              <View style={s.shrink}>
+                <View style={s.titleRow}>
+                  <ValueSm size={14} numberOfLines={1} containerStyle={s.shrink}>{op.name}</ValueSm>
+                  <Chip label={op.category} material="slate" />
+                </View>
+                <Caption size={11}>{op.description}</Caption>
+                <View style={s.opStatsRow}>
+                  <ValueSm size={11} ink="good">+{fmt(netGain)}</ValueSm>
+                  <ValueSm size={11} ink="warn">{fmtDuration(op.durationSec * 1000)}</ValueSm>
+                  <ValueSm size={11} ink="bad">{Math.round(op.riskPct * 100)}% risk</ValueSm>
+                </View>
+              </View>
+              {isActive ? (
+                <Chip label="Running" material="purple" />
+              ) : (
+                <Btn3D
+                  label={activeOps.length >= 3 ? 'Slots Full' : 'Start'}
+                  sublabel={activeOps.length >= 3 ? undefined : fmt(op.cost)}
+                  material={activeOps.length >= 3 ? 'slate' : 'blue'}
+                  size="sm"
+                  muted={!canStart}
+                  disabled={activeOps.length >= 3}
+                  haptic="success"
+                  onPress={() => {
+                    const ok = startOperation(op.id);
+                    if (ok) toast.show({ variant: 'success', title: `${op.name} started`, subtitle: `Potential: +${fmt(netGain)}` });
+                    else    toast.show({ variant: 'error', title: 'Cannot start', subtitle: activeOps.length >= 3 ? 'Max 3 ops running' : `Need ${fmt(op.cost)}` });
+                  }}
+                />
+              )}
+            </View>
+          </Panel>
+        );
+      })}
+      <View style={s.bottomPad} />
+    </ScrollView>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SHELL
+// ═══════════════════════════════════════════════════════════════════════════════
+function TransportTabs() {
+  const [activeTab, setActiveTab] = useState<SubTab>('overview');
+  return (
+    <View style={s.flex1}>
+      <HeroBar />
+      <View style={s.tabsWrap}>
+        <Tabs3D
+          tabs={SUB_TABS}
+          active={activeTab}
+          onChange={k => setActiveTab(k as SubTab)}
+          material={TRANSPORT_ACCENT}
+          scrollable
+        />
+      </View>
+      <View style={s.flex1}>
+        {activeTab === 'overview' && <OverviewTab />}
+        {activeTab === 'fleet'    && <FleetTab />}
+        {activeTab === 'routes'   && <RoutesTab />}
+        {activeTab === 'drivers'  && <DriversTab />}
+        {activeTab === 'upgrades' && <UpgradesTab />}
+        {activeTab === 'regions'  && <RegionsTab />}
+      </View>
+    </View>
+  );
+}
+
+/** Embedded inside EmpireScreen drill-down (back header provided by EmpireScreen). */
+export function TransportationContent() {
+  return (
+    <View style={s.flex1}>
+      <TransportTabs />
+    </View>
+  );
+}
+
+/** Standalone screen — not registered in the tab bar, kept for direct navigation. */
+export default function TransportationScreen() {
+  return (
+    <SafeAreaView style={s.safe} edges={['top']}>
+      <Header3D eyebrow="Logistics" title="Transportation" />
+      <TransportTabs />
+    </SafeAreaView>
+  );
+}
+
+// ─── Styles ───────────────────────────────────────────────────────────────────
+const s = StyleSheet.create({
+  safe:    { flex: 1 },
+  flex1:   { flex: 1 },
+  shrink:  { flex: 1, minWidth: 0 },
+  content: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
+
+  heroWrap: { paddingHorizontal: 12, paddingBottom: 8 },
+  heroRow:  { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  tabsWrap: { paddingHorizontal: 12, paddingBottom: 4 },
+
+  cell:    { alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4, gap: 2 },
+  tileRow: { flexDirection: 'row', gap: 8 },
+  tileGrid:{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+
+  row:        { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  titleRow:   { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  pillsRow:   { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 5 },
+
+  sectionHead: { marginTop: 6, marginLeft: 4 },
+  sectionRow:  { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, marginLeft: 4 },
+
+  chip: { paddingHorizontal: 7, paddingVertical: 2 },
+  dim:  { opacity: 0.5 },
+
+  mt4:  { marginTop: 4 },
+  mt8:  { marginTop: 8 },
+  mt10: { marginTop: 10 },
+
+  blockBody: { flexDirection: 'column', alignItems: 'stretch', gap: 0 },
+
+  incomeWell: { alignItems: 'center', paddingVertical: 12, gap: 2 },
+
+  statsRow:    { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 8 },
+  statCol:     { flex: 1, alignItems: 'center', gap: 2 },
+  statDivider: { width: 1.5, height: 26, backgroundColor: 'rgba(255,255,255,0.12)' },
+
+  etaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start' },
+
+  subsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 8 },
+  subCard: { marginTop: 8 },
+
+  actionRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  opsList:   { gap: 12 },
+  opStatsRow:{ flexDirection: 'row', gap: 10, marginTop: 2 },
+
+  emptyBox: { alignItems: 'center', gap: 10, paddingVertical: 8 },
+  lockWell: { paddingVertical: 16, paddingHorizontal: 12 },
+
+  filterWrap: { flexGrow: 0 },
+  filterRow:  { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
+  filterPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7 },
+
+  bottomPad: { height: 24 },
+});

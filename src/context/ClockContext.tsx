@@ -1,0 +1,90 @@
+/**
+ * Global 1s clock.
+ *
+ * ── Why this is no longer a Context ──────────────────────────────────────────
+ * It used to be `createContext<number>` with a `setState` every second. Every
+ * consumer therefore re-rendered every second — and seven screens called it at
+ * their top level, so all seven full screens re-rendered once a second whether
+ * or not they were the visible tab. That, plus the O(n) store selectors those
+ * renders triggered, was what made taps feel delayed.
+ *
+ * Now it's an external store read through `useSyncExternalStore`:
+ *
+ *   · The timer only runs while something is actually subscribed.
+ *   · `resolutionMs` quantises the snapshot, so a consumer that only needs
+ *     minute precision re-renders once a minute, not 60 times.
+ *   · `useScreenNow()` unsubscribes entirely while its screen is unfocused, so
+ *     background tabs cost nothing.
+ *
+ * Rule of thumb: call `useNow()` in the SMALLEST component that displays the
+ * changing value — a countdown label — never at the top of a screen.
+ */
+import React, { useCallback, useSyncExternalStore } from 'react';
+import { useIsFocused } from '@react-navigation/native';
+
+let currentNow = Date.now();
+const listeners = new Set<() => void>();
+let timer: ReturnType<typeof setInterval> | null = null;
+
+function tick() {
+  currentNow = Date.now();
+  listeners.forEach(l => l());
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  if (!timer) timer = setInterval(tick, 1_000);
+
+  return () => {
+    listeners.delete(listener);
+    // Nothing is watching the clock — stop burning a timer.
+    if (listeners.size === 0 && timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+  };
+}
+
+const NOOP_UNSUB = () => {};
+function noopSubscribe(): () => void {
+  return NOOP_UNSUB;
+}
+
+/**
+ * Quantising the snapshot is what makes `resolutionMs` work — useSyncExternalStore
+ * skips the re-render when the returned value is unchanged.
+ */
+function bucket(resolutionMs: number): number {
+  return Math.floor(currentNow / resolutionMs) * resolutionMs;
+}
+
+/**
+ * Current timestamp, updated every `resolutionMs` (default 1s).
+ * Pass a larger value for anything coarser than a second.
+ */
+export function useNow(resolutionMs: number = 1_000): number {
+  const getSnapshot = useCallback(() => bucket(resolutionMs), [resolutionMs]);
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+/**
+ * Like `useNow`, but stops subscribing while the containing screen is not
+ * focused — a background tab then costs nothing. Only valid inside a navigator.
+ */
+export function useScreenNow(resolutionMs: number = 1_000): number {
+  const isFocused = useIsFocused();
+  const sub = useCallback(
+    (listener: () => void) => (isFocused ? subscribe(listener) : noopSubscribe()),
+    [isFocused],
+  );
+  const getSnapshot = useCallback(() => bucket(resolutionMs), [resolutionMs]);
+  return useSyncExternalStore(sub, getSnapshot, getSnapshot);
+}
+
+/**
+ * Kept so the provider stack in App.tsx is unchanged. The clock is a module
+ * store now, so this owns no state and never re-renders its children.
+ */
+export function ClockProvider({ children }: { children: React.ReactNode }) {
+  return <>{children}</>;
+}

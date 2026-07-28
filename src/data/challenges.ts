@@ -1,0 +1,83 @@
+export type ChallengeType =
+  | 'earn_cash'        // earn X cash this session (delta from accept)
+  | 'buy_properties'   // buy X properties today (delta)
+  | 'reach_ips'        // have X income/sec at any point
+  | 'complete_contract'// complete N contracts
+  | 'buy_stocks'       // buy X shares of any stock
+  | 'upgrade_property' // upgrade properties X times
+  | 'collect_daily'    // claim the daily bonus
+  | 'reach_networth';  // reach X net worth
+
+export interface ChallengeDef {
+  id: string;
+  title: string;
+  description: string;
+  emoji: string;
+  type: ChallengeType;
+  target: number;
+  rewardCash: number;
+  rewardXP: number;
+  difficulty: 'easy' | 'medium' | 'hard';
+}
+
+export interface ActiveChallenge {
+  defId: string;
+  startValue: number; // snapshot at generation time for delta types
+  claimed: boolean;
+}
+
+// Pool of possible challenges — daily generator picks 3 from this list
+export const CHALLENGE_POOL: ChallengeDef[] = [
+  // ── Easy ────────────────────────────────────────────────────────────────────
+  { id: 'ch_earn_1k',     title: 'Pocket Change',    description: 'Earn $1K today',              emoji: '💵', type: 'earn_cash',         target: 1_000,        rewardCash: 600,          rewardXP: 50,  difficulty: 'easy'   },
+  { id: 'ch_earn_10k',    title: 'Keep Hustling',    description: 'Earn $10K today',             emoji: '💰', type: 'earn_cash',         target: 10_000,       rewardCash: 4_000,        rewardXP: 75,  difficulty: 'easy'   },
+  { id: 'ch_buy_3',       title: 'Investor',         description: 'Buy 3 properties today',      emoji: '🏠', type: 'buy_properties',    target: 3,            rewardCash: 1_500,        rewardXP: 60,  difficulty: 'easy'   },
+  { id: 'ch_upgrade_2',   title: 'Upgrader',         description: 'Upgrade 2 properties today',  emoji: '⬆️', type: 'upgrade_property',  target: 2,            rewardCash: 900,          rewardXP: 50,  difficulty: 'easy'   },
+  { id: 'ch_daily',       title: 'Loyal Player',     description: 'Claim your daily bonus',      emoji: '🎁', type: 'collect_daily',     target: 1,            rewardCash: 300,          rewardXP: 30,  difficulty: 'easy'   },
+
+  // ── Medium ───────────────────────────────────────────────────────────────────
+  { id: 'ch_earn_100k',   title: 'Money Maker',      description: 'Earn $100K today',            emoji: '💸', type: 'earn_cash',         target: 100_000,      rewardCash: 25_000,       rewardXP: 150, difficulty: 'medium' },
+  { id: 'ch_earn_1m',     title: 'Millionaire Run',  description: 'Earn $1M today',              emoji: '🤑', type: 'earn_cash',         target: 1_000_000,    rewardCash: 150_000,      rewardXP: 250, difficulty: 'medium' },
+  { id: 'ch_buy_10',      title: 'Empire Builder',   description: 'Buy 10 properties today',     emoji: '🏗️', type: 'buy_properties',    target: 10,           rewardCash: 15_000,       rewardXP: 180, difficulty: 'medium' },
+  { id: 'ch_ips_1k',      title: 'Cash Machine',     description: 'Reach $1K/sec income',        emoji: '⚙️', type: 'reach_ips',         target: 1_000,        rewardCash: 30_000,       rewardXP: 200, difficulty: 'medium' },
+  { id: 'ch_contract_1',  title: 'Deal Closer',      description: 'Complete 1 contract',         emoji: '📋', type: 'complete_contract', target: 1,            rewardCash: 10_000,       rewardXP: 120, difficulty: 'medium' },
+  { id: 'ch_stocks_10',   title: 'Stock Buyer',      description: 'Buy 10 shares of stock',      emoji: '📈', type: 'buy_stocks',        target: 10,           rewardCash: 8_000,        rewardXP: 100, difficulty: 'medium' },
+  { id: 'ch_upgrade_5',   title: 'Power Upgrade',    description: 'Upgrade properties 5 times',  emoji: '🔧', type: 'upgrade_property',  target: 5,            rewardCash: 12_000,       rewardXP: 140, difficulty: 'medium' },
+
+  // ── Hard ─────────────────────────────────────────────────────────────────────
+  { id: 'ch_earn_10m',    title: 'Tycoon Grind',     description: 'Earn $10M today',             emoji: '🏆', type: 'earn_cash',         target: 10_000_000,   rewardCash: 1_500_000,    rewardXP: 400, difficulty: 'hard'   },
+  { id: 'ch_earn_100m',   title: 'Billionaire Push', description: 'Earn $100M today',            emoji: '👑', type: 'earn_cash',         target: 100_000_000,  rewardCash: 12_000_000,   rewardXP: 700, difficulty: 'hard'   },
+  { id: 'ch_buy_25',      title: 'Mass Developer',   description: 'Buy 25 properties today',     emoji: '🌆', type: 'buy_properties',    target: 25,           rewardCash: 150_000,      rewardXP: 350, difficulty: 'hard'   },
+  { id: 'ch_ips_100k',    title: 'Money River',      description: 'Reach $100K/sec income',      emoji: '🌊', type: 'reach_ips',         target: 100_000,      rewardCash: 3_000_000,    rewardXP: 500, difficulty: 'hard'   },
+  { id: 'ch_contract_3',  title: 'Contract King',    description: 'Complete 3 contracts today',  emoji: '📝', type: 'complete_contract', target: 3,            rewardCash: 600_000,      rewardXP: 450, difficulty: 'hard'   },
+  { id: 'ch_nw_10m',      title: 'Wealth Builder',   description: 'Reach $10M net worth',        emoji: '💎', type: 'reach_networth',    target: 10_000_000,   rewardCash: 900_000,      rewardXP: 400, difficulty: 'hard'   },
+  { id: 'ch_nw_1b',       title: 'Billion Club',     description: 'Reach $1B net worth',         emoji: '🌟', type: 'reach_networth',    target: 1_000_000_000,rewardCash: 60_000_000,   rewardXP: 800, difficulty: 'hard'   },
+];
+
+// Seeded pseudo-random using date string — same 3 challenges all day
+function seededRand(seed: number): () => number {
+  let s = seed;
+  return () => {
+    s = (s * 1664525 + 1013904223) & 0xffffffff;
+    return (s >>> 0) / 0xffffffff;
+  };
+}
+
+export function getTodaySeed(): number {
+  const d = new Date();
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+}
+
+export function generateDailyChallenges(): ChallengeDef[] {
+  const rand = seededRand(getTodaySeed());
+  const easy   = CHALLENGE_POOL.filter(c => c.difficulty === 'easy');
+  const medium = CHALLENGE_POOL.filter(c => c.difficulty === 'medium');
+  const hard   = CHALLENGE_POOL.filter(c => c.difficulty === 'hard');
+  const pick = <T>(arr: T[]) => arr[Math.floor(rand() * arr.length)];
+  return [pick(easy), pick(medium), pick(hard)];
+}
+
+export function getDayString(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}

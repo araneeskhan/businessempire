@@ -1,0 +1,368 @@
+import React, { useState, useMemo, memo, useCallback, useRef, useEffect, RefObject } from 'react';
+import { View, StyleSheet, ScrollView, Pressable, Image } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { haptics } from '../theme/haptics';
+import { playSfx } from '../lib/audio';
+import {
+  useGameStore, PROPERTY_CATALOG, getMilestoneMultiplier, nextMilestone, getPriceMult,
+} from '../store/gameStore';
+import { PropertyDetailModal } from '../components/PropertyDetailModal';
+import { MarketEventBanner } from '../components/MarketEventBanner';
+import { useRegisterCoachmark } from '../context/CoachmarkContext';
+import { fmt, fmtIPS, fmtTime } from '../theme/tokens';
+import { Icons } from '../theme/icons';
+import { EmojiIcon } from '../components/ui';
+import {
+  Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Tabs3D,
+  T3D, Value, ValueSm, Caption, Label,
+  materialForColor, inkOnDark, type MaterialName, type InkRole,
+} from '../components/ui3d';
+
+// ×NEXT = buy exactly enough to reach the next milestone
+const BUY_OPTS = [
+  { key: 'x1',   label: '×1',   n: 1  },
+  { key: 'x5',   label: '×5',   n: 5  },
+  { key: 'x10',  label: '×10',  n: 10 },
+  { key: 'x25',  label: '×25',  n: 25 },
+  { key: 'next', label: 'NEXT', n: -1 },
+] as const;
+
+function eta(cost: number, money: number, ips: number): string | null {
+  if (typeof money === 'number' ? money >= cost : (money as any).gte?.(cost) ?? false) return null;
+  if (ips <= 0) return null;
+  return fmtTime((cost - money) / ips * 1000);
+}
+
+// ── Property Card ─────────────────────────────────────────────────────────────
+interface CardProps {
+  def: typeof PROPERTY_CATALOG[0];
+  owned: { count: number; upgradeLevel: number; nextCost: number; upgradeCost: number; hasManager?: boolean } | undefined;
+  count: number;
+  buyCost: number;
+  income: number;
+  money: number;
+  ips: number;
+  buyCount: number;
+  multiCost: number;
+  ownedSubBusinesses: Record<string, unknown>;
+  enterprises: string[];
+  onPress: () => void;
+  onBuy: () => void;
+  /** Coachmark refs — only passed for the specific card being spotlit */
+  outerRef?:  RefObject<View | null>;
+  buyBtnRef?: RefObject<View | null>;
+}
+
+const PropertyCard = memo(function PropertyCard({
+  def, owned, count, buyCost, income, money, ips: ipsVal, buyCount, multiCost,
+  enterprises, onPress, onBuy, outerRef, buyBtnRef,
+}: CardProps) {
+  const canAfford      = typeof money === 'number' ? money >= buyCost : (money as any).gte?.(buyCost) ?? false;
+  const canAffordMulti = typeof money === 'number' ? money >= multiCost : (money as any).gte?.(multiCost) ?? false;
+  const costEta        = eta(buyCost, money, ipsVal);
+  const mileMult       = getMilestoneMultiplier(count);
+  const nextMile       = nextMilestone(count);
+  const isOwned        = !!owned;
+  const isEnterprise   = enterprises.includes(def.id);
+  const totalCost      = buyCount > 1 ? multiCost : buyCost;
+  const canAffordThis  = buyCount > 1 ? canAffordMulti : canAfford;
+  const milePct        = nextMile ? Math.min(count / nextMile, 1) : 0;
+
+  // Each tier carries its own identity colour in the catalog.
+  const material: MaterialName = isEnterprise
+    ? 'gold'
+    : isOwned ? materialForColor(def.color, 'blue')
+    : canAfford ? 'blue'
+    : 'dim';
+
+  return (
+    <View ref={outerRef} collapsable={false}>
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${def.name} details`}>
+        <Panel padding={12}>
+          {/* ── Top row ── */}
+          <View style={s.topRow}>
+            <Slot3D
+              size={52}
+              material={material}
+              icon={def.image
+                ? <Image source={def.image} style={s.iconImage} resizeMode="cover" />
+                : <EmojiIcon emoji={def.emoji} size={26} color="#FFFFFF" fallback="property" />}
+              qty={isOwned ? count : undefined}
+            />
+
+            <View style={s.nameBlock}>
+              <Value size={16} numberOfLines={1}>{def.name}</Value>
+              {isOwned
+                ? <Caption size={12}>×{count} owned{isEnterprise ? ' · enterprise' : ''}</Caption>
+                : canAfford
+                  ? <ValueSm size={12} ink="good">Ready to buy</ValueSm>
+                  : <Caption size={12}>Saving up…</Caption>}
+            </View>
+
+            {/* Explicit affordance — the card body opens the detail sheet, which
+                was previously undiscoverable (see AUDIT N1). */}
+            <IconBtn3D
+              icon={<Icons.chevronRight size={16} color="#FFFFFF" />}
+              material={material}
+              size={30}
+              depth={3}
+              onPress={onPress}
+              accessibilityLabel={`Open ${def.name}`}
+            />
+          </View>
+
+          {/* ── Stats ── */}
+          <Well style={s.statsWell} contentStyle={s.statsRow}>
+            <View style={s.statCol}>
+              <Label size={9}>Income / sec</Label>
+              <ValueSm size={14} ink={isOwned ? 'good' : 'muted'}>
+                {isOwned ? fmt(income) : `${fmt(def.baseIncome)}/s`}
+              </ValueSm>
+            </View>
+            <View style={s.statDivider} />
+            <View style={s.statCol}>
+              <Label size={9}>
+                {buyCount === -1
+                  ? (nextMile ? `Cost ×${nextMile - count}` : 'Cost')
+                  : buyCount > 1 ? `Cost ×${buyCount}` : 'Cost'}
+              </Label>
+              <ValueSm size={14} ink={canAffordThis ? 'money' : 'muted'}>{fmt(totalCost)}</ValueSm>
+            </View>
+          </Well>
+
+          {/* ── Milestone ── */}
+          {isOwned && nextMile && (
+            <Bar3D
+              value={milePct}
+              material={material}
+              height={18}
+              label={`${count} / ${nextMile}  ·  ${mileMult}× at ${nextMile}`}
+              style={s.bar}
+            />
+          )}
+
+          {/* ── ETA when unaffordable ── */}
+          {!canAffordThis && costEta && (
+            <View style={s.etaRow}>
+              <Icons.timer size={12} color={inkOnDark.warn} />
+              <Caption size={11} ink="warn">~{costEta} to afford</Caption>
+            </View>
+          )}
+
+          {/* ── BUY ── */}
+          <View ref={buyBtnRef} collapsable={false} style={s.bar}>
+            <Btn3D
+              label={canAffordThis
+                ? (buyCount === -1 && nextMile ? `Buy ×${nextMile - count} to milestone` : `Buy${buyCount > 1 ? ` ×${buyCount}` : ''}`)
+                : 'Not enough cash'}
+              sublabel={canAffordThis
+                ? fmt(totalCost)
+                : `Need ${fmt(Math.max(0, totalCost - money))} more`}
+              material={buyCount === -1 ? 'gold' : 'blue'}
+              size="md"
+              fullWidth
+              muted={!canAffordThis}
+              glow={canAffordThis && buyCount === -1}
+              haptic="success"
+              onPress={onBuy}
+            />
+          </View>
+        </Panel>
+      </Pressable>
+    </View>
+  );
+});
+
+// ── Embeddable content (no SafeAreaView) ─────────────────────────────────────
+export function PropertiesContent() {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [buyKey,     setBuyKey]     = useState<string>('x1');
+  const buyOpt   = BUY_OPTS.find(o => o.key === buyKey) ?? BUY_OPTS[0];
+  const buyCount = buyOpt.n;
+
+  const money               = useGameStore(s => s.money);
+  const ownedProperties     = useGameStore(s => s.ownedProperties);
+  const ownedSubBusinesses  = useGameStore(s => s.ownedSubBusinesses);
+  const incomePerSecond     = useGameStore(s => s.incomePerSecond);
+  const enterprises         = useGameStore(s => s.enterprises);
+  const buyProperty         = useGameStore(s => s.buyProperty);
+  const buyPropertyMultiple = useGameStore(s => s.buyPropertyMultiple);
+  const tutorialStep        = useGameStore(s => s.tutorialStep);
+  const advanceTutorial     = useGameStore(s => s.advanceTutorial);
+  const ips = incomePerSecond();
+
+  // Coachmark refs — registered globally so CoachmarkOverlay can measure them
+  const buyBtnRef = useRef<View>(null);
+  const cardRef   = useRef<View>(null);
+  useRegisterCoachmark('buy-first-property', buyBtnRef);
+  useRegisterCoachmark('property-card', cardRef);
+
+  // Auto-advance step 1 → 2 when the first property is purchased
+  const hasAnyOwned = useMemo(
+    () => Object.values(ownedProperties).some(p => p.count > 0),
+    [ownedProperties],
+  );
+  useEffect(() => {
+    if (tutorialStep === 1 && hasAnyOwned) advanceTutorial();
+  }, [tutorialStep, hasAnyOwned, advanceTutorial]);
+
+  const totalProps = Object.values(ownedProperties).reduce((sum, p) => sum + p.count, 0);
+  const ownedTypes = Object.values(ownedProperties).filter(p => p.count > 0).length;
+  const propValue  = useMemo(() => PROPERTY_CATALOG.reduce((sum, def) => {
+    const owned = ownedProperties[def.id];
+    return sum + (owned ? def.cost * owned.count : 0);
+  }, 0), [ownedProperties]);
+  const affordable = useMemo(() => PROPERTY_CATALOG.filter(def => {
+    const owned = ownedProperties[def.id];
+    const cost  = owned ? owned.nextCost : def.cost;
+    return typeof money === 'number' ? money >= cost : (money as any).gte?.(cost) ?? false;
+  }).length, [ownedProperties, money]);
+
+  const multiCost = useCallback((id: string, n: number): number => {
+    const def       = PROPERTY_CATALOG.find(p => p.id === id)!;
+    const tierIndex = PROPERTY_CATALOG.indexOf(def);
+    const owned     = ownedProperties[id];
+    let cost  = owned ? owned.nextCost : def.cost;
+    let count = owned?.count ?? 0;
+    let total = 0;
+    for (let i = 0; i < n; i++) {
+      total += cost;
+      cost = Math.ceil(cost * getPriceMult(tierIndex, count + i));
+    }
+    return total;
+  }, [ownedProperties]);
+
+  const list = useMemo(() => PROPERTY_CATALOG.map(def => {
+    const owned   = ownedProperties[def.id];
+    const count   = owned?.count ?? 0;
+    const buyCost = owned ? owned.nextCost : def.cost;
+    const mult    = getMilestoneMultiplier(count)
+      * Math.pow(2, owned?.upgradeLevel ?? 0)
+      * (owned?.hasManager ? 2 : 1)
+      * (enterprises.includes(def.id) ? 25 : 1);
+    const income  = owned ? def.baseIncome * count * mult : 0;
+    return { def, owned, count, buyCost, income };
+  }), [ownedProperties, enterprises]);
+
+  const handleBuy = useCallback((id: string, overrideCount?: number) => {
+    const n  = overrideCount ?? buyCount;
+    const ok = n === 1 ? buyProperty(id) : buyPropertyMultiple(id, n) > 0;
+    if (ok) { haptics.success(); playSfx('success'); }
+  }, [buyCount, buyProperty, buyPropertyMultiple]);
+
+  return (
+    <View style={s.root}>
+
+      {/* ── Header ── */}
+      <View style={s.header}>
+        <Label>Real Estate</Label>
+        <T3D variant="display" size={26}>Properties</T3D>
+
+        <Tabs3D
+          tabs={BUY_OPTS.map(o => ({ key: o.key, label: o.label }))}
+          active={buyKey}
+          onChange={setBuyKey}
+          material="gold"
+          style={s.buySelector}
+        />
+
+        <Panel padding={8}>
+          <View style={s.statsStrip}>
+            <StatCell value={String(ownedTypes)}  label={`${totalProps} owned`} />
+            <StatCell value={fmtIPS(ips)}         label="Income / sec" ink="good" />
+            <StatCell value={String(affordable)}  label="Affordable" />
+            <StatCell value={fmt(propValue)}      label="Prop value" ink="money" />
+          </View>
+        </Panel>
+      </View>
+
+      {/* ── List ── */}
+      <ScrollView contentContainerStyle={s.list} showsVerticalScrollIndicator={false}>
+        <MarketEventBanner />
+
+        {list.map(({ def, owned, count, buyCost, income }, idx) => {
+          const isNextMode = buyCount === -1;
+          const cardCount  = isNextMode
+            ? (nextMilestone(count) !== null ? nextMilestone(count)! - count : 25)
+            : buyCount;
+
+          // Step 1: BUY button on the first affordable unowned card
+          const isFirstAffordable = tutorialStep === 1 && !owned
+            && (typeof money === 'number' ? money >= buyCost : (money as any).gte?.(buyCost) ?? false)
+            && list.slice(0, idx).every(x => x.owned || (typeof money === 'number' ? money < x.buyCost : (money as any).lt?.(x.buyCost) ?? false));
+          // Step 2: the first owned property card
+          const isFirstOwned = tutorialStep === 2 && !!owned
+            && list.slice(0, idx).every(x => !x.owned);
+
+          return (
+            <PropertyCard
+              key={def.id}
+              def={def} owned={owned} count={count} buyCost={buyCost} income={income}
+              money={money} ips={ips} buyCount={cardCount}
+              multiCost={cardCount > 1 ? multiCost(def.id, cardCount) : buyCost}
+              ownedSubBusinesses={ownedSubBusinesses}
+              enterprises={enterprises}
+              onPress={() => setSelectedId(def.id)}
+              onBuy={() => (isNextMode ? handleBuy(def.id, cardCount) : handleBuy(def.id))}
+              buyBtnRef={isFirstAffordable ? buyBtnRef : undefined}
+              outerRef={isFirstOwned ? cardRef : undefined}
+            />
+          );
+        })}
+
+        <View style={s.bottomPad} />
+      </ScrollView>
+
+      {/* Lazily mounted — a closed detail sheet should cost nothing. */}
+      {selectedId && (
+        <PropertyDetailModal propertyId={selectedId} onClose={() => setSelectedId(null)} />
+      )}
+    </View>
+  );
+}
+
+/** One cell of the header stats strip. */
+function StatCell({ value, label, ink = 'primary' }: { value: string; label: string; ink?: InkRole }) {
+  return (
+    <View style={s.statsCell}>
+      <ValueSm size={14} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</ValueSm>
+      <Label size={9} align="center" numberOfLines={1}>{label}</Label>
+    </View>
+  );
+}
+
+export default function PropertiesScreen() {
+  return (
+    <SafeAreaView style={s.safe} edges={['top']}>
+      <PropertiesContent />
+    </SafeAreaView>
+  );
+}
+
+// ── Styles ────────────────────────────────────────────────────────────────────
+const s = StyleSheet.create({
+  safe: { flex: 1 },
+  root: { flex: 1 },
+
+  header:      { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, gap: 8 },
+  buySelector: { marginTop: 4 },
+
+  statsStrip: { flexDirection: 'row', alignItems: 'center' },
+  statsCell:  { flex: 1, alignItems: 'center', gap: 2, paddingHorizontal: 2 },
+
+  list:      { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
+  bottomPad: { height: 32 },
+
+  // Card
+  topRow:    { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  iconImage: { width: '100%', height: '100%' },
+  nameBlock: { flex: 1, minWidth: 0, gap: 2 },
+
+  statsWell:   { marginTop: 10 },
+  statsRow:    { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 8 },
+  statCol:     { flex: 1, alignItems: 'center', gap: 2 },
+  statDivider: { width: 1.5, height: 26, backgroundColor: 'rgba(255,255,255,0.12)' },
+
+  bar:    { marginTop: 10 },
+  etaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
+});

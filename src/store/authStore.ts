@@ -1,0 +1,127 @@
+import { create }     from 'zustand';
+import { Session, User } from '@supabase/supabase-js';
+import AsyncStorage  from '@react-native-async-storage/async-storage';
+import { supabase }  from '../lib/supabase';
+
+const SUPABASE_URL         = 'https://jdufheeprissdcobwuuo.supabase.co';
+const DELETE_ACCOUNT_URL   = `${SUPABASE_URL}/functions/v1/delete-account`;
+
+// ─── helpers ──────────────────────────────────────────────────────────────────
+
+/**
+ * Wipe all local persisted state (Zustand save + Supabase auth tokens).
+ * Used by both deleteAccount and eraseLocalData so the logic is in one place.
+ */
+async function clearLocalData(): Promise<void> {
+  // Reset the LIVE in-memory store first. Rehydrating against empty storage
+  // does NOT do this — zustand's default merge is `{...current, ...undefined}`,
+  // a no-op, so the running app would keep showing whoever's progress was
+  // here right up until the process restarts. resetGameToFresh() replaces
+  // the state outright with the store's original defaults (with timestamps
+  // re-stamped to now).
+  // Dynamic import avoids the circular-dep warning at module load time.
+  try {
+    const { resetGameToFresh } = await import('./gameStore');
+    resetGameToFresh();
+  } catch { /* non-fatal — in-memory state stays until restart */ }
+  // Clear the persisted key too — resetGameToFresh's own set() call already
+  // re-persists the fresh state, but belt-and-suspenders in case that write
+  // hasn't flushed yet.
+  await AsyncStorage.removeItem('business-empire-v2').catch(() => {});
+  // Clear any onboarding / misc keys we may have written.
+  await AsyncStorage.removeItem('onboarding_done').catch(() => {});
+}
+
+// ─── store ────────────────────────────────────────────────────────────────────
+
+interface AuthState {
+  session:           Session | null;
+  user:              User | null;
+  isGuest:           boolean;
+  loading:           boolean;
+  passwordResetMode: boolean;
+  setSession:           (session: Session | null) => void;
+  setGuest:             () => void;
+  setPasswordResetMode: (v: boolean) => void;
+  signOut:              () => Promise<void>;
+  /**
+   * Authenticated path — calls the `delete-account` Edge Function (which uses
+   * the service-role key), then clears local state and signs out.
+   * Throws on network / server errors so the caller can show a toast.
+   */
+  deleteAccount:  () => Promise<void>;
+  /**
+   * Guest / local-only path — clears AsyncStorage and resets game state
+   * without touching any server.
+   */
+  eraseLocalData: () => Promise<void>;
+}
+
+export const useAuthStore = create<AuthState>((set) => ({
+  session:           null,
+  user:              null,
+  isGuest:           false,
+  loading:           true,
+  passwordResetMode: false,
+
+  setSession: (session) => set({
+    session,
+    user:              session?.user ?? null,
+    loading:           false,
+    isGuest:           false,
+    passwordResetMode: false,
+  }),
+
+  setGuest: () => set({ isGuest: true, loading: false, session: null, user: null }),
+
+  setPasswordResetMode: (v) => set({ passwordResetMode: v }),
+
+  signOut: async () => {
+    // Wipe local progress first — whatever plays next on this device (guest
+    // mode, or a different account signing up) must never inherit this
+    // session's save. Mirrors deleteAccount/eraseLocalData's ordering: clear
+    // before signOut so the sign-out doesn't race with the rehydrate.
+    await clearLocalData();
+    await supabase.auth.signOut();
+    set({ session: null, user: null, isGuest: false, loading: false, passwordResetMode: false });
+  },
+
+  deleteAccount: async () => {
+    // 1. Get the current JWT — required by the Edge Function to verify identity.
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) throw new Error('Not authenticated');
+
+    // 2. Call the Edge Function. It verifies the JWT, deletes the DB rows,
+    //    then deletes the auth user via the service-role admin API.
+    const res = await fetch(DELETE_ACCOUNT_URL, {
+      method:  'POST',
+      headers: {
+        'Authorization': `Bearer ${session.access_token}`,
+        'Content-Type':  'application/json',
+      },
+    });
+
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({})) as { error?: string };
+      throw new Error(body.error ?? `Server error (HTTP ${res.status})`);
+    }
+
+    // 3. Clear local persisted state so the next session starts fresh.
+    await clearLocalData();
+
+    // 4. Sign out the Supabase client session (clears tokens from AsyncStorage).
+    //    Do this AFTER clearLocalData so the signOut doesn't race with rehydrate.
+    await supabase.auth.signOut().catch(() => {});
+
+    // 5. Update auth store — App.tsx will react and route to AuthScreen.
+    set({ session: null, user: null, isGuest: false, loading: false, passwordResetMode: false });
+  },
+
+  eraseLocalData: async () => {
+    // Guest-only path: no server call, just wipe the device.
+    await clearLocalData();
+    // Sign out any lingering session (should be none in guest mode, but be safe).
+    await supabase.auth.signOut().catch(() => {});
+    set({ session: null, user: null, isGuest: false, loading: false, passwordResetMode: false });
+  },
+}));

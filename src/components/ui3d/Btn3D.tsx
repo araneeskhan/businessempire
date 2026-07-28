@@ -1,0 +1,181 @@
+/**
+ * Btn3D — the chunky extruded game button.
+ *
+ * Press physics: the face translates down by exactly `depth` (fast spring, no
+ * bounce), and springs back with a small overshoot on release. It never scales
+ * — scaling a bevelled shape distorts the bevel and reads as cheap.
+ */
+
+import React, { useCallback } from 'react';
+import { Pressable, View, StyleSheet, type StyleProp, type ViewStyle, type TextStyle } from 'react-native';
+import { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import { Surface3D } from './Surface3D';
+import { T3D } from './T3D';
+import {
+  resolveMaterial,
+  materials,
+  round as R,
+  depth as DEPTH,
+  strokeWidth as SW,
+  controlHeight as CH,
+  press as PRESS,
+  PRESS_DELAY_MS,
+  cast,
+  glowOf,
+  type Material,
+  type MaterialName,
+} from '../../theme/skin';
+import { haptics } from '../../theme/haptics';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
+
+export type Btn3DSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+
+export interface Btn3DProps {
+  label?: string;
+  /** Small line under the label — cost, duration, "Cuts sentence in half". */
+  sublabel?: string;
+  onPress?: () => void;
+  onLongPress?: () => void;
+  material?: MaterialName | Material;
+  size?: Btn3DSize;
+  disabled?: boolean;
+  /** Renders in the `dim` material but stays tappable (for "can't afford" UX). */
+  muted?: boolean;
+  fullWidth?: boolean;
+  /**
+   * Drop the fixed control height and let `children` size the button. Turns
+   * Btn3D into a pressable CARD — same press physics, arbitrary content.
+   */
+  block?: boolean;
+  /** Element rendered before the label — an icon, emoji <Text>, or image. */
+  icon?: React.ReactNode;
+  /** Element rendered after the label. */
+  trailing?: React.ReactNode;
+  /** Coloured outer glow — use for "ready to claim" moments only. */
+  glow?: string | boolean;
+  /** Haptic on press. Defaults to a light tap. */
+  haptic?: 'tap' | 'success' | 'error' | 'heavy' | 'none';
+  style?: StyleProp<ViewStyle>;
+  contentStyle?: StyleProp<ViewStyle>;
+  labelStyle?: StyleProp<TextStyle>;
+  children?: React.ReactNode;
+  testID?: string;
+}
+
+const SIZE_SPEC: Record<Btn3DSize, {
+  height: number; depth: number; stroke: number; radius: number;
+  padH: number; gap: number; variant: 'button' | 'buttonSm'; subSize: number;
+}> = {
+  xs: { height: CH.xs, depth: DEPTH.xs, stroke: SW.xs, radius: R.btnSm, padH: 10, gap: 5, variant: 'buttonSm', subSize: 9 },
+  sm: { height: CH.sm, depth: DEPTH.sm, stroke: SW.sm, radius: R.btnSm, padH: 14, gap: 6, variant: 'buttonSm', subSize: 10 },
+  md: { height: CH.md, depth: DEPTH.md, stroke: SW.md, radius: R.btn, padH: 18, gap: 8, variant: 'button', subSize: 11 },
+  lg: { height: CH.lg, depth: DEPTH.lg, stroke: SW.lg, radius: R.btn, padH: 22, gap: 9, variant: 'button', subSize: 12 },
+  xl: { height: CH.xl, depth: DEPTH.xl, stroke: SW.xl, radius: R.panel, padH: 26, gap: 10, variant: 'button', subSize: 13 },
+};
+
+export function Btn3D({
+  label,
+  sublabel,
+  onPress,
+  onLongPress,
+  material = 'blue',
+  size = 'md',
+  disabled = false,
+  muted = false,
+  fullWidth = false,
+  block = false,
+  icon,
+  trailing,
+  glow,
+  haptic = 'tap',
+  style,
+  contentStyle,
+  labelStyle,
+  children,
+  testID,
+}: Btn3DProps) {
+  const spec = SIZE_SPEC[size];
+  const inactive = disabled || muted;
+  const m = resolveMaterial(inactive ? materials.dim : material);
+  const reduced = useReducedMotion();
+
+  const y = useSharedValue(0);
+  const faceStyle = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+
+  const onPressIn = useCallback(() => {
+    if (disabled) return;
+    if (haptic !== 'none') haptics[haptic]?.();
+    y.value = reduced ? spec.depth : withSpring(spec.depth, PRESS.down);
+  }, [disabled, haptic, reduced, spec.depth, y]);
+
+  const onPressOut = useCallback(() => {
+    y.value = reduced ? 0 : withSpring(0, PRESS.up);
+  }, [reduced, y]);
+
+  const glowColor = glow === true ? m.face[0] : typeof glow === 'string' ? glow : null;
+
+  return (
+    <Pressable
+      testID={testID}
+      onPress={disabled ? undefined : onPress}
+      onLongPress={disabled ? undefined : onLongPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      // Defer the depress so dragging over a card in a list never triggers it.
+      unstable_pressDelay={PRESS_DELAY_MS}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      accessibilityLabel={label}
+      style={[
+        fullWidth ? s.stretch : s.shrink,
+        disabled && s.disabled,
+        style,
+      ]}
+    >
+      <Surface3D
+        material={m}
+        radius={spec.radius}
+        depth={spec.depth}
+        stroke={spec.stroke}
+        faceStyle={faceStyle}
+        style={[cast.sm, glowColor ? glowOf(glowColor, 0.6) : null]}
+        contentStyle={[
+          s.content,
+          block
+            ? { minHeight: spec.height, paddingHorizontal: spec.padH, paddingVertical: spec.gap + 4, gap: spec.gap }
+            : { height: spec.height, paddingHorizontal: spec.padH, gap: spec.gap },
+          contentStyle,
+        ]}
+      >
+        {icon}
+        {children ??
+          (label !== undefined && (
+            // Colours come from the surface Surface3D publishes — no hex here.
+            <View style={s.labels}>
+              <T3D variant={spec.variant} numberOfLines={1} style={labelStyle}>
+                {label}
+              </T3D>
+              {!!sublabel && (
+                <T3D variant="caption" size={spec.subSize} stroke={0} numberOfLines={1} style={s.sublabel}>
+                  {sublabel}
+                </T3D>
+              )}
+            </View>
+          ))}
+        {trailing}
+      </Surface3D>
+    </Pressable>
+  );
+}
+
+const s = StyleSheet.create({
+  stretch: { alignSelf: 'stretch' },
+  shrink: { alignSelf: 'flex-start' },
+  disabled: { opacity: 0.55 },
+  content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  labels: { alignItems: 'center', justifyContent: 'center' },
+  sublabel: { opacity: 0.82, marginTop: -1 },
+});
+
+export default Btn3D;

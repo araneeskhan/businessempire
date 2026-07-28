@@ -1,0 +1,146 @@
+/**
+ * SettingsRow — single row in a settings list.
+ *
+ * Right slot accepts one of four shapes:
+ *   switch   → <Switch /> (controlled, fires onToggle)
+ *   value    → read-only text (version string, email, etc.)
+ *   chevron  → ChevronRight icon (navigation rows)
+ *   none     → no right slot (label-only info rows)
+ *
+ * Always use inside <SettingsSection> for consistent group styling.
+ *
+ * Usage:
+ *   <SettingsRow
+ *     label="Haptics"
+ *     subtitle="Vibrate on button press"
+ *     rightSlot={{ type: 'switch', value: hapticsOn, onToggle: setHapticsOn }}
+ *   />
+ */
+import React from 'react';
+import { View, Switch, StyleSheet, Pressable, type ViewStyle } from 'react-native';
+import { haptics } from '../../theme/haptics';
+import { Icons, type IconName } from '../../theme/icons';
+import { Slot3D, Body, Caption, ValueSm, materialForColor, inkOnDark } from '../ui3d';
+
+// ─── types ────────────────────────────────────────────────────────────────────
+
+type RightSlotSwitch  = { type: 'switch';  value: boolean; onToggle: (v: boolean) => void };
+type RightSlotValue   = { type: 'value';   text: string };
+type RightSlotChevron = { type: 'chevron' };
+type RightSlotNone    = { type: 'none' };
+type RightSlot = RightSlotSwitch | RightSlotValue | RightSlotChevron | RightSlotNone;
+
+export interface SettingsRowProps {
+  label:       string;
+  subtitle?:   string;
+  labelColor?: string;
+  /** Disabled rows are visually dimmed and non-interactive. */
+  disabled?:   boolean;
+  rightSlot?:  RightSlot;
+  /** Only relevant when rightSlot is 'chevron' or 'none' — row becomes pressable. */
+  onPress?:    () => void;
+  style?:      ViewStyle;
+  /** Set true on the first row of a section to suppress the top separator. */
+  isFirst?:    boolean;
+  /** Optional icon shown in a medallion on the left. */
+  icon?:       IconName;
+  /** Tint for the medallion — mapped to the nearest material. */
+  iconColor?:  string;
+}
+
+const SWITCH_TRACK_TRUE  = '#3FA524';
+const SWITCH_TRACK_FALSE = 'rgba(0,0,0,0.35)';
+
+export function SettingsRow({
+  label, subtitle, labelColor, disabled,
+  rightSlot, onPress, style, isFirst, icon, iconColor,
+}: SettingsRowProps) {
+
+  const isPressable = !!(onPress || rightSlot?.type === 'chevron');
+
+  function handlePress() {
+    if (disabled) return;
+    haptics.tap();
+    onPress?.();
+  }
+
+  function handleToggle(v: boolean) {
+    if (disabled) return;
+    if (rightSlot?.type === 'switch') {
+      haptics.tap();
+      rightSlot.onToggle(v);
+    }
+  }
+
+  const Ic = icon ? Icons[icon] : null;
+
+  const inner = (
+    <View style={[s.row, !isFirst && s.separator, disabled && s.dimmed, style]}>
+      {Ic && (
+        <Slot3D
+          size={36}
+          material={materialForColor(iconColor, 'blue')}
+          icon={<Ic size={17} color="#FFFFFF" />}
+        />
+      )}
+
+      <View style={s.labelCol}>
+        <Body size={15} color={labelColor} numberOfLines={1}>{label}</Body>
+        {!!subtitle && <Caption size={12} numberOfLines={2}>{subtitle}</Caption>}
+      </View>
+
+      {rightSlot?.type === 'switch' && (
+        <Switch
+          value={rightSlot.value}
+          onValueChange={handleToggle}
+          disabled={disabled}
+          trackColor={{ false: SWITCH_TRACK_FALSE, true: SWITCH_TRACK_TRUE }}
+          thumbColor="#FFFFFF"
+          ios_backgroundColor={SWITCH_TRACK_FALSE}
+        />
+      )}
+      {rightSlot?.type === 'value' && (
+        <ValueSm size={13} ink="soft" numberOfLines={1}>{rightSlot.text}</ValueSm>
+      )}
+      {rightSlot?.type === 'chevron' && (
+        <Icons.chevronRight size={20} color={inkOnDark.muted} />
+      )}
+    </View>
+  );
+
+  if (isPressable) {
+    return (
+      <Pressable
+        onPress={handlePress}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={({ pressed }) => (pressed ? s.pressed : undefined)}
+      >
+        {inner}
+      </Pressable>
+    );
+  }
+
+  return inner;
+}
+
+// ─── styles ───────────────────────────────────────────────────────────────────
+
+const s = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    minHeight: 58,
+    gap: 12,
+  },
+  separator: {
+    borderTopWidth: StyleSheet.hairlineWidth * 2,
+    borderTopColor: 'rgba(255,255,255,0.10)',
+  },
+  dimmed:  { opacity: 0.45 },
+  pressed: { opacity: 0.7 },
+  labelCol: { flex: 1, minWidth: 0, gap: 2 },
+});

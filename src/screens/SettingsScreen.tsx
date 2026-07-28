@@ -1,0 +1,599 @@
+/**
+ * SettingsScreen — full settings screen, composed from SettingsRow/SettingsSection.
+ *
+ * Sections:
+ *   1. Audio      — Music, SFX
+ *   2. Gameplay   — Haptics, Reduced Motion, Analytics
+ *   3. Account    — email/guest status, Sign Out, Delete Account / Erase local data
+ *   4. Data       — Offline efficiency, Restore cloud save, Last synced
+ *   5. About      — App version, Privacy Policy, Terms, Rate game, Support
+ *
+ * Delete Account flow (authenticated):
+ *   Tap → ConfirmDialog 1 (warning) → ConfirmDialog 2 (danger, explicit copy)
+ *   → authStore.deleteAccount() → toasts on success/failure
+ *
+ * Erase Local Progress flow (guest):
+ *   Tap → single ConfirmDialog (danger) → authStore.eraseLocalData()
+ */
+import React, { useState, useCallback } from 'react';
+import {
+  ScrollView, StyleSheet, View, ActivityIndicator, Linking, Text
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+
+import { useGameStore, STOCK_CATALOG }  from '../store/gameStore';
+import { useAuthStore }  from '../store/authStore';
+import { D } from '../lib/num';
+import { useSyncStore, pushSave, pullSave } from '../hooks/useCloudSync';
+
+import { ConfirmDialog, useToast } from '../components/ui';
+import { GameBackground } from '../components/ui/GameBackground';
+import { SettingsRow }     from '../components/ui/SettingsRow';
+import { SettingsSection } from '../components/ui/SettingsSection';
+import { Header3D, Panel, Slot3D, Chip3D, Btn3D, Value, Caption } from '../components/ui3d';
+import { Icons } from '../theme/icons';
+import { space, semantic, accent, gold, text as T } from '../theme/tokens';
+import { haptics } from '../theme/haptics';
+import { requestNotificationPermission, cancelAllGameNotifications } from '../lib/notify';
+import { setMusicActive } from '../lib/audio';
+
+// ─── constants ────────────────────────────────────────────────────────────────
+
+const SETTINGS_ACCENT    = accent.portfolio.main;   // teal — Settings lives in Portfolio
+const OFFLINE_EFFICIENCY = 0.0125;                  // keep in sync with useOfflineEarnings.ts
+
+const PRIVACY_URL    = 'https://example.com/privacy';  // TODO: replace with real URL
+const TERMS_URL      = 'https://example.com/terms';    // TODO: replace with real URL
+const SUPPORT_EMAIL  = 'support@businessempire.game';  // TODO: replace with real email
+
+// ─── helpers ──────────────────────────────────────────────────────────────────
+
+function appVersion(): string {
+  // expo-constants must be installed (`npx expo install expo-constants`).
+  // The try/require pattern compiles without type declarations and degrades
+  // gracefully to '1.0.0' in the rare case the module isn't available.
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const C = require('expo-constants').default;
+    const v = C?.expoConfig?.version ?? '1.0.0';
+    const b = C?.expoConfig?.extra?.buildNumber;
+    return b && b !== 1 ? `${v} (${b})` : v;
+  } catch {
+    return '1.0.0';
+  }
+}
+
+function formatLastSynced(date: Date | null): string {
+  if (!date) return 'Never';
+  const diff = Math.floor((Date.now() - date.getTime()) / 1000);
+  if (diff < 60)   return 'Just now';
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+// Removed GlowBlob for casual 3D style
+// ─── screen ───────────────────────────────────────────────────────────────────
+
+interface Props {
+  onBack?: () => void;
+}
+
+export default function SettingsScreen({ onBack }: Props) {
+  const toast = useToast();
+
+  // ── game state ──
+  const xp = useGameStore(s => s.xp);
+  const dailyStreak = useGameStore(s => s.dailyStreak);
+  const lvl = Math.floor(xp / 500) + 1;
+
+  // ── preferences ──
+  const musicEnabled     = useGameStore(s => s.musicEnabled);
+  const sfxEnabled       = useGameStore(s => s.sfxEnabled);
+  const hapticsEnabled   = useGameStore(s => s.hapticsEnabled);
+  const reducedMotion          = useGameStore(s => s.reducedMotion);
+  const analyticsConsent       = useGameStore(s => s.analyticsConsent);
+  const notificationsEnabled   = useGameStore(s => s.notificationsEnabled);
+  const setMusicEnabled        = useGameStore(s => s.setMusicEnabled);
+  const setSfxEnabled          = useGameStore(s => s.setSfxEnabled);
+  const setHapticsEnabled      = useGameStore(s => s.setHapticsEnabled);
+  const setReducedMotion       = useGameStore(s => s.setReducedMotion);
+  const setAnalyticsConsent    = useGameStore(s => s.setAnalyticsConsent);
+  const setNotificationsEnabled = useGameStore(s => s.setNotificationsEnabled);
+
+  const handleNotificationsToggle = async (enabled: boolean) => {
+    if (enabled) {
+      const granted = await requestNotificationPermission();
+      if (!granted) {
+        // requestNotificationPermission already opens OS Settings if denied.
+        toast.show({ variant: 'error', title: 'Permission needed', subtitle: 'Grant notification permission in device Settings, then try again.' });
+        return;
+      }
+      setNotificationsEnabled(true);
+      toast.show({ variant: 'success', title: 'Notifications enabled' });
+    } else {
+      setNotificationsEnabled(false);
+      await cancelAllGameNotifications();
+      toast.show({ variant: 'info', title: 'Notifications disabled' });
+    }
+  };
+
+  // ── auth ──
+  const user            = useAuthStore(s => s.user);
+  const isGuest         = useAuthStore(s => s.isGuest);
+  const signOut         = useAuthStore(s => s.signOut);
+  const deleteAccount   = useAuthStore(s => s.deleteAccount);
+  const eraseLocalData  = useAuthStore(s => s.eraseLocalData);
+
+  // ── sync ──
+  const syncStatus = useSyncStore(s => s.status);
+  const lastSaved  = useSyncStore(s => s.lastSaved);
+
+  // ── dialog / loading state ──
+  const [signOutDialog,   setSignOutDialog]   = useState(false);
+  const [resetDialog,     setResetDialog]     = useState(false);
+  // Two-step deletion for authenticated users
+  const [deleteStep1,     setDeleteStep1]     = useState(false);  // "Are you sure?"
+  const [deleteStep2,     setDeleteStep2]     = useState(false);  // "This is permanent"
+  // Single-step for guests
+  const [eraseDialog,     setEraseDialog]     = useState(false);
+  const [deleting,        setDeleting]        = useState(false);
+  const [restoring,       setRestoring]       = useState(false);
+
+  // ── handlers ──
+
+  const handleResetProgress = useCallback(() => {
+    useGameStore.setState({
+      money: D(500), totalEarned: D(500), ownedProperties: {}, ownedSubBusinesses: {},
+      purchasedUpgrades: [], unlockedAchievements: [], totalUpgradesDone: 0,
+      marketEvent: null, prestigeMultiplier: 1, prestigeCount: 0, prestigeTokens: 0,
+      purchasedPrestigeUpgrades: [],
+      lastTickTime: Date.now(), pendingAchievement: null,
+      loans: [], dailyStreak: 0, lastDailyBonus: 0,
+      claimedGoalIds: [], xp: 0, reputation: 50,
+      stockPrices: Object.fromEntries(
+        STOCK_CATALOG.map(st => [st.id, { price: st.basePrice, history: Array(20).fill(st.basePrice) }])
+      ),
+      stockHoldings: {}, stockAvgCost: {}, totalStockProfit: 0,
+      enterprises: [], activeContracts: [], completedContractIds: [],
+      netWorthHistory: [], lastNetWorthSnap: 0,
+      crimeStats: { strength: 1, iq: 1, agility: 1, charisma: 1 },
+      crimeEnergy: 10, crimeMaxEnergy: 10, dirtyMoney: 0,
+      heat: 0, wantedLevel: 0, bustUntil: 0, infamy: 0,
+      totalCrimeEarnings: 0, totalDirtyEarned: 0,
+      hiredCrew: [], assignedCrew: {}, crewLastRun: {},
+      activeTraining: null, crimeTimeline: [],
+      witnessWindow: 0, witnessCount: 0,
+      bribedOfficials: [], ownedStreetGear: [], unlockedInfamyPerks: [],
+      crimeInventory: [], crimeProficiency: {}, policeIntel: {},
+      ownedFleets: {}, activeRoutes: [], unlockedRegions: [],
+      activeOperations: [],
+      completedResearch: [], activeResearch: null,
+      hiredAdvisors: [],
+      economicPhase: 'expansion' as const,
+      gameStartTime: Date.now(),
+    });
+    setResetDialog(false);
+    toast.show({ variant: 'info', title: 'Progress reset', subtitle: 'Your empire has been wiped.' });
+  }, [toast]);
+
+  const handleHapticsToggle = useCallback((v: boolean) => {
+    setHapticsEnabled(v);
+    if (v) haptics.success(); // one confirmation pulse when turning ON
+  }, [setHapticsEnabled]);
+
+  const handleSignOut = useCallback(async () => {
+    haptics.tap();
+    await signOut();
+  }, [signOut]);
+
+  // Authenticated delete: called after the user confirms the second dialog.
+  const handleDeleteAccount = useCallback(async () => {
+    setDeleteStep2(false);
+    setDeleting(true);
+    haptics.heavy();
+    try {
+      await deleteAccount();
+      // authStore.deleteAccount clears local state and sets session to null.
+      // App.tsx reacts to session === null and routes to AuthScreen.
+      haptics.success();
+      toast.show({ variant: 'success', title: 'Account deleted', subtitle: 'Your empire has been erased.' });
+    } catch (err) {
+      haptics.error();
+      const msg = err instanceof Error ? err.message : 'Unknown error';
+      toast.show({ variant: 'error', title: 'Deletion failed', subtitle: msg });
+    } finally {
+      setDeleting(false);
+    }
+  }, [deleteAccount, toast]);
+
+  // Guest erase: no server call.
+  const handleEraseLocal = useCallback(async () => {
+    setEraseDialog(false);
+    setDeleting(true);
+    haptics.heavy();
+    try {
+      await eraseLocalData();
+      haptics.success();
+      toast.show({ variant: 'success', title: 'Progress erased' });
+    } catch {
+      haptics.error();
+      toast.show({ variant: 'error', title: 'Could not erase data', subtitle: 'Please try again.' });
+    } finally {
+      setDeleting(false);
+    }
+  }, [eraseLocalData, toast]);
+
+  const handleRestoreCloud = useCallback(async () => {
+    if (!user) {
+      toast.show({ variant: 'error', title: 'Sign in required' });
+      return;
+    }
+    setRestoring(true);
+    haptics.tap();
+    const result = await pullSave(user.id);
+    setRestoring(false);
+    if (result === 'loaded') {
+      haptics.success();
+      toast.show({ variant: 'success', title: 'Cloud save restored' });
+    } else if (result === 'kept_local') {
+      toast.show({ variant: 'info', title: 'Already up to date', subtitle: 'Local save is newer than cloud.' });
+    } else {
+      toast.show({ variant: 'error', title: 'No cloud save found' });
+    }
+  }, [user, toast]);
+
+  const handleForcePush = useCallback(async () => {
+    if (!user) return;
+    haptics.tap();
+    const ok = await pushSave(user.id);
+    if (ok) {
+      haptics.success();
+      toast.show({ variant: 'success', title: 'Save uploaded' });
+    } else {
+      toast.show({ variant: 'error', title: 'Upload failed', subtitle: 'Check your connection.' });
+    }
+  }, [user, toast]);
+
+  function openLink(url: string) {
+    haptics.tap();
+    Linking.openURL(url).catch(() => {
+      toast.show({ variant: 'error', title: 'Could not open link' });
+    });
+  }
+
+  // ─── computed labels ─────────────────────────────────────────────────────────
+
+  const syncLabel = restoring ? 'Restoring…'
+    : syncStatus === 'saving'  ? 'Uploading…'
+    : 'Restore from cloud';
+
+  const deleteRowLabel    = isGuest ? 'Erase Local Progress'  : 'Delete Account';
+  const deleteRowSubtitle = isGuest
+    ? 'Remove all locally saved data from this device'
+    : 'Permanently erase your empire and account';
+
+  // ─── render ──────────────────────────────────────────────────────────────────
+
+  return (
+    <GameBackground>
+    <SafeAreaView style={s.safe} edges={['top']}>
+      <Header3D eyebrow="Game" title="Settings" onBack={onBack} />
+
+      {/* Global loading overlay while deleting */}
+      {deleting && (
+        <View style={s.loadingOverlay}>
+          <ActivityIndicator size="large" color={semantic.danger} />
+        </View>
+      )}
+
+      <ScrollView
+        style={s.scroll}
+        contentContainerStyle={s.content}
+        showsVerticalScrollIndicator={false}
+        pointerEvents={deleting ? 'none' : 'auto'}
+      >
+        {/* ── Profile Header ── */}
+        <Panel padding={14} elevation="lg" style={s.profileCard}>
+          <View style={s.profileTop}>
+            <Slot3D size={52} material="blue" icon={<Icons.user size={25} color="#FFFFFF" />} />
+            <View style={s.profileInfo}>
+              <Value size={17} numberOfLines={1}>
+                {isGuest ? 'Guest Player' : (user?.email ?? 'Unknown Player')}
+              </Value>
+              <Caption size={12}>Level {lvl} Tycoon</Caption>
+            </View>
+            <Chip3D
+              icon={<Icons.award size={13} color="#FFFFFF" />}
+              iconTone="gold"
+              value={`${dailyStreak}d`}
+              height={26}
+            />
+          </View>
+        </Panel>
+
+        {/* ── 1. Audio ── */}
+        <SettingsSection title="Audio">
+          <SettingsRow
+            isFirst
+            label="Music"
+            subtitle="Background music during gameplay"
+            icon="music"
+            iconColor={semantic.info}
+            rightSlot={{ type: 'switch', value: musicEnabled, onToggle: (v) => { setMusicEnabled(v); setMusicActive(v); } }}
+          />
+          <SettingsRow
+            label="Sound Effects"
+            subtitle="UI and action sound effects"
+            icon="radio"
+            iconColor={semantic.info}
+            rightSlot={{ type: 'switch', value: sfxEnabled, onToggle: setSfxEnabled }}
+          />
+        </SettingsSection>
+
+        {/* ── 2. Gameplay ── */}
+        <SettingsSection title="Gameplay">
+          <SettingsRow
+            isFirst
+            label="Haptic Feedback"
+            subtitle="Vibrations on button presses and events"
+            icon="watch"
+            iconColor={SETTINGS_ACCENT}
+            rightSlot={{ type: 'switch', value: hapticsEnabled, onToggle: handleHapticsToggle }}
+          />
+          <SettingsRow
+            label="Reduced Motion"
+            subtitle="Minimize animations and transitions"
+            icon="eyeOff"
+            iconColor={SETTINGS_ACCENT}
+            rightSlot={{ type: 'switch', value: reducedMotion, onToggle: setReducedMotion }}
+          />
+          <SettingsRow
+            label="Analytics"
+            subtitle="Anonymous crash reports to improve the game"
+            icon="chart"
+            iconColor={SETTINGS_ACCENT}
+            rightSlot={{ type: 'switch', value: analyticsConsent, onToggle: setAnalyticsConsent }}
+          />
+          <SettingsRow
+            label="Notifications"
+            subtitle="Alerts for offline cap, energy, research, and daily bonus"
+            icon="bell"
+            iconColor={semantic.warning}
+            rightSlot={{ type: 'switch', value: notificationsEnabled, onToggle: handleNotificationsToggle }}
+          />
+          <SettingsRow
+            label="Replay Tutorial"
+            subtitle="Re-show the new-player coachmarks"
+            icon="book"
+            iconColor={SETTINGS_ACCENT}
+            rightSlot={{ type: 'chevron' }}
+            onPress={() => {
+              useGameStore.getState().resetTutorial();
+              toast.show({ variant: 'success', title: 'Tutorial reset', subtitle: 'Head to Properties to start' });
+            }}
+          />
+        </SettingsSection>
+
+        {/* ── 3. Account ── */}
+        <SettingsSection title="Account">
+          <SettingsRow
+            isFirst
+            label={deleteRowLabel}
+            subtitle={deleteRowSubtitle}
+            labelColor={semantic.danger}
+            icon="warning"
+            iconColor={semantic.danger}
+            rightSlot={{ type: 'chevron' }}
+            disabled={deleting}
+            onPress={() => {
+              haptics.tap();
+              if (isGuest) {
+                setEraseDialog(true);
+              } else {
+                setDeleteStep1(true);
+              }
+            }}
+          />
+        </SettingsSection>
+
+        {/* ── Sign Out button (auth users only) ── */}
+        {!isGuest && (
+          <View style={{ marginBottom: space.xl, paddingHorizontal: space.base }}>
+            <Btn3D
+              label="Sign Out"
+              material="red"
+              size="md"
+              fullWidth
+              onPress={() => setSignOutDialog(true)}
+            />
+          </View>
+        )}
+
+        {/* ── 4. Data ── */}
+        <SettingsSection title="Data">
+          <SettingsRow
+            isFirst
+            label="Offline Efficiency"
+            subtitle="Income rate while the app is closed"
+            icon="savings"
+            iconColor={gold.base}
+            rightSlot={{ type: 'value', text: `${(OFFLINE_EFFICIENCY * 100).toFixed(2)}%` }}
+          />
+          <SettingsRow
+            label={syncLabel}
+            subtitle="Pull the latest save from the cloud"
+            icon="refresh"
+            iconColor={semantic.info}
+            disabled={!user || restoring || syncStatus === 'saving'}
+            rightSlot={{ type: 'chevron' }}
+            onPress={handleRestoreCloud}
+          />
+          <SettingsRow
+            label="Upload save now"
+            subtitle="Push current progress to the cloud"
+            icon="arrowUp"
+            iconColor={semantic.success}
+            disabled={!user || syncStatus === 'saving'}
+            rightSlot={{ type: 'chevron' }}
+            onPress={handleForcePush}
+          />
+          <SettingsRow
+            label="Last synced"
+            icon="clock"
+            iconColor={T.secondary}
+            rightSlot={{ type: 'value', text: formatLastSynced(lastSaved) }}
+          />
+        </SettingsSection>
+
+        {/* ── 5. About ── */}
+        <SettingsSection title="About">
+          <SettingsRow
+            isFirst
+            label="App Version"
+            icon="info"
+            iconColor={T.secondary}
+            rightSlot={{ type: 'value', text: appVersion() }}
+          />
+          <SettingsRow
+            label="Privacy Policy"
+            icon="scroll"
+            iconColor={T.secondary}
+            rightSlot={{ type: 'chevron' }}
+            onPress={() => openLink(PRIVACY_URL)}
+          />
+          <SettingsRow
+            label="Terms of Service"
+            icon="landmark"
+            iconColor={T.secondary}
+            rightSlot={{ type: 'chevron' }}
+            onPress={() => openLink(TERMS_URL)}
+          />
+          <SettingsRow
+            label="Rate this game"
+            subtitle="Enjoying Business Empire? Leave a review!"
+            icon="star"
+            iconColor={gold.base}
+            rightSlot={{ type: 'chevron' }}
+            onPress={() => {
+              // TODO (Prompt 1.5): use expo-store-review
+              haptics.tap();
+              toast.show({ variant: 'info', title: 'Rating coming soon!' });
+            }}
+          />
+          <SettingsRow
+            label="Contact Support"
+            subtitle={SUPPORT_EMAIL}
+            icon="mail"
+            iconColor={SETTINGS_ACCENT}
+            rightSlot={{ type: 'chevron' }}
+            onPress={() => openLink(`mailto:${SUPPORT_EMAIL}`)}
+          />
+        </SettingsSection>
+
+        {/* ── 6. Danger Zone ── */}
+        <SettingsSection 
+          title="Danger Zone" 
+          style={{ marginBottom: space.xxl }}
+          cardStyle={{ 
+            backgroundColor: semantic.negative + '18', 
+            borderColor: semantic.negative + '50',
+            borderWidth: 1.5 
+          }}
+        >
+          <SettingsRow
+            isFirst
+            label="Reset All Progress"
+            subtitle="Wipes all money, properties, research, crew, and achievements"
+            labelColor={semantic.danger}
+            icon="warning"
+            iconColor={semantic.danger}
+            rightSlot={{ type: 'chevron' }}
+            onPress={() => { haptics.tap(); setResetDialog(true); }}
+            style={{ backgroundColor: 'transparent' }}
+          />
+        </SettingsSection>
+
+        <View style={{ height: space.xxl }} />
+      </ScrollView>
+
+      {/* ── Reset Progress dialog ── */}
+      <ConfirmDialog
+        visible={resetDialog}
+        variant="danger"
+        title="Reset All Progress?"
+        description="This wipes everything — money, properties, crew, research, fleet, crime stats, and all achievements. Cannot be undone."
+        confirmLabel="Reset Everything"
+        onConfirm={handleResetProgress}
+        onCancel={() => setResetDialog(false)}
+      />
+
+      {/* ── Sign Out dialog ── */}
+      <ConfirmDialog
+        visible={signOutDialog}
+        variant="warning"
+        title="Sign Out?"
+        description="Your progress is saved to the cloud. You can sign back in anytime."
+        confirmLabel="Sign Out"
+        onConfirm={() => { setSignOutDialog(false); handleSignOut(); }}
+        onCancel={() => setSignOutDialog(false)}
+      />
+
+      {/* ── Delete Account — step 1: initial warning ── */}
+      <ConfirmDialog
+        visible={deleteStep1}
+        variant="warning"
+        title="Delete your account?"
+        description="This will permanently erase your empire, all save data, and your account. There is no way to recover it."
+        confirmLabel="Continue"
+        cancelLabel="Cancel"
+        onConfirm={() => { setDeleteStep1(false); setDeleteStep2(true); }}
+        onCancel={() => setDeleteStep1(false)}
+      />
+
+      {/* ── Delete Account — step 2: final danger confirm ── */}
+      <ConfirmDialog
+        visible={deleteStep2}
+        variant="danger"
+        title="Are you absolutely sure?"
+        description={"This permanently deletes your empire and account.\n\nThis cannot be undone."}
+        confirmLabel="Delete Forever"
+        cancelLabel="Go Back"
+        onConfirm={handleDeleteAccount}
+        onCancel={() => setDeleteStep2(false)}
+      />
+
+      {/* ── Guest: Erase local progress ── */}
+      <ConfirmDialog
+        visible={eraseDialog}
+        variant="danger"
+        title="Erase all progress?"
+        description="This removes all locally saved game data from this device. You will start from scratch."
+        confirmLabel="Erase"
+        onConfirm={handleEraseLocal}
+        onCancel={() => setEraseDialog(false)}
+      />
+    </SafeAreaView>
+    </GameBackground>
+  );
+}
+
+// ─── styles ───────────────────────────────────────────────────────────────────
+
+const s = StyleSheet.create({
+  safe:   { flex: 1 },
+  scroll: { flex: 1 },
+  content: { paddingTop: 12, paddingHorizontal: 12 },
+
+  loadingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 100,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(6,12,24,0.62)',
+  },
+
+  profileCard: { marginBottom: 20 },
+  profileTop:  { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  profileInfo: { flex: 1, minWidth: 0, gap: 2 },
+});
