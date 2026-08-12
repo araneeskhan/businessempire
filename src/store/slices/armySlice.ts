@@ -1,0 +1,1072 @@
+import type { StateCreator } from 'zustand';
+import { Decimal, D, toNumberSafe } from '../../lib/num';
+import {
+  TROOP_BY_ID, TROOP_CATALOG, COMBAT_CLASSES,
+  trainingCost, trainingDurationSec,
+  type TroopClassId, type CombatClassId,
+} from '../../data/troops';
+import {
+  resolveBattle, resolveEspionage, emptyComposition, compositionTotal,
+  compositionPower, rngForBattle, NO_MODS,
+  type ArmyComposition, type BattleResult, type SideMods, type IntelTier,
+} from '../../data/combat';
+import {
+  resolveSupplyWindow, admitCasualties, elapsedSeconds,
+} from '../../data/armyTick';
+import { isShielded as isShielded_, shieldUntil as shieldUntil_ } from '../../data/shield';
+import {
+  RESEARCH_BY_ID, researchCost, researchDuration, researchSupplies,
+  researchTargetTotal, effectiveMaxBatch, BRANCH_GATE,
+} from '../../data/militaryResearch';
+import {
+  barracksAt, hospitalAt, nextBarracks, nextHospital, unlockedTroops,
+  treatmentCost, treatmentDurationSec,
+  MAX_BARRACKS_LEVEL, MAX_HOSPITAL_LEVEL,
+} from '../../data/facilities';
+import {
+  WARLORD_BY_ID, WARLORD_CATALOG, warlordLootPool, deriveGhostArmy,
+  type GhostSource,
+} from '../../data/warlords';
+import {
+  suppliesPerSec as _suppliesPerSecCached,
+  armyUpkeepPerSec as _armyUpkeepPerSecCached,
+  armyPower as _armyPowerCached,
+} from '../derived';
+import type { GameState } from '../types';
+
+// ── Balance constants ───────────────────────────────────────────────────────
+// Structural limits now come from the facility tier (facilities.ts); research
+// adds on top. Nothing is hard-coded here any more.
+
+/** Fraction of on-hand cash / dirty money an attacker can take. */
+export const LOOT_PCT_MONEY = 0.25;
+export const LOOT_PCT_DIRTY = 0.40;
+
+/** Flat supply cost to send an army out at all — stops raid-spam. */
+export const MARCH_SUPPLY_COST_PER_UNIT = 0.5;
+
+/** Healing one wounded unit. */
+export const HEAL_MONEY_PER_UNIT    = 400;
+export const HEAL_SUPPLIES_PER_UNIT = 4;
+export const HEAL_SEC_PER_UNIT      = 3;
+export const HEAL_MIN_SEC           = 60;
+export const HEAL_MAX_SEC           = 20 * 60;
+
+/** Spy mission cost + duration. */
+export const SPY_INFLUENCE_PER_UNIT = 3;
+export const SPY_MISSION_SEC        = 6 * 60;
+export const INTEL_TTL_MS           = 30 * 60 * 1000;
+
+/** How often an NPC warlord may come knocking, and how likely it is. */
+export const RAID_CHECK_SEC   = 15 * 60;
+export const RAID_CHANCE      = 0.28;
+
+/**
+ * Ceiling on a single tick's supply window, matching MAX_OFFLINE_SECONDS in
+ * useOfflineEarnings. Without it the army would resolve the full elapsed gap
+ * while income only ever resolves an hour of it — returning after a week would
+ * pay out a week of supplies against an hour of everything else.
+ */
+export const ARMY_TICK_CAP_SEC = 3600;
+
+/** Raid rolls granted for an offline gap, however long it was. */
+export const OFFLINE_RAID_ROLLS = 7;
+
+export const MAX_BATTLE_REPORTS = 30;
+
+// ── Types ───────────────────────────────────────────────────────────────────
+export interface TrainingBatch { classId: TroopClassId; count: number; completesAt: number; }
+export interface HealingBatch  { classId: CombatClassId; count: number; readyAt: number; }
+export interface SpyMission    {
+  targetId: string; targetName: string; spies: number; returnsAt: number;
+  /** Snapshotted at launch for ghost targets — a ghost army is deterministic
+   *  from these three fields, and the tick that resolves the mission (maybe
+   *  hours later, maybe after an app restart) has no other way to re-derive
+   *  it: nothing else on the mission record carries net worth or prestige. */
+  ghost?: GhostSource;
+}
+
+export interface ActiveMarch {
+  targetId: string;
+  targetName: string;
+  targetKind: 'npc' | 'ghost';
+  army: ArmyComposition;
+  returnsAt: number;
+  /** Loot pool snapshotted at launch, so the payout can't shift mid-march. */
+  lootPool: number;
+}
+
+export interface IntelDossier {
+  tier: IntelTier;
+  targetName: string;
+  army?: ArmyComposition;
+  power?: number;
+  cash?: number;
+  vault?: number;
+  armyAway?: boolean;
+  expiresAt: number;
+}
+
+export interface BattleReport {
+  id: string;
+  kind: 'attack' | 'defense' | 'spy';
+  t: number;
+  read: boolean;
+  targetName: string;
+  victory: boolean;
+  /** Cash gained (attack) or lost (defense). */
+  amount: number;
+  ownLosses: ArmyComposition;
+  enemyLosses: ArmyComposition;
+  /** Survivors on each side — lets the report show Sent/Lost/Survived symmetrically. */
+  ownSurvivors: ArmyComposition;
+  enemySurvivors: ArmyComposition;
+  wounded: number;
+  /**
+   * Survived the fight but found no free bed. Reported separately from the dead
+   * because it is the one casualty figure the player can do something about —
+   * it means "upgrade the hospital", and folding it into losses hides that.
+   */
+  bledOut?: number;
+  /** Espionage-only. */
+  intelTier?: IntelTier;
+  spiesLost?: number;
+  summary: string;
+  events: string[];
+}
+
+export interface OfflineArmyReport {
+  gapSeconds: number;
+  trainedTroops: number;
+  healedTroops: number;
+  marchesResolved: number;
+  raidsSuffered: number;
+  looted: number;
+  lostToRaids: number;
+  bledOut: number;
+  deserted: number;
+}
+
+/** A military research project currently in the lab. One at a time. */
+export interface ActiveMilitaryResearch {
+  id: string;
+  /** The level being researched (i.e. current level + 1). */
+  level: number;
+  completesAt: number;
+}
+
+/** A facility upgrade in progress. Buildings cost real time now, same as everything else. */
+export interface ActiveFacilityUpgrade {
+  /** The level this upgrade completes INTO (current level + 1). */
+  toLevel: number;
+  completesAt: number;
+}
+
+export interface ArmySlice {
+  troops: Record<TroopClassId, number>;
+  trainingQueue: TrainingBatch[];
+  supplies: number;
+  lastSupplyTick: number;
+  hospital: Record<CombatClassId, number>;
+  activeHealing: HealingBatch[];
+  activeMarch: ActiveMarch | null;
+  spyMissions: SpyMission[];
+  intelDossiers: Record<string, IntelDossier>;
+  battleReports: BattleReport[];
+  targetCooldowns: Record<string, number>;
+  totalBattlesWon: number;
+  totalBattlesLost: number;
+  totalLooted: number;
+  troopsLostTotal: number;
+  lastArmyRaidCheck: number;
+  offlineArmyReport: OfflineArmyReport | null;
+
+  /**
+   * New-player shield. `false` until the player's own attack breaks it —
+   * PERMANENTLY, even if the 72h window (anchored on `gameStartTime`) hasn't
+   * elapsed yet. Deliberately outside the prestige reset list: it is tied to
+   * account age, not run count, exactly like `gameStartTime` itself.
+   */
+  armyShieldBroken: boolean;
+
+  /**
+   * One-time welcome banner on first Army visit. The onboarding tutorial
+   * (CoachmarkOverlay) ends at step 9 previewing Crime unlocking at Lv 10 —
+   * it never mentions Army or Legal at all, so a Lv 15 player landed on a
+   * 4-section hub (Barracks/Hospital/War Room/Research) plus Heroes with zero
+   * introduction. Deliberately a plain persisted flag rather than another
+   * CoachmarkOverlay step: that engine spotlights elements INSIDE a tutorial
+   * sequence assumed to run once at game start, not a level-gated tab that
+   * may be opened for the first time hours or days later.
+   */
+  armyIntroSeen: boolean;
+
+  // ── Facilities & research ────────────────────────────────────────────────
+  barracksLevel: number;
+  hospitalLevel: number;
+  /** Queued facility upgrades — buildings cost real time now, like everything else. */
+  activeBarracksUpgrade: ActiveFacilityUpgrade | null;
+  activeHospitalUpgrade: ActiveFacilityUpgrade | null;
+  militaryResearchLevels: Record<string, number>;
+  activeMilitaryResearch: ActiveMilitaryResearch | null;
+
+  // Memoised in derived.ts — these walk the full property/fleet/troop catalogs.
+  suppliesPerSec: () => number;
+  armyUpkeepPerSec: () => number;
+  armyPower: () => number;
+
+  // Cheap, computed from facility tier + research — not memoised
+  /** Max troops in a SINGLE training batch — never a cap on the roster. */
+  maxBatchSize: () => number;
+  hospitalCapacity: () => number;
+  suppliesCap: () => number;
+  queueSlots: () => number;
+  trainSpeedMult: () => number;
+  healSpeedMult: () => number;
+  isTroopUnlocked: (classId: TroopClassId) => boolean;
+  troopsInBarracks: () => number;
+  garrison: () => ArmyComposition;
+  ownSideMods: (defending: boolean) => SideMods;
+  /** Whether an incoming NPC raid is currently suppressed by the shield. */
+  isShielded: () => boolean;
+  /** Epoch ms the shield lapses, or null if permanently broken. Pushed to
+   *  Supabase so OTHER players' clients can exclude this account as a ghost
+   *  target while it's up — see useCloudSync.ts. */
+  shieldUntil: () => number | null;
+
+  trainTroops: (classId: TroopClassId, count: number) => boolean;
+  cancelTraining: (index: number) => boolean;
+  dismissTroops: (classId: TroopClassId, count: number) => boolean;
+  launchAttack: (targetId: string, kind: 'npc' | 'ghost', army: ArmyComposition, ghost?: GhostSource) => boolean;
+  healTroops: (classId: CombatClassId, count: number) => boolean;
+  launchSpyMission: (targetId: string, spies: number, kind: 'npc' | 'ghost', ghost?: GhostSource) => boolean;
+  /** Starts a queued upgrade — money is paid up front, the level lands when the tick sees it's due. */
+  upgradeBarracks: () => boolean;
+  upgradeHospital: () => boolean;
+  /** No refund, matching cancelMilitaryResearch — the money and the time are both gone. */
+  cancelBarracksUpgrade: () => boolean;
+  cancelHospitalUpgrade: () => boolean;
+  startMilitaryResearch: (id: string) => boolean;
+  cancelMilitaryResearch: () => boolean;
+  tickArmy: () => void;
+  processOfflineArmy: (gapSeconds: number) => void;
+  clearOfflineArmyReport: () => void;
+  markReportsRead: () => void;
+  dismissArmyIntro: () => void;
+}
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+const emptyTroops = (): Record<TroopClassId, number> =>
+  ({ infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0 });
+
+const emptyHospital = (): Record<CombatClassId, number> =>
+  ({ infantry: 0, ranged: 0, raider: 0, guard: 0 });
+
+function makeReportId(): string {
+  return `br_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** Combat-class subset of the troop pool, as an ArmyComposition. */
+function combatOnly(troops: Record<TroopClassId, number>): ArmyComposition {
+  const out = emptyComposition();
+  for (const id of COMBAT_CLASSES) out[id] = troops[id] ?? 0;
+  return out;
+}
+
+/**
+ * Treatment is priced PER CLASS, off that class's own training cost — a Warden
+ * is worth more to save than an Enforcer, and a flat per-head rate made saving
+ * cheap units strictly better value than saving expensive ones. Both now live
+ * in facilities.ts beside the tier curves; these are thin re-exports so call
+ * sites don't need to know which file the arithmetic lives in.
+ */
+export const healingCost = treatmentCost;
+export const healingDurationSec = treatmentDurationSec;
+
+export function marchSupplyCost(army: ArmyComposition): number {
+  return Math.ceil(compositionTotal(army) * MARCH_SUPPLY_COST_PER_UNIT);
+}
+
+export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set, get) => ({
+  troops: emptyTroops(),
+  trainingQueue: [],
+  supplies: 0,
+  lastSupplyTick: Date.now(),
+  hospital: emptyHospital(),
+  activeHealing: [],
+  activeMarch: null,
+  spyMissions: [],
+  intelDossiers: {},
+  battleReports: [],
+  targetCooldowns: {},
+  totalBattlesWon: 0,
+  totalBattlesLost: 0,
+  totalLooted: 0,
+  troopsLostTotal: 0,
+  lastArmyRaidCheck: Date.now(),
+  offlineArmyReport: null,
+  armyShieldBroken: false,
+  armyIntroSeen: false,
+
+  barracksLevel: 1,
+  hospitalLevel: 1,
+  activeBarracksUpgrade: null,
+  activeHospitalUpgrade: null,
+  militaryResearchLevels: {},
+  activeMilitaryResearch: null,
+
+  suppliesPerSec:   () => _suppliesPerSecCached(get()),
+  armyUpkeepPerSec: () => _armyUpkeepPerSecCached(get()),
+  armyPower:        () => _armyPowerCached(get()),
+
+  // ── Capacities ────────────────────────────────────────────────────────────
+  // Facility tier sets the structural floor; research either adds on top of it
+  // (most targets) or, for the batch cap specifically, OVERRIDES it if higher
+  // (see effectiveMaxBatch's own doc — Mass Training Doctrine is a ceiling
+  // override, not a stacking bonus).
+  maxBatchSize: () => {
+    const s = get();
+    return effectiveMaxBatch(barracksAt(s.barracksLevel).maxBatchSize, s.militaryResearchLevels);
+  },
+
+  hospitalCapacity: () => {
+    const s = get();
+    return Math.floor(
+      hospitalAt(s.hospitalLevel).bedCapacity
+      + researchTargetTotal(s.militaryResearchLevels, 'reviveCapacity'),
+    );
+  },
+
+  suppliesCap: () => {
+    const s = get();
+    const base = barracksAt(s.barracksLevel).supplyCap;
+    return Math.floor(base * (1 + researchTargetTotal(s.militaryResearchLevels, 'supplies')));
+  },
+
+  queueSlots: () => barracksAt(get().barracksLevel).queueSlots,
+
+  /** Combined barracks tier + Accelerated Training. Lower = faster. */
+  trainSpeedMult: () => {
+    const s = get();
+    const fromResearch = researchTargetTotal(s.militaryResearchLevels, 'trainSpeed');
+    return Math.max(0.15, barracksAt(s.barracksLevel).trainTimeMult * (1 - Math.min(0.8, fromResearch)));
+  },
+
+  /** Combined hospital tier + Field Medicine. Lower = faster. */
+  healSpeedMult: () => {
+    const s = get();
+    const fromResearch = researchTargetTotal(s.militaryResearchLevels, 'reviveSpeed');
+    return Math.max(0.15, hospitalAt(s.hospitalLevel).recoverTimeMult * (1 - Math.min(0.8, fromResearch)));
+  },
+
+  isTroopUnlocked: (classId) => unlockedTroops(get().barracksLevel).includes(classId),
+
+  troopsInBarracks: () => {
+    const s = get();
+    return TROOP_CATALOG.reduce((sum, def) => sum + (s.troops[def.id] ?? 0), 0);
+  },
+
+  /** Troops actually at home — the ones defending if a raid lands right now. */
+  garrison: () => {
+    const s = get();
+    return combatOnly(s.troops);
+  },
+
+  isShielded: () => {
+    const s = get();
+    return isShielded_(s.gameStartTime, s.armyShieldBroken, Date.now());
+  },
+
+  shieldUntil: () => {
+    const s = get();
+    return shieldUntil_(s.gameStartTime, s.armyShieldBroken);
+  },
+
+  ownSideMods: (defending) => {
+    const s = get();
+    const lv = s.militaryResearchLevels;
+    // Active heroes' Attack/Defense/Health stats convert to the same kind of
+    // additive percentage bonus military research produces, and stack with it
+    // — see heroAttackBonus/heroDefenseBonus/heroHealthBonus in heroes.ts.
+    return {
+      attackMult:  1 + researchTargetTotal(lv, 'attack')  + s.heroAttackBonus(),
+      healthMult:  1 + researchTargetTotal(lv, 'health')  + s.heroHealthBonus(),
+      // Fortification (and hero Defense) help everywhere, but the garrison
+      // bonus only applies at home.
+      defenseMult: 1 + (researchTargetTotal(lv, 'defense') + s.heroDefenseBonus()) * (defending ? 1.5 : 1),
+      // No research targets SPD — it stays a pure class stat, so initiative and
+      // evasion can't be bought. Forced March acts on march time, not on this.
+      speedMult:   1,
+      rangeMult:   1 + researchTargetTotal(lv, 'range'),
+    };
+  },
+
+  // ── Training ──────────────────────────────────────────────────────────────
+  trainTroops: (classId, count) => {
+    const s = get();
+    const def = TROOP_BY_ID[classId];
+    if (!def || count <= 0) return false;
+    if (!s.isTroopUnlocked(classId)) return false;
+    // Every concurrent batch needs its own slot — that's what the barracks tier buys.
+    if (s.trainingQueue.length >= s.queueSlots()) return false;
+
+    // The cap applies to THIS batch alone, independent of anything else queued
+    // or already in the roster — there is no total-army limit. Run more
+    // batches (more queue slots, or the same slot again once it frees) to
+    // keep growing beyond whatever a single batch can hold.
+    if (count > s.maxBatchSize()) return false;
+
+    const cost = trainingCost(classId, count);
+    if (s.money.lt(cost.money)) return false;
+    if (s.supplies < cost.supplies) return false;
+
+    const durationSec = trainingDurationSec(classId, count, s.trainSpeedMult());
+    set(st => ({
+      money: st.money.subtract(cost.money),
+      supplies: st.supplies - cost.supplies,
+      trainingQueue: [
+        ...st.trainingQueue,
+        { classId, count, completesAt: Date.now() + durationSec * 1000 },
+      ],
+    }));
+    get()._logTx('army_train', `Training ${count}× ${def.name}`, -cost.money);
+    return true;
+  },
+
+  /** Refunds half the money and all remaining supplies — cancelling isn't free. */
+  cancelTraining: (index) => {
+    const s = get();
+    const batch = s.trainingQueue[index];
+    if (!batch) return false;
+    const cost = trainingCost(batch.classId, batch.count);
+    set(st => ({
+      money: st.money.add(Math.floor(cost.money * 0.5)),
+      supplies: Math.min(st.suppliesCap(), st.supplies + cost.supplies),
+      trainingQueue: st.trainingQueue.filter((_, i) => i !== index),
+    }));
+    return true;
+  },
+
+  dismissTroops: (classId, count) => {
+    const s = get();
+    const have = s.troops[classId] ?? 0;
+    const n = Math.min(have, Math.max(0, Math.floor(count)));
+    if (n <= 0) return false;
+    set(st => ({ troops: { ...st.troops, [classId]: (st.troops[classId] ?? 0) - n } }));
+    return true;
+  },
+
+  // ── Attacking ─────────────────────────────────────────────────────────────
+  launchAttack: (targetId, kind, army, ghost) => {
+    const s = get();
+    if (s.activeMarch) return false;
+    if ((s.targetCooldowns[targetId] ?? 0) > Date.now()) return false;
+
+    const total = compositionTotal(army);
+    if (total <= 0) return false;
+
+    // Can't send troops you don't have.
+    for (const id of COMBAT_CLASSES) {
+      if ((army[id] ?? 0) > (s.troops[id] ?? 0)) return false;
+    }
+
+    const supplyCost = marchSupplyCost(army);
+    if (s.supplies < supplyCost) return false;
+
+    let targetName: string;
+    let lootPool: number;
+    let marchSec: number;
+
+    if (kind === 'npc') {
+      const def = WARLORD_BY_ID[targetId];
+      if (!def) return false;
+      targetName = def.name;
+      lootPool = warlordLootPool(def, toNumberSafe(s.totalEarned));
+      marchSec = def.marchSec;
+    } else {
+      if (!ghost) return false;
+      const g = deriveGhostArmy(ghost);
+      targetName = g.username;
+      lootPool = g.lootPool;
+      marchSec = g.marchSec;
+    }
+
+    // Forced March shortens the round trip. Its curve is asymptotic (capped at
+    // 0.45), so this can never reach zero and no extra clamp is needed here.
+    const speedBonus = 1 - researchTargetTotal(s.militaryResearchLevels, 'marchSpeed');
+    const returnsAt = Date.now() + Math.round(marchSec * 2 * speedBonus * 1000);
+
+    const remaining = { ...s.troops };
+    for (const id of COMBAT_CLASSES) remaining[id] = (remaining[id] ?? 0) - (army[id] ?? 0);
+
+    set(st => ({
+      troops: remaining,
+      supplies: st.supplies - supplyCost,
+      activeMarch: { targetId, targetName, targetKind: kind, army, returnsAt, lootPool },
+      // Launching an attack of your own breaks the new-player shield
+      // permanently — immunity while raiding freely would turn the grace
+      // window into risk-free farming instead of "still learning the game".
+      // Espionage does NOT break it: it's a separate, non-combat action that
+      // never risks the player's own garrison or loots anyone.
+      armyShieldBroken: true,
+    }));
+    return true;
+  },
+
+  // ── Espionage ─────────────────────────────────────────────────────────────
+  launchSpyMission: (targetId, spies, kind, ghost) => {
+    const s = get();
+    const n = Math.min(s.troops.spy ?? 0, Math.max(0, Math.floor(spies)));
+    if (n <= 0) return false;
+    if (s.spyMissions.some(m => m.targetId === targetId)) return false;
+
+    const influenceCost = n * SPY_INFLUENCE_PER_UNIT;
+    if (s.influence < influenceCost) return false;
+
+    let targetName: string;
+    if (kind === 'npc') {
+      const def = WARLORD_BY_ID[targetId];
+      if (!def) return false;
+      targetName = def.name;
+    } else {
+      if (!ghost) return false;
+      targetName = ghost.username;
+    }
+
+    set(st => ({
+      troops: { ...st.troops, spy: (st.troops.spy ?? 0) - n },
+      influence: st.influence - influenceCost,
+      spyMissions: [
+        ...st.spyMissions,
+        {
+          targetId, targetName, spies: n, returnsAt: Date.now() + SPY_MISSION_SEC * 1000,
+          ghost: kind === 'ghost' ? ghost : undefined,
+        },
+      ],
+    }));
+    return true;
+  },
+
+  // ── Hospital ──────────────────────────────────────────────────────────────
+  healTroops: (classId, count) => {
+    const s = get();
+    const wounded = s.hospital[classId] ?? 0;
+    const n = Math.min(wounded, Math.max(0, Math.floor(count)));
+    if (n <= 0) return false;
+
+    const cost = treatmentCost(classId, n);
+    if (s.money.lt(cost.money) || s.supplies < cost.supplies) return false;
+
+    const durationSec = treatmentDurationSec(classId, n, s.healSpeedMult());
+
+    set(st => ({
+      money: st.money.subtract(cost.money),
+      supplies: st.supplies - cost.supplies,
+      hospital: { ...st.hospital, [classId]: (st.hospital[classId] ?? 0) - n },
+      activeHealing: [
+        ...st.activeHealing,
+        { classId, count: n, readyAt: Date.now() + durationSec * 1000 },
+      ],
+    }));
+    get()._logTx('army_heal', `Treating ${n}× ${TROOP_BY_ID[classId].name}`, -cost.money);
+    return true;
+  },
+
+  // ── Facility upgrades ─────────────────────────────────────────────────────
+  // Money AND real time, exactly like training/healing/research — there is no
+  // instant-and-free axis of army progression any more. Money is paid up
+  // front when the upgrade is QUEUED; the level itself lands when tickArmy
+  // sees `completesAt` has passed.
+  upgradeBarracks: () => {
+    const s = get();
+    if (s.activeBarracksUpgrade) return false;          // one upgrade at a time
+    const next = nextBarracks(s.barracksLevel);
+    if (!next) return false;
+    if (s.money.lt(next.upgradeCost)) return false;
+    set(st => ({
+      money: st.money.subtract(next.upgradeCost),
+      activeBarracksUpgrade: { toLevel: st.barracksLevel + 1, completesAt: Date.now() + next.upgradeSec * 1000 },
+    }));
+    get()._logTx('barracks', `Barracks → ${next.name} (queued)`, -next.upgradeCost);
+    return true;
+  },
+
+  upgradeHospital: () => {
+    const s = get();
+    if (s.activeHospitalUpgrade) return false;
+    const next = nextHospital(s.hospitalLevel);
+    if (!next) return false;
+    if (s.money.lt(next.upgradeCost)) return false;
+    set(st => ({
+      money: st.money.subtract(next.upgradeCost),
+      activeHospitalUpgrade: { toLevel: st.hospitalLevel + 1, completesAt: Date.now() + next.upgradeSec * 1000 },
+    }));
+    get()._logTx('hospital', `Hospital → ${next.name} (queued)`, -next.upgradeCost);
+    return true;
+  },
+
+  /** No refund — matches cancelMilitaryResearch. The money and the time are both gone. */
+  cancelBarracksUpgrade: () => {
+    if (!get().activeBarracksUpgrade) return false;
+    set({ activeBarracksUpgrade: null });
+    return true;
+  },
+
+  cancelHospitalUpgrade: () => {
+    if (!get().activeHospitalUpgrade) return false;
+    set({ activeHospitalUpgrade: null });
+    return true;
+  },
+
+  // ── Military research ─────────────────────────────────────────────────────
+  // Costs money AND real time, and only one project runs at a time. That
+  // scarcity is the point — it forces a choice between combat, logistics and
+  // medical instead of letting the player buy the whole tree in one pass.
+  startMilitaryResearch: (id) => {
+    const s = get();
+    const def = RESEARCH_BY_ID[id];
+    if (!def) return false;
+    if (s.activeMilitaryResearch) return false;         // lab is busy
+
+    // Branch gates keep the buildings interlocked: you cannot research medical
+    // doctrine before you have a barracks capable of fielding the casualties.
+    if (s.barracksLevel < BRANCH_GATE[def.branch]) return false;
+
+    const level = s.militaryResearchLevels[id] ?? 0;
+    // Most nodes are infinite; a 'table' node like Mass Training Doctrine has
+    // a real ceiling (table.length − 1) — nothing to compute past its last entry.
+    if (def.maxLevel !== undefined && level >= def.maxLevel) return false;
+
+    const cost = researchCost(def, level);
+    const supplyCost = researchSupplies(def, level);
+    if (s.money.lt(cost)) return false;
+    if (s.supplies < supplyCost) return false;
+
+    const durationSec = researchDuration(def, level);
+    set(st => ({
+      money: st.money.subtract(cost),
+      supplies: st.supplies - supplyCost,
+      activeMilitaryResearch: {
+        id, level: level + 1, completesAt: Date.now() + durationSec * 1000,
+      },
+    }));
+    get()._logTx('mil_research', `${def.name} Lv ${level + 1}`, -cost);
+    return true;
+  },
+
+  /** Aborts the running project. The money is gone — matches HQ research. */
+  cancelMilitaryResearch: () => {
+    if (!get().activeMilitaryResearch) return false;
+    set({ activeMilitaryResearch: null });
+    return true;
+  },
+
+  // ── Tick ──────────────────────────────────────────────────────────────────
+  tickArmy: () => {
+    const s = get();
+    const now = Date.now();
+
+    const updates: Partial<GameState> = {};
+    let troops = { ...s.troops };
+    let hospital = { ...s.hospital };
+    let supplies = s.supplies;
+    let moneyDelta = 0;
+    let dirtyDelta = 0;
+    let deserted = 0;
+    let troopsChanged = false;
+    let hospitalChanged = false;
+    const newReports: BattleReport[] = [];
+
+    // ── 0. Research and facility upgrades first ─────────────────────────────
+    //
+    // Order matters and is load-bearing. If a project finishes inside the same
+    // window as a training batch, the batch must only get the faster rate for
+    // the part of the window AFTER completion — resolving research last would
+    // retroactively speed up work that already happened. Research and facility
+    // levels are therefore step 0, before anything below reads them.
+    //
+    // ⚠️ This only actually helps for values computed from the LOCAL
+    // `researchLevels`/`barracksLevel`/`hospitalLevel` variables below, not for
+    // anything read via a store selector (`s.hospitalCapacity()` etc.) — a
+    // selector calls `get()` internally, which still returns the state from
+    // BEFORE this tick's `set(updates)` runs at the very end. That's why bed
+    // capacity is computed inline here from the local `hospitalLevel` instead
+    // of calling `s.hospitalCapacity()`.
+    if (s.activeMilitaryResearch && now >= s.activeMilitaryResearch.completesAt) {
+      const { id, level } = s.activeMilitaryResearch;
+      updates.militaryResearchLevels = { ...s.militaryResearchLevels, [id]: level };
+      updates.activeMilitaryResearch = null;
+    }
+    const researchLevels = updates.militaryResearchLevels ?? s.militaryResearchLevels;
+
+    let barracksLevel = s.barracksLevel;
+    if (s.activeBarracksUpgrade && now >= s.activeBarracksUpgrade.completesAt) {
+      barracksLevel = s.activeBarracksUpgrade.toLevel;
+      updates.barracksLevel = barracksLevel;
+      updates.activeBarracksUpgrade = null;
+    }
+    let hospitalLevel = s.hospitalLevel;
+    if (s.activeHospitalUpgrade && now >= s.activeHospitalUpgrade.completesAt) {
+      hospitalLevel = s.activeHospitalUpgrade.toLevel;
+      updates.hospitalLevel = hospitalLevel;
+      updates.activeHospitalUpgrade = null;
+    }
+
+    /**
+     * Beds free RIGHT NOW, recomputed at each admission rather than captured
+     * once. A single tick can land a march and an incoming raid together; if
+     * both read the same stale figure they'd each fill the last bed. Computed
+     * from the LOCAL hospitalLevel/researchLevels (not the hospitalCapacity()
+     * selector) so a hospital upgrade completing this very tick is reflected
+     * immediately rather than one tick late.
+     */
+    const bedCap = Math.floor(
+      hospitalAt(hospitalLevel).bedCapacity + researchTargetTotal(researchLevels, 'reviveCapacity'),
+    );
+    const freeBeds = () =>
+      Math.max(0, bedCap - COMBAT_CLASSES.reduce((sum, id) => sum + (hospital[id] ?? 0), 0));
+
+    // ── 1. Supplies: production, upkeep, and starvation ────────────────────
+    //
+    // Closed-form (see data/armyTick.ts) — the same call handles a 1-second
+    // tick and a 1-hour foreground catch-up, so there is no separate offline
+    // code path that could drift from this one.
+    const elapsedSec = elapsedSeconds(s.lastSupplyTick, now, ARMY_TICK_CAP_SEC);
+    if (elapsedSec > 0) {
+      // suppliesCap uses the LOCAL barracksLevel (not the suppliesCap()
+      // selector) for the same reason bedCap does above — a barracks upgrade
+      // completing this tick must widen the stockpile immediately.
+      const suppliesCapNow = Math.floor(
+        barracksAt(barracksLevel).supplyCap * (1 + researchTargetTotal(researchLevels, 'supplies')),
+      );
+      const outcome = resolveSupplyWindow({
+        troops,
+        supplies,
+        suppliesCap: suppliesCapNow,
+        productionPerSec: s.suppliesPerSec(),
+        upkeepMult: 1 - researchTargetTotal(researchLevels, 'upkeep'),
+      }, elapsedSec);
+
+      supplies = outcome.supplies;
+      if (outcome.deserted > 0) {
+        troops = outcome.troops;
+        troopsChanged = true;
+        deserted += outcome.deserted;
+      }
+    }
+    // Re-anchor unconditionally, even when elapsedSec was 0 — a device clock
+    // that jumped backwards must not leave a future anchor sitting in the save
+    // that silently swallows the next hour of real play.
+    updates.lastSupplyTick = now;
+
+    // ── 2. Training completions ────────────────────────────────────────────
+    const stillTraining: TrainingBatch[] = [];
+    for (const batch of s.trainingQueue) {
+      if (now < batch.completesAt) { stillTraining.push(batch); continue; }
+      troops[batch.classId] = (troops[batch.classId] ?? 0) + batch.count;
+      troopsChanged = true;
+    }
+    if (stillTraining.length !== s.trainingQueue.length) updates.trainingQueue = stillTraining;
+
+    // ── 3. Healing completions ─────────────────────────────────────────────
+    // Straight back to the roster — there is no bunk capacity to wait on.
+    const stillHealing: HealingBatch[] = [];
+    for (const batch of s.activeHealing) {
+      if (now < batch.readyAt) { stillHealing.push(batch); continue; }
+      troops[batch.classId] = (troops[batch.classId] ?? 0) + batch.count;
+      troopsChanged = true;
+    }
+    if (stillHealing.length !== s.activeHealing.length) updates.activeHealing = stillHealing;
+
+    // ── 4. March return ────────────────────────────────────────────────────
+    if (s.activeMarch && now >= s.activeMarch.returnsAt) {
+      const march = s.activeMarch;
+      const defenderArmy = march.targetKind === 'npc'
+        ? WARLORD_BY_ID[march.targetId]?.army ?? emptyComposition()
+        : (s.intelDossiers[march.targetId]?.army ?? emptyComposition());
+
+      // Seeded from the march itself, so this battle resolves identically no
+      // matter when the tick that lands it happens to run — and so a stored
+      // report can be replayed to the same outcome.
+      const battleId = `atk:${march.targetId}:${march.returnsAt}`;
+      const result = resolveBattle(
+        march.army, s.ownSideMods(false), defenderArmy, NO_MODS, rngForBattle(battleId),
+      );
+      const victory = result.outcome === 'attacker_win';
+      const loot = victory
+        ? Math.floor(Math.min(march.lootPool * result.marginOfVictory, result.lootCapacity))
+        : 0;
+
+      // Survivors come home; the fallen face the survive → find-a-bed → bleed-out
+      // sequence in admitCasualties().
+      for (const id of COMBAT_CLASSES) {
+        troops[id] = (troops[id] ?? 0) + result.attackerSurvivors[id];
+      }
+      const admission = admitCasualties({
+        losses: result.attackerLosses,
+        hospitalLevel,
+        triageBonus: researchTargetTotal(researchLevels, 'survival'),
+        evacChance: researchTargetTotal(researchLevels, 'evacChance'),
+        freeBeds: freeBeds(),
+      }, rngForBattle(`${battleId}:med`));
+
+      let wounded = 0;
+      for (const id of COMBAT_CLASSES) {
+        const hurt = admission.wounded[id];
+        if (hurt > 0) { hospital[id] = (hospital[id] ?? 0) + hurt; wounded += hurt; hospitalChanged = true; }
+      }
+      troopsChanged = true;
+      moneyDelta += loot;
+
+      newReports.push({
+        id: makeReportId(), kind: 'attack', t: now, read: false,
+        targetName: march.targetName,
+        victory, amount: loot,
+        ownLosses: result.attackerLosses,
+        enemyLosses: result.defenderLosses,
+        ownSurvivors: result.attackerSurvivors,
+        enemySurvivors: result.defenderSurvivors,
+        wounded,
+        bledOut: admission.bledOut,
+        summary: victory
+          ? `Victory at ${march.targetName} — hauled back $${loot.toLocaleString()}.`
+          : `Your force was broken at ${march.targetName}.`,
+        events: result.rounds.flatMap(r => r.events),
+      });
+
+      const cooldownSec = march.targetKind === 'npc'
+        ? WARLORD_BY_ID[march.targetId]?.cooldownSec ?? 1800
+        : 2700;
+
+      updates.activeMarch = null;
+      updates.targetCooldowns = { ...s.targetCooldowns, [march.targetId]: now + cooldownSec * 1000 };
+      updates.totalBattlesWon  = s.totalBattlesWon + (victory ? 1 : 0);
+      updates.totalBattlesLost = s.totalBattlesLost + (victory ? 0 : 1);
+      updates.totalLooted = s.totalLooted + loot;
+      updates.troopsLostTotal = s.troopsLostTotal + compositionTotal(result.attackerLosses);
+    }
+
+    // ── 5. Spy missions ────────────────────────────────────────────────────
+    // Ghosts resolve from the GhostSource snapshotted at launch (see the
+    // SpyMission.ghost comment) — deriveGhostArmy is deterministic, so this
+    // reproduces exactly the army the player saw when they sent the team,
+    // even if it resolves hours later or after an app restart.
+    const stillSpying: SpyMission[] = [];
+    let dossiers = s.intelDossiers;
+    for (const mission of s.spyMissions) {
+      if (now < mission.returnsAt) { stillSpying.push(mission); continue; }
+
+      const isNpc = !mission.targetId.startsWith('ghost:');
+      const npcDef = isNpc ? WARLORD_BY_ID[mission.targetId] : undefined;
+      const ghostDef = !isNpc && mission.ghost ? deriveGhostArmy(mission.ghost) : undefined;
+      const defSpies = npcDef?.spies ?? ghostDef?.spies ?? 0;
+      const tradecraft = (s.militaryResearchLevels.spy_tradecraft ?? 0);
+      // Seeded on the mission itself — like a march, this makes a mission
+      // replayable and immune to resolving differently depending on which
+      // tick happens to be the one that lands it.
+      const esp = resolveEspionage(
+        mission.spies, tradecraft, defSpies, 0,
+        rngForBattle(`spy:${mission.targetId}:${mission.returnsAt}`),
+      );
+
+      const returned = mission.spies - esp.atkSpiesLost;
+      if (returned > 0) { troops.spy = (troops.spy ?? 0) + returned; troopsChanged = true; }
+
+      if (esp.success) {
+        const army  = npcDef?.army ?? ghostDef?.army;
+        const power = npcDef ? compositionPower(npcDef.army) : ghostDef?.power;
+        const cash  = npcDef
+          ? warlordLootPool(npcDef, toNumberSafe(s.totalEarned))
+          : ghostDef?.lootPool;
+        dossiers = {
+          ...dossiers,
+          [mission.targetId]: {
+            tier: esp.intelTier,
+            targetName: mission.targetName,
+            army: esp.intelTier >= 2 ? army : undefined,
+            power,
+            cash: esp.intelTier >= 1 ? cash : undefined,
+            armyAway: esp.intelTier >= 3 ? false : undefined,
+            expiresAt: now + INTEL_TTL_MS,
+          },
+        };
+      }
+
+      newReports.push({
+        id: makeReportId(), kind: 'spy', t: now, read: false,
+        targetName: mission.targetName,
+        victory: esp.success, amount: 0,
+        ownLosses: emptyComposition(), enemyLosses: emptyComposition(),
+        ownSurvivors: emptyComposition(), enemySurvivors: emptyComposition(),
+        wounded: 0,
+        intelTier: esp.intelTier,
+        spiesLost: esp.atkSpiesLost,
+        summary: esp.success
+          ? `Operatives returned from ${mission.targetName} with tier-${esp.intelTier} intel.`
+          : `The run on ${mission.targetName} was blown. ${esp.atkSpiesLost} operative(s) lost.`,
+        events: [],
+      });
+    }
+    if (stillSpying.length !== s.spyMissions.length) updates.spyMissions = stillSpying;
+    if (dossiers !== s.intelDossiers) updates.intelDossiers = dossiers;
+
+    // ── 6. Incoming raid ───────────────────────────────────────────────────
+    // The window still advances while shielded — lastArmyRaidCheck updates
+    // either way — so the instant the shield lapses there isn't a backlog of
+    // missed windows all rolling at once. Only the roll itself is suppressed.
+    if (now - s.lastArmyRaidCheck >= RAID_CHECK_SEC * 1000) {
+      updates.lastArmyRaidCheck = now;
+      const garrison = combatOnly(troops);
+      const hasArmy = compositionTotal(garrison) > 0 || s.activeMarch != null;
+      const shielded = s.isShielded();
+
+      // Seeded on the raid WINDOW, so the same raid check always produces the
+      // same raid — replaying a tick can't reroll a loss into a win.
+      const raidRng = rngForBattle(`raid:${Math.floor(now / (RAID_CHECK_SEC * 1000))}`);
+
+      if (!shielded && hasArmy && raidRng() < RAID_CHANCE) {
+        // Attackers scale to the player's own strength so this stays a threat
+        // without ever being unlosable-by-design.
+        const ownPower = compositionPower(garrison);
+        const candidates = WARLORD_CATALOG.filter(w => compositionPower(w.army) <= Math.max(500, ownPower * 1.3));
+        const raider = candidates.length > 0
+          ? candidates[Math.floor(raidRng() * candidates.length)]
+          : WARLORD_CATALOG[0];
+
+        const result = resolveBattle(raider.army, NO_MODS, garrison, get().ownSideMods(true), raidRng);
+        const defended = result.outcome === 'defender_win';
+
+        let stolen = 0;
+        if (!defended) {
+          const cashPool = toNumberSafe(s.money) * LOOT_PCT_MONEY + s.dirtyMoney * LOOT_PCT_DIRTY;
+          stolen = Math.floor(Math.min(cashPool * result.marginOfVictory, result.lootCapacity));
+          const fromDirty = Math.min(s.dirtyMoney, Math.floor(stolen * 0.4));
+          dirtyDelta -= fromDirty;
+          moneyDelta -= (stolen - fromDirty);
+        }
+
+        for (const id of COMBAT_CLASSES) troops[id] = result.defenderSurvivors[id];
+
+        const admission = admitCasualties({
+          losses: result.defenderLosses,
+          hospitalLevel,
+          triageBonus: researchTargetTotal(researchLevels, 'survival'),
+          evacChance: researchTargetTotal(researchLevels, 'evacChance'),
+          freeBeds: freeBeds(),
+        }, raidRng);
+
+        let wounded = 0;
+        for (const id of COMBAT_CLASSES) {
+          const hurt = admission.wounded[id];
+          if (hurt > 0) { hospital[id] = (hospital[id] ?? 0) + hurt; wounded += hurt; hospitalChanged = true; }
+        }
+        troopsChanged = true;
+
+        newReports.push({
+          id: makeReportId(), kind: 'defense', t: now, read: false,
+          targetName: raider.name,
+          victory: defended, amount: stolen,
+          ownLosses: result.defenderLosses,
+          enemyLosses: result.attackerLosses,
+          ownSurvivors: result.defenderSurvivors,
+          enemySurvivors: result.attackerSurvivors,
+          wounded,
+          bledOut: admission.bledOut,
+          summary: defended
+            ? `${raider.name} hit your holdings and were driven off.`
+            : `${raider.name} broke through and took $${stolen.toLocaleString()}. Your vault was untouched.`,
+          events: result.rounds.flatMap(r => r.events),
+        });
+
+        updates.totalBattlesWon  = (updates.totalBattlesWon  ?? s.totalBattlesWon)  + (defended ? 1 : 0);
+        updates.totalBattlesLost = (updates.totalBattlesLost ?? s.totalBattlesLost) + (defended ? 0 : 1);
+        updates.troopsLostTotal  = (updates.troopsLostTotal  ?? s.troopsLostTotal)
+                                 + compositionTotal(result.defenderLosses);
+      }
+    }
+
+    // ── 7. Commit ──────────────────────────────────────────────────────────
+    //
+    // No overflow truncation here any more. Bed capacity is enforced at the
+    // moment of admission (admitCasualties), where the overflow can be counted
+    // and reported as `bledOut`. Silently trimming the ward afterwards deleted
+    // troops the player was never told about, and made the hospital's most
+    // important stat — survival — impossible to feel.
+    if (troopsChanged)   updates.troops = troops;
+    if (hospitalChanged) updates.hospital = hospital;
+    if (supplies !== s.supplies) updates.supplies = supplies;
+    if (newReports.length > 0) {
+      updates.battleReports = [...newReports, ...s.battleReports].slice(0, MAX_BATTLE_REPORTS);
+    }
+
+    if (moneyDelta !== 0) {
+      updates.money = Decimal.max(D(0), s.money.add(moneyDelta));
+      if (moneyDelta > 0) updates.totalEarned = s.totalEarned.add(moneyDelta);
+    }
+    if (dirtyDelta !== 0) updates.dirtyMoney = Math.max(0, s.dirtyMoney + dirtyDelta);
+
+    if (Object.keys(updates).length > 0) set(updates as Partial<GameState>);
+  },
+
+  /**
+   * Offline catch-up.
+   *
+   * There is deliberately NO separate offline simulation: supply accrual and
+   * starvation are closed-form inside tickArmy(), so one call with a stale
+   * `lastSupplyTick` resolves the whole gap exactly. All this adds is the raid
+   * rolls, which are discrete events rather than a rate — one roll per raid
+   * window, bounded, so a month away is not a hundred battles.
+   *
+   * It measures before/after rather than threading counters through the tick,
+   * which keeps tickArmy() free of any knowledge that "offline" is a concept.
+   */
+  processOfflineArmy: (gapSeconds) => {
+    if (gapSeconds < 60) return;
+    const before = get();
+    const troopsBefore  = TROOP_CATALOG.reduce((sum, d) => sum + (before.troops[d.id] ?? 0), 0);
+    const woundedBefore = COMBAT_CLASSES.reduce((sum, id) => sum + (before.hospital[id] ?? 0), 0);
+    const moneyBefore   = toNumberSafe(before.money);
+    const lootedBefore  = before.totalLooted;
+    const reportsBefore = before.battleReports.length;
+
+    // The first call resolves the entire supply/training/healing gap in closed
+    // form. Subsequent passes exist only to roll for raids.
+    get().tickArmy();
+
+    const raidWindows = Math.min(
+      OFFLINE_RAID_ROLLS,
+      Math.max(0, Math.floor(gapSeconds / RAID_CHECK_SEC) - 1),
+    );
+    for (let i = 0; i < raidWindows; i++) {
+      set(st => ({ lastArmyRaidCheck: st.lastArmyRaidCheck - RAID_CHECK_SEC * 1000 }));
+      get().tickArmy();
+    }
+
+    const after = get();
+    const troopsAfter  = TROOP_CATALOG.reduce((sum, d) => sum + (after.troops[d.id] ?? 0), 0);
+    const woundedAfter = COMBAT_CLASSES.reduce((sum, id) => sum + (after.hospital[id] ?? 0), 0);
+    const fresh = after.battleReports.slice(0, Math.max(0, after.battleReports.length - reportsBefore));
+
+    set({
+      offlineArmyReport: {
+        gapSeconds,
+        trainedTroops:   Math.max(0, troopsAfter - troopsBefore),
+        healedTroops:    Math.max(0, woundedBefore - woundedAfter),
+        marchesResolved: fresh.filter(r => r.kind === 'attack').length,
+        raidsSuffered:   fresh.filter(r => r.kind === 'defense').length,
+        looted:          Math.max(0, after.totalLooted - lootedBefore),
+        lostToRaids:     Math.max(0, moneyBefore - toNumberSafe(after.money)),
+        bledOut:         fresh.reduce((sum, r) => sum + (r.bledOut ?? 0), 0),
+        deserted:        Math.max(0, troopsBefore - troopsAfter),
+      },
+    });
+  },
+
+  clearOfflineArmyReport: () => set({ offlineArmyReport: null }),
+
+  markReportsRead: () => set(s => ({
+    battleReports: s.battleReports.map(r => (r.read ? r : { ...r, read: true })),
+  })),
+
+  dismissArmyIntro: () => set({ armyIntroSeen: true }),
+});

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { View, StyleSheet, ScrollView, Pressable, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,14 +8,22 @@ import {
   ECONOMIC_PHASES, OPERATION_CATALOG,
   getMilestoneMultiplier, getMaintenanceRate,
   PREMIUM_MEGA_TIERS, PREMIUM_HIGH_TIERS,
-  CONTRACT_CATALOG, VENTURE_CATALOG, LOAN_TIERS,
+  VENTURE_CATALOG, LOAN_TIERS,
 } from '../store/gameStore';
+import { contractProgress } from '../data/contracts';
+import { contractMetrics } from '../store/slices/mergersContractsSlice';
 import { CHALLENGE_POOL } from '../data/challenges';
+import { describeCeoEffect, type CeoOutcome } from '../data/ceoEvents';
 import { PowerCardWidget } from '../components/PowerCardModal';
 import { ProfileModal, AvatarCircle } from '../components/ProfileModal';
-import { getAvatar } from '../data/avatars';
+import { DailySpinModal } from '../components/DailySpinModal';
 import SettingsScreen from './SettingsScreen';
 import { MarketEventBanner } from '../components/MarketEventBanner';
+import { EmpireCity } from '../components/city';
+import { NemesisCard } from '../components/NemesisCard';
+import { SeasonCard } from '../components/SeasonCard';
+import { NotificationsPanel, useNotifBadge } from '../components/NotificationsPanel';
+import type { NotifTab } from '../data/notifications';
 import {
   accent, semantic, gold, text as T,
   fmt, fmtIPS, fmtTime, fmtMult,
@@ -24,13 +32,15 @@ import { haptics } from '../theme/haptics';
 import { Icons, type IconName } from '../theme/icons';
 import { EmojiIcon } from '../components/ui';
 import {
-  Panel, Well, Btn3D, IconBtn3D, Bar3D, Chip3D, Slot3D, Modal3D,
+  Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Modal3D,
   T3D, Title, Value, ValueSm, Body, BodyBold, Caption, Label,
   materials, inkOnDark, inkOnLight,
   type MaterialName, type InkRole,
 } from '../components/ui3d';
 import { useSkinThemeName, toggleSkinTheme } from '../theme/skinTheme';
 import { ALL_GOALS, getGoalProgress } from '../data/goals';
+import { goalProgressState } from '../store/goalSelector';
+import { empireName } from '../utils/playerName';
 
 // ─── helpers (logic unchanged) ────────────────────────────────────────────────
 
@@ -100,6 +110,7 @@ export default function DashboardScreen() {
   const incomePerSecond          = useGameStore(s => s.incomePerSecond);
   const maintenanceCostPerSecond = useGameStore(s => s.maintenanceCostPerSecond);
   const netWorth           = useGameStore(s => s.netWorth);
+  const netWorthParts      = useGameStore(s => s.netWorthParts);
   const stockPortfolioValue= useGameStore(s => s.stockPortfolioValue);
   const stockPrices        = useGameStore(s => s.stockPrices);
   const enterprises        = useGameStore(s => s.enterprises);
@@ -117,8 +128,16 @@ export default function DashboardScreen() {
   const loans              = useGameStore(s => s.loans);
   const claimDailyBonus    = useGameStore(s => s.claimDailyBonus);
   const isDailyBonusReady  = useGameStore(s => s.isDailyBonusReady);
+  const isDailySpinReady   = useGameStore(s => s.isDailySpinReady);
   const activeCeoEvent     = useGameStore(s => s.activeCeoEvent);
   const respondToCeoEvent  = useGameStore(s => s.respondToCeoEvent);
+  // Bottom-tab screens stay MOUNTED when you navigate away, and a React Native
+  // <Modal> portals to the root — it is not inside the container the navigator
+  // hides. So a Dashboard modal opened by the global game loop would paint over
+  // whichever tab you were actually on (verified: it landed on top of Army's
+  // own intro modal). The CEO event is a forced choice with no dismiss, so it
+  // trapped the player in a Dashboard decision from an unrelated screen.
+  const isFocused          = useIsFocused();
   const activeAuction      = useGameStore(s => s.activeAuction);
   const activeSurges       = useGameStore(s => s.activeSurges);
   const empireNamee        = useGameStore(s => s.empireNamee);
@@ -153,12 +172,14 @@ export default function DashboardScreen() {
   // ── UI state ───────────────────────────────────────────────────────────────
   const navigation = useNavigation<any>();
   const [profileOpen,    setProfileOpen]    = useState(false);
+  const [spinModalOpen,  setSpinModalOpen]  = useState(false);
   const [settingsOpen,   setSettingsOpen]   = useState(false);
   const [ceoEventOpen,   setCeoEventOpen]   = useState(false);
   const [notifPanelOpen, setNotifPanelOpen] = useState(false);
-  const [dismissedNotifs, setDismissedNotifs] = useState<Set<string>>(new Set());
+  // Polled, not derived from this render — see useNotifBadge.
+  const notifCount = useNotifBadge();
 
-  const goTab = useCallback((tab: string) => {
+  const goTab = useCallback((tab: NotifTab) => {
     setNotifPanelOpen(false);
     navigation.navigate(tab);
   }, [navigation]);
@@ -167,6 +188,11 @@ export default function DashboardScreen() {
   useEffect(() => {
     if (activeCeoEvent) setCeoEventOpen(true);
   }, [activeCeoEvent?.id]);
+
+  // The daily spin PRESENTS itself once a day — but that popup is sequenced in
+  // App.tsx alongside offline earnings, the daily bonus and the cloud nudge,
+  // not here. See the queue there for why. This screen keeps only the manual
+  // entry point: the SPIN button on the Daily Spin card below.
 
   // XP bar animation now lives inside <Bar3D>, which springs its own fill and
   // already honours the reduced-motion preference.
@@ -188,9 +214,28 @@ export default function DashboardScreen() {
   const phaseDef  = ECONOMIC_PHASES[economicPhase];
   const heroMoney = fmtHero(numMoney);
 
-  const cashPct  = numNw > 0 ? Math.round((numMoney / numNw) * 100) : 100;
-  const propPct  = numNw > 0 ? Math.round(((numNw - numMoney - numSpv) / numNw) * 100) : 0;
-  const stockPct = numNw > 0 ? Math.round((numSpv / numNw) * 100) : 0;
+  /**
+   * Allocation pills read the SAME named buckets netWorth() is summed from.
+   * "Props" used to be computed as the remainder (netWorth − cash − stocks),
+   * so once netWorth started counting the legal vault and the fleet, both were
+   * silently labelled property value — banking $12M with zero properties
+   * rendered "Props 100%" directly above a "Properties: 0" tile.
+   *
+   * Vault and Fleet only earn a pill when non-zero, so a player who uses
+   * neither still sees the familiar three.
+   */
+  const nwParts  = netWorthParts();
+  const pctOf    = (v: number) => (numNw > 0 ? Math.round((v / numNw) * 100) : 0);
+  const allocations = [
+    { label: 'Cash',   value: nwParts.cash,       color: materials.blue.face[0],   always: true },
+    { label: 'Props',  value: nwParts.properties, color: materials.green.face[0],  always: true },
+    { label: 'Stocks', value: nwParts.stocks,     color: materials.gold.face[0],   always: true },
+    { label: 'Vault',  value: nwParts.vault,      color: materials.teal.face[0],   always: false },
+    { label: 'Fleet',  value: nwParts.fleet,      color: materials.orange.face[0], always: false },
+  ].filter(a => a.always || a.value > 0)
+   // A brand-new player holds only their starting cash — show "Cash 100%"
+   // rather than three zeroes.
+   .map(a => ({ ...a, pct: numNw > 0 ? pctOf(a.value) : a.label === 'Cash' ? 100 : 0 }));
 
   const nextMs = MILESTONES.find(m => numMoney < m) ?? MILESTONES[MILESTONES.length - 1];
   const prevMs = MILESTONES[MILESTONES.indexOf(nextMs) - 1] ?? 0;
@@ -203,6 +248,7 @@ export default function DashboardScreen() {
 
   const repColor   = reputation >= 70 ? semantic.positive : reputation >= 40 ? semantic.warning : semantic.negative;
   const dailyReady = isDailyBonusReady();
+  const spinReady  = isDailySpinReady();
 
   const ownedCatalogIdxs = Object.keys(ownedProperties)
     .filter(id => (ownedProperties[id]?.count ?? 0) > 0)
@@ -241,15 +287,9 @@ export default function DashboardScreen() {
     return { ...s, change };
   }).filter(Boolean).sort((a, b) => Math.abs(b!.change) - Math.abs(a!.change)).slice(0, 4) as any[];
 
-  const progressState = {
-    totalEarned: typeof totalEarned === 'number' ? totalEarned : (totalEarned as any).toNumber?.() ?? 0,
-    incomePerSecond: numIps,
-    propertyCount: totalProps, subCount: Object.keys(ownedSubBusinesses).length,
-    upgradeCount: 0,
-    netWorth: numNw,
-    stockProfit: typeof totalStockProfit === 'number' ? totalStockProfit : (totalStockProfit as any).toNumber?.() ?? 0,
-    stockValue: numSpv,
-  };
+  // One shared builder, so a new goal type reaches every surface at once —
+  // see store/goalSelector.ts.
+  const progressState = goalProgressState(useGameStore.getState());
   const activeGoals = ALL_GOALS
     .filter(g => !claimedGoalIds.includes(g.id))
     .map(g => ({ ...g, progress: getGoalProgress(g, progressState) }))
@@ -260,329 +300,12 @@ export default function DashboardScreen() {
   const auctionIsUrgent   = auctionRemaining < 30_000;
   const auctionNPCLeading = activeAuction?.bidLeader === 'npc';
 
-  // ── Notification items for the bell panel ─────────────────────────────────
-  interface NotifItem { id: string; icon: keyof typeof Icons; iconColor: string; title: string; body: string; action: () => void }
-  const notifItems: NotifItem[] = [];
-
-  if (dailyReady) {
-    notifItems.push({
-      id: 'daily',
-      icon: 'sparkles',
-      iconColor: gold.base,
-      title: 'Daily Bonus Ready',
-      body: `Day ${dailyStreak + 1} reward is waiting — claim it now!`,
-      action: () => { setNotifPanelOpen(false); claimDailyBonus(); },
-    });
-  }
-
-  const researchDone = activeResearch && activeResearch.completesAt <= now;
-  if (researchDone) {
-    notifItems.push({
-      id: 'research',
-      icon: 'research',
-      iconColor: accent.hq.main,
-      title: 'Research Complete',
-      body: 'Your research has finished. Collect it in HQ → R&D.',
-      action: () => goTab('HQ'),
-    });
-  }
-
-  if (liveSurges.length > 0) {
-    notifItems.push({
-      id: 'surge',
-      icon: 'income',
-      iconColor: semantic.warning,
-      title: `${fmtMult(surgeMult)} Income Surge Active`,
-      body: `Expires in ${fmtTime(surgeExpiry - now)}`,
-      action: () => goTab('Dashboard'),
-    });
-  }
-
-  if (activeAuction && auctionNPCLeading) {
-    notifItems.push({
-      id: 'auction',
-      icon: 'crown',
-      iconColor: gold.base,
-      title: 'Outbid at Auction',
-      body: `An NPC is winning "${activeAuction.name}". ${fmtTime(auctionRemaining)} left.`,
-      action: () => goTab('Empire'),
-    });
-  }
-
-  if (blackMarketDeals.length > 0) {
-    notifItems.push({
-      id: 'blackmarket',
-      icon: 'danger',
-      iconColor: semantic.danger,
-      title: 'Black Market Deals',
-      body: `${blackMarketDeals.length} deal${blackMarketDeals.length > 1 ? 's' : ''} available on the black market`,
-      action: () => goTab('Empire'),
-    });
-  }
-
-  if (activeCeoEvent) {
-    notifItems.push({
-      id: 'ceo',
-      icon: 'briefcase',
-      iconColor: accent.portfolio.main,
-      title: 'CEO Decision Required',
-      body: activeCeoEvent.title,
-      action: () => { setNotifPanelOpen(false); setCeoEventOpen(true); },
-    });
-  }
-
-  // ── Legal notifications ────────────────────────────────────────────────────
-  if (auditActive) {
-    notifItems.push({
-      id: 'audit',
-      icon: 'locked',
-      iconColor: semantic.danger,
-      title: 'Accounts Under Audit',
-      body: `Vault frozen. Resolves in ${fmtTime(Math.max(0, auditEndsAt - now))}.`,
-      action: () => goTab('Legal'),
-    });
-  } else if (taxBillAmount > 0 && now > taxDueAt) {
-    notifItems.push({
-      id: 'tax_overdue',
-      icon: 'warning',
-      iconColor: semantic.danger,
-      title: 'Tax Payment Overdue',
-      body: `${fmt(taxBillAmount)} overdue — penalties accumulating.`,
-      action: () => goTab('Legal'),
-    });
-  } else if (taxBillAmount > 0 && (taxDueAt - now) < 4 * 60 * 60 * 1000) {
-    notifItems.push({
-      id: 'tax_due_soon',
-      icon: 'warning',
-      iconColor: semantic.warning,
-      title: 'Tax Due Soon',
-      body: `${fmt(taxBillAmount)} due in ${fmtTime(taxDueAt - now)}.`,
-      action: () => goTab('Legal'),
-    });
-  }
-  if (suspicionPoints >= 70 && !auditActive) {
-    notifItems.push({
-      id: 'suspicion_high',
-      icon: 'heat',
-      iconColor: semantic.danger,
-      title: 'High Government Suspicion',
-      body: `Suspicion at ${Math.round(suspicionPoints)}%. Audit risk critical.`,
-      action: () => goTab('Legal'),
-    });
-  }
-  if (govTrust < 20 && !auditActive) {
-    notifItems.push({
-      id: 'trust_low',
-      icon: 'incomeDown',
-      iconColor: semantic.danger,
-      title: 'Trust Score Critical',
-      body: `Trust at ${govTrust}/100. Tax surcharges active.`,
-      action: () => goTab('Legal'),
-    });
-  }
-  const latestLegalAlert = legalAlerts.find(n => !n.read && n.type !== 'tax_paid' && n.type !== 'vault_interest');
-  if (latestLegalAlert && !auditActive) {
-    notifItems.push({
-      id: `legal_${latestLegalAlert.id}`,
-      icon: 'resilience',
-      iconColor: semantic.warning,
-      title: latestLegalAlert.title,
-      body: latestLegalAlert.body,
-      action: () => goTab('Legal'),
-    });
-  }
-
-  // ── Contracts expiring ───────────────────────────────────────────────────────
-  const expiringSoonContracts = activeContracts.filter(c => {
-    const def = CONTRACT_CATALOG.find(x => x.id === c.contractId);
-    if (!def) return false;
-    const expiresAt = c.acceptedAt + def.durationMs;
-    return expiresAt - now < 30 * 60_000 && expiresAt > now;
-  });
-  if (expiringSoonContracts.length > 0) {
-    const def = CONTRACT_CATALOG.find(x => x.id === expiringSoonContracts[0].contractId);
-    const expiresAt = expiringSoonContracts[0].acceptedAt + (def?.durationMs ?? 0);
-    notifItems.push({
-      id: 'contracts_expiring',
-      icon: 'briefcase',
-      iconColor: semantic.warning,
-      title: `${expiringSoonContracts.length} Contract${expiringSoonContracts.length > 1 ? 's' : ''} Expiring Soon`,
-      body: `"${def?.name ?? 'Contract'}" expires in ${fmtTime(expiresAt - now)}.`,
-      action: () => goTab('Empire'),
-    });
-  }
-
-  // ── Ventures ─────────────────────────────────────────────────────────────────
-  const completedVentures = activeVentures.filter(v => {
-    const def = VENTURE_CATALOG.find(x => x.id === v.ventureId);
-    if (!def) return false;
-    return v.investedAt + def.durationHours * 3_600_000 <= now;
-  });
-  if (completedVentures.length > 0) {
-    notifItems.push({
-      id: 'ventures_done',
-      icon: 'chart',
-      iconColor: semantic.positive,
-      title: `${completedVentures.length} Venture${completedVentures.length > 1 ? 's' : ''} Complete`,
-      body: `Collect your returns in Empire → Ventures.`,
-      action: () => goTab('Empire'),
-    });
-  }
-
-  // ── Operations ───────────────────────────────────────────────────────────────
-  const completedOps = activeOperations.filter(op => op.completesAt <= now);
-  if (completedOps.length > 0) {
-    notifItems.push({
-      id: 'ops_done',
-      icon: 'target',
-      iconColor: accent.hq.main,
-      title: `${completedOps.length} Operation${completedOps.length > 1 ? 's' : ''} Complete`,
-      body: `Collect results in HQ → Operations.`,
-      action: () => goTab('HQ'),
-    });
-  }
-
-  // ── Loans outstanding ────────────────────────────────────────────────────────
-  if (loans.length > 0) {
-    const totalDue = loans.reduce((s, l) => s + l.totalDue, 0);
-    notifItems.push({
-      id: 'loans_outstanding',
-      icon: 'warning',
-      iconColor: semantic.warning,
-      title: `${loans.length} Active Loan${loans.length > 1 ? 's' : ''}`,
-      body: `${fmt(totalDue)} outstanding. Repay in Portfolio → Loans.`,
-      action: () => goTab('Portfolio'),
-    });
-  }
-
-  // ── Stocks: big movers ───────────────────────────────────────────────────────
-  const heldTickers = Object.entries(stockHoldings).filter(([, qty]) => qty > 0);
-  const bigMover = heldTickers.map(([id]) => {
-    const sp = stockPrices[id];
-    if (!sp || sp.history.length < 2) return null;
-    const pct = ((sp.price - sp.history[0]) / sp.history[0]) * 100;
-    return { id, pct };
-  }).filter(Boolean).sort((a, b) => Math.abs(b!.pct) - Math.abs(a!.pct))[0];
-  if (bigMover && Math.abs(bigMover.pct) >= 15) {
-    const up = bigMover.pct > 0;
-    notifItems.push({
-      id: `stock_move_${bigMover.id}`,
-      icon: up ? 'income' : 'incomeDown',
-      iconColor: up ? semantic.positive : semantic.danger,
-      title: `Stock ${up ? 'Surge' : 'Crash'} — ${bigMover.id.toUpperCase()}`,
-      body: `${up ? '+' : ''}${bigMover.pct.toFixed(1)}% move. Check Portfolio → Stocks.`,
-      action: () => goTab('Portfolio'),
-    });
-  }
-
-  // ── Crime: high wanted level ─────────────────────────────────────────────────
-  if (wantedLevel >= 3) {
-    notifItems.push({
-      id: `wanted_${wantedLevel}`,
-      icon: 'wanted',
-      iconColor: semantic.danger,
-      title: `${wantedLevel}★ Wanted Level`,
-      body: `Police pressure draining money. Lay low or bribe officials.`,
-      action: () => goTab('Crime'),
-    });
-  }
-
-  // ── Crime: crew idle ─────────────────────────────────────────────────────────
-  const idleCrew = hiredCrew.filter(id => !assignedCrew[id]);
-  if (idleCrew.length > 0) {
-    notifItems.push({
-      id: 'crew_idle',
-      icon: 'users',
-      iconColor: T.secondary,
-      title: `${idleCrew.length} Crew Member${idleCrew.length > 1 ? 's' : ''} Idle`,
-      body: `Assign them to crimes for passive income in Crime tab.`,
-      action: () => goTab('Crime'),
-    });
-  }
-
-  // ── Authority investigation ───────────────────────────────────────────────────
-  if (authorityInvestigationEndsAt > now) {
-    notifItems.push({
-      id: 'authority_investigation',
-      icon: 'locked',
-      iconColor: semantic.danger,
-      title: 'Real Estate Under Investigation',
-      body: `Property income frozen for ${Math.ceil((authorityInvestigationEndsAt - now) / 60_000)} more min.`,
-      action: () => goTab('Dashboard'),
-    });
-  }
-
-  // ── Active synergy ───────────────────────────────────────────────────────────
-  const activeSynIds = Object.entries(activeSynergies).filter(([, exp]) => exp > now);
-  if (activeSynIds.length > 0) {
-    const [synId, synExp] = activeSynIds[0];
-    notifItems.push({
-      id: `synergy_${synId}`,
-      icon: 'sparkles',
-      iconColor: semantic.positive,
-      title: 'Synergy Boost Active',
-      body: `Income bonus running — expires in ${fmtTime(synExp - now)}.`,
-      action: () => goTab('Portfolio'),
-    });
-  }
-
-  // ── Transport: fleet idle ────────────────────────────────────────────────────
-  const hasFleet  = Object.values(ownedFleets).some(f => f.count > 0);
-  const hasRoutes = activeRoutes.length > 0;
-  if (hasFleet && !hasRoutes) {
-    notifItems.push({
-      id: 'fleet_idle',
-      icon: 'truck',
-      iconColor: accent.empire.main,
-      title: 'Fleet Sitting Idle',
-      body: `You own vehicles with no active routes. Assign routes in Empire → Transport.`,
-      action: () => goTab('Empire'),
-    });
-  }
-
-  // ── Prestige tokens available ────────────────────────────────────────────────
-  if (prestigeTokens >= 3) {
-    notifItems.push({
-      id: 'prestige_tokens',
-      icon: 'crown',
-      iconColor: gold.base,
-      title: `${prestigeTokens} Prestige Tokens Banked`,
-      body: `Spend them on permanent upgrades in HQ → Legacy.`,
-      action: () => goTab('HQ'),
-    });
-  }
-
-  // ── Challenges: completable ──────────────────────────────────────────────────
-  const completableChallenges = activeChallenges.filter(c => !c.claimed);
-  if (completableChallenges.length > 0) {
-    notifItems.push({
-      id: 'challenges_complete',
-      icon: 'trophy',
-      iconColor: gold.base,
-      title: `${completableChallenges.length} Challenge${completableChallenges.length > 1 ? 's' : ''} Complete`,
-      body: `Claim your rewards in Portfolio → Daily.`,
-      action: () => goTab('Portfolio'),
-    });
-  }
-
-  // ── Economic phase: recession warning ────────────────────────────────────────
-  if (economicPhase === 'contraction' || economicPhase === 'trough') {
-    notifItems.push({
-      id: `econ_${economicPhase}`,
-      icon: 'incomeDown',
-      iconColor: semantic.warning,
-      title: economicPhase === 'trough' ? 'Recession — Buy Cheap Now' : 'Economy Contracting',
-      body: economicPhase === 'trough'
-        ? `Income suppressed. Great time to buy properties at a discount.`
-        : `Downturn incoming in ${fmtTime(economicPhaseEndsAt - now)}. Prepare your portfolio.`,
-      action: () => goTab('Dashboard'),
-    });
-  }
-
-  const notifCount = notifItems.filter(n => !dismissedNotifs.has(n.id)).length;
+  // The bell panel lives in components/NotificationsPanel.tsx now — see the
+  // note at the top of data/notifications.ts for why 330 lines of
+  // `if (…) notifItems.push({…})` inline in this render body was a bug and not
+  // just clutter. The badge below polls on its own cheap path.
 
   // ── render ─────────────────────────────────────────────────────────────────
-  const av = getAvatar(avatarId);
   const TitleIcon = getTitleIcon(level);
 
   return (
@@ -590,21 +313,27 @@ export default function DashboardScreen() {
 
       {/* ══ HUD HEADER ══════════════════════════════════════════════════════ */}
       <View style={s.headerWrap}>
-        <Panel tone="steel" padding={10} elevation="md">
+        <Panel padding={10} elevation="md">
           <View style={s.hudRow}>
             {/* Avatar → profile */}
             {/* AvatarCircle is itself a 3D surface — don't nest it in a Slot3D. */}
-            <Pressable onPress={() => { haptics.tap(); setProfileOpen(true); }} accessibilityLabel="Open profile">
+            <Pressable onPress={() => { haptics.tap(); setProfileOpen(true); }} accessibilityRole="button" accessibilityLabel="Open profile">
               <AvatarCircle avatarId={avatarId} size={52} />
             </Pressable>
 
             {/* Identity */}
             <View style={s.hudIdentity}>
-              <Value size={16} numberOfLines={1}>{empireNamee || 'My Empire'}</Value>
+              <Value size={16} numberOfLines={1}>{empireName(empireNamee)}</Value>
+              {/* The level moved to the XP bar's own label (below). It used to
+                  sit here as a Chip3D, which cost this 144px-wide column a
+                  fixed ~50px and left the rank title 70px — measured on a
+                  360dp phone, that clipped 5 of the 7 titles ("Mega
+                  Billionaire" needed 81px). The bar underneath had spare room
+                  and is where the level actually belongs: next to the XP that
+                  earns it. */}
               <View style={s.hudRankRow}>
                 <TitleIcon size={12} color={inkOnDark.money} />
                 <Caption size={11} numberOfLines={1} containerStyle={s.shrink}>{title}</Caption>
-                <Chip3D value={`LV ${level}`} height={20} tone="well" style={s.lvChip} />
               </View>
             </View>
 
@@ -647,7 +376,7 @@ export default function DashboardScreen() {
             value={xpPct(xp)}
             material="gold"
             height={16}
-            label={`${xp % 500} / 500 XP`}
+            label={`LV ${level} · ${xp % 500} / 500 XP`}
             style={s.xpBar}
           />
         </Panel>
@@ -656,7 +385,7 @@ export default function DashboardScreen() {
       <ScrollView style={s.scroll} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
         {/* ══ HERO — CASH ON HAND ═══════════════════════════════════════════ */}
-        <Panel tone="steel" padding={16} elevation="lg">
+        <Panel padding={16} elevation="lg">
           <Label>{empireNamee ? `${empireNamee} · ` : ''}Cash on hand</Label>
 
           <View style={s.moneyRow}>
@@ -671,9 +400,9 @@ export default function DashboardScreen() {
           {/* Net-worth allocation */}
           <Well contentStyle={s.allocWell}>
             <View style={s.allocRow}>
-              <AllocPill label="Cash"   pct={cashPct}  color={materials.blue.face[0]} />
-              <AllocPill label="Props"  pct={propPct}  color={materials.green.face[0]} />
-              <AllocPill label="Stocks" pct={stockPct} color={materials.gold.face[0]} />
+              {allocations.map(a => (
+                <AllocPill key={a.label} label={a.label} pct={a.pct} color={a.color} />
+              ))}
               <ValueSm size={13} ink="soft">{fmt(numNw)}</ValueSm>
             </View>
           </Well>
@@ -690,6 +419,20 @@ export default function DashboardScreen() {
             label={`${Math.round(msPct * 100)}%${msEta ? `  ·  ~${msEta}` : ''}`}
           />
         </Panel>
+
+        {/* ══ THE CITY ══════════════════════════════════════════════════════
+            Sits directly under the cash hero on purpose: the number you earn,
+            then the thing you spent it on. EmpireCity owns its own clock
+            subscription (60s) — do NOT hoist a useNow() up here for it. */}
+        <EmpireCity />
+
+        {/* ══ THE NEMESIS ═══════════════════════════════════════════════════
+            Directly under the city on purpose: what you built, then the man
+            taking a cut of it. Renders nothing until Vale introduces himself. */}
+        <NemesisCard />
+
+        {/* ══ WEEKLY SEASON ══════════════════════════════════════════════════ */}
+        <SeasonCard />
 
         {/* ══ ALERT BANNERS ═════════════════════════════════════════════════ */}
         {authorityInvestigationEndsAt > now && (
@@ -715,7 +458,6 @@ export default function DashboardScreen() {
         {/* ══ AUCTION ═══════════════════════════════════════════════════════ */}
         {activeAuction && (
           <Panel
-            tone="steel"
             title={activeAuction.name}
             titleIcon={<EmojiIcon emoji={activeAuction.emoji} size={20} color="#FFFFFF" fallback="trophy" />}
             headerTone={auctionNPCLeading ? (auctionIsUrgent ? 'red' : 'gold') : 'green'}
@@ -819,7 +561,7 @@ export default function DashboardScreen() {
 
         {/* ══ ACTIVE GOALS ══════════════════════════════════════════════════ */}
         {activeGoals.length > 0 && (
-          <Panel tone="steel" title="Active Goals" titleIcon={<Icons.target size={18} color="#FFFFFF" />} flush>
+          <Panel title="Active Goals" titleIcon={<Icons.target size={18} color="#FFFFFF" />} flush>
             {activeGoals.map((goal, i) => {
               const pct = Math.min(goal.progress / goal.targetValue, 1);
               return (
@@ -843,7 +585,7 @@ export default function DashboardScreen() {
 
         {/* ══ MARKET TICKER ═════════════════════════════════════════════════ */}
         {movers.length > 0 && (
-          <Panel tone="steel" title="Market" titleIcon={<Icons.chart size={18} color="#FFFFFF" />} padding={12}>
+          <Panel title="Market" titleIcon={<Icons.chart size={18} color="#FFFFFF" />} padding={12}>
             <View style={s.tickerRow}>
               {movers.map(m => {
                 const up = m.change >= 0;
@@ -867,7 +609,7 @@ export default function DashboardScreen() {
 
         {/* ══ TOP PERFORMERS ════════════════════════════════════════════════ */}
         {topPerformers.length > 0 && (
-          <Panel tone="steel" title="Top Performers" titleIcon={<Icons.trophy size={18} color="#FFFFFF" />} flush>
+          <Panel title="Top Performers" titleIcon={<Icons.trophy size={18} color="#FFFFFF" />} flush>
             {topPerformers.map(({ def, owned, income }, idx) => {
               const isEnt = enterprises.includes(def.id);
               return (
@@ -908,7 +650,7 @@ export default function DashboardScreen() {
 
         {/* ══ DAILY STREAK ══════════════════════════════════════════════════ */}
         {dailyStreak > 0 && (
-          <Panel tone="steel" padding={12}>
+          <Panel padding={12}>
             <View style={s.streakRow}>
               <Slot3D size={44} material="gold" icon={<Icons.sparkles size={22} color="#FFFFFF" />} />
               <View style={s.shrink}>
@@ -929,6 +671,32 @@ export default function DashboardScreen() {
           </Panel>
         )}
 
+        {/* ══ DAILY SPIN ════════════════════════════════════════════════════ */}
+        <Panel padding={12}>
+          <View style={s.streakRow}>
+            <Slot3D size={44} material="purple" icon={<Icons.dice size={22} color="#FFFFFF" />} />
+            <View style={s.shrink}>
+              <Value size={15}>Daily Spin</Value>
+              <Caption size={11}>
+                {spinReady ? 'One free spin — cash, XP, or a rare prestige token' : 'Come back tomorrow for another spin'}
+              </Caption>
+            </View>
+            {spinReady && (
+              <Btn3D
+                label="SPIN"
+                material="green"
+                size="sm"
+                glow
+                haptic="success"
+                onPress={() => setSpinModalOpen(true)}
+              />
+            )}
+          </View>
+        </Panel>
+
+        {/* ══ ARMY ══════════════════════════════════════════════════════════ */}
+        <ArmyStatusPanel />
+
         {/* ══ PRESTIGE READY ════════════════════════════════════════════════ */}
         {(typeof totalEarned === 'number' ? totalEarned : (totalEarned as any).toNumber?.() ?? 0) >= 1_000_000_000 && (
           <AlertPanel
@@ -941,7 +709,7 @@ export default function DashboardScreen() {
 
         {/* ══ EMPTY STATE ═══════════════════════════════════════════════════ */}
         {totalProps === 0 && (
-          <Panel tone="steel" padding={22}>
+          <Panel padding={22}>
             <View style={s.emptyBox}>
               <Slot3D size={64} material="blue" icon={<Icons.property size={30} color="#FFFFFF" />} />
               <Title align="center">Build Your Empire</Title>
@@ -952,23 +720,34 @@ export default function DashboardScreen() {
       </ScrollView>
 
       {/* ══ CEO EVENT ═══════════════════════════════════════════════════════ */}
-      {activeCeoEvent && (
+      {/* `isFocused` — see the note on the hook. The event stays in the store
+          until answered, so leaving the tab defers this modal rather than
+          losing it: it re-opens as soon as the player returns to Dashboard,
+          and the notifications list surfaces it in the meantime. */}
+      {activeCeoEvent && isFocused && (
         <Modal3D
           visible={ceoEventOpen}
-          onClose={() => { respondToCeoEvent(false); setCeoEventOpen(false); }}
+          /*
+            Forced choice — no ✕ and no backdrop dismiss. Dismissing used to
+            call respondToCeoEvent(false), so a stray tap outside the card
+            silently applied the DECLINE outcome. That was survivable when
+            declining was mostly a no-op; now that it can cost reputation and
+            raise suspicion, an accidental tap must not be able to spend them.
+          */
+          dismissible={false}
           title={activeCeoEvent.title}
           titleIcon={<EmojiIcon emoji={activeCeoEvent.emoji} size={22} color="#FFFFFF" fallback="star" />}
           footer={
             <View style={s.dualBtn}>
               <Btn3D
-                label={activeCeoEvent.declineLabel}
-                material="slate"
+                label={activeCeoEvent.decline.label}
+                material="steel"
                 size="md"
                 style={s.flex1}
                 onPress={() => { respondToCeoEvent(false); setCeoEventOpen(false); }}
               />
               <Btn3D
-                label={activeCeoEvent.acceptLabel}
+                label={activeCeoEvent.accept.label}
                 material="green"
                 size="md"
                 style={s.flex1}
@@ -979,6 +758,11 @@ export default function DashboardScreen() {
           }
         >
           <Body>{activeCeoEvent.situation}</Body>
+          {/* Both outcomes are shown in full BEFORE choosing. The summaries
+              were dead data before — never rendered anywhere — so the player
+              picked blind between two buttons. */}
+          <CeoOutcomePreview outcome={activeCeoEvent.decline} material="steel" />
+          <CeoOutcomePreview outcome={activeCeoEvent.accept}  material="green" />
         </Modal3D>
       )}
 
@@ -986,7 +770,16 @@ export default function DashboardScreen() {
           tree (Profile alone pulls in Prestige, DailyBonus, GuestUpgrade and
           two ConfirmDialogs), and they were rendering on every Dashboard
           render while invisible. */}
-      {profileOpen && <ProfileModal visible onClose={() => setProfileOpen(false)} />}
+      {profileOpen && (
+        <ProfileModal
+          visible
+          onClose={() => setProfileOpen(false)}
+          // Close Profile, then open Settings as a SIBLING modal — never nest
+          // one inside the other (see ProfileModal's onOpenSettings doc).
+          onOpenSettings={() => { setProfileOpen(false); setSettingsOpen(true); }}
+        />
+      )}
+      {spinModalOpen && <DailySpinModal visible onClose={() => setSpinModalOpen(false)} />}
       {settingsOpen && (
         <Modal visible animationType="slide" onRequestClose={() => setSettingsOpen(false)}>
           <SettingsScreen onBack={() => setSettingsOpen(false)} />
@@ -994,46 +787,12 @@ export default function DashboardScreen() {
       )}
 
       {/* ══ NOTIFICATIONS ═══════════════════════════════════════════════════ */}
-      <Modal3D
+      <NotificationsPanel
         visible={notifPanelOpen}
         onClose={() => setNotifPanelOpen(false)}
-        title="Notifications"
-        titleIcon={<Icons.bell size={20} color="#FFFFFF" />}
-        scrollable
-        footer={<Btn3D label="Close" material="slate" size="md" fullWidth onPress={() => setNotifPanelOpen(false)} />}
-      >
-        {notifItems.filter(n => !dismissedNotifs.has(n.id)).length === 0 ? (
-          <View style={s.emptyBox}>
-            <Slot3D size={56} material="slate" icon={<Icons.bell size={26} color="#FFFFFF" />} />
-            <BodyBold align="center">All caught up</BodyBold>
-            <Caption align="center">No new notifications right now.</Caption>
-          </View>
-        ) : (
-          notifItems.filter(n => !dismissedNotifs.has(n.id)).map(item => {
-            const ItemIcon = Icons[item.icon];
-            return (
-              <Pressable key={item.id} onPress={() => item.action()}>
-                <Well material="paperWell" contentStyle={s.notifRow}>
-                  <View style={[s.notifIcon, { backgroundColor: item.iconColor + '22', borderColor: item.iconColor + '55' }]}>
-                    <ItemIcon size={16} color={item.iconColor} />
-                  </View>
-                  <View style={s.shrink}>
-                    <BodyBold size={13} numberOfLines={1}>{item.title}</BodyBold>
-                    <Caption size={11}>{item.body}</Caption>
-                  </View>
-                  <Pressable
-                    hitSlop={10}
-                    onPress={() => setDismissedNotifs(prev => new Set([...prev, item.id]))}
-                    style={s.notifDismiss}
-                  >
-                    <Icons.close size={13} color={inkOnLight.muted} />
-                  </Pressable>
-                </Well>
-              </Pressable>
-            );
-          })
-        )}
-      </Modal3D>
+        onGoTab={goTab}
+        onOpenCeoEvent={() => setCeoEventOpen(true)}
+      />
     </SafeAreaView>
   );
 }
@@ -1041,6 +800,39 @@ export default function DashboardScreen() {
 // ─── local presentational helpers ────────────────────────────────────────────
 
 /** Coloured dot + "Label NN%" — the net-worth allocation pills. */
+/**
+ * One side of a CEO dilemma, rendered entirely from its effect list.
+ *
+ * Nothing here is hand-written copy: `describeCeoEffect` produces both the text
+ * and whether it reads as a gain or a cost, so the preview cannot claim an
+ * outcome the reducer won't actually apply. The previous authored summary
+ * strings promised costs that were never implemented — and were never rendered
+ * anywhere either, so the player chose between two unlabelled buttons.
+ */
+function CeoOutcomePreview({ outcome, material }: { outcome: CeoOutcome; material: MaterialName }) {
+  return (
+    <Well contentStyle={s.ceoOutcome} style={s.ceoOutcomeSpacing}>
+      <View style={s.ceoOutcomeHead}>
+        <View style={[s.allocDot, { backgroundColor: materials[material].face[0] }]} />
+        <Label size={9}>{outcome.label}</Label>
+      </View>
+      {outcome.effects.length === 0 ? (
+        <Caption size={11}>Nothing changes.</Caption>
+      ) : (
+        outcome.effects.map((e, i) => {
+          const d = describeCeoEffect(e);
+          return (
+            <ValueSm key={`${e.kind}-${i}`} size={12} ink={d.tone === 'good' ? 'good' : 'bad'}>
+              {d.text}
+            </ValueSm>
+          );
+        })
+      )}
+      {!!outcome.flavour && <Caption size={11}>{outcome.flavour}</Caption>}
+    </Well>
+  );
+}
+
 function AllocPill({ label, pct, color }: { label: string; pct: number; color: string }) {
   return (
     <View style={s.allocPill}>
@@ -1064,13 +856,60 @@ function StatCell({
   );
 }
 
+/**
+ * Army status. Only appears once the player actually has an army or something
+ * in flight — a brand-new player shouldn't see a war panel on their Dashboard.
+ */
+function ArmyStatusPanel() {
+  const navigation      = useNavigation<any>();
+  const armyPower       = useGameStore(s => s.armyPower);
+  const troops          = useGameStore(s => s.troops);
+  const activeMarch     = useGameStore(s => s.activeMarch);
+  const trainingQueue   = useGameStore(s => s.trainingQueue);
+  const battleReports   = useGameStore(s => s.battleReports);
+  const hospital        = useGameStore(s => s.hospital);
+
+  const totalTroops = Object.values(troops).reduce((a, b) => a + b, 0);
+  const busy = !!activeMarch || trainingQueue.length > 0;
+  if (totalTroops === 0 && !busy) return null;
+
+  const unread  = battleReports.filter(r => !r.read).length;
+  const wounded = Object.values(hospital).reduce((a, b) => a + b, 0);
+
+  const subtitle = activeMarch
+    ? `Marching on ${activeMarch.targetName}`
+    : trainingQueue.length > 0
+      ? `${trainingQueue.reduce((n, b) => n + b.count, 0).toLocaleString()} in training`
+      : wounded > 0
+        ? `${wounded.toLocaleString()} wounded need treatment`
+        : `${totalTroops.toLocaleString()} troops standing by`;
+
+  return (
+    <Panel padding={12}>
+      <View style={s.streakRow}>
+        <Slot3D size={44} material="orange" icon={<Icons.swords size={22} color="#FFFFFF" />} />
+        <View style={s.shrink}>
+          <Value size={15}>Army Power {fmt(armyPower(), { noPrefix: true })}</Value>
+          <Caption size={11}>{subtitle}</Caption>
+        </View>
+        <Btn3D
+          label={unread > 0 ? `${unread} NEW` : 'COMMAND'}
+          material={unread > 0 ? 'green' : 'slate'}
+          size="sm"
+          onPress={() => navigation.navigate('Army')}
+        />
+      </View>
+    </Panel>
+  );
+}
+
 /** Severity banner — icon medallion, copy, coloured header band. */
 function AlertPanel({
   material, icon, title, body,
 }: { material: MaterialName; icon: IconName; title: string; body: string }) {
   const Ic = Icons[icon];
   return (
-    <Panel tone="steel" padding={12}>
+    <Panel padding={12}>
       <View style={s.alertRow}>
         <Slot3D size={40} material={material} icon={<Ic size={19} color="#FFFFFF" />} />
         <View style={s.shrink}>
@@ -1090,7 +929,7 @@ function TaskPanel({
   name: string; meta: string; progress: number; barMaterial: MaterialName;
 }) {
   return (
-    <Panel tone="steel" padding={12}>
+    <Panel padding={12}>
       <View style={s.taskRow}>
         <Slot3D size={40} material={iconMaterial} icon={icon} />
         <View style={s.shrink}>
@@ -1119,7 +958,6 @@ const s = StyleSheet.create({
   hudRow:     { flexDirection: 'row', alignItems: 'center', gap: 10 },
   hudIdentity:{ flex: 1, minWidth: 0, gap: 3 },
   hudRankRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  lvChip:     { marginLeft: 'auto' },
   hudActions: { flexDirection: 'row', gap: 8 },
   xpBar:      { marginTop: 10 },
 
@@ -1173,4 +1011,8 @@ const s = StyleSheet.create({
   notifDismiss: { padding: 4 },
 
   dualBtn: { flexDirection: 'row', gap: 10 },
+
+  ceoOutcome:        { paddingHorizontal: 10, paddingVertical: 8, gap: 3 },
+  ceoOutcomeSpacing: { marginTop: 10 },
+  ceoOutcomeHead:    { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },
 });

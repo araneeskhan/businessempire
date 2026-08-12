@@ -168,17 +168,44 @@ export function getVaultInterestRate(trust: number): number {
   // Daily interest rate on legal vault
   if (trust >= 60) return 0.018;  // 1.8%/day
   if (trust >= 30) return 0.010;  // 1.0%/day
-  return 0;                        // 0% — vault partially frozen
+  return 0;                        // 0% — earns nothing (still openable, see below)
 }
 
+/**
+ * Below this, the vault cannot be opened at all — deposits and withdrawals are
+ * both refused (`depositToVault`/`withdrawFromVault` in legalTaxSlice).
+ *
+ * This is a SEPARATE threshold from earning 0% interest, which starts at trust
+ * 30. Between 15 and 29 the vault still works, it just pays nothing. The Legal
+ * screen used to print "0% (frozen)" across the whole 0–29 band and
+ * "Vault inaccessible" in its tier table, both of which told a player at trust
+ * 20 their money was locked away when they could withdraw it at any time.
+ */
+export const VAULT_ACCESS_MIN_TRUST = 15;
+
+// Breakpoints (60/30) match getTaxRate/getVaultInterestRate exactly — these
+// three functions describe the SAME three trust bands and must never disagree,
+// or the UI ends up telling the player two different things about their own
+// account (a real bug this fixed: the old 70/40/15 breakpoints here meant a
+// player could be "MONITORED" by tax rate but "FLAGGED" by status label at the
+// same trust value, rendered as contradictory colours on the same screen).
 export const TRUST_STATUS = [
-  { min: 70, label: 'COMPLIANT',   color: '#10B981', bg: 'rgba(16,185,129,0.12)' },
-  { min: 40, label: 'MONITORED',   color: '#F59E0B', bg: 'rgba(245,158,11,0.12)'  },
-  { min: 15, label: 'FLAGGED',     color: '#EF4444', bg: 'rgba(239,68,68,0.12)'   },
-  { min: 0,  label: 'UNDER AUDIT', color: '#EF4444', bg: 'rgba(239,68,68,0.20)'   },
+  { min: 60, label: 'COMPLIANT', color: '#10B981', bg: 'rgba(16,185,129,0.12)' },
+  { min: 30, label: 'MONITORED', color: '#F59E0B', bg: 'rgba(245,158,11,0.12)' },
+  { min: 0,  label: 'FLAGGED',   color: '#EF4444', bg: 'rgba(239,68,68,0.12)'  },
 ] as const;
 
+/**
+ * Deliberately NOT part of the searchable TRUST_STATUS array above. It used to
+ * be array entry [3] with `min: 0`, which meant `.find(s => trust >= s.min)`
+ * could return it for ANY low trust score — so an account sitting at, say,
+ * trust 10 with `auditActive: false` displayed "UNDER AUDIT" as if a real
+ * audit were underway. Keeping it out of the array makes that state reachable
+ * ONLY through the explicit `auditActive` check below.
+ */
+const UNDER_AUDIT_STATUS = { min: 0, label: 'UNDER AUDIT', color: '#EF4444', bg: 'rgba(239,68,68,0.20)' } as const;
+
 export function getTrustStatus(trust: number, auditActive: boolean) {
-  if (auditActive) return TRUST_STATUS[3];
-  return TRUST_STATUS.find(s => trust >= s.min) ?? TRUST_STATUS[3];
+  if (auditActive) return UNDER_AUDIT_STATUS;
+  return TRUST_STATUS.find(s => trust >= s.min) ?? TRUST_STATUS[TRUST_STATUS.length - 1];
 }

@@ -32,6 +32,8 @@ import { GameBackground } from '../components/ui/GameBackground';
 import { SettingsRow }     from '../components/ui/SettingsRow';
 import { SettingsSection } from '../components/ui/SettingsSection';
 import { Header3D, Panel, Slot3D, Chip3D, Btn3D, Value, Caption } from '../components/ui3d';
+import LegalDocumentScreen, { type LegalDocKind } from './LegalDocumentScreen';
+import { SUPPORT_EMAIL } from '../data/legalDocs';
 import { Icons } from '../theme/icons';
 import { space, semantic, accent, gold, text as T } from '../theme/tokens';
 import { haptics } from '../theme/haptics';
@@ -43,9 +45,11 @@ import { setMusicActive } from '../lib/audio';
 const SETTINGS_ACCENT    = accent.portfolio.main;   // teal — Settings lives in Portfolio
 const OFFLINE_EFFICIENCY = 0.0125;                  // keep in sync with useOfflineEarnings.ts
 
-const PRIVACY_URL    = 'https://example.com/privacy';  // TODO: replace with real URL
-const TERMS_URL      = 'https://example.com/terms';    // TODO: replace with real URL
-const SUPPORT_EMAIL  = 'support@businessempire.game';  // TODO: replace with real email
+// Privacy Policy and Terms of Service used to be `https://example.com/...`
+// placeholders opened via Linking.openURL — never replaced, so tapping either
+// row sent the player to IANA's reserved example domain. Both now render
+// in-app from src/data/legalDocs.ts (see the `legalDoc` state below), so
+// there's no external host and no TODO left to forget.
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -139,6 +143,7 @@ export default function SettingsScreen({ onBack }: Props) {
   const [eraseDialog,     setEraseDialog]     = useState(false);
   const [deleting,        setDeleting]        = useState(false);
   const [restoring,       setRestoring]       = useState(false);
+  const [legalDoc,        setLegalDoc]        = useState<LegalDocKind | null>(null);
 
   // ── handlers ──
 
@@ -149,13 +154,30 @@ export default function SettingsScreen({ onBack }: Props) {
       marketEvent: null, prestigeMultiplier: 1, prestigeCount: 0, prestigeTokens: 0,
       purchasedPrestigeUpgrades: [],
       lastTickTime: Date.now(), pendingAchievement: null,
-      loans: [], dailyStreak: 0, lastDailyBonus: 0,
+      loans: [], dailyStreak: 0, lastDailyBonus: 0, lastDailySpinAt: 0,
       claimedGoalIds: [], xp: 0, reputation: 50,
+      // Army & warfare — a full reset wipes doctrines too, unlike prestige.
+      troops: { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0 },
+      hospital: { infantry: 0, ranged: 0, raider: 0, guard: 0 },
+      armyShieldBroken: false, armyIntroSeen: false,
+      trainingQueue: [], activeHealing: [], activeMarch: null, spyMissions: [],
+      intelDossiers: {}, battleReports: [], targetCooldowns: {},
+      barracksLevel: 1, hospitalLevel: 1, activeBarracksUpgrade: null, activeHospitalUpgrade: null,
+      militaryResearchLevels: {}, activeMilitaryResearch: null,
+      supplies: 0, lastSupplyTick: Date.now(), lastArmyRaidCheck: Date.now(),
+      totalBattlesWon: 0, totalBattlesLost: 0, totalLooted: 0, troopsLostTotal: 0,
+      offlineArmyReport: null,
+      // Heroes — a full reset wipes the collection too, matching createHeroesSlice's own initial state.
+      heroShards: {}, ownedHeroes: {}, activeHeroIds: [],
+      nextFreeRecruitAt: { standard: Date.now(), premium: Date.now() },
+      lastHeroRecruitResult: null,
       stockPrices: Object.fromEntries(
         STOCK_CATALOG.map(st => [st.id, { price: st.basePrice, history: Array(20).fill(st.basePrice) }])
       ),
       stockHoldings: {}, stockAvgCost: {}, totalStockProfit: 0,
-      enterprises: [], activeContracts: [], completedContractIds: [],
+      enterprises: [], activeContracts: [], contractBoard: [], contractResults: [],
+      contractBoardRefreshAt: 0, contractRerollAt: 0, contractsCompleted: 0,
+      contractsFailed: 0, contractStreak: 0, contractBestStreak: 0, totalContractEarnings: 0,
       netWorthHistory: [], lastNetWorthSnap: 0,
       crimeStats: { strength: 1, iq: 1, agility: 1, charisma: 1 },
       crimeEnergy: 10, crimeMaxEnergy: 10, dirtyMoney: 0,
@@ -166,6 +188,21 @@ export default function SettingsScreen({ onBack }: Props) {
       witnessWindow: 0, witnessCount: 0,
       bribedOfficials: [], ownedStreetGear: [], unlockedInfamyPerks: [],
       crimeInventory: [], crimeProficiency: {}, policeIntel: {},
+      // Legal & Tax — a full reset must wipe this entirely. Previously it was
+      // missed here completely, so resetting after an audit (or with high
+      // suspicion / low trust) left the "new" account still under audit, still
+      // flagged, still sitting on the old tax bill — a fresh empire that
+      // looked like it had already been caught. Every field this system owns
+      // is listed below, matching createLegalTaxSlice's own initial state.
+      govTrust: 50, taxBillAmount: 0, taxStreak: 0, totalTaxPaid: 0,
+      taxDueAt: Date.now() + 60 * 60 * 1000,
+      auditActive: false, auditEndsAt: 0, suspicionPoints: 0,
+      authorityInvestigationEndsAt: 0,
+      nextAuthorityInvestigationAt: Date.now() + 60 * 60 * 1000,
+      legalVaultBalance: 0, lastVaultInterestTick: Date.now(),
+      ownedFronts: {}, legalNotifications: [],
+      lastLifestyleCheck: Date.now(), lastSuspicionDecay: Date.now(),
+      lastTrustPassiveTick: Date.now(),
       ownedFleets: {}, activeRoutes: [], unlockedRegions: [],
       activeOperations: [],
       completedResearch: [], activeResearch: null,
@@ -275,6 +312,18 @@ export default function SettingsScreen({ onBack }: Props) {
 
   // ─── render ──────────────────────────────────────────────────────────────────
 
+  // Drill-down, not a second nested <Modal>: SettingsScreen is ALREADY
+  // presented inside one native Modal (from DashboardScreen). React Native
+  // Web's Modal portals don't stack correctly when nested — the outer
+  // modal's content stayed interactive on top of the inner one's Back
+  // button, making it permanently unreachable rather than merely flaky.
+  // ArmyScreen's section drill-down uses this exact same early-return swap
+  // for the same reason; matching it here rather than inventing a second
+  // pattern for one screen.
+  if (legalDoc) {
+    return <LegalDocumentScreen doc={legalDoc} onBack={() => setLegalDoc(null)} />;
+  }
+
   return (
     <GameBackground>
     <SafeAreaView style={s.safe} edges={['top']}>
@@ -370,7 +419,8 @@ export default function SettingsScreen({ onBack }: Props) {
             rightSlot={{ type: 'chevron' }}
             onPress={() => {
               useGameStore.getState().resetTutorial();
-              toast.show({ variant: 'success', title: 'Tutorial reset', subtitle: 'Head to Properties to start' });
+              useGameStore.getState().advanceTutorial();
+              toast.show({ variant: 'success', title: 'Tutorial restarting', subtitle: 'Look for the spotlight on the tab bar' });
             }}
           />
         </SettingsSection>
@@ -460,14 +510,14 @@ export default function SettingsScreen({ onBack }: Props) {
             icon="scroll"
             iconColor={T.secondary}
             rightSlot={{ type: 'chevron' }}
-            onPress={() => openLink(PRIVACY_URL)}
+            onPress={() => { haptics.tap(); setLegalDoc('privacy'); }}
           />
           <SettingsRow
             label="Terms of Service"
             icon="landmark"
             iconColor={T.secondary}
             rightSlot={{ type: 'chevron' }}
-            onPress={() => openLink(TERMS_URL)}
+            onPress={() => { haptics.tap(); setLegalDoc('terms'); }}
           />
           <SettingsRow
             label="Rate this game"

@@ -19,15 +19,21 @@ const WHAT_KEEPS  = ['Achievements', 'Prestige multiplier', 'Daily streak', 'Lea
 const THRESHOLD = 1_000_000_000;
 
 export function PrestigeModal({ visible, onClose }: Props) {
-  const totalEarned        = useGameStore(s => s.totalEarned);
+  const netWorth           = useGameStore(s => s.netWorth);
   const prestigeCount      = useGameStore(s => s.prestigeCount);
   const prestigeMultiplier = useGameStore(s => s.prestigeMultiplier);
   const prestige           = useGameStore(s => s.prestige);
 
   const [confirmed, setConfirmed] = useState(false);
-  const earnedNum = typeof totalEarned === 'number' ? totalEarned : (totalEarned as any).toNumber?.() ?? 0;
-  const canPrestige    = earnedNum >= THRESHOLD;
-  const nextMultiplier = prestigeMultiplier * 2;
+  // Gated on net worth, matching prestige()'s actual check in prestigeSlice.ts
+  // — this used to read totalEarned, which let a player who'd earned $1B but
+  // spent heavily outside properties/stocks see "Ready" and then have the
+  // real prestige() call silently no-op.
+  const netWorthNum = netWorth();
+  const canPrestige    = netWorthNum >= THRESHOLD;
+  // Matches prestigeSlice.ts's linear formula (1 + prestigeCount*0.5), not
+  // the old uncapped doubling this preview was still showing.
+  const nextMultiplier = 1 + (prestigeCount + 1) * 0.5;
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
   const handleClose = () => { setConfirmed(false); onClose(); };
@@ -111,8 +117,8 @@ export function PrestigeModal({ visible, onClose }: Props) {
         </Panel.Row>
         <Panel.Row>
           <View style={s.rowBetween}>
-            <Caption size={13}>Total Earned</Caption>
-            <ValueSm size={14} ink={canPrestige ? 'good' : 'bad'}>{formatMoney(earnedNum)}</ValueSm>
+            <Caption size={13}>Net Worth</Caption>
+            <ValueSm size={14} ink={canPrestige ? 'good' : 'bad'}>{formatMoney(netWorthNum)}</ValueSm>
           </View>
         </Panel.Row>
         <Panel.Row>
@@ -126,13 +132,13 @@ export function PrestigeModal({ visible, onClose }: Props) {
       {!canPrestige && (
         <>
           <Bar3D
-            value={Math.min(earnedNum / THRESHOLD, 1)}
+            value={Math.min(netWorthNum / THRESHOLD, 1)}
             material="gold"
             height={20}
-            label={`${((earnedNum / THRESHOLD) * 100).toFixed(1)}%`}
+            label={`${((netWorthNum / THRESHOLD) * 100).toFixed(1)}%`}
           />
           <Caption align="center" ink="bad">
-            Need {formatMoney(THRESHOLD - earnedNum)} more in total earnings
+            Need {formatMoney(THRESHOLD - netWorthNum)} more net worth
           </Caption>
         </>
       )}

@@ -32,6 +32,9 @@ export type Btn3DSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
 export interface Btn3DProps {
   label?: string;
+  /** Overrides the screen-reader name when the visible label is too terse
+   *  to stand alone (e.g. "Train" for a button that trains 25 Enforcers). */
+  accessibilityLabel?: string;
   /** Small line under the label — cost, duration, "Cuts sentence in half". */
   sublabel?: string;
   onPress?: () => void;
@@ -53,6 +56,17 @@ export interface Btn3DProps {
   trailing?: React.ReactNode;
   /** Coloured outer glow — use for "ready to claim" moments only. */
   glow?: string | boolean;
+  /**
+   * Set when `children` contains its OWN real Btn3D/IconBtn3D with a distinct
+   * onPress (e.g. a "Buy" button inside a card that also opens details on
+   * tap). `accessibilityRole="button"` makes this render as a real `<button>`
+   * DOM element on web; nesting another one inside it is invalid HTML and
+   * throws a hydration error. Drops the role so this wrapper becomes a plain
+   * (still fully pressable, still keyboard-focusable) `<div>` instead.
+   * Leave unset for ordinary buttons and for cards whose only affordance is
+   * the card itself — that case wants the real button semantics.
+   */
+  nestsInteractive?: boolean;
   /** Haptic on press. Defaults to a light tap. */
   haptic?: 'tap' | 'success' | 'error' | 'heavy' | 'none';
   style?: StyleProp<ViewStyle>;
@@ -93,6 +107,8 @@ export function Btn3D({
   labelStyle,
   children,
   testID,
+  accessibilityLabel,
+  nestsInteractive = false,
 }: Btn3DProps) {
   const spec = SIZE_SPEC[size];
   const inactive = disabled || muted;
@@ -124,9 +140,9 @@ export function Btn3D({
       // Defer the depress so dragging over a card in a list never triggers it.
       unstable_pressDelay={PRESS_DELAY_MS}
       disabled={disabled}
-      accessibilityRole="button"
+      accessibilityRole={nestsInteractive ? undefined : 'button'}
       accessibilityState={{ disabled }}
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       style={[
         fullWidth ? s.stretch : s.shrink,
         disabled && s.disabled,
@@ -139,6 +155,7 @@ export function Btn3D({
         depth={spec.depth}
         stroke={spec.stroke}
         faceStyle={faceStyle}
+        grow={false}
         style={[cast.sm, glowColor ? glowOf(glowColor, 0.6) : null]}
         contentStyle={[
           s.content,

@@ -1,3 +1,9 @@
+export interface OwnedSubBusiness {
+  id: string;
+  level: number;
+  nextUpgradeCost: number;
+}
+
 export interface SubBusinessDef {
   id: string;
   propertyId: string;

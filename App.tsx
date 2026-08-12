@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, ActivityIndicator, AppState } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { enableFreeze } from 'react-native-screens';
+import { enableFreeze, enableScreens } from 'react-native-screens';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import {
@@ -29,6 +29,7 @@ import { ToastProvider }           from './src/components/ui/Toast';
 import { AchievementToast }      from './src/components/AchievementToast';
 import { OfflineEarningsModal }  from './src/components/OfflineEarningsModal';
 import { DailyBonusModal }       from './src/components/DailyBonusModal';
+import { DailySpinModal }        from './src/components/DailySpinModal';
 import { GuestUpgradeModal }     from './src/components/GuestUpgradeModal';
 import TabNavigator              from './src/navigation/TabNavigator';
 import AuthScreen                from './src/screens/AuthScreen';
@@ -51,9 +52,32 @@ import {
   cancelAllGameNotifications,
 } from './src/lib/notify';
 
+/**
+ * Hide inactive screens — REQUIRED, not an optimisation.
+ *
+ * react-native-screens defaults `ENABLE_SCREENS` to `Platform.OS` being
+ * ios/android/windows, so on WEB it is false. With it false, react-navigation's
+ * `MaybeScreen` falls back to a plain <View> that keeps every visited scene
+ * mounted, laid out and VISIBLE — it only pushes it to `zIndex: -1`. Because
+ * TabNavigator deliberately renders scenes transparent over one shared Screen3D
+ * canvas, "behind" is not "hidden": every screen you had ever opened painted
+ * through the gaps of the current one (Dashboard's goal bars showing through
+ * Empire's sector list, Empire's stat strip showing through HQ, etc).
+ *
+ * Turning it on makes the web <Screen> apply `display: none` when its
+ * activityState is 0, which is what actually hides it. Native already behaved
+ * correctly, so this is a no-op there.
+ *
+ * NOTE the asymmetry with enableFreeze below: `enableScreens` assigns its flag
+ * BEFORE its `isNativePlatformSupported` early-return, so it takes effect on
+ * web; `enableFreeze` returns FIRST and is therefore a no-op on web.
+ */
+enableScreens(true);
+
 // Freeze inactive screens. Bottom tabs keep every visited screen mounted, so
 // without this the five screens you cannot see still re-render on every tab
 // switch and every store change. react-freeze suspends them until focused.
+// (Native only — see the note above.)
 enableFreeze(true);
 
 initSentry();
@@ -128,17 +152,36 @@ function GameRoot() {
   }, []);
 
   const [showDaily,      setShowDaily]  = useState(false);
+  const [spinPending,    setSpinPending] = useState(false);
   const hasHydrated      = useGameStore(s => s._hasHydrated);
-  const isDailyReady     = useGameStore(s => s.isDailyBonusReady);
-  const offlineEarnings  = useGameStore(s => s.offlineEarnings);
+  const dailyPromptShown = useRef(false);
 
+  // One-shot per app launch, guarded by a ref rather than re-run off
+  // `offlineEarnings` changing. It used to depend on `[hasHydrated,
+  // offlineEarnings]` so it could wait for the offline-earnings pass to
+  // resolve before showing — but dismissing the Offline Earnings modal
+  // resets `offlineEarnings` back to null, which re-satisfied that same
+  // dependency and popped the Daily Bonus modal again right after: two
+  // "welcome back" rewards back to back for a single login. Checking the
+  // live store state once, after a fixed delay, gets the same "don't stack
+  // on top of the offline-earnings modal" behavior without ever firing twice.
   useEffect(() => {
-    if (!hasHydrated || offlineEarnings !== null) return;
-    if (isDailyReady()) {
-      const t = setTimeout(() => setShowDaily(true), 700);
-      return () => clearTimeout(t);
-    }
-  }, [hasHydrated, offlineEarnings]);
+    if (!hasHydrated || dailyPromptShown.current) return;
+    dailyPromptShown.current = true;
+    const t = setTimeout(() => {
+      // Skip if the Offline Earnings modal is currently up — the Daily Bonus
+      // stays claimable from the Dashboard's streak card either way, it just
+      // doesn't also force its own popup on top of the one already showing.
+      if (useGameStore.getState().offlineEarnings !== null) return;
+      if (useGameStore.getState().isDailyBonusReady()) setShowDaily(true);
+      // The wheel queues in the SAME one-shot rather than getting a timer of
+      // its own — independent timers are exactly how the first-run popups used
+      // to land on top of each other. `pending` only marks it as owed; the
+      // derived flag below decides when there is room for it.
+      if (useGameStore.getState().shouldPromptDailySpin()) setSpinPending(true);
+    }, 900);
+    return () => clearTimeout(t);
+  }, [hasHydrated]);
 
   // ── Guest → "save your progress to the cloud" nudge ───────────────────────
   // Onboarding drops new players straight into the game as a guest instead of
@@ -148,8 +191,14 @@ function GameRoot() {
   // Shown once ever (tracked in AsyncStorage, not game state — it's a
   // UI nag, not progress) — after that it's just the Profile → Save Progress
   // button, same as everyone else.
-  const [showCloudPrompt, setShowCloudPrompt] = useState(false);
+  // `pending` rather than `show`: the two are separated so this prompt can WAIT
+  // for whatever else is on screen instead of landing on top of it. All three
+  // first-run popups (offline earnings, daily bonus, this) used to fire on
+  // independent timers, so a brand-new player's very first frame was the
+  // tutorial coachmark, the Daily Bonus modal and this one stacked together.
+  const [cloudPromptPending, setCloudPromptPending] = useState(false);
   const isGuest = useAuthStore(s => s.isGuest);
+  const offlineEarnings = useGameStore(s => s.offlineEarnings);
 
   useEffect(() => {
     if (!isGuest || !hasHydrated) return;
@@ -157,13 +206,36 @@ function GameRoot() {
     let t: ReturnType<typeof setTimeout> | undefined;
     AsyncStorage.getItem(CLOUD_PROMPT_KEY).then(shown => {
       if (cancelled || shown === 'true') return;
-      t = setTimeout(() => setShowCloudPrompt(true), 1500);
+      t = setTimeout(() => setCloudPromptPending(true), 1500);
     });
     return () => { cancelled = true; if (t) clearTimeout(t); };
   }, [isGuest, hasHydrated]);
 
+  // Priority order, highest first: offline earnings (the "welcome back" summary)
+  // → daily bonus (a reward worth claiming) → daily spin (a reward worth taking)
+  // → cloud-save nudge (a one-time nag). Each simply appears on the render after
+  // the one above it closes, so they queue instead of stacking.
+  //
+  // The spin sits BELOW the bonus deliberately: the bonus is a streak, and
+  // breaking one is permanent, so it gets the player's first attention.
+  const showSpinPrompt  = spinPending && !showDaily && offlineEarnings === null;
+  const showCloudPrompt = cloudPromptPending && !showDaily && !showSpinPrompt && offlineEarnings === null;
+
+  // Marked when the wheel actually reaches the screen, not when it is queued —
+  // an app killed during the offline-earnings summary would otherwise burn the
+  // day's prompt on a modal the player never saw.
+  useEffect(() => {
+    if (showSpinPrompt) useGameStore.getState().markDailySpinPrompted();
+  }, [showSpinPrompt]);
+
+  // The spotlight tutorial points at things BEHIND these modals, so running it
+  // while one is up highlights a target the player cannot reach. Hold it until
+  // the screen is clear; `tutorialStep` lives in the store, so unmounting the
+  // overlay pauses the tour rather than losing its place.
+  const modalOccupyingScreen = showDaily || showSpinPrompt || showCloudPrompt || offlineEarnings !== null;
+
   const dismissCloudPrompt = () => {
-    setShowCloudPrompt(false);
+    setCloudPromptPending(false);
     AsyncStorage.setItem(CLOUD_PROMPT_KEY, 'true').catch(() => {});
   };
 
@@ -174,8 +246,9 @@ function GameRoot() {
       <AchievementToast />
       <OfflineEarningsModal />
       <DailyBonusModal visible={showDaily} onClose={() => setShowDaily(false)} />
+      {showSpinPrompt && <DailySpinModal visible onClose={() => setSpinPending(false)} />}
       {showCloudPrompt && <GuestUpgradeModal visible onClose={dismissCloudPrompt} />}
-      <CoachmarkOverlay />
+      {!modalOccupyingScreen && <CoachmarkOverlay />}
     </>
   );
 }
@@ -202,7 +275,13 @@ function App() {
   useEffect(() => {
     // Restore onboarding flag + existing Supabase session
     AsyncStorage.getItem(ONBOARDING_KEY).then(v => setOnboardingDone(v === 'true'));
-    supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
+    // A guest has no Supabase session, so an empty result here is not the same
+    // as "not signed in" — fall back to the persisted guest flag before routing
+    // to AuthScreen, otherwise every cold start gates a guest behind sign-in.
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) setSession(session);
+      else useAuthStore.getState().restoreGuest();
+    });
 
     // Listen for live auth state changes (token refresh, sign-out, OAuth callbacks)
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -226,7 +305,7 @@ function App() {
     await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
     setOnboardingDone(true);
     track('onboarding_complete');
-    // Kick off tutorial step 1 — spotlight the BUY button on the Properties tab
+    // Kick off tutorial step 1 — spotlight the Empire tab to start the new-player tour
     if (useGameStore.getState().tutorialStep === 0) {
       useGameStore.getState().advanceTutorial();
     }

@@ -5,7 +5,26 @@ export interface GoalDef {
   description: string;
   rewardCash: number;
   rewardXP: number;
-  targetType: 'totalEarned' | 'ips' | 'propertyCount' | 'subCount' | 'upgradeCount' | 'netWorth' | 'stockProfit' | 'stockValue';
+  /**
+   * Every goal must be measurable against a system the player can actually
+   * play. The original eight covered only Loop 1 and stocks, so Transport,
+   * Army, Crime, Underground, Contracts, Legal and Prestige — most of the
+   * game — had nothing to work toward here. Adding a system without adding
+   * goals for it makes the Goals tab quietly lie about what the game is.
+   */
+  targetType:
+    // Loop 1 — property empire
+    | 'totalEarned' | 'ips' | 'propertyCount' | 'subCount' | 'upgradeCount' | 'netWorth'
+    // Loop 3 — markets
+    | 'stockProfit' | 'stockValue' | 'contractsCompleted'
+    // Loop 4 — logistics
+    | 'fleetCount' | 'routeCount'
+    // Loop 5 — warfare
+    | 'troopCount' | 'battlesWon'
+    // Crime & underground
+    | 'crimeEarnings' | 'infamy' | 'territoryCount'
+    // Meta — banking, research, prestige
+    | 'vaultBalance' | 'researchCount' | 'prestigeCount';
   targetValue: number;
   difficulty: 'easy' | 'medium' | 'hard' | 'epic';
 }
@@ -16,7 +35,7 @@ export const ALL_GOALS: GoalDef[] = [
   { id: 'earn_5k',    title: 'Getting Started',   emoji: '💵', description: 'Earn $5K total',        rewardCash: 400,           rewardXP: 50,   targetType: 'totalEarned',    targetValue: 5_000,          difficulty: 'easy'   },
   { id: 'earn_50k',   title: 'Rising Hustler',    emoji: '💰', description: 'Earn $50K total',       rewardCash: 2_000,         rewardXP: 100,  targetType: 'totalEarned',    targetValue: 50_000,         difficulty: 'easy'   },
   { id: 'earn_500k',  title: 'Half Millionaire',  emoji: '🤑', description: 'Earn $500K total',      rewardCash: 20_000,        rewardXP: 200,  targetType: 'totalEarned',    targetValue: 500_000,        difficulty: 'medium' },
-  { id: 'earn_5m',    title: 'Millionaire',       emoji: '💎', description: 'Earn $5M total',        rewardCash: 200_000,       rewardXP: 400,  targetType: 'totalEarned',    targetValue: 5_000_000,      difficulty: 'medium' },
+  { id: 'earn_5m',    title: 'Multi-Millionaire', emoji: '💎', description: 'Earn $5M total',        rewardCash: 200_000,       rewardXP: 400,  targetType: 'totalEarned',    targetValue: 5_000_000,      difficulty: 'medium' },
   { id: 'earn_50m',   title: 'Big Shot',          emoji: '🏆', description: 'Earn $50M total',       rewardCash: 2_000_000,     rewardXP: 700,  targetType: 'totalEarned',    targetValue: 50_000_000,     difficulty: 'hard'   },
   { id: 'earn_500m',  title: 'Tycoon',            emoji: '🌟', description: 'Earn $500M total',      rewardCash: 20_000_000,    rewardXP: 1000, targetType: 'totalEarned',    targetValue: 500_000_000,    difficulty: 'hard'   },
   { id: 'earn_5b',    title: 'Billionaire',       emoji: '👑', description: 'Earn $5B total',        rewardCash: 200_000_000,   rewardXP: 2000, targetType: 'totalEarned',    targetValue: 5_000_000_000,  difficulty: 'epic'   },
@@ -25,7 +44,7 @@ export const ALL_GOALS: GoalDef[] = [
   // ── Net Worth ───────────────────────────────────────────────────────────────
   { id: 'nw_10k',   title: 'First Fortune',   emoji: '🎯', description: 'Reach $10K net worth',    rewardCash: 800,         rewardXP: 75,  targetType: 'netWorth', targetValue: 10_000,        difficulty: 'easy'   },
   { id: 'nw_100k',  title: 'Small Empire',    emoji: '🏘️', description: 'Reach $100K net worth',   rewardCash: 6_000,       rewardXP: 150, targetType: 'netWorth', targetValue: 100_000,       difficulty: 'easy'   },
-  { id: 'nw_1m',    title: 'Millionaire',     emoji: '💸', description: 'Reach $1M net worth',     rewardCash: 60_000,      rewardXP: 300, targetType: 'netWorth', targetValue: 1_000_000,     difficulty: 'medium' },
+  { id: 'nw_1m',    title: 'Seven Figures',   emoji: '💸', description: 'Reach $1M net worth',     rewardCash: 60_000,      rewardXP: 300, targetType: 'netWorth', targetValue: 1_000_000,     difficulty: 'medium' },
   { id: 'nw_100m',  title: 'Magnate',         emoji: '🏙️', description: 'Reach $100M net worth',   rewardCash: 4_000_000,   rewardXP: 600, targetType: 'netWorth', targetValue: 100_000_000,   difficulty: 'hard'   },
   { id: 'nw_10b',   title: 'Oligarch',        emoji: '🛸', description: 'Reach $10B net worth',    rewardCash: 400_000_000, rewardXP: 2000,targetType: 'netWorth', targetValue: 10_000_000_000,difficulty: 'epic'   },
 
@@ -57,43 +76,210 @@ export const ALL_GOALS: GoalDef[] = [
   { id: 'stock_profit_1m',  title: 'Wall Street Wolf', emoji: '🐺', description: 'Make $1M profit from stocks', rewardCash: 400_000,    rewardXP: 500, targetType: 'stockProfit', targetValue: 1_000_000,   difficulty: 'hard'   },
   { id: 'stock_port_100k',  title: 'Portfolio Pro',    emoji: '💼', description: 'Hold $100K in stocks',        rewardCash: 20_000,     rewardXP: 200, targetType: 'stockValue',  targetValue: 100_000,     difficulty: 'medium' },
   { id: 'stock_port_10m',   title: 'Market Titan',     emoji: '🦈', description: 'Hold $10M in stocks',         rewardCash: 4_000_000,  rewardXP: 1000,targetType: 'stockValue',  targetValue: 10_000_000,  difficulty: 'epic'   },
+
+  // ── Contracts (Loop 3) ──────────────────────────────────────────────────────
+  { id: 'contracts_10',  title: 'Dealmaker',     emoji: '📋', description: 'Complete 10 contracts',  rewardCash: 40_000,      rewardXP: 250,  targetType: 'contractsCompleted', targetValue: 10,  difficulty: 'medium' },
+  { id: 'contracts_50',  title: 'Fixer',         emoji: '🤝', description: 'Complete 50 contracts',  rewardCash: 1_500_000,   rewardXP: 900,  targetType: 'contractsCompleted', targetValue: 50,  difficulty: 'hard'   },
+
+  // ── Transportation (Loop 4) ─────────────────────────────────────────────────
+  { id: 'fleet_10',   title: 'First Convoy',    emoji: '🚚', description: 'Own 10 vehicles',        rewardCash: 15_000,      rewardXP: 150,  targetType: 'fleetCount', targetValue: 10,  difficulty: 'easy'   },
+  { id: 'fleet_50',   title: 'Logistics Chief', emoji: '🛻', description: 'Own 50 vehicles',        rewardCash: 300_000,     rewardXP: 450,  targetType: 'fleetCount', targetValue: 50,  difficulty: 'medium' },
+  { id: 'fleet_150',  title: 'Freight Emperor', emoji: '🚢', description: 'Own 150 vehicles',       rewardCash: 12_000_000,  rewardXP: 1200, targetType: 'fleetCount', targetValue: 150, difficulty: 'hard'   },
+  { id: 'routes_3',   title: 'Route Planner',   emoji: '🗺️', description: 'Run 3 active routes',    rewardCash: 60_000,      rewardXP: 250,  targetType: 'routeCount', targetValue: 3,   difficulty: 'medium' },
+  { id: 'routes_8',   title: 'Network Master',  emoji: '🌐', description: 'Run 8 active routes',    rewardCash: 4_000_000,   rewardXP: 1000, targetType: 'routeCount', targetValue: 8,   difficulty: 'hard'   },
+
+  // ── Army & warfare (Loop 5) ─────────────────────────────────────────────────
+  { id: 'troops_100',  title: 'Standing Force',  emoji: '🎖️', description: 'Field 100 troops',      rewardCash: 100_000,     rewardXP: 300,  targetType: 'troopCount',  targetValue: 100,   difficulty: 'medium' },
+  { id: 'troops_1k',   title: 'Private Army',    emoji: '⚔️', description: 'Field 1,000 troops',    rewardCash: 6_000_000,   rewardXP: 900,  targetType: 'troopCount',  targetValue: 1_000, difficulty: 'hard'   },
+  { id: 'troops_5k',   title: 'Warlord',         emoji: '🛡️', description: 'Field 5,000 troops',    rewardCash: 300_000_000, rewardXP: 2500, targetType: 'troopCount',  targetValue: 5_000, difficulty: 'epic'   },
+  { id: 'battles_5',   title: 'Blooded',         emoji: '💥', description: 'Win 5 battles',         rewardCash: 250_000,     rewardXP: 350,  targetType: 'battlesWon',  targetValue: 5,     difficulty: 'medium' },
+  { id: 'battles_50',  title: 'Undefeated',      emoji: '🏵️', description: 'Win 50 battles',        rewardCash: 40_000_000,  rewardXP: 1800, targetType: 'battlesWon',  targetValue: 50,    difficulty: 'epic'   },
+
+  // ── Crime & underground ─────────────────────────────────────────────────────
+  { id: 'crime_100k',  title: 'Street Earner',   emoji: '🔫', description: 'Earn $100K from crime', rewardCash: 30_000,      rewardXP: 200,  targetType: 'crimeEarnings',  targetValue: 100_000,   difficulty: 'easy'   },
+  { id: 'crime_10m',   title: 'Kingpin',         emoji: '🕶️', description: 'Earn $10M from crime',  rewardCash: 2_500_000,   rewardXP: 800,  targetType: 'crimeEarnings',  targetValue: 10_000_000,difficulty: 'hard'   },
+  { id: 'infamy_10',   title: 'Known Face',      emoji: '📰', description: 'Reach 10 infamy',       rewardCash: 80_000,      rewardXP: 250,  targetType: 'infamy',         targetValue: 10,        difficulty: 'medium' },
+  { id: 'infamy_50',   title: 'Most Wanted',     emoji: '☠️', description: 'Reach 50 infamy',       rewardCash: 15_000_000,  rewardXP: 1500, targetType: 'infamy',         targetValue: 50,        difficulty: 'epic'   },
+  { id: 'turf_3',      title: 'Corner Office',   emoji: '📍', description: 'Control 3 territories', rewardCash: 200_000,     rewardXP: 300,  targetType: 'territoryCount', targetValue: 3,         difficulty: 'medium' },
+  { id: 'turf_8',      title: 'The Syndicate',   emoji: '🗝️', description: 'Control 8 territories', rewardCash: 20_000_000,  rewardXP: 1400, targetType: 'territoryCount', targetValue: 8,         difficulty: 'hard'   },
+
+  // ── Meta — banking, research, prestige ──────────────────────────────────────
+  // Banking is the counterplay to every raid in the game, so it deserves a goal
+  // that teaches it rather than leaving players to discover it after a loss.
+  { id: 'vault_1m',    title: 'Safe Keeping',    emoji: '🏦', description: 'Bank $1M in the vault',  rewardCash: 100_000,     rewardXP: 300,  targetType: 'vaultBalance',  targetValue: 1_000_000,   difficulty: 'medium' },
+  { id: 'vault_100m',  title: 'Untouchable',     emoji: '🔐', description: 'Bank $100M in the vault',rewardCash: 8_000_000,   rewardXP: 1200, targetType: 'vaultBalance',  targetValue: 100_000_000, difficulty: 'hard'   },
+  { id: 'research_5',  title: 'R&D Division',    emoji: '🔬', description: 'Complete 5 research',    rewardCash: 150_000,     rewardXP: 350,  targetType: 'researchCount', targetValue: 5,           difficulty: 'medium' },
+  { id: 'research_15', title: 'Chief Scientist', emoji: '🧪', description: 'Complete 15 research',   rewardCash: 6_000_000,   rewardXP: 1100, targetType: 'researchCount', targetValue: 15,          difficulty: 'hard'   },
+  { id: 'prestige_1',  title: 'Fresh Start',     emoji: '♻️', description: 'Prestige once',          rewardCash: 500_000,     rewardXP: 500,  targetType: 'prestigeCount', targetValue: 1,           difficulty: 'medium' },
+  { id: 'prestige_5',  title: 'Reborn',          emoji: '🔥', description: 'Prestige 5 times',       rewardCash: 60_000_000,  rewardXP: 2500, targetType: 'prestigeCount', targetValue: 5,           difficulty: 'epic'   },
 ];
 
-export function getGoalProgress(
-  goal: GoalDef,
-  state: {
-    totalEarned: number;
-    incomePerSecond: number;
-    propertyCount: number;
-    subCount: number;
-    upgradeCount: number;
-    netWorth: number;
-    stockProfit: number;
-    stockValue: number;
-  }
-): number {
+/**
+ * Every stat a goal can measure.
+ *
+ * All fields are optional and default to 0 so a caller that has not been
+ * updated yet degrades to "no progress" rather than `undefined >= target`
+ * (which is `false` but also silently breaks the progress bar). There are four
+ * call sites; `goalProgressState()` in `store/goalSelector.ts` is the single
+ * builder they all share, so this shape has one producer.
+ */
+export interface GoalProgressState {
+  totalEarned?: number;
+  incomePerSecond?: number;
+  propertyCount?: number;
+  subCount?: number;
+  upgradeCount?: number;
+  netWorth?: number;
+  stockProfit?: number;
+  stockValue?: number;
+  contractsCompleted?: number;
+  fleetCount?: number;
+  routeCount?: number;
+  troopCount?: number;
+  battlesWon?: number;
+  crimeEarnings?: number;
+  infamy?: number;
+  territoryCount?: number;
+  vaultBalance?: number;
+  researchCount?: number;
+  prestigeCount?: number;
+}
+
+export function getGoalProgress(goal: GoalDef, state: GoalProgressState): number {
+  const n = (x: number | undefined) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
   switch (goal.targetType) {
-    case 'totalEarned':    return state.totalEarned;
-    case 'ips':            return state.incomePerSecond;
-    case 'propertyCount':  return state.propertyCount;
-    case 'subCount':       return state.subCount;
-    case 'upgradeCount':   return state.upgradeCount;
-    case 'netWorth':       return state.netWorth;
-    case 'stockProfit':    return state.stockProfit;
-    case 'stockValue':     return state.stockValue;
+    case 'totalEarned':        return n(state.totalEarned);
+    case 'ips':                return n(state.incomePerSecond);
+    case 'propertyCount':      return n(state.propertyCount);
+    case 'subCount':           return n(state.subCount);
+    case 'upgradeCount':       return n(state.upgradeCount);
+    case 'netWorth':           return n(state.netWorth);
+    case 'stockProfit':        return n(state.stockProfit);
+    case 'stockValue':         return n(state.stockValue);
+    case 'contractsCompleted': return n(state.contractsCompleted);
+    case 'fleetCount':         return n(state.fleetCount);
+    case 'routeCount':         return n(state.routeCount);
+    case 'troopCount':         return n(state.troopCount);
+    case 'battlesWon':         return n(state.battlesWon);
+    case 'crimeEarnings':      return n(state.crimeEarnings);
+    case 'infamy':             return n(state.infamy);
+    case 'territoryCount':     return n(state.territoryCount);
+    case 'vaultBalance':       return n(state.vaultBalance);
+    case 'researchCount':      return n(state.researchCount);
+    case 'prestigeCount':      return n(state.prestigeCount);
   }
+}
+
+/** Picks, among goals matching the given difficulties, the one whose category
+ * (targetType) has had the FEWEST of its own goals claimed so far. This keeps
+ * the pick rotating fairly across categories instead of always defaulting to
+ * ALL_GOALS' declaration order — without this, a category with multiple
+ * hard/epic entries (e.g. Total Earned) would monopolize that slot until
+ * every one of its own goals was claimed before any other category got a turn. */
+function pickRotating(candidates: GoalDef[], claimedGoalIds: string[]): GoalDef | undefined {
+  if (candidates.length === 0) return undefined;
+  const claimedCountFor = (targetType: GoalDef['targetType']) =>
+    ALL_GOALS.filter(g => g.targetType === targetType && claimedGoalIds.includes(g.id)).length;
+  return candidates.reduce((best, g) =>
+    claimedCountFor(g.targetType) < claimedCountFor(best.targetType) ? g : best
+  );
 }
 
 export function getActiveGoals(claimedGoalIds: string[]): GoalDef[] {
   const unclaimed = ALL_GOALS.filter(g => !claimedGoalIds.includes(g.id));
-  // Pick first from each difficulty bracket for variety
-  const easy   = unclaimed.find(g => g.difficulty === 'easy');
-  const medium = unclaimed.find(g => g.difficulty === 'medium');
-  const hard   = unclaimed.find(g => g.difficulty === 'hard' || g.difficulty === 'epic');
+  const easy   = pickRotating(unclaimed.filter(g => g.difficulty === 'easy'), claimedGoalIds);
+  const medium = pickRotating(unclaimed.filter(g => g.difficulty === 'medium'), claimedGoalIds);
+  const hard   = pickRotating(unclaimed.filter(g => g.difficulty === 'hard' || g.difficulty === 'epic'), claimedGoalIds);
   return [easy, medium, hard].filter(Boolean) as GoalDef[];
 }
 
-// Daily reward by streak day (day 1-7, then cycles with 5x multiplier)
+// ─────────────────────────────────────────────────────────────────────────────
+// Goals by system
+//
+// `getActiveGoals` deliberately features only THREE goals — one easy, one
+// medium, one hard — which is right for a "what should I do next?" prompt but
+// means 53 of the 56 goals are invisible at any moment. On a fresh save
+// `pickRotating` also breaks ties by declaration order, so a newly added
+// category would not surface until the older ones were claimed out.
+//
+// That is why the Goals tab looked like it only covered property and stocks
+// even after the catalogue spanned every system. This gives each SYSTEM its
+// own live objective, so a player can always see what Transport or the Army
+// is asking of them.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface GoalSystem {
+  id: string;
+  label: string;
+  /** An Icon3D glyph name. */
+  glyph: string;
+  types: GoalDef['targetType'][];
+}
+
+export const GOAL_SYSTEMS: GoalSystem[] = [
+  { id: 'empire',    label: 'Empire',      glyph: 'property', types: ['totalEarned', 'netWorth', 'ips', 'propertyCount', 'subCount', 'upgradeCount'] },
+  { id: 'markets',   label: 'Markets',     glyph: 'trending', types: ['stockProfit', 'stockValue'] },
+  { id: 'contracts', label: 'Contracts',   glyph: 'contract', types: ['contractsCompleted'] },
+  { id: 'transport', label: 'Transport',   glyph: 'plane',    types: ['fleetCount', 'routeCount'] },
+  { id: 'army',      label: 'Army',        glyph: 'army',     types: ['troopCount', 'battlesWon'] },
+  { id: 'crime',     label: 'Crime',       glyph: 'crime',    types: ['crimeEarnings', 'infamy', 'territoryCount'] },
+  { id: 'legal',     label: 'Banking',     glyph: 'legal',    types: ['vaultBalance'] },
+  { id: 'meta',      label: 'Legacy',      glyph: 'research', types: ['researchCount', 'prestigeCount'] },
+];
+
+export interface SystemGoal {
+  system: GoalSystem;
+  goal: GoalDef;
+}
+
+/**
+ * The nearest unclaimed goal for every system.
+ *
+ * ⚠️ "Nearest" is measured by PROGRESS FRACTION, never by raw `targetValue`.
+ * Targets across a system are in different units — Transport has "3 routes"
+ * and "10 vehicles"; Army has "5 battles" and "100 troops" — so ordering by
+ * the raw number picks whichever metric happens to use small integers. That
+ * put "Run 3 active routes" (0% done) ahead of "Own 10 vehicles" for a player
+ * with 12 vehicles, and hid an already-completed "Field 100 troops" behind
+ * "Win 5 battles" for a player with 690 troops.
+ *
+ * Ranking by completion instead surfaces claimable goals first and otherwise
+ * the closest one, which is what makes this strip a to-do list rather than a
+ * catalogue. `targetValue` is only the tie-breaker for goals with equal
+ * progress (typically all-zero on a fresh save).
+ *
+ * Systems whose goals are all claimed are omitted rather than shown empty.
+ */
+export function getSystemGoals(
+  claimedGoalIds: string[],
+  progress?: GoalProgressState,
+): SystemGoal[] {
+  const out: SystemGoal[] = [];
+  for (const system of GOAL_SYSTEMS) {
+    const candidates = ALL_GOALS
+      .filter(g => system.types.includes(g.targetType) && !claimedGoalIds.includes(g.id));
+    if (candidates.length === 0) continue;
+
+    const pct = (g: GoalDef) => (progress
+      ? Math.min(1, getGoalProgress(g, progress) / Math.max(1, g.targetValue))
+      : 0);
+
+    const next = candidates.reduce((best, g) => {
+      const d = pct(g) - pct(best);
+      if (d > 0) return g;
+      if (d < 0) return best;
+      return g.targetValue < best.targetValue ? g : best;
+    });
+    out.push({ system, goal: next });
+  }
+  return out;
+}
+
+// Daily reward by streak day (day 1-7, then cycles).
+// Growth per cycle is linear and capped at 5x, not exponential — an
+// uncapped `5^cycle` (the old formula) turns a single Day-7 login into
+// multi-trillion-dollar payouts within a couple months of streak, dwarfing
+// every other reward in the game. Same lesson as the prestige multiplier fix.
 export function getDailyReward(streak: number): { cash: number; emoji: string; label: string } {
   const base = [
     { cash: 300,         emoji: '🎁', label: 'Day 1' },
@@ -106,7 +292,7 @@ export function getDailyReward(streak: number): { cash: number; emoji: string; l
   ];
   const cycle = Math.floor((streak - 1) / 7);
   const day   = (streak - 1) % 7;
-  const multiplier = Math.pow(5, cycle);
+  const multiplier = Math.min(5, 1 + cycle * 0.5);
   const item = base[day];
   return { ...item, cash: Math.floor(item.cash * multiplier), label: `Day ${streak}` };
 }

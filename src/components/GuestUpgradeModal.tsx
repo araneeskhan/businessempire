@@ -94,8 +94,8 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
                   <Text style={s.subtitle}>Never lose your empire</Text>
                 </View>
               </View>
-              <Pressable onPress={handleClose} hitSlop={10} style={s.closeIconWell}>
-                <Icons.wanted size={18} color="#94A3B8" />
+              <Pressable onPress={handleClose} hitSlop={10} style={s.closeIconWell} accessibilityRole="button" accessibilityLabel="Close">
+                <Icons.close size={18} color="#94A3B8" />
               </Pressable>
             </View>
 
@@ -141,7 +141,7 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
                 onChange={setPassword}
                 secureTextEntry={!showPass}
                 rightEl={
-                  <Pressable onPress={() => setShowPass(v => !v)} hitSlop={8}>
+                  <Pressable onPress={() => setShowPass(v => !v)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Toggle password visibility">
                     {showPass ? <Icons.eyeOff size={18} color="#94A3B8" /> : <Icons.eye size={18} color="#94A3B8" />}
                   </Pressable>
                 }

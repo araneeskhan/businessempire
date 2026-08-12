@@ -1,16 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View, StyleSheet, Dimensions,
-  ScrollView, Pressable, Animated, TextInput, KeyboardAvoidingView, Platform,
+  ScrollView, Pressable, Animated, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useGameStore } from '../store/gameStore';
 import { Icons, type IconName } from '../theme/icons';
 import { GameBackground } from '../components/ui/GameBackground';
 import {
-  Panel, Well, Btn3D, Slot3D, Surface3D,
+  Panel, Well, Btn3D, Slot3D, Surface3D, Input3D,
   T3D, Body, Caption,
-  inkOnDark, type MaterialName,
+  type MaterialName,
 } from '../components/ui3d';
 import { haptics } from '../theme/haptics';
 
@@ -65,7 +65,7 @@ interface Props { onDone: () => void }
 /** Small outlined feature tag. */
 function Tag({ label, material }: { label: string; material: MaterialName }) {
   return (
-    <Surface3D material={material} radius={999} depth={2} stroke={1.5} contentStyle={s.tag}>
+    <Surface3D material={material} radius={999} depth={2} stroke={1.5} grow={false} contentStyle={s.tag}>
       <T3D variant="label" size={10} stroke={0}>{label}</T3D>
     </Surface3D>
   );
@@ -125,7 +125,13 @@ export default function OnboardingScreen({ onDone }: Props) {
 
           {/* Skip — info slides only */}
           {!isLastInfo && !isNameStep && (
-            <Pressable style={s.skip} onPress={() => goTo(NAME_SLIDE_INDEX)} hitSlop={10}>
+            <Pressable
+              style={s.skip}
+              onPress={() => goTo(NAME_SLIDE_INDEX)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Skip intro"
+            >
               <Caption size={13}>Skip</Caption>
             </Pressable>
           )}
@@ -143,10 +149,9 @@ export default function OnboardingScreen({ onDone }: Props) {
                 </Body>
 
                 <Well style={s.inputWrap} contentStyle={s.inputWell}>
-                  <TextInput
+                  <Input3D
                     style={s.input}
                     placeholder="e.g. Dark Horse Corp"
-                    placeholderTextColor={inkOnDark.muted}
                     value={empireInput}
                     onChangeText={setEmpireInput}
                     maxLength={28}
@@ -200,12 +205,20 @@ export default function OnboardingScreen({ onDone }: Props) {
                 const active = i === page;
                 const mat = i < SLIDES.length ? SLIDES[i].material : NAME_MATERIAL;
                 return (
-                  <Pressable key={i} onPress={() => !isNameStep && goTo(i)} hitSlop={8}>
+                  <Pressable
+                    key={i}
+                    onPress={() => !isNameStep && goTo(i)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Go to slide ${i + 1}`}
+                    accessibilityState={{ selected: active, disabled: isNameStep }}
+                  >
                     <Surface3D
                       material={active ? mat : 'dim'}
                       radius={5}
                       depth={2}
                       stroke={1.5}
+                      grow={false}
                       contentStyle={[s.dot, active && s.dotActive]}
                     />
                   </Pressable>
@@ -258,8 +271,8 @@ const s = StyleSheet.create({
 
   inputWrap: { alignSelf: 'stretch' },
   inputWell: { paddingHorizontal: 16, paddingVertical: 12, gap: 4 },
+  // No `color` here on purpose — Input3D resolves it from the surface.
   input: {
-    color: '#FFFFFF',
     fontFamily: 'Fredoka_700Bold',
     fontSize: 20,
     textAlign: 'center',

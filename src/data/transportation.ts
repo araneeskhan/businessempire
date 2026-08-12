@@ -67,6 +67,52 @@ export interface DemandEventDef {
 
 // ─── FLEETS ──────────────────────────────────────────────────────────────────
 
+/**
+ * ── Fleet income curve ───────────────────────────────────────────────────────
+ *
+ * Same PAYBACK = baseCost / baseIncome discipline as PROPERTY_CATALOG (see the
+ * note there). This table used to be INVERTED at the entry point: the Taxi —
+ * the first fleet anyone buys — repaid in 625s while later fleets repaid in
+ * ~300s, so the cheapest unlock was also the worst deal in the game.
+ *
+ * ── Payback must rise with COST, across the whole catalog ───────────────────
+ *
+ * The previous pass fixed the ordering inside each category but left payback
+ * FLAT at 100–300s across a 200,000× cost span (500 → 100M). Properties run
+ * 100s → 37,500s over a comparable span, so at the top end a fleet was ~100×
+ * more capital-efficient than any property — Loop 4 strictly dominated Loop 1
+ * and there was no reason to buy a skyscraper ever again.
+ *
+ * Payback now climbs with cost across the FULL catalog, not just within a
+ * category. Transport keeps a deliberate edge over property at equal cost
+ * (it costs regions, drivers and route activations to run), but it is an edge,
+ * not a different game:
+ *
+ *   fleet            cost      income    payback
+ *   taxi              500         5         100s   (unchanged — opening feel)
+ *   rideshare       5_000        35         143s
+ *   delivery       25_000       135         185s
+ *   longhaul      200_000       770         260s
+ *   commuter_rail 500_000     1_600         313s
+ *   ferry         800_000     2_350         340s
+ *   freight_rail      3e6     7_000         429s
+ *   charter           5e6    10_500         476s
+ *   cargo_ship        8e6    15_500         516s
+ *   highspeed        15e6    25_000         600s
+ *   airline          25e6    38_000         658s
+ *   supertanker      60e6    77_000         779s
+ *   cargo_airline   100e6   115_000         870s
+ *
+ * Two invariants, both covered by `transportation.test.ts`:
+ *   · payback never DECREASES as cost rises — an expensive fleet that repays
+ *     faster than a cheap one makes the cheap one dead content;
+ *   · no fleet repays faster than the cheapest one (100s), which is the floor
+ *     the opening is tuned around.
+ *
+ * ⚠️ Upgrade cost is NOT `upgradeCosts[level]` — see `fleetUpgradeCost()`. A
+ * level multiplies income for every unit owned, so a flat cost made the
+ * upgrade payback collapse to seconds on a large fleet.
+ */
 export const FLEET_CATALOG: FleetDef[] = [
   // ROAD
   {
@@ -77,7 +123,7 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'road',
     baseCost: 500,
     costMult: 1.08,
-    baseIncome: 0.8,
+    baseIncome: 5,
     maxLevel: 3,
     upgradeCosts: [2_000, 8_000, 30_000],
     upgradeMultipliers: [1, 2, 4, 8],
@@ -93,7 +139,7 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'road',
     baseCost: 5_000,
     costMult: 1.10,
-    baseIncome: 6,
+    baseIncome: 35,
     maxLevel: 3,
     upgradeCosts: [20_000, 80_000, 300_000],
     upgradeMultipliers: [1, 2, 4, 8],
@@ -109,7 +155,7 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'road',
     baseCost: 25_000,
     costMult: 1.12,
-    baseIncome: 35,
+    baseIncome: 135,
     maxLevel: 3,
     upgradeCosts: [100_000, 400_000, 1_500_000],
     upgradeMultipliers: [1, 2, 4, 8],
@@ -125,7 +171,7 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'road',
     baseCost: 200_000,
     costMult: 1.14,
-    baseIncome: 280,
+    baseIncome: 770,
     maxLevel: 3,
     upgradeCosts: [800_000, 3_000_000, 12_000_000],
     upgradeMultipliers: [1, 2, 4, 8],
@@ -142,7 +188,7 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'rail',
     baseCost: 500_000,
     costMult: 1.15,
-    baseIncome: 1_200,
+    baseIncome: 1_600,
     maxLevel: 3,
     upgradeCosts: [2_000_000, 8_000_000, 30_000_000],
     upgradeMultipliers: [1, 2, 4, 8],
@@ -174,7 +220,7 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'rail',
     baseCost: 15_000_000,
     costMult: 1.18,
-    baseIncome: 35_000,
+    baseIncome: 25_000,
     maxLevel: 3,
     upgradeCosts: [60_000_000, 250_000_000, 1_000_000_000],
     upgradeMultipliers: [1, 2, 4, 8],
@@ -191,7 +237,7 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'sea',
     baseCost: 800_000,
     costMult: 1.12,
-    baseIncome: 2_500,
+    baseIncome: 2_350,
     maxLevel: 3,
     upgradeCosts: [3_000_000, 12_000_000, 50_000_000],
     upgradeMultipliers: [1, 2, 4, 8],
@@ -207,7 +253,7 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'sea',
     baseCost: 8_000_000,
     costMult: 1.14,
-    baseIncome: 22_000,
+    baseIncome: 15_500,
     maxLevel: 3,
     upgradeCosts: [30_000_000, 120_000_000, 500_000_000],
     upgradeMultipliers: [1, 2, 4, 8],
@@ -223,7 +269,7 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'sea',
     baseCost: 60_000_000,
     costMult: 1.16,
-    baseIncome: 180_000,
+    baseIncome: 77_000,
     maxLevel: 3,
     upgradeCosts: [250_000_000, 1_000_000_000, 4_000_000_000],
     upgradeMultipliers: [1, 2, 4, 8],
@@ -240,7 +286,7 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'air',
     baseCost: 5_000_000,
     costMult: 1.15,
-    baseIncome: 15_000,
+    baseIncome: 10_500,
     maxLevel: 3,
     upgradeCosts: [20_000_000, 80_000_000, 300_000_000],
     upgradeMultipliers: [1, 2, 4, 8],
@@ -256,7 +302,7 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'air',
     baseCost: 25_000_000,
     costMult: 1.17,
-    baseIncome: 80_000,
+    baseIncome: 38_000,
     maxLevel: 3,
     upgradeCosts: [100_000_000, 400_000_000, 1_600_000_000],
     upgradeMultipliers: [1, 2, 4, 8],
@@ -272,7 +318,7 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'air',
     baseCost: 100_000_000,
     costMult: 1.18,
-    baseIncome: 350_000,
+    baseIncome: 115_000,
     maxLevel: 3,
     upgradeCosts: [400_000_000, 1_600_000_000, 6_500_000_000],
     upgradeMultipliers: [1, 2, 4, 8],
@@ -602,6 +648,38 @@ export const CATEGORY_EMOJI: Record<FleetCategory, string> = {
 
 export function calcFleetCost(fleet: FleetDef, owned: number): number {
   return Math.floor(fleet.baseCost * Math.pow(fleet.costMult, owned));
+}
+
+/**
+ * What the NEXT level costs for a fleet you own `count` of.
+ *
+ * ── Why this is not just `upgradeCosts[level]` ─────────────────────────────
+ * A level multiplies `baseIncome` for EVERY unit in the fleet
+ * (`calcFleetIncome` = baseIncome × count × upgMult). So the benefit of an
+ * upgrade scales linearly with `count`, while the catalog cost was flat. That
+ * makes the upgrade payback collapse toward zero as a fleet grows:
+ *
+ *   cargo_airline, flat cost, 100 units owned
+ *     full upgrade  $8.5B   →  +245M/s   →  payback 35 SECONDS
+ *
+ * At that point buying levels is strictly better than any other use of money
+ * in the game, and the whole economy routes through one button.
+ *
+ * Scaling the cost with the fleet size restores a roughly constant payback,
+ * which is what makes the decision "is this fleet worth deepening?" instead of
+ * "obviously yes, always". The exponent is slightly SUBLINEAR (0.9) so a large
+ * fleet still gets a modest economy of scale — enough to reward specialising
+ * in one category without reopening the exploit.
+ *
+ * `upgradeCosts[level]` is therefore the price for a ONE-unit fleet, and the
+ * catalog numbers stay directly readable.
+ */
+export const UPGRADE_COUNT_EXPONENT = 0.9;
+
+export function fleetUpgradeCost(fleet: FleetDef, level: number, count: number): number {
+  const base = fleet.upgradeCosts[level];
+  if (base == null) return Infinity;
+  return Math.ceil(base * Math.pow(Math.max(1, count), UPGRADE_COUNT_EXPONENT));
 }
 
 export function calcFleetIncome(

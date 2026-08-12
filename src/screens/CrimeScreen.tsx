@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { useGameStore } from '../store/gameStore';
 import {
@@ -16,17 +17,22 @@ import {
   calcBailCost,
   calcLawyerCost,
 } from '../store/gameStore';
-import type { CrimeTier } from '../data/crimes';
+import type { CrimeTier, CrimeStatType } from '../data/crimes';
 import type { CrewRole } from '../data/crewMembers';
 import type { TrainStat } from '../data/crimeTraining';
 import { CrimeResultModal, CrimeResult } from '../components/CrimeResultModal';
-import { useToast, EmojiIcon, EmptyState } from '../components/ui';
+// No `EmojiIcon` here any more — every icon on this screen is either an
+// `Icon3D` glyph or one of the icon-FONT wrappers in `theme/icons` (energy,
+// stealth, success, error, info). The remaining `Icons.*` are deliberately
+// left: they are vector, so they carry none of the aspect-ratio drift that
+// makes bitmaps unusable in a compared row.
+import { useToast, EmptyState } from '../components/ui';
 import { fmt } from '../theme/tokens';
 import { Icons } from '../theme/icons';
 import {
   Header3D, Tabs3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Modal3D,
-  T3D, Value, ValueSm, Caption, Label,
-  inkOnDark, type MaterialName, type InkRole,
+  Icon3D, T3D, Value, ValueSm, Caption, Label,
+  inkOnDark, type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
 
 const CRIME_MATERIAL: MaterialName = 'purple';
@@ -53,16 +59,61 @@ const STAT_MATERIAL: Record<TrainStat, MaterialName> = {
   agility: 'green',
   charisma: 'purple',
 };
-const STAT_ICON = {
-  strength: 'strength',
-  iq: 'iq',
-  agility: 'agility',
-  charisma: 'charisma',
-} as const;
+/**
+ * Stats and roles as VECTOR glyphs.
+ *
+ * The four stat icons were PNGs (`icon_crew_strength.png` et al) piped through
+ * `createImageGameIcon`, which fits a bitmap with `resizeMode: contain` — so
+ * their rendered size came from each file's own aspect ratio, and they sit in a
+ * ROW in the stat header being compared against each other. That is the exact
+ * case CLAUDE.md says must be `Icon3D`.
+ *
+ * `bolt` for agility and `star` for mixed are reuses, not gaps: `theme/icons.ts`
+ * has mapped agility→bolt since before this screen existed, and re-teaching the
+ * player a second symbol for a stat they already recognise costs more than it
+ * buys.
+ */
+const STAT_GLYPH: Record<TrainStat, GlyphName> = {
+  strength: 'fist',
+  iq:       'brain',
+  agility:  'bolt',
+  charisma: 'speech',
+};
+/** Crimes add `mixed` — a job that leans on no single stat. */
+const CRIME_STAT_GLYPH: Record<CrimeStatType, GlyphName> = {
+  ...STAT_GLYPH,
+  mixed: 'star',
+};
+/**
+ * The crew glyph says what someone DOES, which is the only thing that matters
+ * when picking who to send on a job. Portrait emoji said what they looked like.
+ */
+const ROLE_GLYPH: Record<CrewRole, GlyphName> = {
+  lookout:    'eye',
+  muscle:     'fist',
+  hacker:     'terminal',
+  wheelman:   'wheel',
+  fixer:      'key',
+  mastermind: 'crown',
+};
 const ITEM_RARITY_MATERIAL: Record<string, MaterialName> = {
   common: 'slate',
   rare: 'blue',
   legendary: 'gold',
+};
+/**
+ * Loot by RARITY, not by item.
+ *
+ * There are far more loot items than there are readable 20px silhouettes, and
+ * an item's identity is already spelled out next to it. What the grid needs to
+ * separate at a glance is what something is WORTH — so the glyph escalates with
+ * the same rarity the slot material already carries, and the two reinforce
+ * instead of competing.
+ */
+const ITEM_RARITY_GLYPH: Record<string, GlyphName> = {
+  common:    'coins',
+  rare:      'gem',
+  legendary: 'crown',
 };
 
 // ─── formatters ──────────────────────────────────────────────────────────────
@@ -119,16 +170,24 @@ const PERK_TYPE_MATERIAL: Record<string, MaterialName> = {
   crew: 'indigo',
   bust: 'blue',
 };
+/** A perk's glyph says what it BUYS you — more cash, less heat, better crew,
+ *  a shorter lockup — which is the only axis these four differ on. */
+const PERK_TYPE_GLYPH: Record<string, GlyphName> = {
+  payout: 'money',
+  heat:   'warning',
+  crew:   'user',
+  bust:   'locked',
+};
 
 // ─── sub-tabs ─────────────────────────────────────────────────────────────────
 type SubTab = 'overview' | 'crimes' | 'training' | 'shop' | 'crew' | 'loot';
 const SUB_TABS = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'crimes', label: 'Crimes' },
-  { key: 'training', label: 'Training' },
-  { key: 'shop', label: 'Shop' },
-  { key: 'crew', label: 'Crew' },
-  { key: 'loot', label: 'Loot' },
+  { key: 'overview', label: 'Overview', glyph: 'trending' as const },
+  { key: 'crimes',   label: 'Crimes',   glyph: 'crime'    as const },
+  { key: 'training', label: 'Training', glyph: 'dumbbell' as const },
+  { key: 'shop',     label: 'Shop',     glyph: 'store'    as const },
+  { key: 'crew',     label: 'Crew',     glyph: 'user'     as const },
+  { key: 'loot',     label: 'Loot',     glyph: 'gem'      as const },
 ];
 
 const TIER_TABS = ['all', 'petty', 'street', 'organized', 'elite'] as const;
@@ -173,19 +232,41 @@ function Cell({ value, label, ink = 'primary' }: { value: string; label: string;
 /** Small material-tinted status chip. */
 function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
   return (
-    <Surface3D material={material} radius={8} depth={2} stroke={1.5} contentStyle={s.chip}>
+    <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.chip}>
       <T3D variant="label" size={9} stroke={0}>{label}</T3D>
     </Surface3D>
   );
 }
 
-/** A stat tile with a mini fill bar — used by Overview and Training. */
-function StatTile({ label, value, material }: { label: string; value: number; material: MaterialName }) {
+/** Lowest un-reached STAT_MILESTONES threshold for a stat, or null once both are cleared. */
+function nextStatMilestone(stat: TrainStat, value: number): number | null {
+  const remaining = STAT_MILESTONES
+    .filter(m => m.stat === stat && value < m.threshold)
+    .map(m => m.threshold)
+    .sort((a, b) => a - b);
+  return remaining[0] ?? null;
+}
+
+/**
+ * A stat tile — icon medallion, current value, and progress toward the NEXT
+ * perk rather than a flat /20 bar. The perk thresholds (STAT_MILESTONES) are
+ * the actual reason this number matters; showing progress against them (not
+ * an arbitrary cap) is what makes the tile explain itself instead of just
+ * reporting a count. Used by Overview and Training.
+ */
+function StatTile({ stat, value }: { stat: TrainStat; value: number }) {
+  const material = STAT_MATERIAL[stat];
+  const target = nextStatMilestone(stat, value);
+  const pct = target ? Math.min(1, value / target) : 1;
   return (
     <Well style={s.tileHalf} contentStyle={s.statTile}>
-      <ValueSm size={16}>{value}</ValueSm>
-      <Label size={9}>{label}</Label>
-      <Bar3D value={Math.min(value, 20) / 20} material={material} height={6} style={s.mt4} />
+      <Slot3D size={34} material={material} icon={<Icon3D name={STAT_GLYPH[stat]} size={17} material={material} />} />
+      <ValueSm size={16} style={s.mt4}>{value}</ValueSm>
+      <Label size={9}>{stat.toUpperCase()}</Label>
+      <Bar3D value={pct} material={material} height={6} style={s.mt4} />
+      <Caption size={9} ink={target ? 'soft' : 'good'} numberOfLines={1}>
+        {target ? `Next perk at ${target}` : 'All perks unlocked'}
+      </Caption>
     </Well>
   );
 }
@@ -217,7 +298,9 @@ function EnergyRow({ crimeEnergy, crimeMaxEnergy }: { crimeEnergy: number; crime
 
 /** Effective stats including temporary consumable boosts */
 function useBoostedStats() {
-  const { crimeStats, statBoostExpiry, statBoostAmount } = useGameStore();
+  const crimeStats      = useGameStore(s => s.crimeStats);
+  const statBoostExpiry = useGameStore(s => s.statBoostExpiry);
+  const statBoostAmount = useGameStore(s => s.statBoostAmount);
   const now = Date.now();
   return {
     strength: crimeStats.strength + (statBoostExpiry.strength > now ? statBoostAmount.strength : 0),
@@ -256,11 +339,10 @@ function BustCard({
   const SEVERITY_LABEL = {
     petty: 'Minor Offence', street: 'Street Crime', organized: 'Serious Crime', elite: 'Federal Charges',
   } as const;
-  const JAIL_EMOJI = { petty: '🚔', street: '🚨', organized: '⛓️', elite: '🏛️' } as const;
 
   return (
     <Panel padding={14} headerTone="red" title="In Custody"
-      titleIcon={<T3D variant="title" size={18} stroke={0}>{JAIL_EMOJI[tier]}</T3D>} elevation="lg">
+      titleIcon={<Icon3D name="locked" size={19} material="red" flat />} elevation="lg">
       <View style={s.rowBetween}>
         <View style={s.shrink}>
           <ValueSm size={15} ink="bad">{SEVERITY_LABEL[tier]}</ValueSm>
@@ -280,16 +362,19 @@ function BustCard({
         {hasJudge && <Cell value="BRIBED" label="Judge" ink="good" />}
       </View>
 
+      {/* Bail carries `money`, not a padlock: the padlock is the STATE the
+          player is in, and putting it on the button that gets them OUT of it
+          reads as "locked". */}
       <View style={s.actionRow}>
         <Btn3D
           label="Post Bail" sublabel={fmt(bailCost)} material="gold" size="lg" block
-          icon={<Icons.portfolio size={18} color="#FFFFFF" />}
+          icon={<Icon3D name="money" size={18} material="paper" flat />}
           muted={!canBail} haptic="success" style={s.flex1}
           onPress={onBail}
         />
         <Btn3D
           label="Hire Lawyer" sublabel={fmt(lawyerCost)} material="blue" size="lg" block
-          icon={<Icons.manager size={18} color="#FFFFFF" />}
+          icon={<Icon3D name="legal" size={18} material="paper" flat />}
           muted={!canLawyer} haptic="success" style={s.flex1}
           onPress={onLawyer}
         />
@@ -303,16 +388,35 @@ function BustCard({
 // OVERVIEW
 // ═══════════════════════════════════════════════════════════════════════════════
 function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
-  const state = useGameStore();
+  const crimeStats         = useGameStore(s => s.crimeStats);
+  const crimeEnergy        = useGameStore(s => s.crimeEnergy);
+  const crimeMaxEnergy     = useGameStore(s => s.crimeMaxEnergy);
+  const dirtyMoney         = useGameStore(s => s.dirtyMoney);
+  const wantedLevel        = useGameStore(s => s.wantedLevel);
+  const infamy             = useGameStore(s => s.infamy);
+  const bustUntil          = useGameStore(s => s.bustUntil);
+  const lastBustedCrimeId  = useGameStore(s => s.lastBustedCrimeId);
+  const activeTraining     = useGameStore(s => s.activeTraining);
+  const witnessWindow      = useGameStore(s => s.witnessWindow);
+  const witnessCount       = useGameStore(s => s.witnessCount);
+  const witnessPayout      = useGameStore(s => s.witnessPayout);
+  const lastFreeWitnessPay = useGameStore(s => s.lastFreeWitnessPay);
+  const bribedOfficials    = useGameStore(s => s.bribedOfficials);
+  const crimeTimeline      = useGameStore(s => s.crimeTimeline);
+  const dealWithWitness    = useGameStore(s => s.dealWithWitness);
+  const launderMoney       = useGameStore(s => s.launderMoney);
+  const hiredCrew          = useGameStore(s => s.hiredCrew);
+  const assignedCrew       = useGameStore(s => s.assignedCrew);
+  const crewLastRun        = useGameStore(s => s.crewLastRun);
+  const heat               = useGameStore(s => s.heat);
+  const goDark              = useGameStore(s => s.goDark);
+  const postBail            = useGameStore(s => s.postBail);
+  const lawyerUp            = useGameStore(s => s.lawyerUp);
+  const checkCrimeTraining  = useGameStore(s => s.checkCrimeTraining);
+  const moneyD              = useGameStore(s => s.money);
   const now = useScreenNow();
   const toast = useToast();
-  const {
-    crimeStats, crimeEnergy, crimeMaxEnergy, dirtyMoney, wantedLevel, infamy,
-    bustUntil, lastBustedCrimeId, activeTraining, witnessWindow, witnessCount,
-    bribedOfficials, crimeTimeline, dealWithWitness, launderMoney,
-    hiredCrew, assignedCrew, crewLastRun, heat, goDark,
-  } = state;
-  const money = state.money.toNumber();
+  const money = moneyD.toNumber();
   const isBusted = bustUntil > now;
   const heatInk: InkRole = heat > 70 ? 'bad' : heat > 40 ? 'warn' : 'good';
   const goDarkCost = Math.max(500_000, Math.floor(heat * 80_000));
@@ -322,10 +426,14 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
   const lawyerCost = calcLawyerCost(lastBustedCrimeId, wantedLevel, hasJudge);
   const bustedCrimeDef = CRIME_CATALOG.find(c => c.id === lastBustedCrimeId) ?? null;
 
-  const lastPayout = crimeTimeline[0]?.payout ?? 0;
-  const payPerWitness = Math.max(100_000, Math.floor(lastPayout * 0.5));
-  const intimidatePerWitness = Math.max(25_000, Math.floor(lastPayout * 0.15));
-  const witnessPayCost = witnessCount * payPerWitness;
+  // Locked to the crime that actually spotted these witnesses — not
+  // crimeTimeline[0], which can shift to an unrelated later crime while this
+  // window is still open.
+  const silverTongueMult = crimeStats.charisma >= 5 ? 0.8 : 1;
+  const freeWitnessPayReady = crimeStats.charisma >= 10 && (now - lastFreeWitnessPay >= 24 * 3_600_000);
+  const payPerWitness = Math.max(100_000, Math.floor(witnessPayout * 0.5 * silverTongueMult));
+  const intimidatePerWitness = Math.max(25_000, Math.floor(witnessPayout * 0.15 * silverTongueMult));
+  const witnessPayCost = freeWitnessPayReady ? 0 : witnessCount * payPerWitness;
   const witnessIntimidateCost = witnessCount * intimidatePerWitness;
 
   const deployedCrew = hiredCrew
@@ -349,12 +457,12 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
           wantedLevel={wantedLevel}
           money={money}
           onBail={() => {
-            const ok = state.postBail();
+            const ok = postBail();
             if (ok) toast.show({ variant: 'success', title: 'Bail Posted', subtitle: 'Sentence cut in half' });
             else toast.show({ variant: 'error', title: 'Insufficient Funds', subtitle: `You need ${fmt(bailCost)}` });
           }}
           onLawyer={() => {
-            const ok = state.lawyerUp();
+            const ok = lawyerUp();
             if (ok) toast.show({ variant: 'success', title: 'Charges Dropped', subtitle: 'Your lawyer got you out' });
             else toast.show({ variant: 'error', title: 'Insufficient Funds', subtitle: `You need ${fmt(lawyerCost)}` });
           }}
@@ -363,22 +471,24 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
 
       {witnessWindow > now && witnessCount > 0 && (
         <Panel padding={12} headerTone="gold" title={`${witnessCount} Witness${witnessCount > 1 ? 'es' : ''} Spotted`}
-          titleIcon={<Icons.warning size={18} color="#FFFFFF" />}>
+          titleIcon={<Icon3D name="eye" size={19} material="gold" flat />}>
           <Caption size={12}>
-            Pay off (guaranteed) · Intimidate (risky, needs STR 8) · Ignore (free but permanent rep/wanted hit)
+            Pay off (guaranteed) · Intimidate (risky, needs STR 8) · Ignore (no cost beyond a small wanted bump)
           </Caption>
           <Caption size={11} ink="warn" style={s.mt4}>
             Window closes in {fmtCountdown(witnessWindow - now)}
           </Caption>
           <View style={s.actionRow}>
-            <Btn3D label="Pay" sublabel={fmt(witnessPayCost)} material="blue" size="sm" style={s.flex1}
+            <Btn3D label="Pay" sublabel={freeWitnessPayReady ? 'FREE' : fmt(witnessPayCost)} material="blue" size="sm" style={s.flex1}
               onPress={() => {
-                if (money < witnessPayCost) {
+                if (!freeWitnessPayReady && money < witnessPayCost) {
                   toast.show({ variant: 'error', title: 'Cannot pay', subtitle: `Need ${fmt(witnessPayCost)}` });
                   return;
                 }
                 dealWithWitness('pay');
-                toast.show({ variant: 'success', title: 'Witnesses paid off', subtitle: 'They saw nothing — cost you' });
+                toast.show(freeWitnessPayReady
+                  ? { variant: 'success', title: 'Witnesses paid off — free', subtitle: 'Master Manipulator perk used' }
+                  : { variant: 'success', title: 'Witnesses paid off', subtitle: 'They saw nothing — cost you' });
               }}
             />
             <Btn3D label="Intimidate" sublabel={fmt(witnessIntimidateCost)} material="orange" size="sm" style={s.flex1}
@@ -415,7 +525,7 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
 
       {heat > 10 && (
         <Panel padding={12} headerTone="red" title="Go Dark" titleIcon={<Icons.stealth size={18} color="#FFFFFF" />}>
-          <Caption size={12}>Vanish for a while: −35 heat, −1 wanted level.</Caption>
+          <Caption size={12}>Vanish for a while: −30 heat, −1 wanted level.</Caption>
           <Btn3D
             label={money >= goDarkCost ? 'Go Dark' : `Need ${fmt(goDarkCost - money)} more`}
             sublabel={money >= goDarkCost ? fmt(goDarkCost) : undefined}
@@ -431,7 +541,7 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
 
       <Panel padding={12} headerTone="gold" title="Energy" titleIcon={<Icons.energy size={18} color="#FFFFFF" />}>
         <View style={s.rowBetween}>
-          <Caption size={12}>Regenerates 1 energy per 1.5 min (online) · 5 min (offline)</Caption>
+          <Caption size={12}>Full tank refills in 1 hour — can't be bought, only waited out</Caption>
           <ValueSm size={14} ink="warn">{crimeEnergy} / {crimeMaxEnergy}</ValueSm>
         </View>
         <Bar3D value={crimeEnergy / crimeMaxEnergy} material="gold" height={14} style={s.mt8} />
@@ -440,7 +550,7 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
       <T3D variant="heading" size={15} style={s.sectionHead}>Operative Stats</T3D>
       <View style={s.tileGrid}>
         {(['strength', 'iq', 'agility', 'charisma'] as const).map(st => (
-          <StatTile key={st} label={st.toUpperCase()} value={crimeStats[st]} material={STAT_MATERIAL[st]} />
+          <StatTile key={st} stat={st} value={crimeStats[st]} />
         ))}
       </View>
 
@@ -449,11 +559,11 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
         {STAT_MILESTONES.map((m, i) => {
           const unlocked = crimeStats[m.stat] >= m.threshold;
           const material = STAT_MATERIAL[m.stat];
-          const IconComp = Icons[STAT_ICON[m.stat]];
           return (
             <Panel.Row key={i} first={i === 0}>
               <View style={s.row}>
-                <Slot3D size={36} material={unlocked ? material : 'dim'} icon={<IconComp size={16} color="#FFFFFF" />} />
+                <Slot3D size={36} material={unlocked ? material : 'dim'}
+                  icon={<Icon3D name={STAT_GLYPH[m.stat]} size={18} material={unlocked ? material : 'dim'} />} />
                 <View style={s.shrink}>
                   <ValueSm size={13} ink={unlocked ? 'primary' : 'muted'}>{m.label}</ValueSm>
                   <Caption size={11}>{m.desc}</Caption>
@@ -468,7 +578,8 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
       {dirtyMoney > 0 && (
         <>
           <T3D variant="heading" size={15} style={s.sectionHead}>Dirty Money</T3D>
-          <Panel padding={12} headerTone="red">
+          <Panel padding={12} headerTone="red" title="Dirty Money"
+            titleIcon={<Icon3D name="money" size={19} material="red" flat />}>
             <View style={s.rowBetween}>
               <T3D variant="hero" size={22} ink="bad">{fmt(dirtyMoney)}</T3D>
               <Chip label="20% Launder Fee" material="red" />
@@ -495,7 +606,9 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
             <T3D variant="heading" size={15} style={s.sectionHead}>Training In Progress</T3D>
             <Panel padding={12} headerTone={isReady ? 'green' : CRIME_MATERIAL}>
               <View style={s.row}>
-                <Slot3D size={44} material={isReady ? 'green' : CRIME_MATERIAL} icon={<EmojiIcon emoji={course?.emoji ?? '⚗️'} size={20} color="#FFFFFF" fallback="research" />} />
+                <Slot3D size={44} material={isReady ? 'green' : CRIME_MATERIAL}
+                  icon={<Icon3D name={course ? STAT_GLYPH[course.stat] : 'dumbbell'} size={21}
+                    material={isReady ? 'green' : CRIME_MATERIAL} />} />
                 <View style={s.shrink}>
                   <ValueSm size={14}>{course?.name}</ValueSm>
                   <Caption size={12} ink={isReady ? 'good' : 'muted'}>
@@ -506,7 +619,7 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
               <Bar3D value={Math.min(1, 1 - Math.max(0, rem) / total)} material={isReady ? 'green' : CRIME_MATERIAL} height={12} style={s.mt8} />
               {isReady && (
                 <Btn3D label="Collect Training Bonus" material="green" size="md" fullWidth haptic="success" style={s.mt10}
-                  onPress={() => state.checkCrimeTraining()}
+                  onPress={() => checkCrimeTraining()}
                 />
               )}
             </Panel>
@@ -524,7 +637,9 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
               return (
                 <Panel.Row key={id} first={idx === 0}>
                   <View style={s.row}>
-                    <Slot3D size={40} material="green" icon={<EmojiIcon emoji={off.emoji} size={18} color="#FFFFFF" fallback="user" />} />
+                    {/* Officials are all one thing — someone on the payroll.
+                        Their identity is the name and the title beside it. */}
+                    <Slot3D size={40} material="green" icon={<Icon3D name="legal" size={19} material="green" />} />
                     <View style={s.shrink}>
                       <ValueSm size={13}>{off.name}</ValueSm>
                       <Caption size={11} ink="good">{off.benefit}</Caption>
@@ -542,7 +657,7 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
         <>
           <View style={s.sectionRow}>
             <T3D variant="heading" size={15} containerStyle={s.shrink}>Recent Ops</T3D>
-            <Pressable onPress={onDrawer} hitSlop={8}>
+            <Pressable onPress={onDrawer} hitSlop={8} accessibilityRole="button" accessibilityLabel="See all crime history">
               <Caption size={11} ink="primary">See all →</Caption>
             </Pressable>
           </View>
@@ -585,7 +700,8 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
               return (
                 <Panel.Row key={id} first={i === 0}>
                   <View style={s.row}>
-                    <Slot3D size={36} material="slate" icon={<EmojiIcon emoji={member.emoji} size={16} color="#FFFFFF" fallback="user" />} />
+                    <Slot3D size={36} material={ROLE_MATERIAL[member.role]}
+                      icon={<Icon3D name={ROLE_GLYPH[member.role]} size={17} material={ROLE_MATERIAL[member.role]} />} />
                     <View style={s.shrink}>
                       <ValueSm size={13}>{member.name} — {crimeDef.name}</ValueSm>
                       <Bar3D value={pct} material={CRIME_MATERIAL} height={8} style={s.mt4}
@@ -609,9 +725,15 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
 // CRIMES
 // ═══════════════════════════════════════════════════════════════════════════════
 function CrimesTab() {
-  const state = useGameStore();
+  const crimeEnergy      = useGameStore(s => s.crimeEnergy);
+  const crimeMaxEnergy   = useGameStore(s => s.crimeMaxEnergy);
+  const bustUntil        = useGameStore(s => s.bustUntil);
+  const crimeProficiency = useGameStore(s => s.crimeProficiency);
+  const policeIntel      = useGameStore(s => s.policeIntel);
+  const wantedLevel      = useGameStore(s => s.wantedLevel);
+  const attemptCrime     = useGameStore(s => s.attemptCrime);
+  const hiredCrew        = useGameStore(s => s.hiredCrew);
   const now = useScreenNow();
-  const { crimeEnergy, crimeMaxEnergy, bustUntil, crimeProficiency, policeIntel, wantedLevel, attemptCrime } = state;
   const xp = useGameStore(s => s.xp);
   const playerLevel = Math.floor(xp / 500) + 1;
   const [tierFilter, setTierFilter] = useState<TierFilter>('all');
@@ -627,8 +749,20 @@ function CrimesTab() {
       toast.show({ variant: 'error', title: "You're in custody", subtitle: `Release in ${fmtCountdown(bustUntil - now)}` });
       return;
     }
-    const r = attemptCrime(crimeId, []);
+    // Your whole crew backs you up on every job you personally run — you're
+    // already paying their weekly salary, so there's no separate "deploy" step.
+    const r = attemptCrime(crimeId, hiredCrew);
     if (r.outcome !== 'blocked') setCrimeResult({ crimeId, ...r });
+  }
+
+  /** Mirrors attemptCrime's own crew-bonus math so the preview rate matches reality. */
+  function crewBonusFor(tier: string): number {
+    return hiredCrew.reduce((acc, crewId) => {
+      const cm = CREW_CATALOG.find(c => c.id === crewId);
+      if (!cm) return acc;
+      const isSpecial = cm.specialTiers.includes(tier as any);
+      return acc + cm.successBonus * (isSpecial ? 2 : 1);
+    }, 0);
   }
 
   return (
@@ -656,7 +790,8 @@ function CrimesTab() {
             return (
               <Panel key={crime.id} padding={14} style={s.dim}>
                 <View style={s.row}>
-                  <Slot3D size={44} material="dim" locked icon={<EmojiIcon emoji={crime.emoji} size={20} color="#FFFFFF" fallback="crosshair" />} />
+                  <Slot3D size={44} material="dim" locked
+                    icon={<Icon3D name={CRIME_STAT_GLYPH[crime.primaryStat]} size={21} material="dim" />} />
                   <View style={s.shrink}>
                     <ValueSm size={14} ink="muted">{crime.name}</ValueSm>
                     <Caption size={11}>Unlocks at Level {crime.minPlayerLevel}</Caption>
@@ -666,7 +801,7 @@ function CrimesTab() {
             );
           }
 
-          const rate = calcSuccessRate(crime, boosted, Math.min((crimeProficiency[crime.id] ?? 0) / 20, 1), policeIntel[crime.id] ?? 0, wantedLevel, 0);
+          const rate = calcSuccessRate(crime, boosted, Math.min((crimeProficiency[crime.id] ?? 0) / 20, 1), policeIntel[crime.id] ?? 0, wantedLevel, crewBonusFor(crime.tier));
           const ratePct = rate * 100;
           const canEnergy = crimeEnergy >= crime.energyCost;
           const meetsStats = boosted.strength >= crime.minStrength && boosted.iq >= crime.minIQ
@@ -680,7 +815,12 @@ function CrimesTab() {
           return (
             <Panel key={crime.id} padding={14} headerTone={material}>
               <View style={s.row}>
-                <Slot3D size={44} material={material} icon={<EmojiIcon emoji={crime.emoji} size={21} color="#FFFFFF" fallback="crosshair" />} />
+                {/* The glyph is the crime's PRIMARY STAT, not a picture of the
+                    job. That stat is what decides the success rate shown right
+                    below it, so the icon now previews the thing the player is
+                    actually choosing on. */}
+                <Slot3D size={44} material={material}
+                  icon={<Icon3D name={CRIME_STAT_GLYPH[crime.primaryStat]} size={22} material={material} />} />
                 <View style={s.shrink}>
                   <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{crime.name}</Value>
                   <View style={s.titleRow}>
@@ -718,9 +858,15 @@ function CrimesTab() {
                 </Caption>
               )}
 
+              {/* Colour encodes AVAILABILITY, not crime tier. Tier identity is
+                  already carried by the medallion, the chip and the header band —
+                  reusing it here made every petty crime's Execute button 'slate'
+                  grey, which reads as 'disabled' even when it is perfectly usable. */}
               <Btn3D
                 label={isBusted ? 'In Custody' : !meetsStats ? 'Stats Too Low' : !canEnergy ? 'Not Enough Energy' : `Execute ${crime.name}`}
-                material={material} size="md" fullWidth muted={!canAttempt} haptic="heavy" style={s.mt10}
+                material={canAttempt ? 'green' : 'dim'} size="md" fullWidth
+                muted={!canAttempt} disabled={!canAttempt} glow={canAttempt}
+                haptic="heavy" style={s.mt10}
                 onPress={() => attempt(crime.id)}
               />
             </Panel>
@@ -736,17 +882,23 @@ function CrimesTab() {
 // TRAINING
 // ═══════════════════════════════════════════════════════════════════════════════
 function TrainingTab() {
-  const state = useGameStore();
+  const crimeStats         = useGameStore(s => s.crimeStats);
+  const activeTraining     = useGameStore(s => s.activeTraining);
+  const useConsumable      = useGameStore(s => s.useConsumable);
+  const startCrimeTraining = useGameStore(s => s.startCrimeTraining);
+  const checkCrimeTraining = useGameStore(s => s.checkCrimeTraining);
+  const crimeEnergy        = useGameStore(s => s.crimeEnergy);
+  const crimeMaxEnergy     = useGameStore(s => s.crimeMaxEnergy);
+  const moneyD             = useGameStore(s => s.money);
   const now = useScreenNow();
-  const { crimeStats, activeTraining, useConsumable, startCrimeTraining, checkCrimeTraining } = state;
-  const money = state.money.toNumber();
+  const money = moneyD.toNumber();
   const toast = useToast();
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
       <View style={s.tileGrid}>
         {(['strength', 'iq', 'agility', 'charisma'] as const).map(st => (
-          <StatTile key={st} label={st.toUpperCase()} value={crimeStats[st]} material={STAT_MATERIAL[st]} />
+          <StatTile key={st} stat={st} value={crimeStats[st]} />
         ))}
       </View>
 
@@ -756,11 +908,12 @@ function TrainingTab() {
         const total = course ? course.durationMin * 60_000 : 1;
         const isReady = rem <= 0;
         const material = course ? STAT_MATERIAL[course.stat] : CRIME_MATERIAL;
-        const StatIconComp = course ? Icons[STAT_ICON[course.stat]] : Icons.research;
+        const glyph: GlyphName = course ? STAT_GLYPH[course.stat] : 'dumbbell';
         return (
           <Panel padding={12} headerTone={isReady ? 'green' : material}>
             <View style={s.row}>
-              <Slot3D size={44} material={isReady ? 'green' : material} icon={<StatIconComp size={22} color="#FFFFFF" />} />
+              <Slot3D size={44} material={isReady ? 'green' : material}
+                icon={<Icon3D name={glyph} size={22} material={isReady ? 'green' : material} />} />
               <View style={s.shrink}>
                 <Label size={9} ink={isReady ? 'good' : 'muted'}>{isReady ? 'TRAINING COMPLETE' : 'IN TRAINING…'}</Label>
                 <ValueSm size={14}>{course?.name}</ValueSm>
@@ -784,7 +937,7 @@ function TrainingTab() {
       })()}
 
       <T3D variant="heading" size={15} style={s.sectionHead}>Energy & Consumables</T3D>
-      <EnergyRow crimeEnergy={state.crimeEnergy} crimeMaxEnergy={state.crimeMaxEnergy} />
+      <EnergyRow crimeEnergy={crimeEnergy} crimeMaxEnergy={crimeMaxEnergy} />
       <Panel flush style={s.mt10}>
         {CONSUMABLES.map((item, idx) => {
           const canAfford = money >= item.cost;
@@ -812,7 +965,6 @@ function TrainingTab() {
       {(['strength', 'iq', 'agility', 'charisma'] as const).map(stat => {
         const material = STAT_MATERIAL[stat];
         const courses = TRAINING_CATALOG.filter(c => c.stat === stat);
-        const StatIconComp = Icons[STAT_ICON[stat]];
         return (
           <React.Fragment key={stat}>
             <T3D variant="heading" size={15} style={s.sectionHead}>{stat.toUpperCase()} Courses</T3D>
@@ -825,7 +977,8 @@ function TrainingTab() {
                 return (
                   <Panel.Row key={course.id} first={idx === 0}>
                     <View style={s.row}>
-                      <Slot3D size={36} material={locked ? 'dim' : material} icon={<StatIconComp size={16} color="#FFFFFF" />} />
+                      <Slot3D size={36} material={locked ? 'dim' : material}
+                        icon={<Icon3D name={STAT_GLYPH[stat]} size={17} material={locked ? 'dim' : material} />} />
                       <View style={s.shrink}>
                         <View style={s.titleRow}>
                           <ValueSm size={13} ink={locked ? 'muted' : 'primary'}>{course.name}</ValueSm>
@@ -862,7 +1015,12 @@ function TrainingTab() {
 // SHOP
 // ═══════════════════════════════════════════════════════════════════════════════
 function ShopTab() {
-  const { infamy, ownedStreetGear, unlockedInfamyPerks, buyStreetGear, purchaseInfamyPerk, crimeStats } = useGameStore();
+  const infamy              = useGameStore(s => s.infamy);
+  const ownedStreetGear     = useGameStore(s => s.ownedStreetGear);
+  const unlockedInfamyPerks = useGameStore(s => s.unlockedInfamyPerks);
+  const buyStreetGear       = useGameStore(s => s.buyStreetGear);
+  const purchaseInfamyPerk  = useGameStore(s => s.purchaseInfamyPerk);
+  const crimeStats          = useGameStore(s => s.crimeStats);
   const money = useGameStore(s => s.money.toNumber());
   const toast = useToast();
   const [gearFilter, setGearFilter] = useState<GearTier | 'all'>('all');
@@ -896,7 +1054,10 @@ function ShopTab() {
         return (
           <Panel key={gear.id} padding={12} headerTone={material} style={s.mt10}>
             <View style={s.row}>
-              <Slot3D size={44} material={statMaterial} icon={<EmojiIcon emoji={gear.emoji} size={20} color="#FFFFFF" fallback="strength" />} />
+              {/* Gear is bought FOR a stat, so the slot says which one. The
+                  tier (basic/enhanced/elite) is already on the header band. */}
+              <Slot3D size={44} material={statMaterial}
+                icon={<Icon3D name={STAT_GLYPH[gear.stat]} size={21} material={statMaterial} />} />
               <View style={s.shrink}>
                 <View style={s.titleRow}>
                   <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{gear.name}</Value>
@@ -935,7 +1096,9 @@ function ShopTab() {
         return (
           <Panel key={perk.id} padding={12} style={s.mt10}>
             <View style={s.row}>
-              <Slot3D size={44} material={isUnlocked ? material : 'dim'} icon={<EmojiIcon emoji={perk.emoji} size={20} color="#FFFFFF" fallback="star" />} />
+              <Slot3D size={44} material={isUnlocked ? material : 'dim'}
+                icon={<Icon3D name={PERK_TYPE_GLYPH[perk.type] ?? 'star'} size={21}
+                  material={isUnlocked ? material : 'dim'} />} />
               <View style={s.shrink}>
                 <ValueSm size={14}>{perk.name}</ValueSm>
                 <Caption size={11} ink={isUnlocked ? 'primary' : 'muted'}>{perk.desc}</Caption>
@@ -965,7 +1128,10 @@ function ShopTab() {
 // CREW
 // ═══════════════════════════════════════════════════════════════════════════════
 function CrimePicker({ crewId, onSelect, onClose }: { crewId: string; onSelect: (crimeId: string) => void; onClose: () => void }) {
-  const { crimeProficiency, policeIntel, wantedLevel, assignedCrew } = useGameStore();
+  const crimeProficiency = useGameStore(s => s.crimeProficiency);
+  const policeIntel      = useGameStore(s => s.policeIntel);
+  const wantedLevel      = useGameStore(s => s.wantedLevel);
+  const assignedCrew     = useGameStore(s => s.assignedCrew);
   const boosted = useBoostedStats();
   const cm = CREW_CATALOG.find(c => c.id === crewId);
   const currentCrimeId = assignedCrew[crewId];
@@ -974,7 +1140,7 @@ function CrimePicker({ crewId, onSelect, onClose }: { crewId: string; onSelect: 
     <Modal3D visible onClose={onClose} title={`Assign ${cm?.name ?? 'Crew'}`} headerTone={CRIME_MATERIAL} scrollable maxWidth={460}>
       <Caption size={12}>Pick a crime to auto-run while you're away</Caption>
 
-      {currentCrimeId && (
+      {!!currentCrimeId && (
         <Btn3D label="Unassign" sublabel="Remove from auto-run" material="red" size="lg" block fullWidth
           onPress={() => { onSelect(''); onClose(); }}
         />
@@ -998,9 +1164,15 @@ function CrimePicker({ crewId, onSelect, onClose }: { crewId: string; onSelect: 
               const rateInk: InkRole = rate >= 0.7 ? 'good' : rate >= 0.4 ? 'warn' : 'bad';
 
               return (
-                <Pressable key={crime.id} onPress={() => { onSelect(crime.id); onClose(); }}>
+                <Pressable
+                  key={crime.id}
+                  onPress={() => { onSelect(crime.id); onClose(); }}
+                  accessibilityRole="button"
+                  accessibilityLabel={crime.name}
+                >
                   <Well style={s.mt8} contentStyle={s.row}>
-                    <Slot3D size={36} material={material} icon={<EmojiIcon emoji={crime.emoji} size={16} color="#FFFFFF" fallback="crosshair" />} />
+                    <Slot3D size={36} material={material}
+                      icon={<Icon3D name={CRIME_STAT_GLYPH[crime.primaryStat]} size={17} material={material} />} />
                     <View style={s.shrink}>
                       <View style={s.titleRow}>
                         <ValueSm size={13} ink={isAssigned ? 'good' : 'primary'}>{crime.name}</ValueSm>
@@ -1024,7 +1196,13 @@ function CrimePicker({ crewId, onSelect, onClose }: { crewId: string; onSelect: 
 }
 
 function CrewTab() {
-  const { hiredCrew, hireCrew, fireCrew, assignedCrew, assignCrewToCrime, unassignCrew, crewLastRun } = useGameStore();
+  const hiredCrew        = useGameStore(s => s.hiredCrew);
+  const hireCrew         = useGameStore(s => s.hireCrew);
+  const fireCrew         = useGameStore(s => s.fireCrew);
+  const assignedCrew     = useGameStore(s => s.assignedCrew);
+  const assignCrewToCrime = useGameStore(s => s.assignCrewToCrime);
+  const unassignCrew     = useGameStore(s => s.unassignCrew);
+  const crewLastRun      = useGameStore(s => s.crewLastRun);
   const money = useGameStore(s => s.money.toNumber());
   const toast = useToast();
   const [pickerCrewId, setPickerCrewId] = useState<string | null>(null);
@@ -1046,7 +1224,7 @@ function CrewTab() {
 
   return (
     <View style={s.flex1}>
-      {pickerCrewId && (
+      {!!pickerCrewId && (
         <CrimePicker
           crewId={pickerCrewId}
           onSelect={crimeId => {
@@ -1083,7 +1261,8 @@ function CrewTab() {
               return (
                 <Panel key={member.id} padding={12} headerTone={isDeployed ? CRIME_MATERIAL : 'steel'} style={s.mt10}>
                   <View style={s.row}>
-                    <Slot3D size={44} material={roleMaterial} icon={<EmojiIcon emoji={member.emoji} size={20} color="#FFFFFF" fallback="user" />} />
+                    <Slot3D size={44} material={roleMaterial}
+                      icon={<Icon3D name={ROLE_GLYPH[member.role]} size={21} material={roleMaterial} />} />
                     <View style={s.shrink}>
                       <View style={s.titleRow}>
                         <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{member.name}</Value>
@@ -1129,7 +1308,8 @@ function CrewTab() {
               return (
                 <Panel key={member.id} padding={12} style={s.mt10}>
                   <View style={s.row}>
-                    <Slot3D size={44} material={roleMaterial} icon={<EmojiIcon emoji={member.emoji} size={20} color="#FFFFFF" fallback="user" />} />
+                    <Slot3D size={44} material={roleMaterial}
+                      icon={<Icon3D name={ROLE_GLYPH[member.role]} size={21} material={roleMaterial} />} />
                     <View style={s.shrink}>
                       <View style={s.titleRow}>
                         <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{member.name}</Value>
@@ -1169,7 +1349,10 @@ function CrewTab() {
 // LOOT
 // ═══════════════════════════════════════════════════════════════════════════════
 function LootTab() {
-  const { crimeInventory, sellLootItem, craftItems, haggleLootItem } = useGameStore();
+  const crimeInventory = useGameStore(s => s.crimeInventory);
+  const sellLootItem   = useGameStore(s => s.sellLootItem);
+  const craftItems     = useGameStore(s => s.craftItems);
+  const haggleLootItem = useGameStore(s => s.haggleLootItem);
   const toast = useToast();
 
   const allItems = [...CRIME_ITEMS, ...CRAFTED_ITEMS];
@@ -1206,7 +1389,8 @@ function LootTab() {
         return (
           <Panel key={itemId} padding={12} headerTone={material} style={s.mt10}>
             <View style={s.row}>
-              <Slot3D size={44} material={material} qty={qty} icon={<EmojiIcon emoji={def.emoji} size={20} color="#FFFFFF" fallback="box" />} />
+              <Slot3D size={44} material={material} qty={qty}
+                icon={<Icon3D name={ITEM_RARITY_GLYPH[def.rarity] ?? 'coins'} size={21} material={material} />} />
               <View style={s.shrink}>
                 <View style={s.titleRow}>
                   <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{def.name}</Value>
@@ -1274,10 +1458,10 @@ function CrimeHistoryModal({ visible, onClose }: { visible: boolean; onClose: ()
 
   return (
     <Modal3D visible={visible} onClose={onClose} title="Crime History" headerTone={CRIME_MATERIAL}
-      titleIcon={<Icons.clock size={18} color="#FFFFFF" />} scrollable maxWidth={480}>
+      titleIcon={<Icon3D name="clock" size={19} material={CRIME_MATERIAL} flat />} scrollable maxWidth={480}>
       {crimeTimeline.length === 0 ? (
         <View style={s.emptyBox}>
-          <Slot3D size={54} material="dim" icon={<Icons.clock size={26} color="#FFFFFF" />} />
+          <Slot3D size={54} material="dim" icon={<Icon3D name="clock" size={27} material="dim" />} />
           <Value size={14} align="center">No Operations Yet</Value>
           <Caption size={12} align="center">Your crime history will appear here.</Caption>
         </View>
@@ -1349,7 +1533,7 @@ function OfflineCrimeReportModal({ report, onDismiss }: { report: OfflineCrimeRe
   return (
     <Modal3D
       visible onClose={onDismiss} title="While You Were Away" headerTone={CRIME_MATERIAL}
-      titleIcon={<Icons.hourglass size={18} color="#FFFFFF" />} scrollable dismissible={false}
+      titleIcon={<Icon3D name="clock" size={19} material={CRIME_MATERIAL} flat />} scrollable dismissible={false}
       footer={<Btn3D label="Collect & Continue" material={CRIME_MATERIAL} size="md" fullWidth haptic="success" onPress={onDismiss} />}
     >
       <Caption size={12} align="center">Your crew worked for {timeAway}</Caption>
@@ -1361,7 +1545,8 @@ function OfflineCrimeReportModal({ report, onDismiss }: { report: OfflineCrimeRe
         const failCount = run.count - run.successes;
         return (
           <Well key={i} style={s.mt8} contentStyle={s.row}>
-            <Slot3D size={36} material="slate" icon={<EmojiIcon emoji={member.emoji} size={16} color="#FFFFFF" fallback="user" />} />
+            <Slot3D size={36} material={ROLE_MATERIAL[member.role]}
+              icon={<Icon3D name={ROLE_GLYPH[member.role]} size={17} material={ROLE_MATERIAL[member.role]} />} />
             <View style={s.shrink}>
               <ValueSm size={13}>{member.name} — {crimeDef.name}</ValueSm>
               <Caption size={11}>
@@ -1406,7 +1591,7 @@ function HeroCard({ onDrawer }: { onDrawer: () => void }) {
             )}
           </View>
         </View>
-        <IconBtn3D icon={<Icons.clock size={18} color="#FFFFFF" />} material="steel" size={40} onPress={onDrawer} accessibilityLabel="Crime history" />
+        <IconBtn3D icon={<Icon3D name="clock" size={19} material="paper" flat />} material="steel" size={40} onPress={onDrawer} accessibilityLabel="Crime history" />
       </View>
     </Panel>
   );
@@ -1418,6 +1603,12 @@ function HeroCard({ onDrawer }: { onDrawer: () => void }) {
 export default function CrimeScreen() {
   const offlineCrimeReport = useGameStore(st => st.offlineCrimeReport);
   const dismissOfflineCrimeReport = useGameStore(st => st.dismissOfflineCrimeReport);
+  // The offline report is written by the resume pass, whatever tab the player
+  // is on. CrimeScreen stays mounted after its first visit and a <Modal>
+  // portals to the root, so without this the report — which is
+  // `dismissible={false}` — could appear over an unrelated tab. It lives in
+  // the store until dismissed, so gating only defers it to the Crime tab.
+  const isFocused = useIsFocused();
   const [activeTab, setActiveTab] = useState<SubTab>('overview');
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -1444,7 +1635,7 @@ export default function CrimeScreen() {
 
       <CrimeHistoryModal visible={drawerOpen} onClose={() => setDrawerOpen(false)} />
 
-      {offlineCrimeReport && (
+      {offlineCrimeReport && isFocused && (
         <OfflineCrimeReportModal report={offlineCrimeReport} onDismiss={dismissOfflineCrimeReport} />
       )}
     </SafeAreaView>

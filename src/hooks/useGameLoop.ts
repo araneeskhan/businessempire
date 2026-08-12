@@ -23,12 +23,18 @@ const INTERVALS = {
   auction:        10,
   challenges:     60,
   underground:    10,
+  // The slice rate-limits itself to 15s internally; 5s here just means it
+  // never misses a raid deadline by more than five seconds.
+  nemesis:        5,
+  // Rollover is an integer compare in the common case; 30s is plenty.
+  season:         30,
   crime:          10,
   assignedCrew:   30,
   transport:      5,
   legal:          60,   // check legal systems every 60s (heavy computation)
   synergy:        300,  // auto-activate a random synergy every 5 min
   authority:      30,   // check authority investigation trigger/expiry every 30s
+  army:           10,   // training/healing/marches/spies/supplies/raid rolls
 } as const;
 
 export function useGameLoop() {
@@ -58,6 +64,9 @@ export function useGameLoop() {
     processLegal:         useGameStore.getState().processLegalTick,
     autoActivateSynergy:        useGameStore.getState().autoActivateSynergy,
     tickAuthorityInvestigation: useGameStore.getState().tickAuthorityInvestigation,
+    tickArmy:                   useGameStore.getState().tickArmy,
+    tickNemesis:                useGameStore.getState().tickNemesis,
+    tickSeason:                 useGameStore.getState().tickSeason,
   });
 
   // Keep actionsRef current with latest store actions (Zustand actions are stable,
@@ -89,6 +98,9 @@ export function useGameLoop() {
         processLegal:         state.processLegalTick,
         autoActivateSynergy:        state.autoActivateSynergy,
         tickAuthorityInvestigation: state.tickAuthorityInvestigation,
+        tickArmy:                   state.tickArmy,
+        tickNemesis:                state.tickNemesis,
+        tickSeason:                 state.tickSeason,
       };
     });
   }, []);
@@ -130,6 +142,9 @@ export function useGameLoop() {
       if (t % INTERVALS.legal          === 0) a.processLegal();
       if (t % INTERVALS.synergy        === 0) a.autoActivateSynergy();
       if (t % INTERVALS.authority      === 0) a.tickAuthorityInvestigation();
+      if (t % INTERVALS.army           === 0) a.tickArmy();
+      if (t % INTERVALS.nemesis        === 0) a.tickNemesis();
+      if (t % INTERVALS.season         === 0) a.tickSeason();
     }, TICK_MS);
   };
 

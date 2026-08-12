@@ -11,6 +11,7 @@ import { View, StyleSheet, Pressable, type StyleProp, type ViewStyle } from 'rea
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Polygon } from 'react-native-svg';
 import { T3D } from './T3D';
+import { Icon3D } from './Icon3D';
 import { SurfaceProvider } from './SurfaceContext';
 import { resolveMaterial, cast, type Material, type MaterialName } from '../../theme/skin';
 import { haptics } from '../../theme/haptics';
@@ -97,8 +98,13 @@ function Slot3DBase({
           </SurfaceProvider>
 
           {locked && (
+            // The padlock was the literal 🔒 CHARACTER, so its size, weight and
+            // colour came from whatever emoji font the device shipped — the one
+            // thing this kit exists to stop. `Icon3D` draws it from a material
+            // like everything else, and `paper` keeps it light against the dim
+            // slot a locked item always sits in.
             <View style={[StyleSheet.absoluteFill, s.lock]} pointerEvents="none">
-              <T3D variant="title" size={size * 0.38} color="#E4EDF8" strokeColor="#0D1A2E" stroke={1.5}>🔒</T3D>
+              <Icon3D name="locked" size={Math.round(size * 0.42)} material="paper" />
             </View>
           )}
         </View>
@@ -145,7 +151,11 @@ function HexBadge({ value, width }: { value: string; width: number }) {
 const s = StyleSheet.create({
   frame: { overflow: 'visible', alignItems: 'center', justifyContent: 'center' },
   faceClip: { ...StyleSheet.absoluteFillObject, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  iconBox: { alignItems: 'center', justifyContent: 'center' },
+  // Absolute-fill so a percentage-sized child (e.g. an <Image width:'100%'
+  // height:'100%'>, as used for property photos) has a real box to resolve
+  // against — a plain shrink-wrap View collapses a 100%/100% child to 0×0.
+  // Icon/emoji children are unaffected since they size off their own font size.
+  iconBox: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   lock: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(8,16,30,0.62)' },
   hexWrap: { position: 'absolute', left: '50%', alignItems: 'center', justifyContent: 'center' },
   labelWrap: { marginTop: 8, alignSelf: 'stretch' },

@@ -82,16 +82,16 @@ export function EventModal({
       statusBarTranslucent
       onRequestClose={defaultClose}
     >
-      <Pressable style={StyleSheet.absoluteFill} onPress={defaultClose}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={defaultClose} accessibilityRole="button" accessibilityLabel="Close">
         <Animated.View style={[s.backdrop, { opacity: backdrop }]} />
       </Pressable>
 
       <View style={s.center} pointerEvents="box-none">
         <Animated.View style={[s.card, { transform: [{ scale }], opacity }]}>
           {/* Colored Header */}
-          {accentColor && (
+          {!!accentColor && (
             <View style={[s.accentHeader, { backgroundColor: accentColor }]}>
-              {title && <Text style={s.headerTitle}>{title}</Text>}
+              {!!title && <Text style={s.headerTitle}>{title}</Text>}
             </View>
           )}
 

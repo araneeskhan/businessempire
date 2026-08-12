@@ -3,18 +3,33 @@
 // All Sentry calls in the app go through this module — screens/hooks never
 // import @sentry/react-native directly.  Consent is checked before every call.
 //
-// Setup: replace SENTRY_DSN with your project's DSN from sentry.io.
-// The DSN is not a secret — it's safe to commit.
+// Setup: set EXPO_PUBLIC_SENTRY_DSN to your project's DSN from sentry.io —
+// in `.env` for local runs, or as an EAS build secret for release builds.
+// The DSN is not a secret (it only permits writing events), which is why it is
+// safe to expose via an EXPO_PUBLIC_ variable.
+//
+// It used to be a hard-coded placeholder string. That is a trap: `initSentry`
+// silently no-ops on a placeholder, so a release build shipped with crash
+// reporting OFF while the in-app Privacy Policy told players their crash data
+// was being collected — the app's stated data practices and its real ones
+// disagreed, which is exactly what a store Data Safety declaration is audited
+// against. Reading it from the environment means enabling it is a build-config
+// change, and `npm run preflight` fails the release if it is still unset.
 
 import * as Sentry from '@sentry/react-native';
 import { useGameStore } from '../store/gameStore';
 
-const SENTRY_DSN =
-  'https://REPLACE_WITH_YOUR_DSN@oXXXXXX.ingest.sentry.io/XXXXXXX';
+/** Empty when unconfigured — crash reporting then stays off, deliberately. */
+export const SENTRY_DSN = process.env.EXPO_PUBLIC_SENTRY_DSN ?? '';
+
+/** True when crash reporting is actually wired up. Drives the Settings copy. */
+export function isCrashReportingConfigured(): boolean {
+  return SENTRY_DSN.startsWith('https://')
+    && !SENTRY_DSN.includes('REPLACE_WITH'); // preflight-allow: this IS the check
+}
 
 export function initSentry() {
-  // Skip init if DSN is still a placeholder — avoids the console error in dev
-  if (SENTRY_DSN.includes('REPLACE_WITH') || SENTRY_DSN.includes('XXXXXXX')) return;
+  if (!isCrashReportingConfigured()) return;
   Sentry.init({
     dsn: SENTRY_DSN,
     // Don't block startup — events are sent async in the background

@@ -108,13 +108,13 @@ export function ReportModal({
 
         {/* Header */}
         <View style={s.header}>
-          {icon && (
+          {!!icon && (
             <View style={s.iconWell}>
               <Text style={s.headerIcon}>{icon}</Text>
             </View>
           )}
           <Text style={s.headerTitle}>{title}</Text>
-          {subtitle && <Text style={s.headerSub}>{subtitle}</Text>}
+          {!!subtitle && <Text style={s.headerSub}>{subtitle}</Text>}
         </View>
 
         <View style={s.divider} />
@@ -127,7 +127,7 @@ export function ReportModal({
           {sections.map((sec, si) => (
             <View key={si} style={s.section}>
               <View style={s.sectionHeader}>
-                {sec.icon && <Text style={s.sectionIcon}>{sec.icon}</Text>}
+                {!!sec.icon && <Text style={s.sectionIcon}>{sec.icon}</Text>}
                 <Text style={s.sectionTitle}>{sec.title}</Text>
               </View>
 
@@ -146,7 +146,7 @@ export function ReportModal({
                         size="caption"
                         mode={item.isDeduction ? 'semantic' : 'gold'}
                       />
-                      {item.suffix && (
+                      {!!item.suffix && (
                         <Text style={s.rowSuffix}>{item.suffix}</Text>
                       )}
                     </View>

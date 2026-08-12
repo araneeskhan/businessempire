@@ -42,8 +42,14 @@ export type { Slot3DProps, Rarity } from './Slot3D';
 export { Badge3D } from './Badge3D';
 export type { Badge3DProps } from './Badge3D';
 
+export { Icon3D, GLYPHS } from './Icon3D';
+export type { Icon3DProps, GlyphName } from './Icon3D';
+
 export { Modal3D } from './Modal3D';
 export type { Modal3DProps } from './Modal3D';
+
+export { Input3D } from './Input3D';
+export type { Input3DProps } from './Input3D';
 
 export {
   T3D,

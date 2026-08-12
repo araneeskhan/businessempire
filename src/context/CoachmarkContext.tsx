@@ -1,10 +1,18 @@
 /**
  * CoachmarkContext — lightweight ref-registration system for the spotlight tutorial.
  *
- * Key → step mapping:
- *   'buy-first-property'  → step 1  (BUY button on the first affordable PropertyCard)
- *   'property-card'       → step 2  (first owned property card)
- *   'sub-businesses'      → step 3  (sub-businesses section in PropertyDetailModal)
+ * Key → step mapping (see CoachmarkOverlay.tsx's STEPS catalogue for full copy):
+ *   'empire-tab'           → step 1  (Empire tab icon in the bottom bar)
+ *   'buy-first-property'   → step 2  (BUY button on the first affordable PropertyCard)
+ *   'property-card'        → step 3  (first owned property card)
+ *   'sub-businesses'       → step 4  (sub-businesses section in PropertyDetailModal)
+ *   'portfolio-tab'        → step 5  (Portfolio tab icon)
+ *   'portfolio-highlight'  → step 6  (Portfolio's internal sub-tab bar)
+ *   'hq-tab'               → step 7  (HQ tab icon)
+ *   'hq-highlight'         → step 8  (HQ's internal sub-tab bar)
+ *   'crime-tab'            → step 9  (Crime tab icon — closing step, previews the
+ *                                     tab rather than expecting a visit since
+ *                                     Crime is locked until Lv 10)
  */
 
 import React, {
@@ -12,7 +20,11 @@ import React, {
 } from 'react';
 import { View } from 'react-native';
 
-export type CoachmarkKey = 'buy-first-property' | 'property-card' | 'sub-businesses';
+export type CoachmarkKey =
+  | 'empire-tab' | 'buy-first-property' | 'property-card' | 'sub-businesses'
+  | 'portfolio-tab' | 'portfolio-highlight'
+  | 'hq-tab' | 'hq-highlight'
+  | 'crime-tab';
 type RegMap = Partial<Record<CoachmarkKey, RefObject<View | null>>>;
 
 interface CoachmarkCtx {
@@ -61,11 +73,17 @@ export function useCoachmarkContext() {
   return useContext(Ctx);
 }
 
-/** Attach a View ref to a coachmark key. Unregisters on unmount. */
-export function useRegisterCoachmark(key: CoachmarkKey, ref: RefObject<View | null>) {
+/**
+ * Attach a View ref to a coachmark key. Unregisters on unmount.
+ * Pass `null`/`undefined` for callers that only sometimes have a key to
+ * register (e.g. one tab-bar item component shared across every tab) — the
+ * hook still runs unconditionally per the rules of hooks, it just no-ops.
+ */
+export function useRegisterCoachmark(key: CoachmarkKey | null | undefined, ref: RefObject<View | null>) {
   const { register, unregister } = useCoachmarkContext();
 
   React.useEffect(() => {
+    if (!key) return;
     register(key, ref);
     return () => unregister(key);
   }, [key, ref, register, unregister]);

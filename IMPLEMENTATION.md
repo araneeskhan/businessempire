@@ -804,6 +804,226 @@ City Marathon (×3.0 Road), Fuel Crisis (×1.8 Road), Transport Strike (×2.5 Ra
 
 ---
 
+## Army & Warfare System (Loop 5)
+
+Unlocked at **XP level 15** (`TAB_UNLOCK_LEVEL` in `TabBar3D.tsx`). A 4-section hub
+mirroring `EmpireScreen` — landing cards drill into full-screen content — rather than
+a flat inner-tab row.
+
+### Files
+
+| Layer | File | Notes |
+|---|---|---|
+| Troop catalog + counter triangle | `src/data/troops.ts` | Pure, no store |
+| Combat resolution + seeded RNG | `src/data/combat.ts` (+`combat.test.ts`) | Pure, store-free, RNG injected |
+| Closed-form tick math | `src/data/armyTick.ts` (+`armyTick.test.ts`) | Pure — supplies, starvation, casualty admission |
+| Facility tiers (Barracks/Hospital) | `src/data/facilities.ts` | Tiers are GENERATED from curves, not hand-authored |
+| Infinite-level research | `src/data/militaryResearch.ts` | Money + supplies + real time, one project at a time |
+| NPC warlords + ghost PvP | `src/data/warlords.ts` | Ghosts derived deterministically from leaderboard rows |
+| Store slice | `src/store/slices/armySlice.ts` | Actions validate → call pure functions → `set()` |
+| Screen | `src/screens/ArmyScreen.tsx` | Hub + 4 drill-down sections, ~2,300 lines |
+
+### Troop classes and the counter triangle
+
+Five classes: **Enforcer** (`infantry`), **Sharpshooter** (`ranged`), **Raider** (`raider`),
+**Warden** (`guard`), **Operative** (`spy`, non-combat). `COMBAT_CLASSES` excludes spy.
+
+```
+Enforcer     beats Raider
+Raider       beats Sharpshooter
+Sharpshooter beats Enforcer
+```
+
+A clean 3-cycle — exactly one strength and one weakness each (`COUNTER_BONUS = 1.35`,
+`COUNTER_PENALTY = 0.75`). **Wardens sit outside the triangle entirely** — `COUNTER_MATRIX.guard`
+is neutral in every matchup, both ways. Their identity is paid out as `WARDEN_HOME_DEFENSE = 1.30`
+(combat.ts), applied ONLY when defending your own empire — stacks multiplicatively with the
+existing `DEFENDER_HOME_DEFENSE = 1.20`. Bringing Wardens on a raid is a stat play, never a
+counter play. `counterHint(id)` derives the strong/weak lists from the matrix — never hand-typed,
+so it cannot drift when the matrix is retuned. Only Sharpshooters (`range: 3`) clear
+`VOLLEY_RANGE_MIN = 2` and fire in the pre-melee volley; every other class has `range: 1` (some
+reach) but does not qualify.
+
+### Facility tiers are generated, not authored
+
+`facilities.ts` has 10 barracks tiers and 10 hospital tiers, each computed from a curve function
+(`barracksBunks(L) = round5(22·L^1.35)`, `hospitalSurvivalPct(L) = min(0.65, 0.20+0.05L)`, etc.) —
+only name/icon/blurb/unlocks are hand-authored per tier. This is deliberate: a hand-typed table
+drifts the moment one row is retuned, and a barracks whose capacity drops at level 6 is the kind
+of bug that survives review because the table still looks plausible.
+
+Four independent gates block a training batch — bunks, cash, supplies, AND a free queue slot —
+and `maxTrainable(classId, freeBunks, cash, supplies)` returns not just the max count but WHICH
+gate produced it (`'bunks' | 'cash' | 'supplies'`), so the UI can always say why a button is
+disabled instead of rendering a dead-end dim control. `maxTreatable` is the hospital's mirror.
+
+Treating a wounded troop is always cheaper (35% cash, 20% kit) and faster (60% time) than
+retraining the same class from scratch — enforced by test — or the hospital would be dead weight.
+
+### Hospital admission — survive → bed → bleed out, in that order
+
+`survivalChance(classId, hospitalLevel, triageBonus)` is three additive terms: the hospital
+tier's base rate, a per-class offset centred on `SURVIVAL_PIVOT = 0.45` (Wardens survive best,
+Raiders worst), and Triage Protocols research. A casualty that survives still needs a free bed —
+`admitCasualties()` in `armyTick.ts` runs survive → find-a-bed → one Rapid Evac roll if the ward
+is full, and reports three DISTINCT numbers: `wounded` (admitted), `dead` (didn't survive the hit),
+`bledOut` (survived, no bed, lost the evac roll). Folding `bledOut` into `dead` would hide the one
+number that tells a player "upgrade the hospital" — that's why it's a separate field on
+`BattleReport` and surfaced explicitly in the report modal and the offline summary.
+
+Treated troops with no free bunk to return to land in `readyToReturn` (a `Record<CombatClassId,
+number>` on the slice) rather than being silently dropped — the tick drafts them back into
+`troops` automatically as bunks free up, respecting capacity exactly (see the "never exceeds
+capacity while drafting" test in `armySlice.test.ts`).
+
+### Military research — infinite levels, two curve shapes
+
+No level cap; cost/duration grow geometrically forever (`RESEARCH_COST_GROWTH = 1.32`,
+`RESEARCH_TIME_GROWTH = 1.28`, duration capped at `MAX_RESEARCH_SEC`). One project at a time
+(`activeMilitaryResearch`). Three branches gated behind barracks tiers (`BRANCH_GATE`: combat@1,
+logistics@4, medical@6) — the buildings interlock rather than sitting as parallel systems.
+
+Two effect curves, and the choice between them is load-bearing:
+
+- **`'linear'`** — `effect = perLevel × level`. Correct for anything ADDITIVE (attack, health,
+  bed capacity). Unbounded; the cost curve is what holds it back.
+- **`'asymptotic'`** — `effect = cap × (1 − e^(−0.08·level))`. MANDATORY for anything that
+  REDUCES a quantity (training time, upkeep, march time, treatment time). A linear reducer at
+  e.g. −3%/level reaches **zero training time at level 34** — free instant armies. The
+  exponential form cannot reach zero at any level a player can realistically hit.
+
+  ⚠️ In exact arithmetic the asymptotic form never reaches its cap. In **float64 it does** —
+  around level ~460, `1 − exp(−x)` rounds to exactly `1.0`. The property that actually protects
+  the game is `REDUCER_CAP_MAX = 0.95`: every REDUCING node's cap is enforced (by test) to be
+  `< 1`, so `1 − effect` stays strictly positive even once the curve saturates. Do not "simplify"
+  an asymptotic reducer back to linear, and do not rely on the exponential alone — rely on the
+  capped-below-1 property.
+
+`REDUCING_TARGETS` (a `Set<ResearchTarget>`) names which targets are reductions, purely so the
+UI can render them with a minus sign (`fmtEffect` in ArmyScreen.tsx) instead of a confusing "+12%
+train time" that reads like training got slower.
+
+### Combat resolution (`combat.ts`) — pure, seeded, three phases
+
+`resolveBattle(attacker, attackerMods, defender, defenderMods, rng)` — zero store imports, zero
+`Date.now()`, RNG injected (defaults to `Math.random` only for ad-hoc callers). Three phases:
+
+1. **Volley** — stacks with `range >= VOLLEY_RANGE_MIN` fire first, descending range order.
+2. **Melee** — up to `MAX_MELEE_ROUNDS` (3), descending `speed` order each round; speed also
+   grants evasion (`min(0.30, speed/(speed+40))`).
+3. **Resolution** — a stalemate after 3 rounds favours the DEFENDER (ties go to whoever carried
+   less risk). `DEFENDER_HOME_DEFENSE = 1.20` is an explicit stat bonus, not an ordering artifact
+   — activation order alone produced an exact 50/50 split over 200 seeded mirror matches.
+
+Every real battle (a march landing, an incoming raid, a spy mission) is seeded via
+`rngForBattle(id)` in the tick — `atk:{targetId}:{returnsAt}` for marches, `raid:{windowIndex}`
+for incoming raids, `spy:{targetId}:{returnsAt}` for espionage. This makes every resolution
+**replayable and immune to which tick happens to land it** — verified by store-level tests that
+resolve the identical mission/march twice from identical starting state and assert identical
+reports. `makeRng` is splitmix32 (not an LCG — an LCG's first output barely varies by seed,
+which once made an entire seeded test suite pass while testing nothing).
+
+The War Room's win% prediction (`AttackPlanner` in ArmyScreen.tsx) runs 200 Monte Carlo trials,
+ALSO seeded off `predict:{targetId}:{forceComposition}` inside a `useMemo` — so nudging a
+Stepper by one unit and back returns the exact same win%, rather than a fresh random sample
+jittering a few points around the true probability. Prediction only renders with tier-2+ intel;
+without it the planner shows "unknown — no intel" and hides the number, which is what gives
+espionage a reason to exist.
+
+### The tick — closed-form, not a per-second loop
+
+`tickArmy()` in `armySlice.ts` runs supplies/training/healing/marches/raids in a fixed order,
+documented in-file because it's load-bearing: **research resolves FIRST** (step 0), before
+anything else reads a multiplier, so a project completing inside the same window as a training
+batch can't retroactively speed up work that already happened.
+
+Supply accrual and starvation (`resolveSupplyWindow` in `armyTick.ts`) are genuinely
+**closed-form** — a 1-second tick and a 1-hour foreground catch-up call the exact same function,
+no separate offline branch. Surplus/drain resolve in one step; only starvation iterates (it's
+self-damping — desertion lowers upkeep, changing the rate of further desertion), bucketed at 60s
+and widening past 1,440 buckets so an arbitrarily long gap costs bounded work. Verified against a
+stepped one-minute-at-a-time simulation over 24h (±1 unit tolerance).
+
+`ARMY_TICK_CAP_SEC = 3600` matches `MAX_OFFLINE_SECONDS` in `useOfflineEarnings.ts` — the army
+must respect the same offline cap as everything else, or a week away pays out a week of supply
+production against an hour of income. `processOfflineArmy(gapSeconds)` does NOT re-simulate the
+gap manually; it calls `tickArmy()` once (which resolves the whole window in closed form) and
+then rolls a bounded number of discrete raid checks (`OFFLINE_RAID_ROLLS = 7`) — raids are
+events, not a rate, so they don't belong in the closed-form part.
+
+Clock safety: `elapsedSeconds(lastTick, now, cap)` returns 0 (never negative, never a bonus) if
+`now < lastTick` — a device clock rolled backwards awards nothing and the anchor is pulled back
+to `now` regardless, so a clock that drifted into the future doesn't silently swallow real time
+afterward.
+
+### Loot and the vault
+
+`money` (25%) and `dirtyMoney` (40%) are lootable, scaled by the winner's `marginOfVictory` and
+hard-capped by `lootCapacity` (Σ surviving attacker carry capacity — so a Warden-heavy raid wins
+but hauls almost nothing). **`legalVaultBalance` is never lootable, full stop** — asserted by a
+1,000-iteration forced-loss test in `armySlice.test.ts`, not just documented in prose. Never add
+a raid code path that touches it.
+
+### Ghost PvP
+
+Real leaderboard rows become deterministic "ghost" opponents (`deriveGhostArmy` in
+`warlords.ts`) — same input always derives the same army/spies/loot, so a ghost can't be
+re-rolled by re-fetching and needs no server round-trip to attack. **A ghost's actual save is
+never read or written** — the War Room discloses this on screen, and any future change here must
+keep saying so.
+
+### Prestige policy
+
+Troops, wounded, `readyToReturn`, queues, supplies, and all in-flight state reset. **Barracks
+level, Hospital level, and `militaryResearchLevels` are deliberately NOT reset** — same treatment
+as `completedResearch` elsewhere in the game. See `PRESTIGE_RESET`-equivalent block in
+`prestigeSlice.ts`.
+
+### New-player shield (72h, anchored on `gameStartTime`)
+
+`src/data/shield.ts` — pure, tested. A fresh account is immune to incoming NPC/warlord raids for
+72 hours, anchored on `gameStartTime` (account creation — the same field ProfileModal already
+uses for "days played"), not on level or Army-tab unlock, so taking your time reaching level 15
+doesn't shrink the window.
+
+- **`isShielded(gameStartTime, broken, now)`** — the boolean the tick checks.
+- **`shieldUntil(gameStartTime, broken)`** — the epoch-ms timestamp, or `null` once broken. This
+  is the value pushed to Supabase (`army_shield_until` on `game_saves`, exposed on the
+  `leaderboard` view) — OTHER players' clients read it back to exclude a shielded account from
+  their own Rival Empires ghost-target list. It has to be a plain timestamp another client's
+  clock can compare against, not a boolean only this client can interpret.
+- **Breaks PERMANENTLY the moment the player launches their own attack** (`armyShieldBroken` set
+  `true` in `launchAttack`'s success path) — immunity while raiding freely would turn the grace
+  period into risk-free farming. Espionage does NOT break it (spying risks nothing and loots
+  nothing — it's a different action by design, see the Espionage section above).
+- The raid-check window in `tickArmy()` still ADVANCES while shielded (`lastArmyRaidCheck`
+  updates either way) — only the roll itself is suppressed — so the shield lapsing doesn't cause
+  a backlog of missed windows to all roll at once.
+- **Not in the prestige reset list**, deliberately, same as `gameStartTime` itself — prestiging
+  doesn't refund a broken shield or restart the clock. A full account reset (SettingsScreen /
+  ProfileModal) DOES reset both `gameStartTime` and `armyShieldBroken`, because that flow is
+  genuinely starting over.
+- Migrating an old save defaults `armyShieldBroken` to `false`, which is safe for an EXISTING
+  account too: its `gameStartTime` is already well past 72h, so `isShielded()` naturally
+  evaluates false the moment the save loads — no veteran account gets a surprise immunity window.
+
+### Save schema (now v4)
+
+- **v1→v2** added the entire slice (troops, hospital, queues, facilities, research) — a save
+  from before this system simply has "no army yet," which is the correct default.
+- **v2→v3** (the counter-triangle/10-tier rebalance) added `readyToReturn`, and — the actual
+  point of that migration step — **remapped seven renamed research node ids**
+  (`offensive_drill→weapon_calibration`, `combat_conditioning→ballistic_vests`,
+  `fortification→entrenchment`, `accelerated_training→drill_instructors`,
+  `mass_conscription→expanded_bunks`, `logistics_corps→quartermaster`,
+  `field_medicine→field_surgery`) so a level bought under the old id isn't silently unreachable
+  money. An in-flight `activeMilitaryResearch` pointing at a renamed id is retargeted too, or the
+  project could never complete (the tick looks the id up in `RESEARCH_BY_ID` and finds nothing).
+- **v3→v4** added `armyShieldBroken` (default `false` — see above for why that's safe for
+  existing saves too).
+
+---
+
 ## Stock Market
 
 10 stocks. Pricing algorithm: mean reversion (0.06 reversion strength). Price bounds: 10%–1000% of base.
@@ -826,54 +1046,153 @@ Dividends claimed automatically every 600s. 20-point price history per stock for
 
 ## Contracts
 
-27 contracts across 4 difficulty tiers. 3 active slots; refreshed on completion. Data in `src/data/contracts.ts`. **Fully redesigned system** — now includes transport-specific requirements, real client company identities, and active income boosts that apply to live income calculations.
+A **rotating board of client jobs**, scaled to the player. Pure logic in
+`src/data/contracts.ts` (store-free, RNG injected, `contracts.test.ts` covers it);
+state and resolution in `src/store/slices/mergersContractsSlice.ts`.
 
-### ContractDef interface
+### The rule the whole system rests on
 
-```typescript
-interface ContractDef {
-  id, name, clientName, clientEmoji, emoji, description
-  contractType: 'supply' | 'transport' | 'government' | 'exclusive' | 'milestone'
-  industryTag: string
-  requirementType: 'totalEarned' | 'ips' | 'propertyCount' | 'stockValue' | 'netWorth'
-    | 'fleetCount' | 'fleetIncome' | 'activeRoutes' | 'transportEarned'
-  requirementValue: number
-  requiresCategory?: FleetCategory     // road | rail | sea | air
-  durationMs, rewardCash, rewardXP
-  difficulty: 'bronze' | 'silver' | 'gold' | 'platinum'
-  color: string
-  activeIncomeMult?: number            // multiplier applied while contract is active
-  activeIncomeCategory?: 'all' | FleetCategory
-  upfrontCost?: number                 // deducted from cash on accept
-}
-```
+**Every requirement is a DELTA measured from the moment you sign.** A contract is
+a commitment to *do* something during its term, never a check that you already
+did it.
 
-### Contract tiers
+This replaced a fixed catalogue of 25 one-shot contracts with absolute
+requirements ("own 25 fleet units", "reach $100M net worth"), which had three
+compounding problems:
 
-| Tier     | Color       | Reward Range | Active Boost                 |
-| -------- | ----------- | ------------ | ---------------------------- |
-| Bronze   | `#CD7F32` | $5K–$50K    | None or small                |
-| Silver   | `#C0C0C0` | $100K–$1M   | None or +5–10%              |
-| Gold     | `#F59E0B` | $2M–$20M    | +10–20% fleet               |
-| Platinum | `#A855F7` | $50M–$500M  | +20–40% or all-income boost |
+1. A contract you already satisfied completed on the very next tick — most of
+   the board was free money for pressing Accept, and the countdown was decoration.
+2. Requirements did not scale, so a contract was either impossible or
+   already-done depending on when you looked. There was no middle.
+3. The catalogue drained. 25 one-shot entries and the tab went empty for the
+   rest of the run.
 
-### Transport contract requirements
+### Metrics
 
-When `requirementType = 'fleetCount'` + `requiresCategory = 'road'`: counts only road fleet units.
-`transportEarned`: delta tracked from snapshot taken at accept time.
+| Metric | Measures | Unit |
+| --- | --- | --- |
+| `earn` | clean money earned | money |
+| `transportEarn` | revenue booked by the fleet | money |
+| `incomeGrowth` | $/s **added** to the income rate | rate |
+| `buyProperties` | property units purchased | count |
+| `buyFleet` | fleet units purchased | count |
+| `openRoutes` | routes brought online | count |
+| `stockProfit` | realised trading profit | money |
 
-### Contract income boosts applied in store
+`METRIC_INFO[metric].unit` drives formatting. This is load-bearing, not
+cosmetic: the old screen ran every progress value through the money formatter,
+so "activate 6 routes" rendered as **"$3 / $6"**.
 
-- `contractFleetMult` in `transportIncomePerSec()`: multiplies fleet income when contract has `activeIncomeMult` + category matches
-- `contractAllMult` in `incomePerSecond()`: multiplies all income when contract has `activeIncomeCategory = 'all'`
+### Tiers
+
+Targets come from the player's own rate: `target = rate × termSeconds × demand`.
+`demand` crossing 1.0 between silver and gold **is** the difficulty curve — below
+it an idle player finishes comfortably, above it they have to actually grow.
+
+| Tier | Term | Demand | Reward | Boost | Floor |
+| --- | --- | --- | --- | --- | --- |
+| Bronze | 10 min | 0.60 | 5 min of income | +5% | $250 |
+| Silver | 30 min | 0.85 | 20 min | +10% | $2.5K |
+| Gold | 60 min | 1.05 | 50 min | +16% | $25K |
+| Platinum | 120 min | 1.30 | 140 min | +25% | $250K |
+
+Rewards are paid in **minutes of your income** (the same idiom CEO events use),
+so payout can never drift out of scale with the economy. The per-tier floor is
+what keeps a contract meaningful at $0/s.
+
+Count metrics scale off holdings instead (`growthPct`, floored at `countFloor`).
+`openRoutes` is capped at 4 — routes are a scarce hand-authored resource and
+scaling it off holdings would ask for more lanes than the catalogue has.
+
+### Client standing (the streak)
+
+`contractStreak` counts consecutive completions; payout is
+`reward × (1 + min(streak, 10) × 0.05)`, capping at **+50%**. Any failure —
+missed deadline **or** voluntary abandon — zeroes it. Abandoning is treated
+identically to failing on purpose, otherwise it would be a free escape hatch
+from every contract about to expire.
+
+### Income boost
+
+One shared helper, `contractIncomeMult(state)` in `derived.ts`, applied to both
+property and transport income. Property and fleet income used to compute this
+separately, and the fleet copy applied a boost to **every** category regardless
+of which one it named — a card reading "+25% sea fleet income" quietly boosted
+road, rail and air too. There is now one rule ("+X% on all income") stated in
+one place, so the card and the maths cannot disagree.
+
+The exact factoring matters beyond honesty: total IPS is
+`(property + transport) × contractIncomeMult`, which is what lets
+`contractMetrics()` divide the boost back out. Without that, an `incomeGrowth`
+contract would count its own boost as progress toward its own target and
+complete the instant it was signed.
+
+### The board
+
+| Constant | Value |
+| --- | --- |
+| `CONTRACT_SLOTS` | 3 |
+| `BOARD_SIZE` | 6 |
+| `BOARD_REFRESH_MS` | 20 min |
+| `BOARD_REROLL_COOLDOWN_MS` | 5 min |
+| `RESULT_LOG_CAP` | 20 |
+
+Generation is **seeded** (`mulberry32`), so a board cannot be re-rolled by
+force-quitting, and the manual re-roll is on a cooldown for the same reason.
+Tier layout is pinned (`['bronze','bronze','silver','silver','gold','platinum']`)
+rather than random — random tiers produced boards that were sometimes
+all-platinum (nothing a new player could take) or all-bronze (nothing worth a
+slot). Templates carry a `requires` gate so a haulage contract never appears
+with no fleet, and generation relaxes uniqueness before ever returning a short
+board.
+
+An accepted offer is stored **inline** (`ActiveContract extends ContractOffer`),
+not referenced by catalogue id: terms are generated from your income at signing
+time and must not drift. If your income triples mid-contract, the deal you
+signed is still the deal you signed.
+
+### Resolution (`checkContracts`, on the contracts tick)
+
+Completion is checked **before** expiry, deliberately. While the app is open the
+tick fires often enough that this never masks a real miss; it only matters
+across an offline gap, where progress genuinely accrued during the term and the
+player simply was not there to watch the bar fill. The same tick rotates the
+board when it is stale — no second interval.
 
 ### ContractsTab UI (FinanceScreen.tsx)
 
-- Dashboard strip: Active count / Completed count / Available count / Slots Free (4-cell row)
-- Dual filter rows: difficulty pills (bronze/silver/gold/platinum) + contract type pills (supply/transport/government/exclusive/milestone)
-- Active cards: gradient tinted by difficulty, client identity + emoji, ⚡ boost indicator if `activeIncomeMult` set, requirement progress + category chip, gradient progress bar, timer/reward/abandon footer
-- Available cards: left difficulty color stripe, client header, description, requirement chip, boost preview, reward chips + `ACCEPT` button
-- Upfront cost deducted from money on accept; `startValue` snapshot for delta requirements
+- **Client Standing** panel: streak bar to the next bonus step, Delivered /
+  Missed / Best Run / Earned, and a Ledger button opening a `Modal3D` of the
+  last 20 results.
+- **Active contracts**: title-first (you pick a contract, not a client), metric
+  icon + requirement, progress bar formatted in the metric's own unit, countdown
+  + payout + boost chips, `Abandon` behind a `ConfirmDialog` that states the
+  streak cost.
+- **Contract board**: rotation countdown, re-roll button, one card per offer
+  with brief, terms well, and a single full-width action button.
+- Countdowns live in `Countdown` / `BoardTimer` **leaves** that own the
+  `useScreenNow` subscription — a clock at the top of the tab would re-render
+  every card and every progress bar once a second.
+- The action button follows the availability rule: `green` when signable,
+  `dim` + the reason ("All Slots Signed", "Need $1.0M") when not.
+
+### Persistence
+
+`activeContracts`, `contractBoard`, `contractBoardRefreshAt`, `contractRerollAt`,
+`contractsCompleted`, `contractsFailed`, `contractStreak`, `contractBestStreak`,
+`totalContractEarnings`, `contractResults` — in `partialize`, `SAVE_KEYS` and
+both reset blocks. **`SAVE_VERSION` 7 → 8.**
+
+The v7 → v8 case is the only migration in the ladder that discards live state,
+and it has to: old `ActiveContract` was `{ contractId, acceptedAt, startValue }`
+pointing into a catalogue that no longer exists, so a carried-over row would be
+a contract with no title, target or deadline. Progress is preserved —
+`completedContractIds.length` becomes `contractsCompleted`, which is what every
+consumer (goals, daily challenges, the Empire card) actually read the array for.
+
+Prestige resets the board, in-flight contracts and the streak (targets were
+scaled to an income that no longer exists); the lifetime tallies survive, like
+every other `totalEarned`-style counter.
 
 ---
 
@@ -1047,9 +1366,48 @@ Requires `totalEarned >= $1,000,000,000`. Awards tokens + permanent ×2 income m
 
 ## CEO Events
 
-10 events fire randomly every ~8 minutes minimum (4% chance per 10s tick). Shown via `EventModal`.
+14 events fire randomly every ~8 minutes minimum (4% chance per 10s tick), shown as a
+forced-choice `Modal3D` on the Dashboard (no ✕, no backdrop dismiss — declining now has
+real costs, so a stray tap must not be able to spend them).
 
-Accept or decline options with tradeoffs (income vs. reputation). Events: Government Contract, Media Deal, Activist Investor, Charity Gala, Whistleblower, Board Bonus, Offshore Deal, Talent War, IPO Rumor, Research Bid.
+**An outcome is a LIST of atomic effects (`CeoEffect[]`), never a single effect.** The
+original model allowed exactly one effect per outcome, so every "gain X, pay Y" tradeoff
+was written into a summary STRING and then either hand-patched into the slice with
+`ev.id === '…'` checks or never implemented at all — `charity_gala`'s and
+`whistleblower`'s advertised costs sat in an unreachable branch and never ran once.
+
+Two rules keep that from coming back:
+
+1. **The player-facing text is derived, not authored.** `describeCeoEffect()` produces both
+   the label and whether it reads as a gain or a cost; the modal renders that. There is no
+   summary string to drift from behaviour.
+2. **`applyCeoEffects()` is pure** (`ceoEventsSlice.ts`) — no `set`, no `Date.now()`, income
+   passed in — so the whole outcome table is unit-tested without a store, like `combat.ts`.
+   The slice contains zero per-event branching.
+
+Effects span the economy (`cashMinutes`, `dirtyMinutes`, `incomeSurge`, `xp`,
+`prestigeTokens`, `influence`) and the **consequence systems the game already simulates**:
+`reputation`, `govTrust`, `suspicion`, `heat`, `wanted`. That's the design point — taking
+the money now is felt later somewhere else (tax rate, audit risk, raids), rather than being
+a free lump of cash. Standing stats accumulate across all of an outcome's effects and are
+clamped **once** at the end against `CEO_EFFECT_BOUNDS`; clamping per-effect would let an
+outcome that both raises and lowers a stat land where the arithmetic never said.
+
+⚠️ `suspicion`/`heat`/`wanted` are **inverted** — gaining them is the punishment. That
+polarity lives in one table (`HIGHER_IS_BETTER`), not in a formatter, so "+20 suspicion"
+can never render green.
+
+**The pool recycles.** `completedCeoEventIds` is a rolling window capped at
+`CEO_EVENT_RECENT_MEMORY` (6), not a permanent completion log. It used to grow forever and
+was cleared by nothing — not prestige, not a full progress reset — so once a player had seen
+all 10 events `drawCeoEvent` returned `null` on every roll and the feature went silently
+dead for good. `drawCeoEvent` also falls back to the full catalogue when everything is
+excluded, which resurrects saves already carrying an exhausted list with no migration.
+
+Four events (`cartel_offer`, `customs_officer`, `political_favor`, `insider_tip`)
+deliberately bridge the legitimate empire and the criminal one — they're the main path that
+puts clean-empire decisions onto the heat/wanted/dirty-money state, and `political_favor` is
+a rare second faucet for `influence`.
 
 ---
 
@@ -1687,7 +2045,7 @@ Computed by `useTabBadges.ts`:
 
 ```typescript
 // src/store/saveMigration.ts
-export const SAVE_VERSION = 1;   // bump here when you add a new persisted field
+export const SAVE_VERSION = 4;   // bump here when you add a new persisted field
 ```
 
 `SAVE_VERSION` is the only place this number lives. Both the local persist middleware (`version: SAVE_VERSION`) and cloud pull (`raw.saveVersion`) read it from here.
@@ -1711,9 +2069,15 @@ export function migrateSave(
 1. Add the field to `GameState` interface in `gameStore.ts`.
 2. Add a default value in the initial state object.
 3. Add the field to `partialize(state)` in the persist config.
-4. Bump `SAVE_VERSION` by 1 in `saveMigration.ts`.
-5. Add a `case v < N` block in `migrateSave` that sets the new field to its default if undefined.
-6. (Cloud auto-handled) `pullSave` already runs `migrateSave` before `setState`.
+4. Add the exact same key to `SAVE_KEYS` in `src/hooks/useCloudSync.ts` — `partialize` and
+   `SAVE_KEYS` must be a field-for-field match. A field missing from `SAVE_KEYS` saves locally
+   but never reaches the cloud, silently, with no error anywhere. (This happened for real: an
+   entire audit found Crime, Transportation, Underground, Legal/Tax, and Challenges — plus
+   settings/profile and history logs — saved locally but never synced. Fixed by making the two
+   lists mirror each other field-for-field.)
+5. Bump `SAVE_VERSION` by 1 in `saveMigration.ts`.
+6. Add a `case v < N` block in `migrateSave` that sets the new field to its default if undefined.
+7. (Cloud auto-handled) `pullSave` already runs `migrateSave` before `setState`.
 
 ### Local persist wiring (gameStore.ts persist config)
 

@@ -6,14 +6,18 @@ import {
   SYNERGIES, STOCK_CATALOG, RIVAL_CATALOG, getRivalNW,
 } from '../store/gameStore';
 import { useAuthStore } from '../store/authStore';
-import { fetchLeaderboard } from '../hooks/useCloudSync';
-import { ALL_GOALS, getActiveGoals, getGoalProgress } from '../data/goals';
+import { fetchLeaderboard, fetchMyRank, type LeaderboardRow } from '../hooks/useCloudSync';
+import { ALL_GOALS, getActiveGoals, getGoalProgress, getSystemGoals } from '../data/goals';
+import { goalProgressState } from '../store/goalSelector';
 import { useScreenNow } from '../context/ClockContext';
+import { LedgerTab } from '../components/LedgerTab';
+import { useRegisterCoachmark } from '../context/CoachmarkContext';
 import { useToast, EmojiIcon } from '../components/ui';
 import {
   Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D,
+  Icon3D,
   T3D, Title, Value, ValueSm, Caption, Label,
-  inkOnDark, type MaterialName, type InkRole,
+  inkOnDark, type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
 import { Icons } from '../theme/icons';
 import { fmt, fmtIPS, fmtMult } from '../theme/tokens';
@@ -22,7 +26,7 @@ import { fmt, fmtIPS, fmtMult } from '../theme/tokens';
 const ACCENT: MaterialName = 'teal';
 
 // ── Types ────────────────────────────────────────────────────────────────────
-type Tab = 'goals' | 'challenges' | 'stats' | 'rivals' | 'achievements';
+type Tab = 'goals' | 'challenges' | 'stats' | 'ledger' | 'rivals' | 'achievements';
 
 const DIFF_MATERIAL: Record<string, MaterialName> = {
   easy: 'blue',
@@ -68,7 +72,7 @@ function useChallengeSnapshot(): ChallengeSnapshot {
   const totalEarned          = useGameStore(s => s.totalEarned);
   const ownedProperties      = useGameStore(s => s.ownedProperties);
   const totalUpg             = useGameStore(s => s.totalUpgradesDone);
-  const completedContractIds = useGameStore(s => s.completedContractIds);
+  const contractsCompleted = useGameStore(s => s.contractsCompleted);
   const stockHoldings        = useGameStore(s => s.stockHoldings);
   const lastDailyBonus       = useGameStore(s => s.lastDailyBonus);
   const dailyStreak          = useGameStore(s => s.dailyStreak);
@@ -76,12 +80,12 @@ function useChallengeSnapshot(): ChallengeSnapshot {
   const netWorth             = useGameStore(s => s.netWorth);
 
   return {
-    totalEarned,
+    totalEarned: totalEarned.toNumber(),
     totalProps:    Object.values(ownedProperties).reduce((sum, p) => sum + p.count, 0),
     totalUpg,
-    contractsDone: completedContractIds.length,
+    contractsDone: contractsCompleted,
     totalShares:   Object.values(stockHoldings).reduce((sum, n) => sum + n, 0),
-    ips:           incomePerSecond(),
+    ips:           incomePerSecond().toNumber(),
     nw:            netWorth(),
     dailyClaimed:  Date.now() - lastDailyBonus < 24 * 3600_000 && dailyStreak > 0,
   };
@@ -98,12 +102,8 @@ function usePortfolioBadges(): Partial<Record<Tab, number>> {
   const completedChallengeIds = useGameStore(s => s.completedChallengeIds);
   const snap = useChallengeSnapshot();
 
-  const progState = {
-    totalEarned: snap.totalEarned, incomePerSecond: snap.ips,
-    propertyCount: snap.totalProps, subCount: Object.keys(ownedSubBusinesses).length,
-    upgradeCount: 0, netWorth: snap.nw,
-    stockProfit: totalStockProfit, stockValue: stockPortfolioValue(),
-  };
+  // One shared builder — see store/goalSelector.ts for why.
+  const progState = goalProgressState(useGameStore.getState());
 
   let goalsBadge = 0;
   for (const goal of ALL_GOALS) {
@@ -191,6 +191,56 @@ function ClaimButton({ onPress }: { onPress: () => void }) {
   );
 }
 
+/**
+ * One row per game system, each showing its nearest unclaimed goal.
+ *
+ * Compact on purpose — it sits above the three featured goals and is a map of
+ * "what does each part of the game want from me", not a third goal list.
+ */
+function SystemGoalStrip({
+  claimed, progState,
+}: { claimed: string[]; progState: ReturnType<typeof goalProgressState> }) {
+  const rows = getSystemGoals(claimed, progState);
+  if (rows.length === 0) return null;
+
+  return (
+    <Panel title="Every system" headerTone={ACCENT} flush>
+      {rows.map(({ system, goal }, i) => {
+        const cur = getGoalProgress(goal, progState);
+        const pct = Math.min(1, cur / goal.targetValue);
+        const done = cur >= goal.targetValue;
+        return (
+          <Panel.Row key={system.id} first={i === 0}>
+            <View style={s.sysRow}>
+              <Icon3D
+                name={system.glyph as GlyphName}
+                size={24}
+                material={done ? 'green' : DIFF_MATERIAL[goal.difficulty]}
+                flat
+              />
+              <View style={s.shrink}>
+                <View style={s.rowBetween}>
+                  <Label size={9}>{system.label.toUpperCase()}</Label>
+                  <ValueSm size={11} ink={done ? 'good' : 'soft'}>
+                    {done ? 'READY' : `${Math.round(pct * 100)}%`}
+                  </ValueSm>
+                </View>
+                <Caption size={11} numberOfLines={1}>{goal.description}</Caption>
+                <Bar3D
+                  value={pct}
+                  material={done ? 'green' : DIFF_MATERIAL[goal.difficulty]}
+                  height={8}
+                  style={s.sysBar}
+                />
+              </View>
+            </View>
+          </Panel.Row>
+        );
+      })}
+    </Panel>
+  );
+}
+
 // ── Portfolio hero strip ─────────────────────────────────────────────────────
 function PortfolioHero() {
   const netWorth        = useGameStore(s => s.netWorth);
@@ -220,12 +270,25 @@ export default function PortfolioScreen() {
   const [active, setActive] = useState<Tab>('goals');
   const badges = usePortfolioBadges();
 
+  // New-player tour step 6 — spotlights this whole sub-tab row.
+  const tabsRef = useRef<View>(null);
+  useRegisterCoachmark('portfolio-highlight', tabsRef);
+
+  // PRIMITIVES only. The full ledger is a fresh object per call and cannot be
+  // selected directly — see the selector rule at the top of LedgerTab.tsx.
+  // This is just the badge: is something actively about to cost the player.
+  const heat        = useGameStore(st => st.heat);
+  const wantedLevel = useGameStore(st => st.wantedLevel);
+  const auditActive = useGameStore(st => st.auditActive);
+  const ledgerBadge = (heat >= 66 || wantedLevel >= 4 || auditActive) ? 1 : undefined;
+
   const tabItems = [
-    { key: 'goals',        label: 'Goals',    badge: badges.goals },
-    { key: 'challenges',   label: 'Daily',    badge: badges.challenges },
-    { key: 'stats',        label: 'Stats' },
-    { key: 'rivals',       label: 'Rivals' },
-    { key: 'achievements', label: 'Trophies' },
+    { key: 'goals',        label: 'Goals',    glyph: 'target'   as const, badge: badges.goals },
+    { key: 'challenges',   label: 'Daily',    glyph: 'clock'    as const, badge: badges.challenges },
+    { key: 'stats',        label: 'Stats',    glyph: 'trending' as const },
+    { key: 'ledger',       label: 'Ledger',   glyph: 'ledger'   as const, badge: ledgerBadge },
+    { key: 'rivals',       label: 'Rivals',   glyph: 'crown'    as const },
+    { key: 'achievements', label: 'Trophies', glyph: 'trophy'   as const },
   ];
 
   return (
@@ -234,7 +297,7 @@ export default function PortfolioScreen() {
 
       <PortfolioHero />
 
-      <View style={s.tabsWrap}>
+      <View style={s.tabsWrap} ref={tabsRef}>
         <Tabs3D
           tabs={tabItems}
           active={active}
@@ -247,6 +310,7 @@ export default function PortfolioScreen() {
       {active === 'goals'        && <GoalsTab />}
       {active === 'challenges'   && <ChallengesTab />}
       {active === 'stats'        && <StatsTab />}
+      {active === 'ledger'       && <LedgerTab />}
       {active === 'rivals'       && <RivalsTab />}
       {active === 'achievements' && <AchievementsTab />}
     </SafeAreaView>
@@ -271,12 +335,7 @@ function GoalsTab() {
   const now              = useScreenNow();
   const toast = useToast();
 
-  const progState = {
-    totalEarned, incomePerSecond: incomePerSecond(), netWorth: netWorth(),
-    propertyCount: Object.values(ownedProperties).reduce((sum, p) => sum + p.count, 0),
-    subCount: Object.keys(ownedSubs).length,
-    upgradeCount: totalUpg, stockProfit, stockValue,
-  };
+  const progState = goalProgressState(useGameStore.getState());
   const activeGoals = getActiveGoals(claimed);
 
   return (
@@ -287,6 +346,12 @@ function GoalsTab() {
         <Cell icon="success" value={String(claimed.length)}     label="Completed" ink="good" />
         <Cell icon="trophy"  value={String(ALL_GOALS.length)}   label="Total"     ink="money" />
       </View>
+
+      {/* One live objective per SYSTEM. The three featured goals above rotate by
+          difficulty and, on a fresh save, break ties by declaration order — so
+          without this, Transport / Army / Crime / Banking goals stay invisible
+          no matter how many exist. See getSystemGoals(). */}
+      <SystemGoalStrip claimed={claimed} progState={progState} />
 
       {activeGoals.length === 0 ? (
         <Panel padding={22}>
@@ -299,7 +364,9 @@ function GoalsTab() {
       ) : (
         activeGoals.map(goal => {
           const cur  = getGoalProgress(goal, progState);
-          const pct  = Math.min(cur / goal.targetValue, 1);
+          // Clamped both ends — stockProfit can go negative on a realized loss,
+          // and an unclamped negative pct fed into Bar3D was an unhandled edge case.
+          const pct  = Math.max(0, Math.min(cur / goal.targetValue, 1));
           const done = pct >= 1;
 
           return (
@@ -592,9 +659,9 @@ function NWChart({ history }: { history: { t: number; v: number }[] }) {
 }
 
 function StatsTab() {
-  const money           = useGameStore(st => st.money);
-  const totalEarned     = useGameStore(st => st.totalEarned);
-  const ips             = useGameStore(st => st.incomePerSecond)();
+  const money           = useGameStore(st => st.money).toNumber();
+  const totalEarned     = useGameStore(st => st.totalEarned).toNumber();
+  const ips             = useGameStore(st => st.incomePerSecond)().toNumber();
   const nw              = useGameStore(st => st.netWorth)();
   const xp              = useGameStore(st => st.xp);
   const ps              = useGameStore(st => st.prestigeMultiplier);
@@ -634,15 +701,19 @@ function StatsTab() {
   }, 0);
   const totalSourceIps = Math.max(propIps + subIps, 1);
 
+  // Gated on net worth, matching prestige()'s actual check in prestigeSlice.ts
+  // (it was totalEarned here before — money spent outside properties/stocks
+  // isn't recovered in net worth, so a player could see "READY" here and have
+  // the real prestige() call silently no-op).
   const PRESTIGE_THRESHOLD = 1_000_000_000;
-  const needed        = Math.max(0, PRESTIGE_THRESHOLD - totalEarned);
+  const needed        = Math.max(0, PRESTIGE_THRESHOLD - nw);
   const secsToPrestg  = ips > 0 ? needed / ips : Infinity;
   const prestgEta     = secsToPrestg === Infinity ? 'N/A'
     : secsToPrestg < 60   ? `${Math.ceil(secsToPrestg)}s`
     : secsToPrestg < 3600 ? `${Math.floor(secsToPrestg / 60)}m`
     : `${(secsToPrestg / 3600).toFixed(1)}h`;
-  const prestgPct     = Math.min(totalEarned / PRESTIGE_THRESHOLD, 1);
-  const prestgReady   = totalEarned >= PRESTIGE_THRESHOLD;
+  const prestgPct     = Math.min(nw / PRESTIGE_THRESHOLD, 1);
+  const prestgReady   = nw >= PRESTIGE_THRESHOLD;
 
   const repInk: InkRole = reputation >= 70 ? 'good' : reputation >= 40 ? 'warn' : 'bad';
   const lvl = Math.floor(xp / 500) + 1;
@@ -738,38 +809,56 @@ function StatsTab() {
 // ────────────────────────────────────────────────────────────────────────────
 function RivalsTab() {
   const nw            = useGameStore(st => st.netWorth)();
-  const gameStartTime = useGameStore(st => st.gameStartTime);
-  const ips           = useGameStore(st => st.incomePerSecond)();
-  const totalEarned   = useGameStore(st => st.totalEarned);
+  const lastPrestigeAt = useGameStore(st => st.lastPrestigeAt);
+  const ips           = useGameStore(st => st.incomePerSecond)().toNumber();
+  const totalEarned   = useGameStore(st => st.totalEarned).toNumber();
   const prestigeCount = useGameStore(st => st.prestigeCount);
   const user          = useAuthStore(st => st.user);
 
-  const [cloudBoard, setCloudBoard]     = useState<{ username: string; net_worth: number; total_earned: number }[]>([]);
+  const [cloudBoard, setCloudBoard]     = useState<LeaderboardRow[]>([]);
   const [cloudLoading, setCloudLoading] = useState(false);
   const [cloudError,   setCloudError]   = useState(false);
+  const [cloudFetched, setCloudFetched] = useState(false);
+  const [trueRank, setTrueRank]         = useState<number | null>(null);
 
   useEffect(() => {
     if (!user) return;
     setCloudLoading(true);
     setCloudError(false);
+    setTrueRank(null);
     fetchLeaderboard()
-      .then(data => setCloudBoard(data as any))
-      .catch(() => setCloudError(true))
+      .then(({ rows, error }) => {
+        setCloudBoard(rows);
+        setCloudError(error);
+        setCloudFetched(true);
+        // Player wasn't in the top-100 window — look up their real global
+        // rank instead of just silently appending them to a 101-row list.
+        const inWindow = rows.some(r => r.username === (user.user_metadata?.username ?? ''));
+        if (!error && rows.length > 0 && !inWindow) {
+          fetchMyRank(nw).then(setTrueRank);
+        }
+      })
+      .catch(() => { setCloudError(true); setCloudFetched(true); })
       .finally(() => setCloudLoading(false));
   }, [user?.id]);
 
   const playerUsername = user?.user_metadata?.username ?? 'You';
-  type BoardEntry = { id: string; name: string; emoji: string; title: string; nw: number; isPlayer: boolean };
+  type BoardEntry = { id: string; name: string; emoji: string; title: string; nw: number; prestige: number; isPlayer: boolean };
   const player: BoardEntry = {
     id: 'player', name: playerUsername, emoji: '',
-    title: 'Business Tycoon', nw, isPlayer: true,
+    title: 'Business Tycoon', nw, prestige: prestigeCount, isPlayer: true,
   };
 
+  // Cloud mode is "we successfully fetched, whether or not it had rows" —
+  // an empty top-100 (e.g. a brand new leaderboard) is still real cloud
+  // data, not a reason to fall back to the simulated rivals.
+  const isCloudMode = cloudFetched && !cloudError;
+
   let board: BoardEntry[];
-  if (cloudBoard.length > 0) {
+  if (isCloudMode) {
     const cloudEntries = cloudBoard.map((e, i) => ({
       id: `cloud_${i}`, name: e.username ?? 'Anonymous', emoji: '',
-      title: 'Empire Builder', nw: e.net_worth,
+      title: 'Empire Builder', nw: e.net_worth, prestige: e.prestige_count ?? 0,
       isPlayer: e.username === playerUsername,
     }));
     const alreadyIn = cloudEntries.some(e => e.isPlayer);
@@ -778,14 +867,17 @@ function RivalsTab() {
   } else {
     const rivals = RIVAL_CATALOG.map(r => ({
       id: r.id, name: r.name, emoji: r.emoji, title: r.title,
-      nw: getRivalNW(r, gameStartTime, totalEarned), isPlayer: false,
+      nw: getRivalNW(r, lastPrestigeAt), prestige: 0, isPlayer: false,
     }));
     board = [...rivals, player].sort((a, b) => b.nw - a.nw);
   }
 
-  const playerRank  = board.findIndex(e => e.isPlayer) + 1;
-  const abovePlayer = board[playerRank - 2];
-  const isCloudMode = cloudBoard.length > 0;
+  const localRank    = board.findIndex(e => e.isPlayer) + 1;
+  // When we looked up a true rank beyond the fetched window, prefer it —
+  // localRank in that case is just "last position in a 101-row list", not
+  // the player's real standing among every player.
+  const playerRank  = trueRank ?? localRank;
+  const abovePlayer = board[localRank - 2];
 
   let etaStr = '—';
   if (abovePlayer && !abovePlayer.isPlayer && ips > 0) {
@@ -815,7 +907,11 @@ function RivalsTab() {
           />
           <View style={s.shrink}>
             <Value size={16}>Your Rank</Value>
-            <Caption size={12}>of {board.length} competitors</Caption>
+            <Caption size={12}>
+              {trueRank !== null ? 'Global rank, across all players'
+                : isCloudMode ? `of top ${board.length} globally`
+                : `of ${board.length} competitors`}
+            </Caption>
           </View>
           <View style={s.alignEnd}>
             <Label size={9}>Net Worth</Label>
@@ -867,11 +963,14 @@ function RivalsTab() {
       <Panel flush>
         {board.map((entry, i) => {
           const rank = i + 1;
+          // A player appended past the fetched window isn't really "#101" —
+          // show their looked-up true rank instead of a meaningless local index.
+          const displayRank = entry.isPlayer && trueRank !== null ? trueRank : rank;
           return (
             <Panel.Row key={entry.id} first={i === 0} style={entry.isPlayer ? s.playerRow : undefined}>
               <View style={s.boardRow}>
-                <ValueSm size={14} ink={rank <= 3 ? 'money' : 'muted'} containerStyle={s.rankNum}>
-                  #{rank}
+                <ValueSm size={14} ink={displayRank <= 3 ? 'money' : 'muted'} containerStyle={s.rankNum}>
+                  #{displayRank}
                 </ValueSm>
                 <Slot3D
                   size={34}
@@ -884,7 +983,9 @@ function RivalsTab() {
                   <ValueSm size={14} numberOfLines={1}>
                     {entry.name}{entry.isPlayer ? ' · You' : ''}
                   </ValueSm>
-                  <Caption size={11} numberOfLines={1}>{entry.title}</Caption>
+                  <Caption size={11} numberOfLines={1}>
+                    {entry.title}{entry.prestige > 0 ? ` · ×${entry.prestige} prestige` : ''}
+                  </Caption>
                 </View>
                 <ValueSm size={14} ink={entry.isPlayer ? 'good' : 'soft'}>{fmt(entry.nw)}</ValueSm>
               </View>
@@ -995,6 +1096,8 @@ const s = StyleSheet.create({
   sectionGap: { marginTop: 8, marginLeft: 4 },
 
   // Chips
+  sysRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  sysBar: { marginTop: 4 },
   chipWrap: { alignSelf: 'flex-start' },
   chip:     { paddingHorizontal: 7, paddingVertical: 3 },
 

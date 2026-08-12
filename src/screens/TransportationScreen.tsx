@@ -5,10 +5,10 @@ import { useGameStore, REGION_CATALOG, OPERATION_CATALOG, PRESTIGE_UPGRADES } fr
 import {
   FLEET_CATALOG, ROUTE_CATALOG, TRANSPORT_DRIVERS, TRANSPORT_UPGRADES, DEMAND_EVENTS,
   FLEET_SUB_UPGRADES,
-  calcFleetCost, FleetCategory, CATEGORY_COLOR, CATEGORY_EMOJI,
+  calcFleetCost, fleetUpgradeCost, FleetCategory, CATEGORY_COLOR, CATEGORY_EMOJI,
 } from '../data/transportation';
 import type { OperationDef } from '../data/operations';
-import { fmt, fmtMult, fmtTime } from '../theme/tokens';
+import { fmt, fmtTime } from '../theme/tokens';
 import { Icons } from '../theme/icons';
 import { useToast, EmojiIcon, ConfirmDialog } from '../components/ui';
 import {
@@ -23,12 +23,12 @@ const TRANSPORT_ACCENT: MaterialName = 'teal';
 
 type SubTab = 'overview' | 'fleet' | 'routes' | 'drivers' | 'upgrades' | 'regions';
 const SUB_TABS = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'fleet',    label: 'Fleet'    },
-  { key: 'routes',   label: 'Routes'   },
-  { key: 'drivers',  label: 'Drivers'  },
-  { key: 'upgrades', label: 'Upgrades' },
-  { key: 'regions',  label: 'Regions'  },
+  { key: 'overview', label: 'Overview', glyph: 'trending' as const },
+  { key: 'fleet',    label: 'Fleet',    glyph: 'truck'    as const },
+  { key: 'routes',   label: 'Routes',   glyph: 'pin'      as const },
+  { key: 'drivers',  label: 'Drivers',  glyph: 'user'     as const },
+  { key: 'upgrades', label: 'Upgrades', glyph: 'upgrade'  as const },
+  { key: 'regions',  label: 'Regions',  glyph: 'globe'    as const },
 ];
 
 const UPG_LEVEL_NAMES = ['Base', 'Standard', 'Premium', 'Elite'];
@@ -81,7 +81,7 @@ function Cell({ value, label, ink = 'primary' }: { value: string; label: string;
 /** Small material-tinted status chip. */
 function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
   return (
-    <Surface3D material={material} radius={8} depth={2} stroke={1.5} contentStyle={s.chip}>
+    <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.chip}>
       <T3D variant="label" size={9} stroke={0}>{label}</T3D>
     </Surface3D>
   );
@@ -109,11 +109,14 @@ function LockChip({ label }: { label: string }) {
 // OVERVIEW TAB
 // ═══════════════════════════════════════════════════════════════════════════════
 function OverviewTab() {
+  const ownedFleets           = useGameStore(s => s.ownedFleets);
+  const activeRoutes          = useGameStore(s => s.activeRoutes);
+  const hiredTransportDrivers = useGameStore(s => s.hiredTransportDrivers);
+  const activeSmugRoutes      = useGameStore(s => s.activeSmugRoutes);
+  const activeDemandEvent     = useGameStore(s => s.activeDemandEvent);
+  const totalTransportEarned  = useGameStore(s => s.totalTransportEarned);
+  const transportIncomePerSec = useGameStore(s => s.transportIncomePerSec);
   const now = useScreenNow();
-  const {
-    ownedFleets, activeRoutes, hiredTransportDrivers,
-    activeSmugRoutes, activeDemandEvent, totalTransportEarned, transportIncomePerSec,
-  } = useGameStore();
 
   const fleets     = ownedFleets           ?? {};
   const routes     = activeRoutes          ?? [];
@@ -262,12 +265,19 @@ function CategoryFilterBar({
         const count    = key === 'all' ? totalUnits : (unitsByCategory[key] ?? 0);
 
         return (
-          <Pressable key={key} onPress={() => onChange(key)}>
+          <Pressable
+            key={key}
+            onPress={() => onChange(key)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isActive }}
+            accessibilityLabel={label}
+          >
             <Surface3D
               material={isActive ? material : 'dim'}
               radius={999}
               depth={isActive ? 3 : 0}
               stroke={1.5}
+              grow={false}
               contentStyle={s.filterPill}
             >
               <T3D variant="body" size={14} stroke={0}>{emoji}</T3D>
@@ -285,7 +295,11 @@ function CategoryFilterBar({
 // FLEET DETAIL MODAL
 // ═══════════════════════════════════════════════════════════════════════════════
 function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClose: () => void }) {
-  const { money, ownedFleets, buyFleet, upgradeFleet } = useGameStore();
+  const moneyD     = useGameStore(s => s.money);
+  const ownedFleets = useGameStore(s => s.ownedFleets);
+  const buyFleet    = useGameStore(s => s.buyFleet);
+  const upgradeFleet = useGameStore(s => s.upgradeFleet);
+  const money = moneyD.toNumber();
   const fleetSubUpgrades   = useGameStore(s => s.fleetSubUpgrades ?? {});
   const buyFleetSubUpgrade = useGameStore(s => s.buyFleetSubUpgrade);
   const toast = useToast();
@@ -302,7 +316,9 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
   const buyCost    = calcFleetCost(fleet, owned);
   const canAfford  = money >= buyCost;
   const incPerUnit = fleet.baseIncome * (fleet.upgradeMultipliers[level] ?? 1);
-  const upgCost    = level < fleet.maxLevel ? fleet.upgradeCosts[level] : 0;
+  // Must match transportationSlice's cost exactly, or the button shows a price
+  // the purchase then refuses. Both go through the same helper for that reason.
+  const upgCost    = level < fleet.maxLevel ? fleetUpgradeCost(fleet, level, owned) : 0;
   const canUpgrade = isOwned && level < fleet.maxLevel && money >= upgCost;
   const purchased  = fleetSubUpgrades[fleetId] ?? [];
   const subMult    = purchased.reduce((m, uid) => {
@@ -448,7 +464,12 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
 // FLEET TAB
 // ═══════════════════════════════════════════════════════════════════════════════
 function FleetTab() {
-  const { money, ownedFleets, unlockedRegions, buyFleet, transportIncomePerSec } = useGameStore();
+  const moneyD               = useGameStore(s => s.money);
+  const ownedFleets          = useGameStore(s => s.ownedFleets);
+  const unlockedRegions      = useGameStore(s => s.unlockedRegions);
+  const buyFleet             = useGameStore(s => s.buyFleet);
+  const transportIncomePerSec = useGameStore(s => s.transportIncomePerSec);
+  const money = moneyD.toNumber();
   const fleetSubUpgrades = useGameStore(s => s.fleetSubUpgrades ?? {});
   const toast = useToast();
   const [catFilter, setCatFilter] = useState<CatKey>('all');
@@ -480,7 +501,7 @@ function FleetTab() {
 
   return (
     <View style={s.flex1}>
-      {selectedFleet && <FleetDetailModal fleetId={selectedFleet} onClose={() => setSelectedFleet(null)} />}
+      {!!selectedFleet && <FleetDetailModal fleetId={selectedFleet} onClose={() => setSelectedFleet(null)} />}
       <CategoryFilterBar active={catFilter} onChange={setCatFilter} ownedFleets={fleets} />
 
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
@@ -516,6 +537,9 @@ function FleetTab() {
               fullWidth
               onPress={() => setSelectedFleet(fleet.id)}
               contentStyle={s.blockBody}
+              // The unowned+unlocked branch below renders its own real "Buy"
+              // Btn3D inside this card — see nestsInteractive doc in Btn3D.tsx.
+              nestsInteractive={!isOwned && !locked}
             >
               <View style={s.row}>
                 <Slot3D size={48} material={cardMat} locked={locked} qty={isOwned ? owned : undefined}
@@ -553,7 +577,7 @@ function FleetTab() {
                   label={`${UPG_LEVEL_NAMES[level]} ${level}/${fleet.maxLevel}${level < fleet.maxLevel ? ` → ×${fleet.upgradeMultipliers[level + 1]}` : ' · MAX'}`} />
               )}
 
-              {etaStr && <View style={s.mt8}><EtaChip label={`~${etaStr} to afford`} /></View>}
+              {!!etaStr && <View style={s.mt8}><EtaChip label={`~${etaStr} to afford`} /></View>}
 
               {isOwned && subs.length > 0 && (
                 <View style={s.subsRow}>
@@ -567,7 +591,9 @@ function FleetTab() {
               {locked && <View style={s.mt8}><LockChip label={`Requires ${fleet.requiresRegions} regions`} /></View>}
 
               {/* Direct buy — a nested Pressable captures its own touch, so this
-                  fires independently of the card's "open details" onPress. */}
+                  fires independently of the card's "open details" onPress.
+                  The outer card passes nestsInteractive to stop this from
+                  becoming a <button> nested in a <button> on web. */}
               {!isOwned && !locked && (
                 <Btn3D
                   label={canAfford ? 'Buy' : `Need ${fmt(buyCost - money)} more`}
@@ -598,8 +624,16 @@ function FleetTab() {
 // ROUTES TAB
 // ═══════════════════════════════════════════════════════════════════════════════
 function RoutesTab() {
-  const { money, activeRoutes, activeSmugRoutes, ownedFleets, unlockedRegions,
-          activateRoute, deactivateRoute, toggleSmugRoute, incomePerSecond } = useGameStore();
+  const moneyD           = useGameStore(s => s.money);
+  const activeRoutes     = useGameStore(s => s.activeRoutes);
+  const activeSmugRoutes = useGameStore(s => s.activeSmugRoutes);
+  const ownedFleets      = useGameStore(s => s.ownedFleets);
+  const unlockedRegions  = useGameStore(s => s.unlockedRegions);
+  const activateRoute    = useGameStore(s => s.activateRoute);
+  const deactivateRoute  = useGameStore(s => s.deactivateRoute);
+  const toggleSmugRoute  = useGameStore(s => s.toggleSmugRoute);
+  const incomePerSecond  = useGameStore(s => s.incomePerSecond);
+  const money = moneyD.toNumber();
   const toast = useToast();
   const [confirmClose, setConfirmClose] = useState<string | null>(null);
 
@@ -607,7 +641,7 @@ function RoutesTab() {
   const smugRoutes  = activeSmugRoutes ?? [];
   const fleets      = ownedFleets      ?? {};
   const regionCount = (unlockedRegions ?? []).length;
-  const ips         = incomePerSecond();
+  const ips         = incomePerSecond().toNumber();
   const networkMult = 1 + routes.length * 0.1;
 
   const anyRouteRegionLocked = ROUTE_CATALOG.some(r => r.requiresRegions > regionCount);
@@ -702,7 +736,7 @@ function RoutesTab() {
               <View style={s.mt8}><LockChip label={`Requires ${FLEET_CATALOG.find(f => f.id === route.requiresFleet)?.name ?? route.requiresFleet}`} /></View>
             )}
             {!hasReg && <View style={s.mt8}><LockChip label={`Requires ${route.requiresRegions} unlocked regions`} /></View>}
-            {etaStr && <View style={s.mt8}><EtaChip label={`~${etaStr} to afford`} /></View>}
+            {!!etaStr && <View style={s.mt8}><EtaChip label={`~${etaStr} to afford`} /></View>}
 
             {!isActive ? (
               <Btn3D
@@ -751,7 +785,11 @@ function RoutesTab() {
 // DRIVERS TAB
 // ═══════════════════════════════════════════════════════════════════════════════
 function DriversTab() {
-  const { money, hiredTransportDrivers, hireTransportDriver, fireTransportDriver } = useGameStore();
+  const moneyD                = useGameStore(s => s.money);
+  const hiredTransportDrivers = useGameStore(s => s.hiredTransportDrivers);
+  const hireTransportDriver   = useGameStore(s => s.hireTransportDriver);
+  const fireTransportDriver   = useGameStore(s => s.fireTransportDriver);
+  const money = moneyD.toNumber();
   const toast = useToast();
   const [confirmFire, setConfirmFire] = useState<string | null>(null);
   const hired = hiredTransportDrivers ?? [];
@@ -848,7 +886,10 @@ function DriversTab() {
 // UPGRADES TAB
 // ═══════════════════════════════════════════════════════════════════════════════
 function UpgradesTab() {
-  const { money, transportUpgrades, buyTransportUpgrade } = useGameStore();
+  const moneyD            = useGameStore(s => s.money);
+  const transportUpgrades = useGameStore(s => s.transportUpgrades);
+  const buyTransportUpgrade = useGameStore(s => s.buyTransportUpgrade);
+  const money = moneyD.toNumber();
   const toast = useToast();
   const owned = transportUpgrades ?? [];
 
@@ -963,20 +1004,13 @@ function OpCountdown({ def, completesAt, payout }: { def: OperationDef; complete
 }
 
 function RegionsTab() {
-  const money             = useGameStore(st => st.money);
-  const reputation        = useGameStore(st => st.reputation);
+  const money             = useGameStore(st => st.money).toNumber();
   const unlockedRegions   = useGameStore(st => st.unlockedRegions);
   const activeOps         = useGameStore(st => st.activeOperations);
   const purchasedPrestige = useGameStore(st => st.purchasedPrestigeUpgrades);
   const unlockRegion      = useGameStore(st => st.unlockRegion);
   const startOperation    = useGameStore(st => st.startOperation);
-  const donateToCharity   = useGameStore(st => st.donateToCharity);
-  const runPRCampaign     = useGameStore(st => st.runPRCampaign);
   const toast             = useToast();
-
-  const repInk: InkRole = reputation >= 70 ? 'good' : reputation >= 40 ? 'warn' : 'bad';
-  const repLabel = reputation >= 80 ? 'Excellent' : reputation >= 60 ? 'Good' : reputation >= 40 ? 'Fair' : reputation >= 20 ? 'Poor' : 'Critical';
-  const repMaterial: MaterialName = reputation >= 70 ? 'green' : reputation >= 40 ? 'gold' : 'red';
 
   const regionDiscount = purchasedPrestige.reduce((acc: number, id: string) => {
     const u = PRESTIGE_UPGRADES.find((x: any) => x.id === id);
@@ -986,48 +1020,6 @@ function RegionsTab() {
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-
-      {/* ── Reputation ── */}
-      <Panel padding={12} headerTone={repMaterial}>
-        <View style={s.row}>
-          <Slot3D size={48} material={repMaterial} icon={
-            reputation >= 70 ? <Icons.trophy size={22} color="#FFFFFF" /> : reputation >= 40 ? <Icons.star size={22} color="#FFFFFF" /> : <Icons.warning size={22} color="#FFFFFF" />
-          } />
-          <View style={s.shrink}>
-            <Label>Corporate Reputation</Label>
-            <T3D variant="hero" size={22} ink={repInk}>{Math.round(reputation)}<T3D variant="caption" size={13} stroke={0}> /100</T3D></T3D>
-            <Caption size={12} ink={repInk}>{repLabel} · {fmtMult(0.5 + reputation / 100)} income mult</Caption>
-          </View>
-        </View>
-        <Bar3D value={reputation / 100} material={repMaterial} height={16} style={s.mt10} />
-        <View style={s.actionRow}>
-          <Btn3D
-            label="Donate $50K"
-            sublabel="+10 rep"
-            material="blue"
-            size="sm"
-            style={s.flex1}
-            muted={money < 50_000}
-            onPress={() => {
-              donateToCharity(50_000);
-              toast.show({ variant: 'success', title: '+10 Reputation', subtitle: 'Donation complete' });
-            }}
-          />
-          <Btn3D
-            label="PR Campaign"
-            sublabel="$2M · +15 rep"
-            material="blue"
-            size="sm"
-            style={s.flex1}
-            muted={money < 2_000_000}
-            onPress={() => {
-              const ok = runPRCampaign();
-              if (ok) toast.show({ variant: 'success', title: '+15 Reputation', subtitle: 'PR campaign launched' });
-              else    toast.show({ variant: 'error', title: 'Cannot launch', subtitle: 'Need $2,000,000' });
-            }}
-          />
-        </View>
-      </Panel>
 
       {/* ── Global expansion ── */}
       <View style={s.sectionRow}>

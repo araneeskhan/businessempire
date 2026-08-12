@@ -44,7 +44,7 @@ export const CORRUPT_OFFICIALS: CorruptOfficialDef[] = [
     flavour: '"Evidence has a way of going missing around here. Very tragic."',
     bribeCost: 75_000,
     minInfamy: 30,
-    benefit: 'Police intelligence resets every 24 hours. They never learn your patterns.',
+    benefit: 'Police intelligence stays wiped as long as she\'s on payroll. They never learn your patterns.',
     wantedDecayMult: 1.0,
     wantedCapReduction: 0,
     bustCooldownMult: 0.8,

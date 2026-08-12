@@ -22,13 +22,21 @@
 //
 // RULE: no PII, no money amounts tied to user identity.
 
-import { useGameStore } from '../store/gameStore';
+// NOTE: `gameStore` is deliberately NOT imported at module scope. Doing so
+// closes the cycle gameStore → propertiesSlice → analytics → gameStore, and
+// Metro resolves a cycle by handing whichever module loads second a partially
+// initialised copy of the other — so `useGameStore` could be `undefined` here
+// at import time depending on entry order. Consent is only ever read while
+// firing an event, long after both modules are live, so a lazy require inside
+// the function is both correct and enough to break the cycle.
+type GameStoreModule = typeof import('../store/gameStore');
 
 // Fired once per cold start regardless of provider
 let _appOpenFired = false;
 
 function isConsentGiven(): boolean {
   try {
+    const { useGameStore } = require('../store/gameStore') as GameStoreModule;
     return useGameStore.getState().analyticsConsent !== false;
   } catch {
     return true;

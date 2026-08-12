@@ -6,6 +6,15 @@ import { supabase }  from '../lib/supabase';
 const SUPABASE_URL         = 'https://jdufheeprissdcobwuuo.supabase.co';
 const DELETE_ACCOUNT_URL   = `${SUPABASE_URL}/functions/v1/delete-account`;
 
+/**
+ * Guest mode has to outlive the process. A guest has no Supabase session, so
+ * without this flag `isGuest` came back false on every cold start and App.tsx
+ * routed a player with a perfectly good local save to the sign-in wall — the
+ * exact gate the guest flow exists to avoid. Cleared whenever the player
+ * really does leave guest mode (sign-in, sign-out, delete, erase).
+ */
+export const GUEST_KEY = 'is_guest';
+
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
 /**
@@ -30,6 +39,9 @@ async function clearLocalData(): Promise<void> {
   await AsyncStorage.removeItem('business-empire-v2').catch(() => {});
   // Clear any onboarding / misc keys we may have written.
   await AsyncStorage.removeItem('onboarding_done').catch(() => {});
+  // Guest mode is part of "who is playing on this device" — a wipe must clear
+  // it too, or the next launch silently resumes as a guest.
+  await AsyncStorage.removeItem(GUEST_KEY).catch(() => {});
 }
 
 // ─── store ────────────────────────────────────────────────────────────────────
@@ -42,6 +54,8 @@ interface AuthState {
   passwordResetMode: boolean;
   setSession:           (session: Session | null) => void;
   setGuest:             () => void;
+  /** Re-applies persisted guest mode on cold start. See GUEST_KEY. */
+  restoreGuest:         () => Promise<void>;
   setPasswordResetMode: (v: boolean) => void;
   signOut:              () => Promise<void>;
   /**
@@ -64,15 +78,36 @@ export const useAuthStore = create<AuthState>((set) => ({
   loading:           true,
   passwordResetMode: false,
 
-  setSession: (session) => set({
-    session,
-    user:              session?.user ?? null,
-    loading:           false,
-    isGuest:           false,
-    passwordResetMode: false,
+  setSession: (session) => set(state => {
+    // Signing IN genuinely ends guest mode. A NULL session must not: this same
+    // setter runs on the initial `getSession()` resolve and on every
+    // `onAuthStateChange` INITIAL_SESSION event, both of which hand back null
+    // for a guest — so clearing the flag here immediately undid the restore
+    // below and bounced the player to AuthScreen anyway.
+    if (session) AsyncStorage.removeItem(GUEST_KEY).catch(() => {});
+    return {
+      session,
+      user:              session?.user ?? null,
+      loading:           false,
+      isGuest:           session ? false : state.isGuest,
+      passwordResetMode: session ? false : state.passwordResetMode,
+    };
   }),
 
-  setGuest: () => set({ isGuest: true, loading: false, session: null, user: null }),
+  setGuest: () => {
+    AsyncStorage.setItem(GUEST_KEY, 'true').catch(() => {});
+    set({ isGuest: true, loading: false, session: null, user: null });
+  },
+
+  /**
+   * Cold-start restore. Call only after `getSession()` came back empty — a real
+   * session always wins over the guest flag.
+   */
+  restoreGuest: async () => {
+    const wasGuest = await AsyncStorage.getItem(GUEST_KEY).catch(() => null);
+    if (wasGuest === 'true') set({ isGuest: true, loading: false, session: null, user: null });
+    else set({ loading: false });
+  },
 
   setPasswordResetMode: (v) => set({ passwordResetMode: v }),
 
@@ -125,3 +160,17 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ session: null, user: null, isGuest: false, loading: false, passwordResetMode: false });
   },
 }));
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DEV-ONLY store handle — the auth-side counterpart of __GAME_STORE__.
+//
+// Stripped from release builds by the __DEV__ guard. Exists so an automated
+// browser session can reach the sign-in / sign-up screen, which is otherwise
+// unreachable once onboarding has flipped the player to guest mode. Never
+// referenced by app code.
+//
+//   __AUTH_STORE__.getState().signOut()
+// ─────────────────────────────────────────────────────────────────────────────
+if (__DEV__) {
+  (globalThis as unknown as Record<string, unknown>).__AUTH_STORE__ = useAuthStore;
+}

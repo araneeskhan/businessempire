@@ -72,6 +72,52 @@ export function IconBtn3D({
 
   const glowColor = glow === true ? m.face[0] : typeof glow === 'string' ? glow : null;
 
+  const body = (
+    <>
+      <Surface3D
+        material={m}
+        radius={radius}
+        depth={depth}
+        stroke={stroke}
+        faceStyle={faceStyle}
+        grow={false}
+        style={[cast.sm, glowColor ? glowOf(glowColor, 0.6) : null]}
+        contentStyle={[s.content, { width: size, height: size }]}
+      >
+        {icon}
+      </Surface3D>
+
+      {(badge !== undefined || dot) && (
+        <View style={s.badge} pointerEvents="none">
+          <Badge3D value={badge} dot={dot} />
+        </View>
+      )}
+    </>
+  );
+
+  /**
+   * No handler → not a button.
+   *
+   * This is the decorative case: a chevron or medallion that LOOKS like an
+   * affordance but whose press target is the card around it. Rendering it as a
+   * Pressable anyway put an interactive `<button>` in the tree that did
+   * nothing — and inside an already-pressable card it nested `<button>` in
+   * `<button>`, which is invalid HTML and a hydration error on web. It also
+   * added a dead stop in the keyboard tab order and a second, redundant
+   * screen-reader announcement of a control the user cannot act on.
+   *
+   * `pointerEvents="none"` so the tap falls through to whatever owns the press.
+   * A DISABLED button keeps its Pressable — that is a real control that
+   * happens to be unavailable, which is a different thing entirely.
+   */
+  if (!onPress) {
+    return (
+      <View style={[s.wrap, disabled && s.disabled, style]} pointerEvents="none">
+        {body}
+      </View>
+    );
+  }
+
   return (
     <Pressable
       testID={testID}
@@ -86,23 +132,7 @@ export function IconBtn3D({
       accessibilityState={{ disabled }}
       style={[s.wrap, disabled && s.disabled, style]}
     >
-      <Surface3D
-        material={m}
-        radius={radius}
-        depth={depth}
-        stroke={stroke}
-        faceStyle={faceStyle}
-        style={[cast.sm, glowColor ? glowOf(glowColor, 0.6) : null]}
-        contentStyle={[s.content, { width: size, height: size }]}
-      >
-        {icon}
-      </Surface3D>
-
-      {(badge !== undefined || dot) && (
-        <View style={s.badge} pointerEvents="none">
-          <Badge3D value={badge} dot={dot} />
-        </View>
-      )}
+      {body}
     </Pressable>
   );
 }

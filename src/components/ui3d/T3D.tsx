@@ -119,6 +119,11 @@ function T3DBase({
     );
   }
 
+  // The stroke copies are pure decoration, so they must not carry the caller's
+  // identity: 9 nodes sharing one `testID`/`nativeID` makes every test query
+  // ambiguous and the ids non-unique. Only the fill copy below keeps them.
+  const { testID: _testID, nativeID: _nativeID, accessibilityLabel: _a11yLabel, ...ghostRest } = rest;
+
   return (
     // A shrink-wrapped container would make textAlign a no-op, so stretch when
     // the caller asked for alignment.
@@ -126,8 +131,16 @@ function T3DBase({
       {ring.map(([dx, dy], i) => (
         <Text
           key={i}
-          {...rest}
+          {...ghostRest}
           accessible={false}
+          // `aria-hidden` is the only one of these that lands on all three
+          // platforms: RN maps it to `accessibilityElementsHidden` on iOS and
+          // `importantForAccessibility` on Android, and react-native-web emits
+          // the real DOM attribute. `importantForAccessibility` alone is
+          // Android-only, so VoiceOver and every browser screen reader used to
+          // announce the label 9 times — once per stroke copy, then the fill.
+          aria-hidden
+          accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
           style={[
             base,

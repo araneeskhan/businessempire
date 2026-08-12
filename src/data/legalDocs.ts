@@ -1,0 +1,260 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// LEGAL DOCUMENTS — Privacy Policy & Terms of Service, rendered in-app.
+//
+// These used to be external links (`PRIVACY_URL`/`TERMS_URL` in
+// SettingsScreen.tsx) pointed at `https://example.com/...` — a placeholder
+// that was never replaced, so tapping either row sent the player to IANA's
+// reserved example domain. Rendering the real text in-app (LegalDocumentScreen)
+// means there is no external host to go stale or 404, and it works offline.
+//
+// Content is data here and dumb in the screen on purpose — same split as every
+// other catalog in `src/data/` — so updating a clause is a text edit, never a
+// layout change.
+//
+// ⚠️ This is drafted to accurately describe what the app in THIS REPO actually
+// does (Supabase auth + optional cloud save, a public leaderboard keyed to a
+// chosen username, AsyncStorage local persistence, Sentry crash reporting,
+// a currently-inert analytics stub, no ads, no in-app purchases, a fictional
+// crime-satire setting). It is not a substitute for review by a lawyer
+// licensed in the developer's jurisdiction before shipping to app stores —
+// COMPANY_NAME, jurisdiction/governing law, and the support email below are
+// the fields most likely to need a real value swapped in.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const COMPANY_NAME = 'Business Empire';
+export const SUPPORT_EMAIL = 'support@businessempire.game';
+export const LEGAL_LAST_UPDATED = 'January 15, 2026';
+/** Placeholder — swap for the studio's actual jurisdiction before shipping. */
+export const GOVERNING_LAW = 'the jurisdiction in which the developer is established';
+
+export interface LegalSection {
+  heading: string;
+  /** One or more paragraphs. A bare string with no bullets. */
+  body: string[];
+  /** Optional bullet list rendered after `body`. */
+  bullets?: string[];
+}
+
+export interface LegalDoc {
+  title: string;
+  intro: string[];
+  sections: LegalSection[];
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PRIVACY POLICY
+// ─────────────────────────────────────────────────────────────────────────────
+export const PRIVACY_POLICY: LegalDoc = {
+  title: 'Privacy Policy',
+  intro: [
+    `This Privacy Policy explains how ${COMPANY_NAME} ("the Game", "we", "us", or "our") collects, uses, stores, and protects information when you play Business Empire (the "Game"), a mobile and web idle-tycoon game. It applies to every version of the Game distributed through any app store or web build.`,
+    'We built the Game so that you can play the entire single-player experience without ever creating an account. Cloud save, the leaderboard, and cross-device sync are optional features you choose to turn on. This policy is written to reflect that choice honestly: what we collect depends on what you decide to use.',
+  ],
+  sections: [
+    {
+      heading: '1. Information We Collect',
+      body: [
+        'We collect information in three ways: information you provide directly, information generated automatically by gameplay, and information collected automatically by the technical services the Game relies on.',
+      ],
+      bullets: [
+        'Account information — if you create an account or sign in with Google, we (via our backend provider, Supabase) receive your email address, a hashed password or OAuth token, and the display username you choose. If you play as a Guest, none of this is collected and no account is created.',
+        'Save data — your progress (in-game currency, properties, upgrades, prestige level, achievements, and similar game state) is stored locally on your device at all times. If you enable cloud save, an encrypted copy of this same save data is also stored on our backend so you can restore it on another device.',
+        'Public leaderboard data — if you opt into the leaderboard, your chosen username and in-game net worth are visible to other players. We do not display your email address, real name, or any other account information on the leaderboard.',
+        'Diagnostic and crash data — we use Sentry, a third-party crash-reporting service, to automatically capture technical details (device model, OS version, app version, and the state of the app) when the Game crashes or encounters an error, so we can fix it. We configure Sentry not to collect personally identifiable information by default.',
+        'Gameplay analytics — the Game includes an internal analytics system that can record anonymous, aggregate events (such as "a player reached level 10" or "a session lasted N minutes") to help us understand which features are used. These events are not tied to your name, email, or any other identifying information, and analytics is off entirely unless a provider is actively configured for your build of the Game.',
+        'Device permissions — if you enable notifications, we schedule local, on-device reminders (for example, "your offline earnings are about to cap"). These notifications are generated entirely on your device and are never sent through a remote push server, and no data about you leaves your device to create them.',
+      ],
+    },
+    {
+      heading: '2. How We Use Information',
+      body: ['We use the information described above only for the following purposes:'],
+      bullets: [
+        'To operate the core features you choose to use — creating your account, saving and restoring your progress across devices, and displaying the public leaderboard.',
+        'To maintain and improve the Game — diagnosing crashes, fixing bugs, and understanding which features are popular or confusing so we can improve them.',
+        'To communicate with you — responding to support requests you send us, and delivering the local, on-device reminders described above if you enable them.',
+        'To keep the Game and its community fair and safe — for example, detecting abuse of the username system or the leaderboard.',
+      ],
+    },
+    {
+      heading: '3. Legal Basis for Processing (EEA / UK Users)',
+      body: [
+        'If you are located in the European Economic Area or the United Kingdom, we process your information on the following legal bases: performance of a contract (to provide the account and cloud-save features you request), legitimate interests (to maintain, secure, and improve the Game), and consent (for optional features such as analytics and notifications, which you can withdraw at any time from Settings).',
+      ],
+    },
+    {
+      heading: '4. Data Sharing and Third Parties',
+      body: [
+        'We do not sell your personal information, and we do not share it with third parties for their own marketing purposes. We use a small number of service providers to operate the Game, and each of them processes data on our behalf, under their own privacy and security commitments:',
+      ],
+      bullets: [
+        'Supabase — provides authentication and database hosting for accounts, cloud saves, and the leaderboard.',
+        'Sentry — provides crash and error reporting so we can identify and fix technical problems.',
+        'Your device\'s app store (Apple App Store, Google Play, or a web browser) — processes basic install and update information under its own privacy policy, entirely outside our control.',
+      ],
+    },
+    {
+      heading: '5. Data Retention',
+      body: [
+        'Local save data remains on your device until you uninstall the Game or clear its storage yourself. Cloud save data, account information, and leaderboard entries are retained for as long as your account remains active. If you delete your account (available at any time from Settings → Account → Delete Account), we permanently delete your account record, your cloud save, and your leaderboard entry within a reasonable operational period, except where we are required to retain limited records for legal, security, or fraud-prevention purposes.',
+        'Crash and diagnostic data is retained by our crash-reporting provider for a limited rolling window (typically 90 days) before automatic deletion.',
+      ],
+    },
+    {
+      heading: '6. Your Rights and Choices',
+      body: [
+        'You have meaningful control over your own data at every point, without needing to contact us for most of it:',
+      ],
+      bullets: [
+        'Play without an account. Guest mode gives you the complete single-player game with nothing sent to our servers.',
+        'Turn off analytics and notifications at any time from Settings — these toggles take effect immediately.',
+        'Delete your account and all associated cloud data at any time from Settings → Account, without needing to email support.',
+        'Request a copy of the personal data we hold about you, or ask us to correct it, by contacting us at the email address in Section 12.',
+        'Depending on your jurisdiction (including the EEA, UK, and California), you may have additional rights such as data portability, objection to processing, or lodging a complaint with a supervisory authority. We will honor legitimate requests to the extent required by applicable law.',
+      ],
+    },
+    {
+      heading: '7. Children\'s Privacy',
+      body: [
+        `${COMPANY_NAME} is a satirical business-simulation game rated for a general audience, but its crime-themed setting and fictional depictions of illicit activity mean it is not directed at, marketed to, or intended for use by children under 13 (or the applicable minimum age in your region). We do not knowingly collect personal information from children under that age. If you believe a child has provided us with personal information, please contact us at the email address in Section 12 and we will delete it promptly.`,
+      ],
+    },
+    {
+      heading: '8. Data Security',
+      body: [
+        'We use industry-standard technical and organizational measures to protect your information, including encrypted network connections (TLS) between the Game and our backend, encrypted storage of authentication credentials, and access controls limiting who can view account data. No method of electronic storage or transmission is ever 100% secure, and we cannot guarantee absolute security — but we treat safeguarding your data as a core responsibility, not an afterthought.',
+      ],
+    },
+    {
+      heading: '9. International Data Transfers',
+      body: [
+        'Our service providers may process and store data on servers located outside your country of residence, including in the United States. Where this occurs, we rely on our providers\' standard contractual safeguards and industry-standard security practices to protect your information consistently with this Policy, regardless of where it is processed.',
+      ],
+    },
+    {
+      heading: '10. No Advertising or In-App Purchases',
+      body: [
+        'As of this version, the Game contains no third-party advertising network and no in-app purchases, so we do not share your data with ad networks, ad-attribution services, or payment processors. If this changes in a future update, we will update this Policy before the change takes effect and, where required by law, seek your consent.',
+      ],
+    },
+    {
+      heading: '11. Changes to This Policy',
+      body: [
+        `We may update this Privacy Policy from time to time to reflect changes in the Game, our practices, or legal requirements. If we make material changes, we will update the "Last Updated" date below and, where appropriate, notify you in-app. Continuing to use the Game after an update constitutes acceptance of the revised Policy.`,
+      ],
+    },
+    {
+      heading: '12. Contact Us',
+      body: [
+        `If you have questions about this Privacy Policy, want to exercise any of the rights described in Section 6, or want to report a concern, contact us at ${SUPPORT_EMAIL}. We aim to respond to all legitimate privacy requests within 30 days.`,
+      ],
+    },
+  ],
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TERMS OF SERVICE
+// ─────────────────────────────────────────────────────────────────────────────
+export const TERMS_OF_SERVICE: LegalDoc = {
+  title: 'Terms of Service',
+  intro: [
+    `These Terms of Service ("Terms") are a legal agreement between you and ${COMPANY_NAME} ("we", "us", or "our") governing your access to and use of Business Empire (the "Game"). By downloading, installing, accessing, or playing the Game, you agree to be bound by these Terms. If you do not agree, please do not use the Game.`,
+  ],
+  sections: [
+    {
+      heading: '1. Eligibility',
+      body: [
+        'You must be at least 13 years old (or the minimum age of digital consent in your country, if higher) to create an account or use the cloud-save and leaderboard features of the Game. Anyone may play the single-player, Guest-mode portion of the Game where local law and app-store policy permit, subject to any age rating applied by the distributing app store.',
+      ],
+    },
+    {
+      heading: '2. Fictional Content Disclaimer',
+      body: [
+        'Business Empire is a work of satire and fiction. It depicts a fictional criminal underworld, fictional businesses, fictional law-enforcement and legal systems, and fictional characters engaging in fictional illegal activity purely as game mechanics (for example: "crimes," "heists," "money laundering," and similar systems) for entertainment purposes only.',
+        'Nothing in the Game is instructional, is intended to depict real people, organizations, or events, or should be read as an endorsement, encouragement, or how-to guide for any unlawful activity in the real world. All in-game currency, businesses, and property are entirely virtual and have no cash value, are not redeemable for real money or any other item of value, and exist only within the Game.',
+      ],
+    },
+    {
+      heading: '3. Accounts',
+      body: [
+        'You are not required to create an account to play the Game — a Guest mode is available with the full single-player experience. If you choose to create an account (including via email/password or a third-party sign-in provider), you are responsible for maintaining the confidentiality of your credentials and for all activity that occurs under your account. You agree to provide accurate information and to notify us promptly of any unauthorized use of your account.',
+        'We reserve the right to suspend or terminate any account that we reasonably believe is being used in violation of these Terms, including abuse of the username system, the leaderboard, or any exploit of the Game\'s systems.',
+      ],
+    },
+    {
+      heading: '4. License to Use the Game',
+      body: [
+        `Subject to your compliance with these Terms, ${COMPANY_NAME} grants you a limited, non-exclusive, non-transferable, revocable license to download, install, and use the Game on a device you own or control, for your personal, non-commercial entertainment. This license does not grant you any ownership interest in the Game, its software, or any of its content.`,
+      ],
+      bullets: [
+        'You may not copy, modify, distribute, sell, lease, reverse-engineer, or decompile the Game, in whole or in part, except to the extent expressly permitted by applicable law notwithstanding this restriction.',
+        'You may not use the Game to violate any applicable law, to harass or harm another player, or to interfere with the normal operation of the Game or its backend services.',
+        'You may not use automation, bots, scripts, memory editing, or other tools to gain an unfair advantage, manipulate the leaderboard, or otherwise cheat.',
+      ],
+    },
+    {
+      heading: '5. Virtual Items and In-Game Currency',
+      body: [
+        'The Game may include virtual currency, virtual property, and other virtual items that exist only within the Game (collectively, "Virtual Items"). Virtual Items have no monetary value, are not real currency or property of any kind, cannot be exchanged for real money, goods, or services, and are not transferable outside the Game. We may add, modify, or remove any Virtual Item, and may reset, rebalance, or wipe game progress (for example, as part of the Game\'s own "Prestige" or "Reset Progress" features, which you may choose to trigger yourself) at any time, without liability to you.',
+        'As of this version, the Game does not sell Virtual Items or offer any in-app purchase for real money. If this changes in a future update, additional terms governing purchases will be presented to you before you are asked to pay anything, and your local app store\'s payment terms will also apply.',
+      ],
+    },
+    {
+      heading: '6. User Conduct',
+      body: ['When choosing a username, interacting with the leaderboard, or contacting support, you agree not to:'],
+      bullets: [
+        'Impersonate any person or entity, or misrepresent your affiliation with any person or entity.',
+        'Choose a username or submit any content that is unlawful, harassing, hateful, sexually explicit, or otherwise objectionable.',
+        'Attempt to gain unauthorized access to any account, system, or network connected to the Game.',
+        'Exploit a bug or unintended behavior for personal advantage instead of reporting it to us.',
+      ],
+    },
+    {
+      heading: '7. Intellectual Property',
+      body: [
+        `The Game, including its software, design, artwork, text, and all other content (excluding third-party open-source components used under their own licenses), is owned by ${COMPANY_NAME} or its licensors and is protected by copyright, trademark, and other intellectual property laws. Except for the limited license granted in Section 4, no rights are transferred to you.`,
+      ],
+    },
+    {
+      heading: '8. Third-Party Services',
+      body: [
+        'The Game relies on third-party services (including Supabase for backend infrastructure and Sentry for crash reporting) to operate certain features. Your use of those features is also subject to the applicable third party\'s own terms, to the extent they apply to end users. We are not responsible for the availability or performance of third-party services outside our control.',
+      ],
+    },
+    {
+      heading: '9. Disclaimer of Warranties',
+      body: [
+        'THE GAME IS PROVIDED "AS IS" AND "AS AVAILABLE," WITHOUT WARRANTIES OF ANY KIND, WHETHER EXPRESS, IMPLIED, OR STATUTORY, INCLUDING WITHOUT LIMITATION IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. WE DO NOT WARRANT THAT THE GAME WILL BE UNINTERRUPTED, ERROR-FREE, OR THAT ANY SAVED PROGRESS WILL NEVER BE LOST, ALTHOUGH WE TAKE REASONABLE STEPS TO PREVENT DATA LOSS.',
+      ],
+    },
+    {
+      heading: '10. Limitation of Liability',
+      body: [
+        `TO THE MAXIMUM EXTENT PERMITTED BY LAW, ${COMPANY_NAME.toUpperCase()} SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR ANY LOSS OF DATA, PROGRESS, OR VIRTUAL ITEMS, ARISING OUT OF OR RELATED TO YOUR USE OF THE GAME, EVEN IF WE HAVE BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES. OUR TOTAL LIABILITY FOR ANY CLAIM ARISING FROM THESE TERMS OR THE GAME SHALL NOT EXCEED THE GREATER OF (A) THE AMOUNT YOU PAID US IN THE 12 MONTHS BEFORE THE CLAIM AROSE, OR (B) TEN U.S. DOLLARS ($10), AS THE GAME IS FREE TO PLAY AS OF THIS VERSION. SOME JURISDICTIONS DO NOT ALLOW THE EXCLUSION OR LIMITATION OF CERTAIN DAMAGES, SO SOME OF THE ABOVE LIMITATIONS MAY NOT APPLY TO YOU.`,
+      ],
+    },
+    {
+      heading: '11. Termination',
+      body: [
+        'You may stop using the Game and delete your account at any time from Settings → Account. We may suspend or terminate your access to the Game or any account at any time, with or without notice, if we reasonably believe you have violated these Terms, engaged in fraud or abuse, or if we discontinue the Game entirely. Sections of these Terms that by their nature should survive termination (including Sections 5, 7, 9, 10, and 13) will survive.',
+      ],
+    },
+    {
+      heading: '12. Changes to the Game and These Terms',
+      body: [
+        `We may update, modify, or discontinue any feature of the Game, and may update these Terms, at any time. If we make material changes to these Terms, we will update the "Last Updated" date below and, where appropriate, notify you in-app before the changes take effect. Your continued use of the Game after a change takes effect constitutes your acceptance of the revised Terms.`,
+      ],
+    },
+    {
+      heading: '13. Governing Law and Disputes',
+      body: [
+        `These Terms are governed by the laws of ${GOVERNING_LAW}, without regard to its conflict-of-law principles. Any dispute arising from these Terms or the Game will be resolved in the courts of that jurisdiction, except where applicable consumer-protection law grants you the right to bring a claim in your own local courts, which this section does not override.`,
+      ],
+    },
+    {
+      heading: '14. Contact Us',
+      body: [
+        `Questions about these Terms can be sent to ${SUPPORT_EMAIL}.`,
+      ],
+    },
+  ],
+};

@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useScreenNow } from '../context/ClockContext';
+import { CommandTab } from '../components/CommandTab';
+import { useRegisterCoachmark } from '../context/CoachmarkContext';
 import {
   useGameStore, ADVISOR_CATALOG, RESEARCH_CATALOG, ECONOMIC_PHASES,
   PRESTIGE_UPGRADES, GLOBAL_UPGRADES,
 } from '../store/gameStore';
 import { ResearchDef } from '../data/research';
+import { PrestigeUpgradeDef } from '../data/prestigeUpgrades';
 import { useToast, EmojiIcon } from '../components/ui';
 import {
   Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D,
@@ -16,12 +19,12 @@ import {
 import { Icons, type IconName } from '../theme/icons';
 import { fmt, fmtMult } from '../theme/tokens';
 
-type Tab = 'economy' | 'advisors' | 'research' | 'upgrades' | 'legacy';
+type Tab = 'command' | 'economy' | 'advisors' | 'research' | 'upgrades' | 'legacy';
 
-/** Boost durations by research tier (ms). */
+/** Boost durations by research tier (ms) — must match researchSlice.ts's BOOST_MS. */
 const BOOST_DURATION_MS: Record<number, number> = {
-  1: 2 * 3_600_000,
-  2: 4 * 3_600_000,
+  1: 3 * 3_600_000,
+  2: 5 * 3_600_000,
   3: 8 * 3_600_000,
 };
 
@@ -30,6 +33,14 @@ const TIER_LABEL: Record<number, string> = {
   1: 'Tier 1 — Foundations',
   2: 'Tier 2 — Advanced Systems',
   3: 'Tier 3 — Breakthroughs',
+};
+
+const PRESTIGE_TIER_MATERIAL: Record<number, MaterialName> = { 1: 'blue', 2: 'purple', 3: 'orange', 4: 'gold' };
+const PRESTIGE_TIER_LABEL: Record<number, string> = {
+  1: 'Tier 1 — Foundations',
+  2: 'Tier 2 — Specializations',
+  3: 'Tier 3 — Convergence',
+  4: 'Tier 4 — Pinnacle',
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -61,7 +72,7 @@ function Cell({ value, label, ink = 'primary' }: { value: string; label: string;
 /** Small material-tinted status chip. */
 function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
   return (
-    <Surface3D material={material} radius={8} depth={2} stroke={1.5} contentStyle={s.chip}>
+    <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.chip}>
       <T3D variant="label" size={9} stroke={0}>{label}</T3D>
     </Surface3D>
   );
@@ -102,7 +113,7 @@ function HQHero() {
   const prestigeTokens  = useGameStore(st => st.prestigeTokens);
 
   const phaseDef = ECONOMIC_PHASES[economicPhase];
-  const ips = incomePerSecond();
+  const ips = incomePerSecond().toNumber();
   const repInk: InkRole = reputation >= 70 ? 'good' : reputation >= 40 ? 'warn' : 'bad';
   const phaseMult = phaseDef.incomeMult >= 1
     ? `+${Math.round((phaseDef.incomeMult - 1) * 100)}%`
@@ -457,6 +468,71 @@ function ResearchTab() {
 }
 
 // ── ECONOMY ───────────────────────────────────────────────────────────────────
+function ReputationPanel() {
+  const money            = useGameStore(st => st.money).toNumber();
+  const reputation       = useGameStore(st => st.reputation);
+  const lastDonationAt   = useGameStore(st => st.lastDonationAt);
+  const lastPRCampaignAt = useGameStore(st => st.lastPRCampaignAt);
+  const donateToCharity  = useGameStore(st => st.donateToCharity);
+  const runPRCampaign    = useGameStore(st => st.runPRCampaign);
+  const toast            = useToast();
+  const now              = useScreenNow();
+
+  const repInk: InkRole = reputation >= 70 ? 'good' : reputation >= 40 ? 'warn' : 'bad';
+  const repLabel = reputation >= 80 ? 'Excellent' : reputation >= 60 ? 'Good' : reputation >= 40 ? 'Fair' : reputation >= 20 ? 'Poor' : 'Critical';
+  const repMaterial: MaterialName = reputation >= 70 ? 'green' : reputation >= 40 ? 'gold' : 'red';
+
+  // Preview the diminishing-returns gain donateToCharity would actually apply
+  // right now, so the button label never lies about what you're about to get.
+  const diminish = Math.max(0.1, 1 - reputation / 100);
+  const donateGain = Math.round(Math.min(20, Math.floor(50_000 / 5_000)) * diminish * 10) / 10;
+  const donateCooldownMs = Math.max(0, 300_000 - (now - lastDonationAt));
+  const prCooldownMs = Math.max(0, 900_000 - (now - lastPRCampaignAt));
+
+  return (
+    <Panel padding={12} headerTone={repMaterial}>
+      <View style={s.row}>
+        <Slot3D size={48} material={repMaterial} icon={
+          reputation >= 70 ? <Icons.trophy size={22} color="#FFFFFF" /> : reputation >= 40 ? <Icons.star size={22} color="#FFFFFF" /> : <Icons.warning size={22} color="#FFFFFF" />
+        } />
+        <View style={s.shrink}>
+          <Label>Corporate Reputation</Label>
+          <T3D variant="hero" size={22} ink={repInk}>{Math.round(reputation)}<T3D variant="caption" size={13} stroke={0}> /100</T3D></T3D>
+          <Caption size={12} ink={repInk}>{repLabel} · {fmtMult(0.5 + reputation / 100)} income mult</Caption>
+        </View>
+      </View>
+      <Bar3D value={reputation / 100} material={repMaterial} height={16} style={s.mt10} />
+      <View style={s.actionRow}>
+        <Btn3D
+          label={donateCooldownMs > 0 ? fmtDuration(donateCooldownMs) : 'Donate $50K'}
+          sublabel={donateCooldownMs > 0 ? 'Recharging' : `+${donateGain} rep`}
+          material="blue"
+          size="sm"
+          style={s.flex1}
+          muted={money < 50_000 || donateCooldownMs > 0}
+          onPress={() => {
+            const ok = donateToCharity(50_000);
+            if (ok) toast.show({ variant: 'success', title: `+${donateGain} Reputation`, subtitle: 'Donation complete' });
+          }}
+        />
+        <Btn3D
+          label={prCooldownMs > 0 ? fmtDuration(prCooldownMs) : 'PR Campaign'}
+          sublabel={prCooldownMs > 0 ? 'Recharging' : '$600K · +20 rep'}
+          material="blue"
+          size="sm"
+          style={s.flex1}
+          muted={money < 600_000 || prCooldownMs > 0}
+          onPress={() => {
+            const ok = runPRCampaign();
+            if (ok) toast.show({ variant: 'success', title: '+20 Reputation', subtitle: 'PR campaign launched' });
+            else    toast.show({ variant: 'error', title: 'Cannot launch', subtitle: 'Need $600,000' });
+          }}
+        />
+      </View>
+    </Panel>
+  );
+}
+
 function EconomyTab() {
   const economicPhase       = useGameStore(st => st.economicPhase);
   const economicPhaseEndsAt = useGameStore(st => st.economicPhaseEndsAt);
@@ -469,7 +545,7 @@ function EconomyTab() {
   const phaseRemaining = useCountdown(economicPhaseEndsAt);
   const phaseDef       = ECONOMIC_PHASES[economicPhase];
   const nextPhaseDef   = ECONOMIC_PHASES[phaseDef.next];
-  const ips = incomePerSecond();
+  const ips = incomePerSecond().toNumber();
 
   const CYCLE = [
     ECONOMIC_PHASES.expansion, ECONOMIC_PHASES.peak,
@@ -493,6 +569,9 @@ function EconomyTab() {
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+
+      {/* Reputation */}
+      <ReputationPanel />
 
       {/* Phase */}
       <Panel
@@ -718,12 +797,15 @@ function LegacyTab() {
   const purchased      = useGameStore(st => st.purchasedPrestigeUpgrades);
   const buy            = useGameStore(st => st.buyPrestigeUpgrade);
   const prestigeCount  = useGameStore(st => st.prestigeCount);
+  const toast          = useToast();
+
+  const uniqueOwned = new Set(purchased).size;
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
       <View style={s.tileRow}>
         <Cell value={String(prestigeTokens)} label="Tokens" ink="money" />
-        <Cell value={`${purchased.length}/${PRESTIGE_UPGRADES.length}`} label="Owned" />
+        <Cell value={`${uniqueOwned}/${PRESTIGE_UPGRADES.length}`} label="Owned" />
         <Cell value={`${prestigeCount}×`} label="Prestiges" />
       </View>
 
@@ -742,45 +824,85 @@ function LegacyTab() {
         />
       )}
 
-      <SectionTitle title="Permanent Upgrades" />
-      {PRESTIGE_UPGRADES.map((upgrade: any) => {
-        const owned     = purchased.includes(upgrade.id);
-        const canAfford = prestigeTokens >= upgrade.tokenCost && !owned;
+      {/* ── Tiers ── */}
+      {([1, 2, 3, 4] as const).map(tier => {
+        const tierNodes = PRESTIGE_UPGRADES.filter(u => u.tier === tier);
+        const unlocked  = tierNodes.filter(u => purchased.includes(u.id)).length;
 
         return (
-          <Panel key={upgrade.id} padding={12}>
-            <View style={s.row}>
-              <Slot3D
-                size={44}
-                material={owned ? 'gold' : 'dim'}
-                icon={<EmojiIcon emoji={upgrade.emoji} size={21} color="#FFFFFF" fallback="star" />}
-              />
-              <View style={s.shrink}>
-                <View style={s.titleRow}>
-                  <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{upgrade.name}</Value>
-                  {owned && <Chip label="Owned" material="gold" />}
-                </View>
-                <Caption size={11} numberOfLines={2}>{upgrade.description}</Caption>
-                <ValueSm size={12} ink="money" style={s.mt4}>
-                  {upgrade.tokenCost} token{upgrade.tokenCost !== 1 ? 's' : ''}
-                </ValueSm>
-              </View>
-            </View>
+          <View key={tier} style={s.tierBlock}>
+            <SectionTitle title={PRESTIGE_TIER_LABEL[tier]} action={`${unlocked}/${tierNodes.length} unlocked`} />
 
-            {!owned && (
-              <Btn3D
-                label="Buy"
-                sublabel={`${upgrade.tokenCost} token${upgrade.tokenCost !== 1 ? 's' : ''}`}
-                material="gold"
-                size="sm"
-                fullWidth
-                muted={!canAfford}
-                haptic="success"
-                style={s.mt10}
-                onPress={() => { if (canAfford) buy(upgrade.id); }}
-              />
-            )}
-          </Panel>
+            {tierNodes.map((node: PrestigeUpgradeDef) => {
+              const level      = purchased.filter(id => id === node.id).length;
+              const owned      = level > 0;
+              const prereqsMet = node.requires.every(req => purchased.includes(req));
+              const locked     = !prereqsMet;
+              const cost       = node.repeatable
+                ? Math.floor(node.tokenCost * Math.pow(node.costGrowth ?? 1, level))
+                : node.tokenCost;
+              const canAfford  = !locked && prestigeTokens >= cost && (node.repeatable || !owned);
+
+              const material: MaterialName = locked ? 'dim'
+                : owned ? 'gold'
+                : PRESTIGE_TIER_MATERIAL[node.tier];
+
+              return (
+                <Panel key={node.id} padding={12} style={locked ? s.dim : undefined}>
+                  <View style={s.row}>
+                    <Slot3D
+                      size={44}
+                      material={material}
+                      locked={locked}
+                      icon={<EmojiIcon emoji={node.emoji} size={21} color="#FFFFFF" fallback="star" />}
+                    />
+                    <View style={s.shrink}>
+                      <View style={s.titleRow}>
+                        <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{node.name}</Value>
+                        {node.repeatable
+                          ? (level > 0 && <Chip label={`Lv ${level}`} material="gold" />)
+                          : (owned && <Chip label="Owned" material="gold" />)}
+                      </View>
+                      <Caption size={11} numberOfLines={2}>{node.description}</Caption>
+
+                      {locked && node.requires.length > 0 && (
+                        <Caption size={11} numberOfLines={2}>
+                          Requires:{node.requires.map(req => {
+                            const r = PRESTIGE_UPGRADES.find(x => x.id === req);
+                            return ` ${purchased.includes(req) ? '✓' : '○'} ${r?.name ?? req}`;
+                          }).join('')}
+                        </Caption>
+                      )}
+
+                      {!locked && (!owned || node.repeatable) && (
+                        <ValueSm size={12} ink="money" style={s.mt4}>
+                          {cost} token{cost !== 1 ? 's' : ''}
+                        </ValueSm>
+                      )}
+                    </View>
+                  </View>
+
+                  {!locked && (!owned || node.repeatable) && (
+                    <Btn3D
+                      label={node.repeatable && level > 0 ? 'Upgrade' : 'Buy'}
+                      sublabel={`${cost} token${cost !== 1 ? 's' : ''}`}
+                      material="gold"
+                      size="sm"
+                      fullWidth
+                      muted={!canAfford}
+                      haptic="success"
+                      style={s.mt10}
+                      onPress={() => {
+                        if (!canAfford) return;
+                        const ok = buy(node.id);
+                        if (ok) toast.show({ variant: 'success', title: `${node.name} acquired`, subtitle: node.description });
+                      }}
+                    />
+                  )}
+                </Panel>
+              );
+            })}
+          </View>
         );
       })}
       <View style={s.bottomPad} />
@@ -796,12 +918,29 @@ export default function HQScreen() {
   const now = useScreenNow();
   const researchBadge = (activeResearch && activeResearch.completesAt <= now) ? 1 : 0;
 
+  // PRIMITIVES only — the full board is a fresh array per call and cannot be
+  // selected directly (see the note at the top of CommandTab). These are the
+  // three states urgent enough to earn a badge on the tab itself.
+  const auditActive = useGameStore(st => st.auditActive);
+  const taxBill     = useGameStore(st => st.taxBillAmount);
+  const taxDueAt    = useGameStore(st => st.taxDueAt);
+  const noResearch  = !activeResearch;
+  const commandBadge =
+    (auditActive ? 1 : 0)
+    + (taxBill > 0 && taxDueAt <= now ? 1 : 0)
+    + (noResearch ? 1 : 0);
+
+  // New-player tour step 8 — spotlights this whole sub-tab row.
+  const tabsRef = useRef<View>(null);
+  useRegisterCoachmark('hq-highlight', tabsRef);
+
   const tabs = [
-    { key: 'economy',  label: 'Economy'  },
-    { key: 'advisors', label: 'C-Suite'  },
-    { key: 'research', label: 'R&D', badge: researchBadge },
-    { key: 'upgrades', label: 'Upgrades' },
-    { key: 'legacy',   label: 'Legacy'   },
+    { key: 'command',  label: 'Command',  glyph: 'bolt'     as const, badge: commandBadge },
+    { key: 'economy',  label: 'Economy',  glyph: 'money'    as const },
+    { key: 'advisors', label: 'C-Suite',  glyph: 'user'     as const },
+    { key: 'research', label: 'R&D',      glyph: 'research' as const, badge: researchBadge },
+    { key: 'upgrades', label: 'Upgrades', glyph: 'upgrade'  as const },
+    { key: 'legacy',   label: 'Legacy',   glyph: 'gem'      as const },
   ];
 
   return (
@@ -809,7 +948,7 @@ export default function HQScreen() {
       <Header3D eyebrow="Headquarters" title="Empire HQ" />
       <HQHero />
 
-      <View style={s.tabsWrap}>
+      <View style={s.tabsWrap} ref={tabsRef}>
         <Tabs3D
           tabs={tabs}
           active={activeTab}
@@ -819,6 +958,7 @@ export default function HQScreen() {
         />
       </View>
 
+      {activeTab === 'command'  && <CommandTab />}
       {activeTab === 'economy'  && <EconomyTab />}
       {activeTab === 'advisors' && <AdvisorsTab />}
       {activeTab === 'research' && <ResearchTab />}
@@ -845,6 +985,7 @@ const s = StyleSheet.create({
   tileRow: { flexDirection: 'row', gap: 8 },
 
   row:        { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  actionRow:  { flexDirection: 'row', gap: 8, marginTop: 10 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   titleRow:   { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
 

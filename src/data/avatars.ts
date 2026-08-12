@@ -1,97 +1,84 @@
-import { IconName } from '../theme/icons';
+import type { MaterialName } from '../theme/skin';
+
+/**
+ * The glyphs this catalogue is allowed to name.
+ *
+ * A local literal union rather than importing `GlyphName` from
+ * `components/ui3d`, so the data layer keeps pointing at the theme and never
+ * at a component — same shape as `CommandGlyph` and `LedgerGlyph`.
+ */
+export type AvatarGlyph = 'fedora' | 'wolf' | 'briefcase' | 'mask' | 'key' | 'medal';
 
 export interface AvatarDef {
   id: string;
   label: string;
+  /** Rank-flavour subtitle, shown under the picker for the current choice. */
   title: string;
-  icon: IconName;
-  color: string;
-  bgColor: string;
-  borderColor: string;
-  // In-game passive flavor — no mechanical effect, just character identity
+  glyph: AvatarGlyph;
+  /**
+   * The identity's colour, as a named skin material.
+   *
+   * Was a raw hex (`color`) plus a pre-baked `bgColor`/`borderColor` pair, run
+   * through `materialForColor()` at the call site. That helper exists to carry
+   * UNMIGRATED screens across; naming the material directly is what the skin
+   * asks new code to do, and it drops two fields nothing ever read.
+   *
+   * All six are saturated and distinct. None is `slate` or `dim`: in this skin
+   * a neutral means "you cannot pick this", and every identity is free.
+   */
+  material: MaterialName;
+  /** In-game passive flavour — no mechanical effect, just character identity. */
   flavor: string;
 }
 
 export const AVATAR_DEFS: AvatarDef[] = [
   {
-    id:          'don',
-    label:       'The Don',
-    title:       'Crime Patriarch',
-    icon:        'avatar1',
-    color:       '#F59E0B',
-    bgColor:     'rgba(245,158,11,0.12)',
-    borderColor: 'rgba(245,158,11,0.35)',
-    flavor:      'Commands respect. Every empire begins with one bold move.',
+    id:       'don',
+    label:    'The Don',
+    title:    'Crime Patriarch',
+    glyph:    'fedora',
+    material: 'gold',
+    flavor:   'Commands respect. Every empire begins with one bold move.',
   },
   {
-    id:          'wolf',
-    label:       'The Wolf',
-    title:       'Street Predator',
-    icon:        'avatar2',
-    color:       '#7C3AED',
-    bgColor:     'rgba(124,58,237,0.12)',
-    borderColor: 'rgba(124,58,237,0.35)',
-    flavor:      'Moves fast, strikes faster. The streets fear the wolf.',
+    id:       'wolf',
+    label:    'The Wolf',
+    title:    'Street Predator',
+    glyph:    'wolf',
+    material: 'purple',
+    flavor:   'Moves fast, strikes faster. The streets fear the wolf.',
   },
   {
-    id:          'enforcer',
-    label:       'The Enforcer',
-    title:       'Iron Fist',
-    icon:        'avatar3',
-    color:       '#EF4444',
-    bgColor:     'rgba(239,68,68,0.12)',
-    borderColor: 'rgba(239,68,68,0.35)',
-    flavor:      'Brute strength keeps the empire standing.',
+    id:       'mogul',
+    label:    'The Mogul',
+    title:    'Business Titan',
+    glyph:    'briefcase',
+    material: 'green',
+    flavor:   'Turns every deal into an opportunity. Profit is the only language.',
   },
   {
-    id:          'mogul',
-    label:       'The Mogul',
-    title:       'Business Titan',
-    icon:        'avatar4',
-    color:       '#10B981',
-    bgColor:     'rgba(16,185,129,0.12)',
-    borderColor: 'rgba(16,185,129,0.35)',
-    flavor:      'Turns every deal into an opportunity. Profit is the only language.',
+    id:       'phantom',
+    label:    'The Phantom',
+    title:    'Shadow Operator',
+    glyph:    'mask',
+    material: 'indigo',
+    flavor:   'Never seen, never caught. The ghost of the underworld.',
   },
   {
-    id:          'phantom',
-    label:       'The Phantom',
-    title:       'Shadow Operator',
-    icon:        'avatar5',
-    color:       '#8B5CF6',
-    bgColor:     'rgba(139,92,246,0.12)',
-    borderColor: 'rgba(139,92,246,0.35)',
-    flavor:      'Never seen, never caught. The ghost of the underworld.',
+    id:       'fixer',
+    label:    'The Fixer',
+    title:    'Problem Solver',
+    glyph:    'key',
+    material: 'blue',
+    flavor:   'No problem too big, no job too dirty. Name your price.',
   },
   {
-    id:          'fixer',
-    label:       'The Fixer',
-    title:       'Problem Solver',
-    icon:        'avatar6',
-    color:       '#3B82F6',
-    bgColor:     'rgba(59,130,246,0.12)',
-    borderColor: 'rgba(59,130,246,0.35)',
-    flavor:      'No problem too big, no job too dirty. Name your price.',
-  },
-  {
-    id:          'kingpin',
-    label:       'The Kingpin',
-    title:       'Underground King',
-    icon:        'heat',
-    color:       '#F97316',
-    bgColor:     'rgba(249,115,22,0.12)',
-    borderColor: 'rgba(249,115,22,0.35)',
-    flavor:      'Runs the streets and the books. Double-dealing is an art.',
-  },
-  {
-    id:          'mastermind',
-    label:       'The Mastermind',
-    title:       'Criminal Genius',
-    icon:        'iq',
-    color:       '#06B6D4',
-    bgColor:     'rgba(6,182,212,0.12)',
-    borderColor: 'rgba(6,182,212,0.35)',
-    flavor:      'Three steps ahead of everyone. Plans within plans.',
+    id:       'commander',
+    label:    'The Commander',
+    title:    'Officer of Fortune',
+    glyph:    'medal',
+    material: 'teal',
+    flavor:   'Ran an army before running an empire. Discipline built the fortune.',
   },
 ];
 

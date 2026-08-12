@@ -106,7 +106,7 @@ export function AppBottomSheet({
       onRequestClose={handleClose}
     >
       {/* Backdrop */}
-      <Pressable style={StyleSheet.absoluteFill} onPress={handleClose}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} accessibilityRole="button" accessibilityLabel="Close">
         <Animated.View style={[s.backdrop, { opacity: backdrop }]} />
       </Pressable>
 
@@ -130,7 +130,7 @@ export function AppBottomSheet({
         {/* Title row */}
         <View style={s.titleRow}>
           <Text style={s.title} numberOfLines={1}>{title}</Text>
-          <Pressable onPress={handleClose} hitSlop={12} style={s.closeBtn}>
+          <Pressable onPress={handleClose} hitSlop={12} style={s.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
             <View style={[s.iconWell]}>
               <Icons.close size={20} color={'#475569'} />
             </View>
@@ -150,7 +150,7 @@ export function AppBottomSheet({
         </ScrollView>
 
         {/* Sticky footer */}
-        {footer && (
+        {!!footer && (
           <>
             <View style={s.divider} />
             <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, space.base) }]}>

@@ -56,6 +56,9 @@ export function BuyMultiplierSelector({
             borderColor: activeColor + '70',
           },
         ]}
+        accessibilityRole="button"
+        accessibilityLabel={`Buy ${opt}`}
+        accessibilityState={{ selected: isActive }}
       >
         <Text style={[
           s.label,

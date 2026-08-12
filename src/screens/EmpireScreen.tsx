@@ -6,11 +6,11 @@ import { semantic, gold, accent, fmt } from '../theme/tokens';
 import { haptics } from '../theme/haptics';
 import { Icons } from '../theme/icons';
 import { useGameStore } from '../store/gameStore';
-import { EmojiIcon } from '../components/ui';
+import { CONTRACT_SLOTS } from '../data/contracts';
 import {
   Header3D, Panel, Well, Btn3D, Slot3D, IconBtn3D, Surface3D, resolveMaterial,
-  T3D, Value, ValueSm, Caption, Label,
-  inkOnDark, type MaterialName, type InkRole,
+  T3D, Value, ValueSm, Caption, Label, Icon3D,
+  inkOnDark, type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
 import { PropertiesContent }     from './PropertiesScreen';
 import { TransportationContent } from './TransportationScreen';
@@ -65,7 +65,10 @@ const SECTOR_GROUPS: { label: string; sub: string; ids: EmpireSection[] }[] = [
 // the icon medallion, the badge and the chevron all derive from this one key.
 interface SectorDef {
   id: EmpireSection;
-  emoji: string;
+  /** An Icon3D glyph, never an emoji — these nine sit in a grid and get
+   *  compared, so optical weight must be authored, not inherited from the
+   *  device's emoji font. See the Icon3D note in CLAUDE.md. */
+  icon: GlyphName;
   title: string;
   badge: string;
   desc: string;
@@ -74,47 +77,47 @@ interface SectorDef {
 
 const SECTORS: SectorDef[] = [
   {
-    id: 'properties', emoji: '🏢', title: 'Real Estate', badge: 'Properties',
+    id: 'properties', icon: 'property', title: 'Real Estate', badge: 'Properties',
     desc: 'Buy apartments, offices, malls & skyscrapers. Hire managers for passive income.',
     material: 'indigo',
   },
   {
-    id: 'transport', emoji: '✈️', title: 'Transportation', badge: 'Logistics',
+    id: 'transport', icon: 'plane', title: 'Transportation', badge: 'Logistics',
     desc: 'Build road, rail, sea & air fleets. Activate routes and run smuggling operations.',
     material: 'teal',
   },
   {
-    id: 'stocks', emoji: '📈', title: 'Stock Market', badge: 'Trading',
+    id: 'stocks', icon: 'trending', title: 'Stock Market', badge: 'Trading',
     desc: 'Buy and sell stocks across 8 companies. Collect dividends and build your portfolio.',
     material: 'green',
   },
   {
-    id: 'contracts', emoji: '📋', title: 'Contracts', badge: 'Missions',
+    id: 'contracts', icon: 'contract', title: 'Contracts', badge: 'Missions',
     desc: 'Accept timed contracts for bonus cash and XP. Up to 3 active at once.',
     material: 'blue',
   },
   {
-    id: 'ventures', emoji: '🚀', title: 'Ventures', badge: 'Investment',
+    id: 'ventures', icon: 'rocket', title: 'Ventures', badge: 'Investment',
     desc: 'High-risk investments with massive returns. Up to 3 active slots.',
     material: 'pink',
   },
   {
-    id: 'mergers', emoji: '👑', title: 'Mergers', badge: 'Enterprise',
+    id: 'mergers', icon: 'crown', title: 'Mergers', badge: 'Enterprise',
     desc: 'Consolidate 10 properties into a mega-Enterprise for 25× income boost.',
     material: 'gold',
   },
   {
-    id: 'blackmarket', emoji: '🕵️', title: 'Black Market', badge: 'Underground',
+    id: 'blackmarket', icon: 'spy', title: 'Black Market', badge: 'Underground',
     desc: 'Trade contraband, control territories and launder dirty money. High risk, high reward.',
     material: 'red',
   },
   {
-    id: 'auction', emoji: '⚡', title: 'Auction House', badge: 'Live Bids',
+    id: 'auction', icon: 'bolt', title: 'Auction House', badge: 'Live Bids',
     desc: 'Bid on rare items every 10 minutes. Outbid NPCs for exclusive bonuses.',
     material: 'orange',
   },
   {
-    id: 'history', emoji: '📊', title: 'History', badge: 'Ledger',
+    id: 'history', icon: 'ledger', title: 'History', badge: 'Ledger',
     desc: 'Full transaction log — every purchase, sale, and payout recorded.',
     material: 'slate',
   },
@@ -154,7 +157,8 @@ export default function EmpireScreen() {
   const stockPortfolioValue   = useGameStore(s => s.stockPortfolioValue);
   const totalStockProfit      = useGameStore(s => s.totalStockProfit);
   const activeContracts       = useGameStore(s => s.activeContracts);
-  const completedContractIds  = useGameStore(s => s.completedContractIds);
+  const contractsCompleted    = useGameStore(s => s.contractsCompleted);
+  const contractStreak        = useGameStore(s => s.contractStreak);
   const activeVentures        = useGameStore(s => s.activeVentures);
   const totalVentureProfit    = useGameStore(s => s.totalVentureProfit);
   const enterprises           = useGameStore(s => s.enterprises);
@@ -195,8 +199,9 @@ export default function EmpireScreen() {
       },
     ],
     contracts: [
-      { val: String(activeContracts.length),      ink: 'primary', lbl: 'Active' },
-      { val: String(completedContractIds.length), ink: 'good',    lbl: 'Done'   },
+      { val: `${activeContracts.length}/${CONTRACT_SLOTS}`, ink: 'primary', lbl: 'Active' },
+      { val: String(contractsCompleted),                    ink: 'good',    lbl: 'Done'   },
+      { val: `×${contractStreak}`, ink: contractStreak > 0 ? 'money' : 'muted', lbl: 'Streak' },
     ],
     ventures: [
       { val: String(activeVentures.length), ink: 'primary', lbl: 'Active' },
@@ -247,7 +252,7 @@ export default function EmpireScreen() {
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
 
         {/* ══ HERO — total income ══════════════════════════════════════════ */}
-        <Panel tone="steel" padding={14} elevation="lg">
+        <Panel padding={14} elevation="lg">
           <View style={s.heroLabelRow}>
             <Slot3D size={30} material="gold" icon={<Icons.money size={15} color="#FFFFFF" />} />
             <Label>Total Empire Income</Label>
@@ -310,24 +315,35 @@ function SectorCard({ def, stats, onPress }: { def: SectorDef; stats: Stat[]; on
         <Slot3D
           size={50}
           material={def.material}
-          icon={<EmojiIcon emoji={def.emoji} size={26} color="#FFFFFF" fallback="empire" />}
+          icon={<Icon3D name={def.icon} size={28} material={def.material} flat />}
         />
 
         <View style={s.cardBody}>
           <View style={s.cardTitleRow}>
             <Value size={16} numberOfLines={1} containerStyle={s.shrink}>{def.title}</Value>
+            {/* The tag is deliberately smaller than the title. Both used to sit
+                at the same weight in a ~188px row and the tag is `grow={false}`
+                (flexShrink 0), so the SECTION NAME — the most important text on
+                the card — was the only thing that could give, and "Black
+                Market" clipped to 89px of the 95 it needs while "Underground"
+                kept all 91. Dropping the tag a point and tightening its padding
+                buys the title ~14px and reads as correct hierarchy: the
+                category is secondary to the name. */}
             <Badge material={def.material} label={def.badge} />
           </View>
           <Caption size={12} numberOfLines={2}>{def.desc}</Caption>
         </View>
 
+        {/* Decorative affordance only — the whole card is already the press
+            target. Passing `onPress` here made it a real nested <button>
+            (invalid HTML on web) that duplicated the card's own action and
+            its screen-reader announcement. With no handler, IconBtn3D renders
+            as a plain medallion and the tap falls through to the card. */}
         <IconBtn3D
           icon={<Icons.chevronRight size={16} color="#FFFFFF" />}
           material={def.material}
           size={30}
           depth={3}
-          onPress={onPress}
-          accessibilityLabel={`Open ${def.title}`}
         />
       </View>
 
@@ -357,9 +373,10 @@ function Badge({ material, label }: { material: MaterialName; label: string }) {
       radius={8}
       depth={2}
       stroke={1.5}
+      grow={false}
       contentStyle={s.badgeContent}
     >
-      <T3D variant="label" size={9} stroke={0}>{label}</T3D>
+      <T3D variant="label" size={8} stroke={0} numberOfLines={1}>{label}</T3D>
     </Surface3D>
   );
 }
@@ -387,7 +404,7 @@ const s = StyleSheet.create({
   cardContent:  { flexDirection: 'column', alignItems: 'stretch', gap: 10 },
   cardTop:      { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cardBody:     { flex: 1, minWidth: 0, gap: 3 },
-  cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 
   // Stats strip
   statsWell:   { alignSelf: 'stretch' },
@@ -395,7 +412,7 @@ const s = StyleSheet.create({
   stat:        { flex: 1, alignItems: 'center', gap: 2 },
   statDivider: { width: 1.5, height: 22, backgroundColor: 'rgba(255,255,255,0.12)' },
 
-  badgeContent: { paddingHorizontal: 7, paddingVertical: 2 },
+  badgeContent: { paddingHorizontal: 4, paddingVertical: 2 },
 
   bottomPad: { height: 24 },
 });

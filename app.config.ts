@@ -126,6 +126,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // expo-web-browser — required for OAuth WebBrowser sessions (no config needed)
     'expo-web-browser',
 
+    // expo-audio — background music + SFX. Replaces expo-av, which is deprecated
+    // and warns at runtime that it is removed in SDK 54 (the SDK this app is on).
+    'expo-audio',
+
     // expo-build-properties — controls native Gradle/Xcode SDK version settings
     // without ejecting. This is the ONLY place to set compileSdk/targetSdk/minSdk.
     [

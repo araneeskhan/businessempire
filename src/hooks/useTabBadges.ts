@@ -15,7 +15,8 @@
 import { useEffect, useState } from 'react';
 import { useGameStore, PROPERTY_CATALOG, CARD_DRAW_INTERVAL_SEC, type GameState } from '../store/gameStore';
 import { ALL_GOALS, getGoalProgress } from '../data/goals';
-import { getAvailableContracts } from '../data/contracts';
+import { goalProgressState } from '../store/goalSelector';
+import { CONTRACT_SLOTS } from '../data/contracts';
 
 export interface TabBadges {
   Dashboard: number;
@@ -23,11 +24,12 @@ export interface TabBadges {
   Portfolio: number;
   HQ:        number;
   Crime:     number;
+  Army:      number;
   Legal:     number;
 }
 
 const EMPTY: TabBadges = {
-  Dashboard: 0, Empire: 0, Portfolio: 0, HQ: 0, Crime: 0, Legal: 0,
+  Dashboard: 0, Empire: 0, Portfolio: 0, HQ: 0, Crime: 0, Army: 0, Legal: 0,
 };
 
 /** Badges are cheap ints; a shallow compare is all that's needed to bail out. */
@@ -37,6 +39,7 @@ function sameBadges(a: TabBadges, b: TabBadges): boolean {
     && a.Portfolio === b.Portfolio
     && a.HQ === b.HQ
     && a.Crime === b.Crime
+    && a.Army === b.Army
     && a.Legal === b.Legal;
 }
 
@@ -64,24 +67,11 @@ function computeBadges(s: GameState): TabBadges {
   for (const def of PROPERTY_CATALOG) {
     if (!s.ownedProperties[def.id] && numMoney >= def.cost) Empire++;
   }
-  const openSlots = 3 - s.activeContracts.length;
-  if (openSlots > 0) {
-    const activeIds = s.activeContracts.map(c => c.contractId);
-    const available = getAvailableContracts(s.completedContractIds, activeIds);
-    Empire += Math.min(available.length, openSlots);
-  }
+  const openSlots = CONTRACT_SLOTS - s.activeContracts.length;
+  if (openSlots > 0) Empire += Math.min(s.contractBoard.length, openSlots);
 
   // ── Portfolio: unclaimed goals ─────────────────────────────────────────────
-  const progressState = {
-    totalEarned:     num(s.totalEarned),
-    incomePerSecond: num(ips),
-    propertyCount:   Object.values(s.ownedProperties).reduce((acc, p) => acc + p.count, 0),
-    subCount:        Object.keys(s.ownedSubBusinesses).length,
-    upgradeCount:    0,
-    netWorth:        num(nw),
-    stockProfit:     num(s.totalStockProfit),
-    stockValue:      num(spv),
-  };
+  const progressState = goalProgressState(s as never);
 
   let Portfolio = 0;
   for (const goal of ALL_GOALS) {
@@ -109,7 +99,15 @@ function computeBadges(s: GameState): TabBadges {
   if (s.suspicionPoints >= 70)                   Legal++;
   Legal += s.legalNotifications.filter(n => !n.read).length;
 
-  return { Dashboard, Empire, Portfolio, HQ, Crime, Legal };
+  // ── Army: finished training/healing, returned marches & spies, new reports ─
+  let Army = 0;
+  for (const b of s.trainingQueue) if (b.completesAt <= now) Army++;
+  for (const b of s.activeHealing) if (b.readyAt <= now) Army++;
+  for (const m of s.spyMissions)   if (m.returnsAt <= now) Army++;
+  if (s.activeMarch && s.activeMarch.returnsAt <= now) Army++;
+  Army += s.battleReports.filter(r => !r.read).length;
+
+  return { Dashboard, Empire, Portfolio, HQ, Crime, Army, Legal };
 }
 
 /** How often badges are re-evaluated. Nothing here needs sub-second accuracy. */

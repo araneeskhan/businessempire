@@ -54,7 +54,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     wantedGain: 0.1, wantedGainFail: 0.3,
     heatGain: 0.5,
     xpGain: 10, infamyGain: 1,
-    minPlayerLevel: 10,
+    minPlayerLevel: 7,
     bestCrew: ['lookout'],
   },
   {
@@ -79,7 +79,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     wantedGain: 0.1, wantedGainFail: 0.25,
     heatGain: 0.3,
     xpGain: 8, infamyGain: 1,
-    minPlayerLevel: 12,
+    minPlayerLevel: 8,
     bestCrew: ['lookout'],
   },
 
@@ -107,7 +107,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     wantedGain: 0.3, wantedGainFail: 0.6,
     heatGain: 1.5,
     xpGain: 25, infamyGain: 4,
-    minPlayerLevel: 15,
+    minPlayerLevel: 11,
     bestCrew: ['muscle'],
   },
   {
@@ -131,7 +131,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     wantedGain: 0.4, wantedGainFail: 0.8,
     heatGain: 2.0,
     xpGain: 40, infamyGain: 6,
-    minPlayerLevel: 20,
+    minPlayerLevel: 14,
     bestCrew: ['wheelman'],
   },
   {
@@ -157,7 +157,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     wantedGain: 0.5, wantedGainFail: 1.0,
     heatGain: 3.0,
     xpGain: 60, infamyGain: 10,
-    minPlayerLevel: 25,
+    minPlayerLevel: 18,
     bestCrew: ['lookout', 'wheelman'],
   },
 
@@ -183,7 +183,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     wantedGain: 0.6, wantedGainFail: 1.2,
     heatGain: 8.0,
     xpGain: 100, infamyGain: 20,
-    minPlayerLevel: 40,
+    minPlayerLevel: 28,
     bestCrew: ['wheelman', 'muscle'],
   },
   {
@@ -209,7 +209,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     wantedGain: 1.0, wantedGainFail: 1.8,
     heatGain: 12.0,
     xpGain: 200, infamyGain: 40,
-    minPlayerLevel: 45,
+    minPlayerLevel: 32,
     bestCrew: ['muscle', 'lookout'],
   },
   {
@@ -235,7 +235,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     wantedGain: 1.2, wantedGainFail: 2.0,
     heatGain: 15.0,
     xpGain: 400, infamyGain: 80,
-    minPlayerLevel: 50,
+    minPlayerLevel: 35,
     bestCrew: ['hacker', 'lookout', 'wheelman'],
   },
   {
@@ -260,7 +260,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     wantedGain: 1.0, wantedGainFail: 2.0,
     heatGain: 12.0,
     xpGain: 500, infamyGain: 100,
-    minPlayerLevel: 55,
+    minPlayerLevel: 39,
     bestCrew: ['hacker', 'lookout'],
   },
 
@@ -289,7 +289,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     wantedGain: 2.0, wantedGainFail: 3.0,
     heatGain: 25.0,
     xpGain: 1_000, infamyGain: 200,
-    minPlayerLevel: 60,
+    minPlayerLevel: 42,
     bestCrew: ['muscle', 'hacker', 'wheelman', 'lookout'],
   },
   {
@@ -314,7 +314,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     wantedGain: 1.5, wantedGainFail: 2.5,
     heatGain: 20.0,
     xpGain: 1_200, infamyGain: 250,
-    minPlayerLevel: 65,
+    minPlayerLevel: 46,
     bestCrew: ['hacker'],
   },
   {
@@ -339,7 +339,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     wantedGain: 2.5, wantedGainFail: 5.0,
     heatGain: 35.0,
     xpGain: 2_000, infamyGain: 500,
-    minPlayerLevel: 70,
+    minPlayerLevel: 49,
     bestCrew: ['muscle', 'hacker', 'wheelman', 'fixer'],
   },
   {
@@ -360,7 +360,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     wantedGain: 0.5, wantedGainFail: 1.5,
     heatGain: 5.0,
     xpGain: 250, infamyGain: 50,
-    minPlayerLevel: 30,
+    minPlayerLevel: 21,
     bestCrew: ['mastermind'],
   },
 ];
@@ -415,4 +415,36 @@ export function calcSuccessRate(
 
   const tierCap = TIER_SUCCESS_CAP[crime.tier];
   return Math.max(0.05, Math.min(tierCap, raw));
+}
+
+// ─── Bail / lawyer costs ────────────────────────────────────────────────────────
+// Scale with the crime committed + wanted level.
+// Tier base rates (multiplied against crime's cashMax):
+//   petty=3×  street=4×  organized=8×  elite=25×
+// Petty/street were 0.5×/2× — against a $50–$40k payout and a floor of $500,
+// bail undercut the crime's own reward once the player had any real money from
+// properties, so getting busted cost less than the job paid. Raised so bail on
+// even the cheapest crime lands as a real multiple of what it could have earned,
+// not a rounding error. Organized/elite were already appropriately brutal.
+// Wanted level adds +40% per level. Judge discount applies on top.
+const TIER_BAIL_RATE: Record<string, number> = {
+  petty: 3, street: 4, organized: 8, elite: 25,
+};
+
+export function calcBailCost(crimeId: string, wantedLevel: number, hasJudge: boolean): number {
+  const def = CRIME_CATALOG.find(c => c.id === crimeId);
+  const base = def ? def.cashMax * (TIER_BAIL_RATE[def.tier] ?? 4) : 5_000;
+  const wantedMult = 1 + wantedLevel * 0.4;
+  // Judge's benefit text promises "bail costs reduced 60%" — 0.40 is correct here, not 0.45.
+  const judgeMult  = hasJudge ? 0.40 : 1;
+  return Math.max(5_000, Math.round(base * wantedMult * judgeMult));
+}
+
+export function calcLawyerCost(crimeId: string, wantedLevel: number, hasJudge: boolean): number {
+  // Lawyer costs 2.5× bail — instant release, premium price
+  const def = CRIME_CATALOG.find(c => c.id === crimeId);
+  const base = def ? def.cashMax * (TIER_BAIL_RATE[def.tier] ?? 4) * 2.5 : 12_500;
+  const wantedMult = 1 + wantedLevel * 0.4;
+  const judgeMult  = hasJudge ? 0.30 : 1;
+  return Math.max(12_000, Math.round(base * wantedMult * judgeMult));
 }

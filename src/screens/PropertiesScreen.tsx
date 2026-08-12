@@ -77,7 +77,12 @@ const PropertyCard = memo(function PropertyCard({
 
   return (
     <View ref={outerRef} collapsable={false}>
-      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${def.name} details`}>
+      {/* No accessibilityRole="button" here: this card always renders a real
+          "Buy" Btn3D (below) inside it. A role of "button" makes RN-Web emit
+          an actual <button> element, and a <button> cannot contain another
+          <button> — invalid HTML that throws a hydration error on web. The
+          Pressable stays fully clickable and keyboard-focusable without it. */}
+      <Pressable onPress={onPress} accessibilityLabel={`${def.name} details`}>
         <Panel padding={12}>
           {/* ── Top row ── */}
           <View style={s.topRow}>
@@ -100,14 +105,15 @@ const PropertyCard = memo(function PropertyCard({
             </View>
 
             {/* Explicit affordance — the card body opens the detail sheet, which
-                was previously undiscoverable (see AUDIT N1). */}
+                was previously undiscoverable (see AUDIT N1). Deliberately has
+                NO onPress: the surrounding Pressable already owns the action,
+                and giving this one too nested <button> in <button> (invalid
+                HTML on web) for an action the card itself already handled. */}
             <IconBtn3D
               icon={<Icons.chevronRight size={16} color="#FFFFFF" />}
               material={material}
               size={30}
               depth={3}
-              onPress={onPress}
-              accessibilityLabel={`Open ${def.name}`}
             />
           </View>
 
@@ -180,7 +186,7 @@ export function PropertiesContent() {
   const buyOpt   = BUY_OPTS.find(o => o.key === buyKey) ?? BUY_OPTS[0];
   const buyCount = buyOpt.n;
 
-  const money               = useGameStore(s => s.money);
+  const money               = useGameStore(s => s.money).toNumber();
   const ownedProperties     = useGameStore(s => s.ownedProperties);
   const ownedSubBusinesses  = useGameStore(s => s.ownedSubBusinesses);
   const incomePerSecond     = useGameStore(s => s.incomePerSecond);
@@ -189,7 +195,7 @@ export function PropertiesContent() {
   const buyPropertyMultiple = useGameStore(s => s.buyPropertyMultiple);
   const tutorialStep        = useGameStore(s => s.tutorialStep);
   const advanceTutorial     = useGameStore(s => s.advanceTutorial);
-  const ips = incomePerSecond();
+  const ips = incomePerSecond().toNumber();
 
   // Coachmark refs — registered globally so CoachmarkOverlay can measure them
   const buyBtnRef = useRef<View>(null);
@@ -197,13 +203,13 @@ export function PropertiesContent() {
   useRegisterCoachmark('buy-first-property', buyBtnRef);
   useRegisterCoachmark('property-card', cardRef);
 
-  // Auto-advance step 1 → 2 when the first property is purchased
+  // Auto-advance step 2 → 3 when the first property is purchased
   const hasAnyOwned = useMemo(
     () => Object.values(ownedProperties).some(p => p.count > 0),
     [ownedProperties],
   );
   useEffect(() => {
-    if (tutorialStep === 1 && hasAnyOwned) advanceTutorial();
+    if (tutorialStep === 2 && hasAnyOwned) advanceTutorial();
   }, [tutorialStep, hasAnyOwned, advanceTutorial]);
 
   const totalProps = Object.values(ownedProperties).reduce((sum, p) => sum + p.count, 0);
@@ -286,12 +292,12 @@ export function PropertiesContent() {
             ? (nextMilestone(count) !== null ? nextMilestone(count)! - count : 25)
             : buyCount;
 
-          // Step 1: BUY button on the first affordable unowned card
-          const isFirstAffordable = tutorialStep === 1 && !owned
+          // Step 2: BUY button on the first affordable unowned card
+          const isFirstAffordable = tutorialStep === 2 && !owned
             && (typeof money === 'number' ? money >= buyCost : (money as any).gte?.(buyCost) ?? false)
             && list.slice(0, idx).every(x => x.owned || (typeof money === 'number' ? money < x.buyCost : (money as any).lt?.(x.buyCost) ?? false));
-          // Step 2: the first owned property card
-          const isFirstOwned = tutorialStep === 2 && !!owned
+          // Step 3: the first owned property card
+          const isFirstOwned = tutorialStep === 3 && !!owned
             && list.slice(0, idx).every(x => !x.owned);
 
           return (
@@ -314,7 +320,7 @@ export function PropertiesContent() {
       </ScrollView>
 
       {/* Lazily mounted — a closed detail sheet should cost nothing. */}
-      {selectedId && (
+      {!!selectedId && (
         <PropertyDetailModal propertyId={selectedId} onClose={() => setSelectedId(null)} />
       )}
     </View>

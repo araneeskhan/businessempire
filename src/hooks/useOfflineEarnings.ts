@@ -143,6 +143,17 @@ export function useOfflineEarnings() {
           gapSeconds:   Math.floor(gapSeconds),
         } : prev.offlineCrimeReport,
       }));
+
+      // Army catch-up runs AFTER the money/heat commit above, so supply
+      // production, marches and incoming raids all resolve against the state
+      // the player actually returns to.
+      //
+      // `effectiveSeconds`, NOT `gapSeconds` — the army must respect the same
+      // 1-hour offline cap as everything else. Passing the raw gap here meant a
+      // week away paid out a week of supply production against one hour of
+      // income, which is the wrong way round for the resource that gates
+      // recruitment.
+      useGameStore.getState().processOfflineArmy(Math.floor(effectiveSeconds));
     } else {
       useGameStore.setState({ lastTickTime: now });
     }

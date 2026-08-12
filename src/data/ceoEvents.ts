@@ -1,170 +1,523 @@
-export type CeoEffectType =
-  | { type: 'cash_mult_ips'; ipsMinutes: number }
-  | { type: 'income_boost'; mult: number; durationMin: number }
-  | { type: 'rep'; amount: number }
-  | { type: 'prestige_token'; count: number }
-  | { type: 'xp'; amount: number }
-  | { type: 'nothing' };
+/**
+ * CEO events — the game's one narrative-choice system.
+ *
+ * ─── Why this file looks the way it does ────────────────────────────────────
+ *
+ * The original model gave each outcome exactly ONE effect
+ * (`cash_mult_ips | income_boost | rep | prestige_token | xp | nothing`).
+ * Real dilemmas are "gain X, pay Y", which that shape cannot express, so every
+ * tradeoff got written into the SUMMARY STRING and then either hand-patched
+ * into the slice with `ev.id === '…'` special cases or simply never
+ * implemented. The result was a set of dilemmas that were secretly pure
+ * freebies, and summaries that lied:
+ *
+ *   · gov_contract   promised "-10 reputation"     — applied via an id check
+ *   · charity_gala   promised "costs 10 min income" — DEAD CODE (its effect was
+ *                    `rep`, so the cost living in the `cash_mult_ips` branch
+ *                    could never run)
+ *   · whistleblower  promised "15 min income cost"  — DEAD CODE (effect was
+ *                    `nothing`, same unreachable branch)
+ *
+ * So an outcome is now a LIST of atomic effects, every effect is declared in
+ * data, and the player-facing summary is DERIVED from that list by
+ * `describeCeoEffect` rather than typed out beside it. Copy cannot drift from
+ * behaviour again, because there is no copy to drift.
+ *
+ * ─── Design rule for the catalogue ──────────────────────────────────────────
+ *
+ * A choice is only interesting if the two sides trade DIFFERENT currencies.
+ * "More cash vs. less cash" is not a decision. These events deliberately spend
+ * the consequence systems the game already simulates — `govTrust` and
+ * `suspicionPoints` (tax rate, audits, vault access), `heat` and `wantedLevel`
+ * (raids, busts) — so that taking the money now is felt later, somewhere else.
+ */
+
+/** One atomic, self-describing change. Outcomes are lists of these. */
+export type CeoEffect =
+  // ── Economy ───────────────────────────────────────────────────────────────
+  /** ± N minutes of the player's CURRENT income, paid (or charged) instantly. */
+  | { kind: 'cashMinutes';    minutes: number }
+  /** Temporary income multiplier, routed through addSurge (never a raw write). */
+  | { kind: 'incomeSurge';    mult: number; minutes: number }
+  /** ± N minutes of income, but as unlaundered dirty money. */
+  | { kind: 'dirtyMinutes';   minutes: number }
+  | { kind: 'xp';             amount: number }
+  | { kind: 'prestigeTokens'; count: number }
+  | { kind: 'influence';      amount: number }
+  // ── Standing (all clamped by the reducer — see CEO_EFFECT_BOUNDS) ─────────
+  | { kind: 'reputation';     amount: number }
+  | { kind: 'govTrust';       amount: number }
+  | { kind: 'suspicion';      amount: number }
+  | { kind: 'heat';           amount: number }
+  | { kind: 'wanted';         amount: number };
+
+export type CeoEffectKind = CeoEffect['kind'];
+
+/** One side of a dilemma. */
+export interface CeoOutcome {
+  /** Button text. */
+  label: string;
+  /** Everything this choice does. An empty list is a legitimate "nothing happens". */
+  effects: CeoEffect[];
+  /** Optional flavour shown under the derived effect list. Never states mechanics. */
+  flavour?: string;
+}
 
 export interface CeoEventDef {
   id: string;
   title: string;
   emoji: string;
-  situation: string;   // the event description
-  acceptLabel: string;
-  declineLabel: string;
-  acceptEffect: CeoEffectType;
-  acceptSummary: string;
-  declineEffect: CeoEffectType;
-  declineSummary: string;
+  situation: string;
+  accept: CeoOutcome;
+  decline: CeoOutcome;
   weight: number;
 }
+
+// ─── Presentation ─────────────────────────────────────────────────────────────
+
+/**
+ * Whether a HIGHER value of a standing stat is good for the player.
+ *
+ * Suspicion, heat and wanted level are inverted — gaining them is the
+ * punishment. Getting this backwards would paint "+20 suspicion" green, which
+ * is exactly the kind of quiet lie this rewrite exists to make impossible, so
+ * it is a table rather than a condition buried in a formatter.
+ */
+const HIGHER_IS_BETTER: Record<string, boolean> = {
+  reputation: true,
+  govTrust:   true,
+  influence:  true,
+  suspicion:  false,
+  heat:       false,
+  wanted:     false,
+};
+
+export type EffectTone = 'good' | 'bad';
+
+const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+
+/**
+ * Renders one effect for the player, and says whether it reads as a gain or a
+ * cost. The modal colours from `tone`; nothing hand-writes an outcome string.
+ */
+export function describeCeoEffect(e: CeoEffect): { text: string; tone: EffectTone } {
+  switch (e.kind) {
+    case 'cashMinutes':
+      return {
+        text: `${signed(e.minutes)} min of income`,
+        tone: e.minutes >= 0 ? 'good' : 'bad',
+      };
+    case 'dirtyMinutes':
+      return {
+        text: `${signed(e.minutes)} min of income as dirty money`,
+        tone: e.minutes >= 0 ? 'good' : 'bad',
+      };
+    case 'incomeSurge': {
+      const pct = Math.round((e.mult - 1) * 100);
+      return { text: `+${pct}% income for ${e.minutes} min`, tone: 'good' };
+    }
+    case 'xp':
+      return { text: `${signed(e.amount)} XP`, tone: e.amount >= 0 ? 'good' : 'bad' };
+    case 'prestigeTokens':
+      return {
+        text: `${signed(e.count)} prestige token${Math.abs(e.count) === 1 ? '' : 's'}`,
+        tone: e.count >= 0 ? 'good' : 'bad',
+      };
+    case 'influence':
+      return { text: `${signed(e.amount)} influence`, tone: e.amount >= 0 ? 'good' : 'bad' };
+    case 'reputation':
+      return { text: `${signed(e.amount)} reputation`, tone: e.amount >= 0 ? 'good' : 'bad' };
+    case 'govTrust':
+      return { text: `${signed(e.amount)} government trust`, tone: e.amount >= 0 ? 'good' : 'bad' };
+    case 'suspicion':
+      return { text: `${signed(e.amount)} suspicion`, tone: e.amount >= 0 ? 'bad' : 'good' };
+    case 'heat':
+      return { text: `${signed(e.amount)} heat`, tone: e.amount >= 0 ? 'bad' : 'good' };
+    case 'wanted':
+      return {
+        text: `${signed(e.amount)} wanted level`,
+        tone: e.amount >= 0 ? 'bad' : 'good',
+      };
+  }
+}
+
+/** Flat one-line summary, for the notification row and any compact surface. */
+export function summarizeCeoOutcome(o: CeoOutcome): string {
+  if (o.effects.length === 0) return 'Nothing changes.';
+  return o.effects.map(e => describeCeoEffect(e).text).join(' · ');
+}
+
+/** Exposed so the reducer and its tests clamp against the same numbers. */
+export const CEO_EFFECT_BOUNDS = {
+  reputation: { min: 0, max: 100 },
+  govTrust:   { min: 0, max: 100 },
+  suspicion:  { min: 0, max: 100 },
+  heat:       { min: 0, max: 100 },
+  wanted:     { min: 0, max: 5   },
+} as const;
+
+// ─── Catalogue ────────────────────────────────────────────────────────────────
 
 export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'gov_contract',
     title: 'Government Contract',
     emoji: '🏛️',
-    situation: 'The government is offering a lucrative contract. It pays well but requires cutting corners on compliance.',
-    acceptLabel: '✓ ACCEPT CONTRACT',
-    declineLabel: '✗ STAY CLEAN',
-    acceptEffect: { type: 'cash_mult_ips', ipsMinutes: 20 },
-    acceptSummary: '+20 min income · -10 reputation',
-    declineEffect: { type: 'rep', amount: 8 },
-    declineSummary: '+8 reputation for ethical stance',
+    situation:
+      'A lucrative government contract is on the table. It pays extremely well, but the compliance paperwork would have to be… optimistic.',
+    accept: {
+      label: 'Sign it',
+      effects: [
+        { kind: 'cashMinutes', minutes: 25 },
+        { kind: 'suspicion',   amount: 15 },
+        { kind: 'reputation',  amount: -8 },
+      ],
+      flavour: 'The money clears before anyone reads the fine print.',
+    },
+    decline: {
+      label: 'Stay clean',
+      effects: [
+        { kind: 'govTrust',   amount: 6 },
+        { kind: 'reputation', amount: 5 },
+      ],
+      flavour: 'Regulators notice the ones who file honestly.',
+    },
     weight: 20,
   },
   {
     id: 'media_deal',
     title: 'Media Partnership',
     emoji: '📺',
-    situation: 'A major media network wants to feature your empire in a documentary. Great exposure but you\'ll need to open your books.',
-    acceptLabel: '✓ OPEN THE DOORS',
-    declineLabel: '✗ STAY PRIVATE',
-    acceptEffect: { type: 'rep', amount: 25 },
-    acceptSummary: '+25 reputation, +1,500 XP',
-    declineEffect: { type: 'nothing' },
-    declineSummary: 'You remain mysterious. No change.',
+    situation:
+      'A network wants to build a documentary around your empire. Enormous exposure — but they want the books open on camera.',
+    accept: {
+      label: 'Open the doors',
+      effects: [
+        { kind: 'reputation', amount: 20 },
+        { kind: 'xp',         amount: 2000 },
+        { kind: 'suspicion',  amount: 12 },
+      ],
+      flavour: 'Fame cuts both ways: everyone is watching now, including them.',
+    },
+    decline: {
+      label: 'Stay private',
+      effects: [{ kind: 'suspicion', amount: -8 }],
+      flavour: 'You stay a rumour. Rumours do not get audited.',
+    },
     weight: 18,
   },
   {
     id: 'activist_investor',
     title: 'Activist Shareholder',
     emoji: '📣',
-    situation: 'An activist investor is demanding you restructure operations for short-term gains.',
-    acceptLabel: '✓ RESTRUCTURE',
-    declineLabel: '✗ HOLD FIRM',
-    acceptEffect: { type: 'cash_mult_ips', ipsMinutes: 30 },
-    acceptSummary: '+30 min income now · -15 reputation',
-    declineEffect: { type: 'income_boost', mult: 1.3, durationMin: 15 },
-    declineSummary: '+30% income for 15 min for holding firm',
+    situation:
+      'An activist investor has built a position and is demanding you restructure for short-term returns.',
+    accept: {
+      label: 'Restructure',
+      effects: [
+        { kind: 'cashMinutes', minutes: 35 },
+        { kind: 'reputation',  amount: -12 },
+      ],
+      flavour: 'The market loves it. Your people do not.',
+    },
+    decline: {
+      label: 'Hold firm',
+      effects: [
+        { kind: 'incomeSurge', mult: 1.3, minutes: 15 },
+        { kind: 'reputation',  amount: 4 },
+      ],
+      flavour: 'You win the proxy fight. Morale spikes.',
+    },
     weight: 15,
   },
   {
     id: 'charity_gala',
     title: 'Charity Gala',
     emoji: '🎪',
-    situation: 'A charity gala invitation — attend and make a donation visible to the public.',
-    acceptLabel: '✓ ATTEND & DONATE',
-    declineLabel: '✗ SKIP IT',
-    acceptEffect: { type: 'rep', amount: 20 },
-    acceptSummary: '+20 reputation · costs 10 min income',
-    declineEffect: { type: 'rep', amount: -5 },
-    declineSummary: '-5 reputation for snubbing the event',
+    situation:
+      'The city\'s biggest charity gala wants you on the donor list — publicly, and generously.',
+    accept: {
+      label: 'Attend & donate',
+      effects: [
+        { kind: 'cashMinutes', minutes: -10 },
+        { kind: 'reputation',  amount: 18 },
+        { kind: 'govTrust',    amount: 5 },
+      ],
+      flavour: 'Photographed shaking the mayor\'s hand.',
+    },
+    decline: {
+      label: 'Skip it',
+      effects: [{ kind: 'reputation', amount: -6 }],
+      flavour: 'Your empty seat is noted by everyone who mattered.',
+    },
     weight: 20,
   },
   {
     id: 'whistleblower',
     title: 'Whistleblower Threat',
     emoji: '⚠️',
-    situation: 'An employee threatens to go public about questionable practices. Settle quietly or face the music?',
-    acceptLabel: '✓ PAY THEM OFF',
-    declineLabel: '✗ CALL THEIR BLUFF',
-    acceptEffect: { type: 'nothing' },
-    acceptSummary: 'Paid off quietly. 15 min income cost.',
-    declineEffect: { type: 'rep', amount: -20 },
-    declineSummary: 'They went public. -20 reputation.',
+    situation:
+      'An employee has documentation of some questionable practices, and a lawyer. Settle quietly, or dare them to publish?',
+    accept: {
+      label: 'Pay them off',
+      effects: [
+        { kind: 'cashMinutes', minutes: -15 },
+        { kind: 'suspicion',   amount: 10 },
+      ],
+      flavour: 'Silence is purchasable. It is never cheap, and it leaves a paper trail.',
+    },
+    decline: {
+      label: 'Call the bluff',
+      effects: [
+        { kind: 'reputation', amount: -20 },
+        { kind: 'suspicion',  amount: 18 },
+        { kind: 'heat',       amount: 8 },
+      ],
+      flavour: 'They were not bluffing.',
+    },
     weight: 12,
   },
   {
     id: 'board_bonus',
     title: 'Board Approves Bonus',
     emoji: '🎉',
-    situation: 'Your board has voted to award you a special performance bonus for your empire\'s growth!',
-    acceptLabel: '✓ ACCEPT BONUS',
-    declineLabel: '✗ REINVEST INSTEAD',
-    acceptEffect: { type: 'cash_mult_ips', ipsMinutes: 25 },
-    acceptSummary: '+25 minutes of income!',
-    declineEffect: { type: 'income_boost', mult: 1.2, durationMin: 30 },
-    declineSummary: '+20% income for 30 min — reinvested!',
+    situation:
+      'The board has voted you a special performance bonus. Take the payout, or plough it back into operations?',
+    accept: {
+      label: 'Take the bonus',
+      effects: [{ kind: 'cashMinutes', minutes: 30 }],
+      flavour: 'Earned, and banked.',
+    },
+    decline: {
+      label: 'Reinvest it',
+      effects: [
+        { kind: 'incomeSurge', mult: 1.25, minutes: 30 },
+        { kind: 'reputation',  amount: 5 },
+      ],
+      flavour: 'The floor hears you turned down your own bonus.',
+    },
     weight: 20,
   },
   {
     id: 'overseas_deal',
     title: 'Offshore Opportunity',
     emoji: '🌏',
-    situation: 'A foreign partner offers to handle your "tax optimization" through an offshore structure.',
-    acceptLabel: '✓ TAKE THE DEAL',
-    declineLabel: '✗ PAY TAXES HONESTLY',
-    acceptEffect: { type: 'cash_mult_ips', ipsMinutes: 40 },
-    acceptSummary: '+40 min income · -18 reputation',
-    declineEffect: { type: 'rep', amount: 12 },
-    declineSummary: '+12 rep for integrity',
+    situation:
+      'A foreign partner offers to route your earnings through an offshore structure. Entirely legal, they say, in the jurisdiction that matters.',
+    accept: {
+      label: 'Take the deal',
+      effects: [
+        { kind: 'cashMinutes', minutes: 45 },
+        { kind: 'govTrust',    amount: -12 },
+        { kind: 'suspicion',   amount: 20 },
+      ],
+      flavour: 'The tax office will have questions eventually. Eventually.',
+    },
+    decline: {
+      label: 'Pay honestly',
+      effects: [
+        { kind: 'govTrust',   amount: 8 },
+        { kind: 'reputation', amount: 10 },
+      ],
+      flavour: 'Boring. Bulletproof.',
+    },
     weight: 14,
   },
   {
     id: 'talent_war',
     title: 'Talent War',
     emoji: '🏆',
-    situation: 'A rival is poaching your best employees. Counter with a massive pay raise or let them go?',
-    acceptLabel: '✓ MATCH & RAISE',
-    declineLabel: '✗ LET THEM LEAVE',
-    acceptEffect: { type: 'income_boost', mult: 1.5, durationMin: 20 },
-    acceptSummary: '+50% income for 20 min from motivated staff',
-    declineEffect: { type: 'rep', amount: -8 },
-    declineSummary: '-8 rep, staff morale drops.',
+    situation:
+      'A rival is poaching your best operators with absurd offers. Match them, or let them walk?',
+    accept: {
+      label: 'Match & raise',
+      effects: [
+        { kind: 'cashMinutes', minutes: -8 },
+        { kind: 'incomeSurge', mult: 1.5, minutes: 20 },
+      ],
+      flavour: 'Expensive. Worth it.',
+    },
+    decline: {
+      label: 'Let them go',
+      effects: [{ kind: 'reputation', amount: -10 }],
+      flavour: 'Word gets around about who does not fight for their people.',
+    },
     weight: 16,
   },
   {
     id: 'ipo_rumor',
-    title: 'IPO Rumor',
+    title: 'IPO Rumour',
     emoji: '📊',
-    situation: 'Rumors of an IPO are spreading. Fuel the speculation for a short-term stock boost or deny?',
-    acceptLabel: '✓ FUEL THE RUMOR',
-    declineLabel: '✗ DENY EVERYTHING',
-    acceptEffect: { type: 'cash_mult_ips', ipsMinutes: 15 },
-    acceptSummary: 'Stock excitement yields quick cash. -8 rep.',
-    declineEffect: { type: 'rep', amount: 5 },
-    declineSummary: '+5 rep for transparency.',
+    situation:
+      'Rumours of an IPO are moving your valuation. You could fuel the speculation with a well-placed comment — or kill it.',
+    accept: {
+      label: 'Fuel the rumour',
+      effects: [
+        { kind: 'cashMinutes', minutes: 18 },
+        { kind: 'reputation',  amount: -10 },
+        { kind: 'suspicion',   amount: 12 },
+      ],
+      flavour: 'There is a word for moving a price with a sentence.',
+    },
+    decline: {
+      label: 'Deny everything',
+      effects: [
+        { kind: 'reputation', amount: 6 },
+        { kind: 'govTrust',   amount: 3 },
+      ],
+      flavour: 'The valuation settles. So does the scrutiny.',
+    },
     weight: 18,
   },
   {
     id: 'research_bid',
     title: 'Research Acquisition',
     emoji: '🔬',
-    situation: 'A failing startup is offering their research data for a quick sale before they shut down.',
-    acceptLabel: '✓ BUY THE DATA',
-    declineLabel: '✗ DEVELOP IN-HOUSE',
-    acceptEffect: { type: 'xp', amount: 3000 },
-    acceptSummary: 'Research data acquired: +3000 XP',
-    declineEffect: { type: 'income_boost', mult: 1.1, durationMin: 60 },
-    declineSummary: '+10% income for 1 hour from in-house R&D',
+    situation:
+      'A collapsing startup is quietly selling its research data before the liquidators arrive.',
+    accept: {
+      label: 'Buy the data',
+      effects: [
+        { kind: 'cashMinutes', minutes: -12 },
+        { kind: 'xp',          amount: 3500 },
+      ],
+      flavour: 'Years of somebody else\'s work, for the price of an afternoon.',
+    },
+    decline: {
+      label: 'Build in-house',
+      effects: [{ kind: 'incomeSurge', mult: 1.1, minutes: 60 }],
+      flavour: 'Slower. Yours.',
+    },
     weight: 15,
+  },
+
+  // ── Events that bridge the legitimate empire and the criminal one ─────────
+  // The economy and the underworld barely spoke to each other outside the
+  // Legal screen. These put the player's clean empire and their heat/wanted/
+  // dirty-money state on the same decision.
+  {
+    id: 'cartel_offer',
+    title: 'An Offer From The Cartel',
+    emoji: '🕶️',
+    situation:
+      'A cartel accountant proposes running volume through your front businesses. You would take a cut, and a risk.',
+    accept: {
+      label: 'Take the cut',
+      effects: [
+        { kind: 'dirtyMinutes', minutes: 40 },
+        { kind: 'heat',         amount: 15 },
+        { kind: 'suspicion',    amount: 10 },
+      ],
+      flavour: 'It is a lot of money. It is not your money yet — it needs washing.',
+    },
+    decline: {
+      label: 'Refuse politely',
+      effects: [{ kind: 'govTrust', amount: 5 }],
+      flavour: 'You are not the sort of business they can use. Good.',
+    },
+    weight: 12,
+  },
+  {
+    id: 'customs_officer',
+    title: 'A Friendly Customs Officer',
+    emoji: '🛃',
+    situation:
+      'A customs officer makes it quietly known that certain paperwork could go missing, for a consideration.',
+    accept: {
+      label: 'Pay the man',
+      effects: [
+        { kind: 'cashMinutes', minutes: -14 },
+        { kind: 'heat',        amount: -20 },
+        { kind: 'wanted',      amount: -1 },
+      ],
+      flavour: 'Files vanish. So does the trail leading to you.',
+    },
+    decline: {
+      label: 'Not interested',
+      effects: [{ kind: 'suspicion', amount: 6 }],
+      flavour: 'He remembers being refused. He mentions it to someone.',
+    },
+    weight: 13,
+  },
+  {
+    id: 'political_favor',
+    title: 'Campaign Season',
+    emoji: '🤝',
+    situation:
+      'A councilman up for re-election would very much appreciate a donation. He is the sort who remembers.',
+    accept: {
+      label: 'Back his campaign',
+      effects: [
+        { kind: 'cashMinutes', minutes: -16 },
+        { kind: 'influence',   amount: 12 },
+        { kind: 'govTrust',    amount: 6 },
+      ],
+      flavour: 'You now have a councilman. They are useful things to have.',
+    },
+    decline: {
+      label: 'Stay neutral',
+      effects: [],
+      flavour: 'He loses by four points and never thinks of you again.',
+    },
+    weight: 15,
+  },
+  {
+    id: 'insider_tip',
+    title: 'An Insider Tip',
+    emoji: '📈',
+    situation:
+      'A board member from another company shares something over dinner that has not been announced yet.',
+    accept: {
+      label: 'Trade on it',
+      effects: [
+        { kind: 'cashMinutes', minutes: 28 },
+        { kind: 'suspicion',   amount: 18 },
+        { kind: 'govTrust',    amount: -10 },
+      ],
+      flavour: 'The trade clears in seconds. The investigation takes months.',
+    },
+    decline: {
+      label: 'Forget you heard it',
+      effects: [
+        { kind: 'reputation', amount: 8 },
+        { kind: 'govTrust',   amount: 4 },
+      ],
+      flavour: 'You order dessert and change the subject.',
+    },
+    weight: 14,
   },
 ];
 
-const totalWeight = CEO_EVENTS.reduce((s, e) => s + e.weight, 0);
+export const CEO_EVENT_BY_ID: Record<string, CeoEventDef> =
+  Object.fromEntries(CEO_EVENTS.map(e => [e.id, e]));
 
-export function drawCeoEvent(excludeIds: string[]): CeoEventDef | null {
-  const pool = CEO_EVENTS.filter(e => !excludeIds.includes(e.id));
-  if (pool.length === 0) return null;
+/**
+ * How many recently-seen events to keep out of the draw.
+ *
+ * This used to be an ever-growing "completed" list with PERMANENT exclusion,
+ * and nothing — not prestige, not a full progress reset — ever cleared it. So
+ * once a player had seen all ten events, `drawCeoEvent` returned null on every
+ * subsequent roll and the entire feature went silently dead, forever. It is a
+ * short rolling window now: enough that events don't repeat back-to-back,
+ * never enough to exhaust the pool.
+ */
+export const CEO_EVENT_RECENT_MEMORY = 6;
+
+export function drawCeoEvent(recentIds: string[], rng: () => number = Math.random): CeoEventDef | null {
+  if (CEO_EVENTS.length === 0) return null;
+  // Falling back to the full catalogue also RESURRECTS saves that already
+  // carry a fully-exhausted exclusion list from the old permanent-memory
+  // behaviour, with no migration needed.
+  let pool = CEO_EVENTS.filter(e => !recentIds.includes(e.id));
+  if (pool.length === 0) pool = CEO_EVENTS;
+
   const poolWeight = pool.reduce((s, e) => s + e.weight, 0);
-  let roll = Math.random() * poolWeight;
+  let roll = rng() * poolWeight;
   for (const ev of pool) {
     roll -= ev.weight;
     if (roll <= 0) return ev;
   }
-  return pool[0];
+  return pool[pool.length - 1];
 }
 
 export const CEO_EVENT_MIN_INTERVAL_SEC = 480;  // at least 8 min between events

@@ -4,6 +4,7 @@ import EmpireScreen    from '../screens/EmpireScreen';
 import PortfolioScreen from '../screens/PortfolioScreen';
 import HQScreen        from '../screens/HQScreen';
 import CrimeScreen     from '../screens/CrimeScreen';
+import ArmyScreen      from '../screens/ArmyScreen';
 import LegalScreen     from '../screens/LegalScreen';
 import UIKitScreen     from '../screens/UIKitScreen';
 import { TabBar3D, TAB_BAR_TOTAL_H } from './TabBar3D';
@@ -36,6 +37,7 @@ export default function TabNavigator() {
         <Tab.Screen name="Portfolio" component={PortfolioScreen} />
         <Tab.Screen name="HQ"        component={HQScreen}        />
         <Tab.Screen name="Crime"     component={CrimeScreen}     />
+        <Tab.Screen name="Army"      component={ArmyScreen}      />
         <Tab.Screen name="Legal"     component={LegalScreen}     />
         {/* Dev-only gallery for the ui3d skin. Stripped from release builds. */}
         {__DEV__ && <Tab.Screen name="UIKit" component={UIKitScreen} />}

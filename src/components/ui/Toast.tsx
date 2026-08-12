@@ -161,7 +161,7 @@ function ToastEntry({ item, onDismiss }: { item: ToastItem; onDismiss: () => voi
       style={[s.wrap, { transform: [{ translateY }, { translateX }], opacity }]}
       {...panResponder.panHandlers}
     >
-      <Surface3D material={cfg.material} radius={16} depth={4} stroke={2} contentStyle={s.body}>
+      <Surface3D material={cfg.material} radius={16} depth={4} stroke={2} grow={false} contentStyle={s.body}>
         {/* Icon medallion — neutral steel so it reads against every variant colour. */}
         <View style={s.iconWrap}>
           <Icon size={17} color="#FFFFFF" />
@@ -196,7 +196,7 @@ function ToastEntry({ item, onDismiss }: { item: ToastItem; onDismiss: () => voi
           </T3D>
         )}
 
-        <Pressable onPress={animateOut} hitSlop={10} style={s.closeBtn}>
+        <Pressable onPress={animateOut} hitSlop={10} style={s.closeBtn} accessibilityRole="button" accessibilityLabel="Dismiss notification">
           <Icons.close size={14} color="rgba(255,255,255,0.75)" />
         </Pressable>
       </Surface3D>

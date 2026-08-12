@@ -17,6 +17,7 @@ import { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reani
 import { Surface3D, Well } from './Surface3D';
 import { SurfaceProvider } from './SurfaceContext';
 import { Badge3D } from './Badge3D';
+import { Icon3D, type GlyphName } from './Icon3D';
 import { T3D } from './T3D';
 import { press as PRESS, PRESS_DELAY_MS, resolveMaterial, type Material, type MaterialName } from '../../theme/skin';
 import { useSkinTheme } from '../../theme/skinTheme';
@@ -28,8 +29,22 @@ export interface Tab3DItem {
   label: string;
   /** Red count bubble on the tab. */
   badge?: number;
+  /**
+   * A small extruded glyph before the label.
+   *
+   * Reserved for SECTION bars — a row of destinations (Overview · Fleet ·
+   * Routes …). Deliberately NOT for filter bars (All · Wins · Losses,
+   * ×1 · ×5 · ×25): there the segments are a single set being narrowed, the
+   * labels are already one word, and an icon per segment costs an `<Svg>` per
+   * tab to say nothing the word did not.
+   */
+  glyph?: GlyphName;
+  /** Escape hatch for a non-glyph node; prefer `glyph`. */
   icon?: React.ReactNode;
 }
+
+/** Icon size inside a segment — sits just above the 12px label. */
+const GLYPH_SIZE = 15;
 
 export interface Tabs3DProps {
   tabs: Tab3DItem[];
@@ -111,8 +126,21 @@ function Segment({
   }, [reduced, y]);
 
   const content = (
-    <View style={[s.segContent, { height }]}>
+    <View style={[s.segContent, (tab.glyph || tab.icon) ? s.segContentIcon : null, { height }]}>
       {tab.icon}
+      {tab.glyph && (
+        // The same two materials the outer tab bar uses, for the same reason:
+        // colour IS the selection. `slate` is the one neutral every idle
+        // segment shares; `paper` is light, so the active glyph reads against
+        // whatever saturated accent the raised segment is wearing — and both
+        // carry a dark keyline, so neither vanishes in light mode either.
+        <Icon3D
+          name={tab.glyph}
+          size={GLYPH_SIZE}
+          material={active ? 'paper' : 'slate'}
+          flat
+        />
+      )}
       <T3D
         variant="buttonSm"
         size={12}
@@ -143,6 +171,7 @@ function Segment({
           radius={height / 2}
           depth={3}
           stroke={1.5}
+          grow={false}
           contentStyle={s.segInner}
         >
           {content}
@@ -173,6 +202,10 @@ const s = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
   },
+  // An icon adds ~20px to a segment. In a non-scrollable bar the width is
+  // split evenly and the label has nowhere to go, so buy the space back out
+  // of the padding rather than letting the label ellipsize.
+  segContentIcon: { gap: 5, paddingHorizontal: 9 },
 });
 
 export default Tabs3D;

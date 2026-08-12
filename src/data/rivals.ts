@@ -55,27 +55,23 @@ export const RIVAL_CATALOG: RivalDef[] = [
 ];
 
 /**
- * Rival net worth anchored to the player's totalEarned rather than wall-clock time.
- * Each rival occupies a fixed percentile of the player's progress so they stay
- * competitive across prestige resets and varied play speeds.
+ * Rivals grow independently on their own real-time clock (startNW +
+ * growthPerHour × hours-since-anchor) — a genuine race the player can close
+ * or lose, using each rival's own tier-appropriate pace.
  *
- * rivalIndex 0 = just behind player, last = well ahead.
- * The spread array represents the multiplier on player totalEarned for that rival.
+ * This used to instead peg every rival to a fixed multiplier of the player's
+ * OWN total earned. That's structurally unbeatable for any rival with a
+ * multiplier > 1 (they're always exactly that much ahead of you, by
+ * definition, forever) and trivial for any rival < 1 (permanently overtaken
+ * within minutes) — the UI's "Overtake Rex in 4.2h" countdown was counting
+ * down to something mathematically impossible.
+ *
+ * `anchorTime` should be the player's `lastPrestigeAt` (falling back to
+ * `gameStartTime` before their first prestige) so the race resets fairly
+ * each run instead of stacking the rival's entire account-lifetime growth
+ * against a player who just wiped their properties.
  */
-const RIVAL_SPREAD = [0.55, 0.75, 0.90, 1.10, 1.30, 1.60, 2.20];
-
-export function getRivalNW(rival: RivalDef, _gameStartTime: number, playerTotalEarned?: number): number {
-  // Fallback: if no player data yet (leaderboard context), use old time-based estimate
-  if (playerTotalEarned === undefined || playerTotalEarned <= 0) {
-    const rivalIndex = RIVAL_CATALOG.indexOf(rival);
-    const spread = RIVAL_SPREAD[Math.min(rivalIndex, RIVAL_SPREAD.length - 1)];
-    return rival.startNW * spread;
-  }
-
-  const rivalIndex = RIVAL_CATALOG.indexOf(rival);
-  const spread     = RIVAL_SPREAD[Math.min(rivalIndex, RIVAL_SPREAD.length - 1)];
-
-  // Base NW is a fraction of player's total earned, bounded by rival's startNW floor
-  const nw = Math.max(rival.startNW, playerTotalEarned * spread);
-  return nw;
+export function getRivalNW(rival: RivalDef, anchorTime: number, _playerTotalEarned?: number): number {
+  const hoursSinceAnchor = Math.max(0, (Date.now() - anchorTime) / 3_600_000);
+  return rival.startNW + rival.growthPerHour * hoursSinceAnchor;
 }

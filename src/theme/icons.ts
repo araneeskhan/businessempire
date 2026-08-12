@@ -142,6 +142,48 @@ const iconMappings = {
   list:        'list',
   logout:      'sign-out-alt',
   google:      'google',
+
+  // ── Legal / Finance (v3) ───────────────────────────────────────────────────
+  vault:       'lock',
+  tax:         'file-invoice-dollar',
+  bribe:       'handshake',
+  inspector:   'user-shield',
+  bank:        'university',
+  laundering:  'sync',
+
+  // ── Crime (v3) ─────────────────────────────────────────────────────────────
+  police:      'user-shield',
+  robbery:     'hand-paper',
+  bail:        'lock',
+  evidence:    'folder-open',
+  stolenWallet:'wallet',
+
+  // ── Army & Warfare (v3) ────────────────────────────────────────────────────
+  barracks:        'campground',
+  hospital:        'hospital',
+  battle:          'khanda',
+  troopEnforcer:   'user-shield',
+  troopSharpshooter:'crosshairs',
+  troopRaider:     'motorcycle',
+  troopWarden:     'shield-alt',
+  troopOperative:  'user-secret',
+  researchLab:     'server',
+  report:          'clipboard-list',
+
+  // ── Profile / misc (v3) ────────────────────────────────────────────────────
+  editProfile: 'id-card',
+  phone:       'mobile-alt',
+  // Avatar portraits. These are always overridden by image icons below, but they
+  // must be declared here to exist in `IconName` — otherwise `AvatarDef.icon`
+  // can't reference them and every avatar fails to type-check.
+  avatar1:     'user-circle',
+  avatar2:     'user-circle',
+  avatar3:     'user-circle',
+  avatar4:     'user-circle',
+  avatar5:     'user-circle',
+  avatar6:     'user-circle',
+  avatarOfficerMarine: 'user-circle',
+  trophyPremium: 'trophy',
 } as const;
 
 export type IconName = keyof typeof iconMappings;
@@ -209,7 +251,11 @@ for (const [key, faName] of Object.entries(iconMappings)) {
 
 // TabBar specific
 (Icons as any).danger = createImageGameIcon(require('../../assets/icons/icon_crime_tabBar.png'));
-(Icons as any).cpu = createImageGameIcon(require('../../assets/icons/icon_tabBar_HQ.png'));
+// `icon_tabBar_HQ.png` was a detective/investigator figure — a mismatch for
+// "Headquarters" (it was misfiled; that art now correctly serves `inspector`
+// below, which is the Legal audit context it actually depicts). The HQ tab
+// icon is now the domed government building.
+(Icons as any).cpu = createImageGameIcon(require('../../assets/icons/icon_HQ.png'));
 
 (Icons as any).google = createImageGameIcon(require('../../assets/icons/icon_google.png'));
 
@@ -220,3 +266,47 @@ for (const [key, faName] of Object.entries(iconMappings)) {
 (Icons as any).avatar4 = createImageGameIcon(require('../../assets/icons/Avatar_04.png'));
 (Icons as any).avatar5 = createImageGameIcon(require('../../assets/icons/Avatar_05.png'));
 (Icons as any).avatar6 = createImageGameIcon(require('../../assets/icons/Avatar_06.png'));
+(Icons as any).avatarOfficerMarine = createImageGameIcon(require('../../assets/icons/icon_Avatar_OfficerMarine.png'));
+
+// ── Legal / Finance (v3 batch) ───────────────────────────────────────────────
+(Icons as any).vault = createImageGameIcon(require('../../assets/icons/icon_vault.png'));
+(Icons as any).tax = createImageGameIcon(require('../../assets/icons/icon_tax.png'));
+(Icons as any).bribe = createImageGameIcon(require('../../assets/icons/icon_bribe.png'));
+// The misfiled HQ detective figure fits here instead — Legal's audit banner
+// literally reads "bribe the Inspector".
+(Icons as any).inspector = createImageGameIcon(require('../../assets/icons/icon_inspector.png'));
+(Icons as any).bank = createImageGameIcon(require('../../assets/icons/icon_bank.png'));
+(Icons as any).laundering = createImageGameIcon(require('../../assets/icons/icon_moneyLaundering.png'));
+
+// ── Crime (v3 batch) ─────────────────────────────────────────────────────────
+(Icons as any).police = createImageGameIcon(require('../../assets/icons/icon_police.png'));
+(Icons as any).robbery = createImageGameIcon(require('../../assets/icons/icon_robbery.png'));
+(Icons as any).bail = createImageGameIcon(require('../../assets/icons/icon_bail.png'));
+(Icons as any).evidence = createImageGameIcon(require('../../assets/icons/icon_evidence.png'));
+(Icons as any).stolenWallet = createImageGameIcon(require('../../assets/icons/icon_stolenWallet.png'));
+(Icons as any).wanted = createImageGameIcon(require('../../assets/icons/icon_wanted.png'));
+
+// ── Army & Warfare (v3 batch) ────────────────────────────────────────────────
+(Icons as any).barracks = createImageGameIcon(require('../../assets/icons/icon_barracks.png'));
+(Icons as any).hospital = createImageGameIcon(require('../../assets/icons/icon_hospital.png'));
+(Icons as any).battle = createImageGameIcon(require('../../assets/icons/icon_battle_premium.png'));
+(Icons as any).swords = createImageGameIcon(require('../../assets/icons/icon_battle_premium.png'));
+(Icons as any).troopEnforcer = createImageGameIcon(require('../../assets/icons/icon_Troop_04.png'));
+(Icons as any).troopSharpshooter = createImageGameIcon(require('../../assets/icons/icon_Troop_02.png'));
+(Icons as any).troopRaider = createImageGameIcon(require('../../assets/icons/icon_Troop_01.png'));
+(Icons as any).troopWarden = createImageGameIcon(require('../../assets/icons/icon_Troop_03.png'));
+(Icons as any).troopOperative = createImageGameIcon(require('../../assets/icons/icon_Troop_Premium.png'));
+(Icons as any).researchLab = createImageGameIcon(require('../../assets/icons/icon_researchCenter.png'));
+(Icons as any).research = createImageGameIcon(require('../../assets/icons/icon_researchCenter.png'));
+(Icons as any).report = createImageGameIcon(require('../../assets/icons/icon_report.png'));
+(Icons as any).scroll = createImageGameIcon(require('../../assets/icons/icon_history.png'));
+(Icons as any).trophyPremium = createImageGameIcon(require('../../assets/icons/icon_trophy_premium.png'));
+
+// ── Profile / misc (v3 batch) ────────────────────────────────────────────────
+(Icons as any).editProfile = createImageGameIcon(require('../../assets/icons/icon_editprofile.png'));
+(Icons as any).phone = createImageGameIcon(require('../../assets/icons/icon_phone.png'));
+(Icons as any).watch = createImageGameIcon(require('../../assets/icons/icon_wristwatch.png'));
+(Icons as any).chart = createImageGameIcon(require('../../assets/icons/icon_stocks.png'));
+(Icons as any).portfolio = createImageGameIcon(require('../../assets/icons/icon_stocks.png'));
+(Icons as any).bag = createImageGameIcon(require('../../assets/icons/icon_bag.png'));
+(Icons as any).property = createImageGameIcon(require('../../assets/icons/icon_empire.png'));

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, ScrollView, Pressable, TextInput, Modal } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Modal, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   useGameStore, ACHIEVEMENT_DEFS, STOCK_CATALOG, LOAN_TIERS,
@@ -12,17 +12,50 @@ import { GuestUpgradeModal } from './GuestUpgradeModal';
 import { ConfirmDialog, useToast } from './ui';
 import {
   CanvasBackdrop, Header3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D,
-  T3D, Value, ValueSm, Caption, Label,
-  inkOnDark, materialForColor, resolveMaterial,
-  type MaterialName, type InkRole,
+  Icon3D, T3D, Value, ValueSm, Caption, Label, Input3D,
+  inkOnDark, materialForColor, resolveMaterial, useInk,
+  type MaterialName, type InkRole, type GlyphName,
 } from './ui3d';
 import { useSkinTheme } from '../theme/skinTheme';
+import { haptics } from '../theme/haptics';
 import { Icons, type IconName } from '../theme/icons';
 import { fmt, fmtIPS, fmtMult } from '../theme/tokens';
+import { empireName, accountName } from '../utils/playerName';
 import { AVATAR_DEFS, getAvatar } from '../data/avatars';
 import { D } from '../lib/num';
 
-interface Props { visible: boolean; onClose: () => void; }
+/**
+ * A field icon that reads its colour from the recess it sits in.
+ *
+ * Must be a component so `useInk()` runs INSIDE the <Well>. Hard-coding these
+ * to `inkOnDark` is the same defect the white TextInput had — invisible the
+ * moment the recess renders light.
+ */
+function WellIcon({ icon, size = 14, role = 'muted', style }: {
+  icon: IconName; size?: number; role?: InkRole; style?: ViewStyle;
+}) {
+  const palette = useInk();
+  const Ic = Icons[icon];
+  return <Ic size={size} color={palette[role]} style={style} />;
+}
+
+interface Props {
+  visible: boolean;
+  onClose: () => void;
+  /**
+   * Hand-off to the Settings screen, which the DASHBOARD owns and presents.
+   *
+   * Deliberately a callback rather than rendering SettingsScreen in here:
+   * ProfileModal is already a native <Modal>, and SettingsScreen brings its
+   * own ConfirmDialogs (also Modals). Nesting those inside this one hits the
+   * react-native-web bug where a parent Modal's content keeps intercepting
+   * pointer events over the child's — the same failure that made the Terms
+   * screen's Back button unreachable. Closing this modal and letting the
+   * Dashboard open Settings as a sibling keeps everything exactly one modal
+   * deep.
+   */
+  onOpenSettings?: () => void;
+}
 
 const WEALTH_MILESTONES = [
   { label: 'First $10K',  threshold: 10_000 },
@@ -49,26 +82,24 @@ function fmtPlayTime(ms: number): string {
   return `${m}m`;
 }
 
-/** Each avatar carries its own identity colour — map it to a material once. */
-function avatarMaterial(avatarId: string): MaterialName {
-  return materialForColor(getAvatar(avatarId).color, 'blue');
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // AVATAR CIRCLE — exported; DashboardScreen renders it in the HUD
 // ─────────────────────────────────────────────────────────────────────────────
 export function AvatarCircle({ avatarId, size = 72 }: { avatarId: string; size?: number }) {
   const av = getAvatar(avatarId);
-  const Ic = Icons[av.icon];
   return (
     <Surface3D
-      material={avatarMaterial(avatarId)}
+      material={av.material}
       radius={size / 2}
       depth={3}
       stroke={2}
+      grow={false}
       contentStyle={[avc.content, { width: size, height: size }]}
     >
-      <Ic size={Math.round(size * 0.46)} color="#FFFFFF" />
+      {/* `paper` — light, so the glyph reads against whichever saturated
+          material the identity wears. Painting it in the disc's OWN material
+          would make it vanish into the face it sits on. */}
+      <Icon3D name={av.glyph as GlyphName} size={Math.round(size * 0.46)} material="paper" />
     </Surface3D>
   );
 }
@@ -81,20 +112,36 @@ const avc = StyleSheet.create({
 // AVATAR PICKER
 // ─────────────────────────────────────────────────────────────────────────────
 function AvatarPicker({ selected, onSelect }: { selected: string; onSelect: (id: string) => void }) {
+  const current = getAvatar(selected);
   return (
     <View style={s.pickerWrap}>
       <Label>Choose your identity</Label>
       <View style={s.pickerGrid}>
         {AVATAR_DEFS.map(av => {
           const active = selected === av.id;
-          const Ic = Icons[av.icon];
           return (
-            <Pressable key={av.id} onPress={() => onSelect(av.id)} style={s.pickerCell}>
+            <Pressable
+              key={av.id}
+              onPress={() => onSelect(av.id)}
+              style={s.pickerCell}
+              accessibilityRole="button"
+              accessibilityLabel={`${av.label} — ${av.title}`}
+              accessibilityState={{ selected: active }}
+            >
+              {/*
+                Unpicked slots were `dim`, which skin.ts defines as "locked /
+                unaffordable" — so five of the six identities read as things
+                the player had not earned yet, when all six are free and always
+                have been. `slate` is the neutral the tab bars use for exactly
+                this job: plainly pressable, plainly not the current choice.
+                Selection is then carried by saturation + the ring, the same
+                way it is everywhere else in the app.
+              */}
               <Slot3D
                 size={54}
-                material={active ? avatarMaterial(av.id) : 'dim'}
+                material={active ? av.material : 'slate'}
                 selected={active}
-                icon={<Ic size={24} color="#FFFFFF" />}
+                icon={<Icon3D name={av.glyph as GlyphName} size={26} material="paper" />}
               />
               <ValueSm size={10} align="center" ink={active ? 'primary' : 'muted'} numberOfLines={1}>
                 {av.label}
@@ -103,6 +150,20 @@ function AvatarPicker({ selected, onSelect }: { selected: string; onSelect: (id:
           );
         })}
       </View>
+
+      {/*
+        `title` and `flavor` have been authored for all six identities since the
+        catalogue was written and were rendered nowhere — the picker showed six
+        names and no reason to prefer any of them. One shared line under the
+        grid costs no cell width and gives the choice its content back.
+      */}
+      <Well contentStyle={s.flavorWell}>
+        <Icon3D name={current.glyph as GlyphName} size={20} material={current.material} flat />
+        <View style={s.shrink}>
+          <ValueSm size={12}>{current.title}</ValueSm>
+          <Caption size={11}>{current.flavor}</Caption>
+        </View>
+      </Well>
     </View>
   );
 }
@@ -110,25 +171,42 @@ function AvatarPicker({ selected, onSelect }: { selected: string; onSelect: (id:
 // ─────────────────────────────────────────────────────────────────────────────
 // SHARED CELLS
 // ─────────────────────────────────────────────────────────────────────────────
-function Cell({ icon, value, label, ink = 'primary' }: {
-  icon: IconName; value: string; label: string; ink?: InkRole;
+/**
+ * One stat tile.
+ *
+ * Icons are `Icon3D` glyphs, not `theme/icons` PNGs. Every icon in this grid
+ * used to be a bitmap drawn through `createImageGameIcon`, which fits the
+ * source image with `resizeMode: contain` — so the on-screen glyph size was a
+ * function of each PNG's own aspect ratio and baked-in transparent margin, and
+ * these assets range from ~0.98 to ~1.57. That is why the grid read as "some
+ * big, some small". Worse, `createImageGameIcon` IGNORES the `color` prop
+ * entirely, so the `inkOnDark.soft` passed here never did anything and each
+ * tile kept whatever palette its bitmap happened to be painted in.
+ *
+ * Vector glyphs fix the sizing structurally (one 32×32 grid for all of them)
+ * and let colour finally carry meaning: `material` is semantic per stat —
+ * money is gold, growth is green, research is purple — instead of every tile
+ * being the same dead grey.
+ */
+function Cell({ glyph, material, value, label, ink = 'primary' }: {
+  glyph: GlyphName; material: MaterialName; value: string; label: string; ink?: InkRole;
 }) {
-  const Ic = Icons[icon];
   return (
     <Well style={s.cellWrap} contentStyle={s.cell}>
-      <Ic size={18} color={inkOnDark.soft} />
+      <Icon3D name={glyph} size={22} material={material} />
       <Value size={15} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
       <Label size={9} align="center" numberOfLines={1}>{label}</Label>
     </Well>
   );
 }
 
-function Chip({ label, icon, material }: { label: string; icon?: IconName; material: MaterialName }) {
+/** Identity chip. Vector glyph, same reason as `Cell` above: the bitmap path
+ *  ignores `color`, so the `#FFFFFF` this used to pass never applied. */
+function Chip({ label, glyph, material }: { label: string; glyph?: GlyphName; material: MaterialName }) {
   const m = resolveMaterial(material);
-  const Ic = icon ? Icons[icon] : null;
   return (
-    <Surface3D material={m} radius={9} depth={2} stroke={1.5} contentStyle={s.chip}>
-      {Ic && <Ic size={11} color="#FFFFFF" />}
+    <Surface3D material={m} radius={9} depth={2} stroke={1.5} grow={false} contentStyle={s.chip}>
+      {glyph && <Icon3D name={glyph} size={12} material="paper" flat />}
       <T3D variant="label" size={9} stroke={0}>{label}</T3D>
     </Surface3D>
   );
@@ -137,7 +215,7 @@ function Chip({ label, icon, material }: { label: string; icon?: IconName; mater
 // ─────────────────────────────────────────────────────────────────────────────
 // MAIN MODAL
 // ─────────────────────────────────────────────────────────────────────────────
-export function ProfileModal({ visible, onClose }: Props) {
+export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
   const [prestigeOpen,     setPrestigeOpen]     = useState(false);
   const [dailyOpen,        setDailyOpen]        = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
@@ -184,6 +262,25 @@ export function ProfileModal({ visible, onClose }: Props) {
   const setAvatarId        = useGameStore(s => s.setAvatarId);
   const setPlayerBio       = useGameStore(s => s.setPlayerBio);
 
+  // Loops 2, 4 and 5 (crime, logistics, warfare) had no representation here at
+  // all: the profile summarised the legit economy and stopped, so a player who
+  // had run a hundred crimes or won a dozen raids saw none of it. Each section
+  // below is hidden until the player has actually touched that system — an
+  // all-zero "Warfare" panel on a level-1 profile is noise, and the sections
+  // appearing as they unlock doubles as a hint that the system exists.
+  const totalCrimeEarnings = useGameStore(s => s.totalCrimeEarnings);
+  const dirtyMoney         = useGameStore(s => s.dirtyMoney);
+  const infamy             = useGameStore(s => s.infamy);
+  const hiredCrew          = useGameStore(s => s.hiredCrew);
+  const ownedFleets        = useGameStore(s => s.ownedFleets);
+  const activeRoutes       = useGameStore(s => s.activeRoutes);
+  const totalTransportEarned = useGameStore(s => s.totalTransportEarned);
+  const troops             = useGameStore(s => s.troops);
+  const totalBattlesWon    = useGameStore(s => s.totalBattlesWon);
+  const totalBattlesLost   = useGameStore(s => s.totalBattlesLost);
+  const totalLooted        = useGameStore(s => s.totalLooted);
+  const ownedHeroes        = useGameStore(s => s.ownedHeroes);
+
   const canPrestige      = totalEarned.gte(1_000_000_000);
   const dailyReady       = isDailyReady();
   const nw               = netWorth();
@@ -196,9 +293,21 @@ export function ProfileModal({ visible, onClose }: Props) {
   const currentTitle = [...TITLES].reverse().find(t => level >= t.minLevel) ?? TITLES[0];
 
   const totalProps  = Object.values(ownedProperties).reduce((sum, p) => sum + p.count, 0);
-  const ownedTypes  = Object.values(ownedProperties).filter(p => p.count > 0).length;
   const totalShares = Object.values(stockHoldings).reduce((sum, n) => sum + n, 0);
   const playTimeMs  = gameStartTime > 0 ? Date.now() - gameStartTime : 0;
+
+  const totalFleet   = Object.values(ownedFleets).reduce((sum, f) => sum + f.count, 0);
+  const totalTroops  = Object.values(troops).reduce((sum, n) => sum + n, 0);
+  const heroCount    = Object.keys(ownedHeroes).length;
+  const totalBattles = totalBattlesWon + totalBattlesLost;
+  // Win rate is only meaningful once a battle has happened — 0/0 would render
+  // a confident "0%" for a player who has never fought.
+  const winRate      = totalBattles > 0 ? Math.round((totalBattlesWon / totalBattles) * 100) : null;
+
+  // Gate each section on evidence the player has used that loop.
+  const showUnderworld = totalCrimeEarnings > 0 || dirtyMoney > 0 || infamy > 0 || hiredCrew.length > 0;
+  const showLogistics  = totalFleet > 0 || totalTransportEarned > 0;
+  const showWarfare    = totalTroops > 0 || totalBattles > 0 || heroCount > 0 || totalLooted > 0;
   const repInk: InkRole = reputation >= 70 ? 'good' : reputation >= 40 ? 'warn' : 'bad';
 
   const ipsNum = typeof ips() === 'number' ? ips() : (ips() as any).toNumber?.() ?? 0;
@@ -206,9 +315,11 @@ export function ProfileModal({ visible, onClose }: Props) {
   const unlockedAchs = ACHIEVEMENT_DEFS.filter(d => unlocked.includes(d.id)).reverse();
   const displayAchs  = showAllAchs ? unlockedAchs : unlockedAchs.slice(0, 4);
 
-  const playerName = user
-    ? (user.user_metadata?.username || user.email?.split('@')[0])
-    : (empireNamee || 'Guest Player');
+  // Two DIFFERENT things, resolved by one shared helper so this screen and the
+  // Dashboard HUD can't drift apart again (they used to disagree: an unnamed
+  // empire read as "My Empire" on Home and "Guest Player" here).
+  const shownEmpireName = empireName(empireNamee);
+  const playerName      = accountName(user);
 
   const av = getAvatar(avatarId);
 
@@ -229,8 +340,18 @@ export function ProfileModal({ visible, onClose }: Props) {
     if (!user) return;
     setSavingCloud(true);
     try {
-      await pushSave(user.id);
-      toast.show({ variant: 'success', title: 'Saved to cloud', subtitle: 'Your progress is backed up' });
+      // `pushSave` REPORTS failure, it does not throw it — it swallows both the
+      // Supabase error and any exception and returns false. Wrapping it in
+      // try/catch and assuming success made the catch branch dead code, so a
+      // save that never reached the server still told the player it was backed
+      // up. Read the result. (SettingsScreen's force-push already did.)
+      const ok = await pushSave(user.id);
+      if (ok) {
+        haptics.success();
+        toast.show({ variant: 'success', title: 'Saved to cloud', subtitle: 'Your progress is backed up' });
+      } else {
+        toast.show({ variant: 'error', title: 'Save failed', subtitle: 'Check your connection and try again' });
+      }
     } catch {
       toast.show({ variant: 'error', title: 'Save failed', subtitle: 'Check your connection and try again' });
     } finally { setSavingCloud(false); }
@@ -243,13 +364,31 @@ export function ProfileModal({ visible, onClose }: Props) {
       marketEvent: null, prestigeMultiplier: 1, prestigeCount: 0, prestigeTokens: 0,
       purchasedPrestigeUpgrades: [],
       lastTickTime: Date.now(), pendingAchievement: null,
-      loans: [], dailyStreak: 0, lastDailyBonus: 0,
+      loans: [], dailyStreak: 0, lastDailyBonus: 0, lastDailySpinAt: 0,
       claimedGoalIds: [], xp: 0, reputation: 50,
+      // Army & warfare — a full reset wipes doctrines too, unlike prestige.
+      troops: { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0 },
+      hospital: { infantry: 0, ranged: 0, raider: 0, guard: 0 },
+      armyShieldBroken: false, armyIntroSeen: false,
+      trainingQueue: [], activeHealing: [], activeMarch: null, spyMissions: [],
+      intelDossiers: {}, battleReports: [], targetCooldowns: {},
+      barracksLevel: 1, hospitalLevel: 1, activeBarracksUpgrade: null, activeHospitalUpgrade: null,
+      militaryResearchLevels: {}, activeMilitaryResearch: null,
+      supplies: 0, lastSupplyTick: Date.now(), lastArmyRaidCheck: Date.now(),
+      totalBattlesWon: 0, totalBattlesLost: 0, totalLooted: 0, troopsLostTotal: 0,
+      offlineArmyReport: null,
+      // Heroes — a full reset wipes the collection too (see SettingsScreen's
+      // handleResetProgress for the fuller explanation of this block).
+      heroShards: {}, ownedHeroes: {}, activeHeroIds: [],
+      nextFreeRecruitAt: { standard: Date.now(), premium: Date.now() },
+      lastHeroRecruitResult: null,
       stockPrices: Object.fromEntries(
         STOCK_CATALOG.map(st => [st.id, { price: st.basePrice, history: Array(20).fill(st.basePrice) }])
       ),
       stockHoldings: {}, stockAvgCost: {}, totalStockProfit: 0,
-      enterprises: [], activeContracts: [], completedContractIds: [],
+      enterprises: [], activeContracts: [], contractBoard: [], contractResults: [],
+      contractBoardRefreshAt: 0, contractRerollAt: 0, contractsCompleted: 0,
+      contractsFailed: 0, contractStreak: 0, contractBestStreak: 0, totalContractEarnings: 0,
       netWorthHistory: [], lastNetWorthSnap: 0,
       crimeStats: { strength: 1, iq: 1, agility: 1, charisma: 1 },
       crimeEnergy: 10, crimeMaxEnergy: 10, dirtyMoney: 0,
@@ -260,6 +399,18 @@ export function ProfileModal({ visible, onClose }: Props) {
       witnessWindow: 0, witnessCount: 0,
       bribedOfficials: [], ownedStreetGear: [], unlockedInfamyPerks: [],
       crimeInventory: [], crimeProficiency: {}, policeIntel: {},
+      // Legal & Tax — see SettingsScreen's handleResetProgress for why every
+      // one of these has to be here: without it, resetting after an audit (or
+      // with low trust / high suspicion) left a "new" account still flagged.
+      govTrust: 50, taxBillAmount: 0, taxStreak: 0, totalTaxPaid: 0,
+      taxDueAt: Date.now() + 60 * 60 * 1000,
+      auditActive: false, auditEndsAt: 0, suspicionPoints: 0,
+      authorityInvestigationEndsAt: 0,
+      nextAuthorityInvestigationAt: Date.now() + 60 * 60 * 1000,
+      legalVaultBalance: 0, lastVaultInterestTick: Date.now(),
+      ownedFronts: {}, legalNotifications: [],
+      lastLifestyleCheck: Date.now(), lastSuspicionDecay: Date.now(),
+      lastTrustPassiveTick: Date.now(),
       ownedFleets: {}, activeRoutes: [], unlockedRegions: [],
       activeOperations: [],
       completedResearch: [], activeResearch: null,
@@ -298,6 +449,9 @@ export function ProfileModal({ visible, onClose }: Props) {
               {/* ══ ID CARD ═══════════════════════════════════════════════════ */}
               <Panel padding={16} elevation="lg">
                 <View style={s.idTop}>
+                  {/* No accessibilityRole: the "+" badge below is an IconBtn3D,
+                      which always renders a real <button> on RN-Web, and a
+                      <button> cannot nest another. Same rule as PropertyCard. */}
                   <Pressable onPress={openEdit} accessibilityLabel="Edit profile">
                     <AvatarCircle avatarId={avatarId} size={72} />
                     <View style={s.editBadge}>
@@ -313,15 +467,20 @@ export function ProfileModal({ visible, onClose }: Props) {
                   </Pressable>
 
                   <View style={s.idInfo}>
-                    <Value size={18} numberOfLines={1}>{empireNamee || playerName}</Value>
-                    {empireNamee && empireNamee !== playerName && (
+                    <Value size={18} numberOfLines={1}>{shownEmpireName}</Value>
+                    {/* Account identity, shown under the empire name whenever
+                        it adds information. `!!` is load-bearing on any string
+                        guard here: React renders '' as a real TEXT NODE, which
+                        inside a <View> is the "text node cannot be a child of
+                        a <View>" error. `false` renders nothing; '' does not. */}
+                    {!!playerName && playerName !== shownEmpireName && (
                       <Caption size={12} numberOfLines={1}>{playerName}</Caption>
                     )}
                     {!!playerBio && <Caption size={12} numberOfLines={2}>{playerBio}</Caption>}
 
                     <View style={s.badgeRow}>
-                      <Chip label={av.label} icon={av.icon} material={avatarMaterial(avatarId)} />
-                      <Chip label={currentTitle.title} icon="crown" material="gold" />
+                      <Chip label={av.label} glyph={av.glyph as GlyphName} material={av.material} />
+                      <Chip label={currentTitle.title} glyph="crown" material="gold" />
                     </View>
                   </View>
                 </View>
@@ -334,10 +493,14 @@ export function ProfileModal({ visible, onClose }: Props) {
               </Panel>
 
               {/* ══ QUICK ACTIONS ═════════════════════════════════════════════ */}
+              {/*
+                Three full-width buttons stacked cost ~180px at the top of a
+                modal that already scrolls through ten sections, and gave equal
+                weight to the one thing a guest should actually do. The primary
+                account action keeps full width; the two secondary controls
+                share a row.
+              */}
               <View style={s.actionCol}>
-                <Btn3D label="Edit Profile" material="blue" size="md" fullWidth
-                  icon={<Icons.user size={16} color="#FFFFFF" />} onPress={openEdit} />
-
                 {user ? (
                   <Btn3D
                     label={savingCloud ? 'Saving…' : 'Cloud Save'}
@@ -351,16 +514,29 @@ export function ProfileModal({ visible, onClose }: Props) {
                     onPress={() => setUpgradeOpen(true)} />
                 )}
 
-                <Btn3D
-                  label={user ? 'Sign Out' : isGuest ? 'Sign In' : 'Close'}
-                  material="slate" size="md" fullWidth
-                  icon={<Icons.logout size={16} color="#FFFFFF" />}
-                  onPress={() => {
-                    if (user) setSignOutDialog(true);
-                    else if (isGuest) signOut();
-                    else onClose();
-                  }}
-                />
+                <View style={s.actionRow}>
+                  <Btn3D label="Edit Profile" material="blue" size="md" fullWidth style={s.flex1}
+                    icon={<Icons.editProfile size={16} color="#FFFFFF" />} onPress={openEdit} />
+
+                  {/*
+                    Was `slate`. In this skin a grey button means "you cannot
+                    press this" — but signing in/out is always available, so it
+                    read as permanently disabled. Colour encodes availability,
+                    never category: red for the consequential exit (it opens a
+                    confirm dialog), steel for the benign ones.
+                  */}
+                  <Btn3D
+                    label={user ? 'Sign Out' : isGuest ? 'Sign In' : 'Close'}
+                    material={user ? 'red' : 'steel'}
+                    size="md" fullWidth style={s.flex1}
+                    icon={<Icons.logout size={16} color="#FFFFFF" />}
+                    onPress={() => {
+                      if (user) setSignOutDialog(true);
+                      else if (isGuest) signOut();
+                      else onClose();
+                    }}
+                  />
+                </View>
               </View>
 
               {/* ══ EDIT IDENTITY ═════════════════════════════════════════════ */}
@@ -368,26 +544,24 @@ export function ProfileModal({ visible, onClose }: Props) {
                 <Panel title="Edit Identity" titleIcon={<Icons.user size={18} color="#FFFFFF" />} padding={14}>
                   <Label>Empire Name</Label>
                   <Well contentStyle={s.inputWell} style={s.inputSpacing}>
-                    <Icons.crown size={14} color={inkOnDark.muted} />
-                    <TextInput
+                    <WellIcon icon="crown" />
+                    <Input3D
                       style={s.input}
                       value={draftName}
                       onChangeText={setDraftName}
                       placeholder="Your empire's name"
-                      placeholderTextColor={inkOnDark.muted}
                       maxLength={24}
                     />
                   </Well>
 
                   <Label>Bio</Label>
                   <Well contentStyle={[s.inputWell, s.inputWellTall]} style={s.inputSpacing}>
-                    <Icons.user size={14} color={inkOnDark.muted} style={s.inputIconTop} />
-                    <TextInput
+                    <WellIcon icon="user" style={s.inputIconTop} />
+                    <Input3D
                       style={[s.input, s.inputMultiline]}
                       value={draftBio}
                       onChangeText={setDraftBio}
                       placeholder="Tell the streets who you are…"
-                      placeholderTextColor={inkOnDark.muted}
                       multiline
                       maxLength={80}
                     />
@@ -406,24 +580,68 @@ export function ProfileModal({ visible, onClose }: Props) {
 
               {/* ══ CORE STATS ════════════════════════════════════════════════ */}
               <View style={s.grid}>
-                <Cell icon="money"    value={fmt(nw)}                                        label="Net Worth"  ink="money" />
-                <Cell icon="income"   value={fmtIPS(ipsNum)}                                 label="Per Sec"    ink="good" />
-                <Cell icon="sparkles" value={String(dailyStreak)}                            label="Day Streak" ink="money" />
-                <Cell icon="clock"    value={playTimeMs > 0 ? fmtPlayTime(playTimeMs) : '—'} label="Play Time" />
+                <Cell glyph="money"    material="gold"  value={fmt(nw)}                                        label="Net Worth"  ink="money" />
+                <Cell glyph="trending" material="green" value={fmtIPS(ipsNum)}                                 label="Per Sec"    ink="good" />
+                <Cell glyph="sparkle"  material="gold"  value={String(dailyStreak)}                            label="Day Streak" ink="money" />
+                <Cell glyph="clock"    material="blue"  value={playTimeMs > 0 ? fmtPlayTime(playTimeMs) : '—'} label="Play Time" />
               </View>
 
               {/* ══ EMPIRE OVERVIEW ═══════════════════════════════════════════ */}
               <T3D variant="heading" size={15} style={s.sectionHead}>Empire Overview</T3D>
               <View style={s.grid}>
-                <Cell icon="property" value={String(totalProps)}                    label={`Props · ${ownedTypes}`} />
-                <Cell icon="income"   value={fmt(ipsNum * 3600)}                     label="Income / hr" ink="good" />
-                <Cell icon="star"     value={`${Math.round(reputation)}/100`}        label="Reputation"  ink={repInk} />
-                <Cell icon="chart"    value={fmt(totalShares)}                       label="Stocks"      ink="money" />
-                <Cell icon="store"    value={String(Object.keys(ownedSubs).length)}  label="Sub-Biz" />
-                <Cell icon="globe"    value={String(unlockedRegions.length)}         label="Regions" />
-                <Cell icon="manager"  value={String(hiredAdvisors.length)}           label="Advisors" />
-                <Cell icon="research" value={String(completedResearch.length)}       label="Research" />
+                {/* The label used to append the distinct-type count, so an empty
+                    empire rendered "0" above "PROPS · 0" — two different zeros
+                    (total owned vs types owned) reading as one duplicated
+                    number. Every other cell here has a plain noun label. */}
+                <Cell glyph="property"  material="indigo" value={String(totalProps)}                    label="Properties" />
+                <Cell glyph="trending"  material="green"  value={fmt(ipsNum * 3600)}                     label="Income / hr" ink="good" />
+                <Cell glyph="star"      material="gold"   value={`${Math.round(reputation)}/100`}        label="Reputation"  ink={repInk} />
+                <Cell glyph="portfolio" material="teal"   value={fmt(totalShares)}                       label="Stocks"      ink="money" />
+                <Cell glyph="store"     material="orange" value={String(Object.keys(ownedSubs).length)}  label="Sub-Biz" />
+                <Cell glyph="globe"     material="teal"   value={String(unlockedRegions.length)}         label="Regions" />
+                <Cell glyph="user"      material="blue"   value={String(hiredAdvisors.length)}           label="Advisors" />
+                <Cell glyph="research"  material="purple" value={String(completedResearch.length)}       label="Research" />
               </View>
+
+              {/* ══ UNDERWORLD ════════════════════════════════════════════════ */}
+              {showUnderworld && (
+                <>
+                  <T3D variant="heading" size={15} style={s.sectionHead}>Underworld</T3D>
+                  <View style={s.grid}>
+                    <Cell glyph="crime" material="purple" value={fmt(totalCrimeEarnings)} label="Crime Earned" ink="money" />
+                    <Cell glyph="money" material="purple" value={fmt(dirtyMoney)}         label="Dirty Money"  ink="money" />
+                    <Cell glyph="star"  material="red"    value={String(Math.round(infamy))} label="Infamy" />
+                    <Cell glyph="user"  material="purple" value={String(hiredCrew.length)} label="Crew" />
+                  </View>
+                </>
+              )}
+
+              {/* ══ LOGISTICS ═════════════════════════════════════════════════ */}
+              {showLogistics && (
+                <>
+                  <T3D variant="heading" size={15} style={s.sectionHead}>Logistics</T3D>
+                  <View style={s.grid}>
+                    <Cell glyph="empire"   material="blue"  value={String(totalFleet)}            label="Fleet Units" />
+                    <Cell glyph="globe"    material="teal"  value={String(activeRoutes.length)}   label="Routes" />
+                    <Cell glyph="trending" material="green" value={fmt(totalTransportEarned)}     label="Hauled" ink="good" />
+                  </View>
+                </>
+              )}
+
+              {/* ══ WARFARE ═══════════════════════════════════════════════════ */}
+              {showWarfare && (
+                <>
+                  <T3D variant="heading" size={15} style={s.sectionHead}>Warfare</T3D>
+                  <View style={s.grid}>
+                    <Cell glyph="army"   material="orange" value={String(totalTroops)}                  label="Troops" />
+                    <Cell glyph="trophy" material="gold"   value={`${totalBattlesWon}/${totalBattles}`} label="Battles Won" />
+                    <Cell glyph="star"   material="green"  value={winRate === null ? '—' : `${winRate}%`} label="Win Rate"
+                          ink={winRate === null ? 'primary' : winRate >= 50 ? 'good' : 'bad'} />
+                    <Cell glyph="coins"  material="gold"   value={fmt(totalLooted)}                     label="Looted" ink="money" />
+                    <Cell glyph="crown"  material="purple" value={String(heroCount)}                    label="Heroes" />
+                  </View>
+                </>
+              )}
 
               {/* ══ ACTIONS ═══════════════════════════════════════════════════ */}
               <T3D variant="heading" size={15} style={s.sectionHead}>Actions</T3D>
@@ -432,7 +650,7 @@ export function ProfileModal({ visible, onClose }: Props) {
                 onPress={() => setDailyOpen(true)} contentStyle={s.blockBody}>
                 <View style={s.rowGap}>
                   <Slot3D size={44} material={dailyReady ? 'gold' : 'dim'}
-                    icon={<Icons.sparkles size={21} color="#FFFFFF" />} />
+                    icon={<Icon3D name="sparkle" size={23} material={dailyReady ? 'gold' : 'dim'} />} />
                   <View style={s.shrink}>
                     <Value size={15} ink={dailyReady ? 'money' : 'primary'}>
                       {dailyReady ? 'Daily Bonus Ready' : 'Daily Bonus'}
@@ -449,7 +667,7 @@ export function ProfileModal({ visible, onClose }: Props) {
                 contentStyle={s.blockBody}>
                 <View style={s.rowGap}>
                   <Slot3D size={44} material={canPrestige ? 'gold' : 'dim'}
-                    icon={<Icons.crown size={21} color="#FFFFFF" />} />
+                    icon={<Icon3D name="crown" size={23} material={canPrestige ? 'gold' : 'dim'} />} />
                   <View style={s.shrink}>
                     <Value size={15}>Prestige Reset</Value>
                     <Caption size={12} numberOfLines={2}>
@@ -476,8 +694,11 @@ export function ProfileModal({ visible, onClose }: Props) {
               {/* ══ SETTINGS & DATA ═══════════════════════════════════════════ */}
               <T3D variant="heading" size={15} style={s.sectionHead}>Settings & Data</T3D>
               <View style={s.rowGap}>
+                {/* Was a "Coming soon" toast — a dead button sitting next to
+                    two live ones, even though SettingsScreen has existed and
+                    shipped all along (reachable from the Dashboard gear). */}
                 <Btn3D label="Settings" material="blue" size="sm" style={s.flex1}
-                  onPress={() => toast.show({ variant: 'info', title: 'Settings', subtitle: 'Coming soon' })} />
+                  onPress={() => onOpenSettings?.()} />
                 {user ? (
                   <Btn3D label="Log Out" material="slate" size="sm" style={s.flex1}
                     onPress={() => setSignOutDialog(true)} />
@@ -490,7 +711,7 @@ export function ProfileModal({ visible, onClose }: Props) {
               </View>
 
               {/* ══ WEALTH MILESTONES ═════════════════════════════════════════ */}
-              <Panel flush title="Wealth Milestones" titleIcon={<Icons.coins size={18} color="#FFFFFF" />}
+              <Panel flush title="Wealth Milestones" titleIcon={<Icon3D name="coins" size={20} material="gold" />}
                 headerTone="gold" style={s.sectionHead}>
                 {WEALTH_MILESTONES.map((m, i) => {
                   const reached  = totalEarned.gte(m.threshold);
@@ -499,7 +720,7 @@ export function ProfileModal({ visible, onClose }: Props) {
                     <Panel.Row key={m.label} first={i === 0}>
                       <View style={s.rowGap}>
                         <Slot3D size={36} material={reached ? 'gold' : 'dim'}
-                          icon={<Icons.coins size={17} color="#FFFFFF" />} />
+                          icon={<Icon3D name="coins" size={19} material={reached ? 'gold' : 'dim'} />} />
                         <View style={s.shrink}>
                           <View style={s.rowBetween}>
                             <ValueSm size={14} ink={reached ? 'money' : 'primary'}>{m.label}</ValueSm>
@@ -526,7 +747,7 @@ export function ProfileModal({ visible, onClose }: Props) {
                   <View style={s.grid}>
                     {displayAchs.map(def => (
                       <Well key={def.id} style={s.cellWrap} contentStyle={s.trophyCell}>
-                        <Slot3D size={40} material="gold" icon={<Icons.trophy size={19} color="#FFFFFF" />} />
+                        <Slot3D size={40} material="gold" icon={<Icon3D name="trophy" size={21} material="gold" />} />
                         <ValueSm size={11} align="center" numberOfLines={2}>{def.name}</ValueSm>
                         <ValueSm size={12} ink="money">+{fmt(def.reward)}</ValueSm>
                       </Well>
@@ -545,7 +766,7 @@ export function ProfileModal({ visible, onClose }: Props) {
 
               {/* ══ ACTIVE DEBT ═══════════════════════════════════════════════ */}
               {totalDebt > 0 && (
-                <Panel flush title="Active Debt" titleIcon={<Icons.warning size={18} color="#FFFFFF" />}
+                <Panel flush title="Active Debt" titleIcon={<Icon3D name="warning" size={20} material="red" />}
                   headerTone="red" style={s.sectionHead}>
                   <Panel.Row first>
                     <View style={s.rowBetween}>
@@ -681,6 +902,7 @@ const s = StyleSheet.create({
 
   // Actions
   actionCol: { gap: 8 },
+  actionRow: { flexDirection: 'row', gap: 8 },
   blockBody: { flexDirection: 'column', alignItems: 'stretch', gap: 0 },
   rowGap:    { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rowBetween:{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
@@ -706,9 +928,9 @@ const s = StyleSheet.create({
   inputWell:     { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
   inputWellTall: { alignItems: 'flex-start', paddingTop: 12 },
   inputIconTop:  { marginTop: 3 },
+  // No `color` here on purpose — Input3D resolves it from the surface.
   input: {
     flex: 1,
-    color: '#FFFFFF',
     fontFamily: 'Fredoka_500Medium',
     fontSize: 14,
     padding: 0,
@@ -720,6 +942,7 @@ const s = StyleSheet.create({
   pickerWrap: { gap: 10, marginTop: 4 },
   pickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   pickerCell: { alignItems: 'center', gap: 5, width: 58 },
+  flavorWell: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10 },
 
   bottomPad: { height: 24 },
 });

@@ -26,7 +26,12 @@ export function SectionHeader({ title, actionLabel, onAction, color, style }: Se
           {title}
         </T3D>
         {!!actionLabel && (
-          <Pressable onPress={onAction ? () => { haptics.tap(); onAction(); } : undefined} hitSlop={8}>
+          <Pressable
+            onPress={onAction ? () => { haptics.tap(); onAction(); } : undefined}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={actionLabel}
+          >
             <T3D variant="caption" ink="soft">{actionLabel}</T3D>
           </Pressable>
         )}

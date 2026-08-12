@@ -9,12 +9,26 @@
  *   - never blocks the game loop (overlay is pointer-events-none everywhere except
  *     the tooltip card and the backdrop tap-to-skip)
  *
- * Steps (tutorialStep → CoachmarkKey):
+ * Steps (tutorialStep → CoachmarkKey) — see CoachmarkContext.tsx for the same map:
  *   0 = not started (show step 1 after onboarding completes)
- *   1 = 'buy-first-property' shown, waiting for target ref
- *   2 = 'property-card'     shown after first purchase
- *   3 = 'sub-businesses'    shown when PropertyDetailModal opens on first owned property
- *   ≥4 = done (TUTORIAL_DONE sentinel)
+ *   1 = 'empire-tab'          — tap the Empire tab to start
+ *   2 = 'buy-first-property'  — shown once the Properties list is on screen
+ *   3 = 'property-card'      — shown after first purchase
+ *   4 = 'sub-businesses'     — shown when PropertyDetailModal opens on first owned property
+ *   5 = 'portfolio-tab'       — tap the Portfolio tab
+ *   6 = 'portfolio-highlight' — Portfolio's own sub-tab bar (Goals/Daily/Stats/Rivals/Trophies)
+ *   7 = 'hq-tab'              — tap the HQ tab
+ *   8 = 'hq-highlight'        — HQ's own sub-tab bar (Economy/C-Suite/R&D/Upgrades/Legacy)
+ *   9 = 'crime-tab'           — closing step; Crime is locked until Lv 10, so this
+ *                               just previews it rather than expecting a visit
+ *   ≥TUTORIAL_DONE = done
+ *
+ * Every step waits on the SAME ref-registration retry path (see the onRegister
+ * effect below) rather than needing bespoke "did they navigate yet?" logic —
+ * a "-tab" step's target (the bottom bar icon) is always mounted, so it shows
+ * immediately; the step after it targets something inside the destination
+ * screen, which isn't mounted until the player actually taps that tab, so the
+ * overlay just stays invisible until that screen registers its ref.
  *
  * The overlay calls measureInWindow on the registered ref every time its step
  * becomes active, then renders the spotlight around the result.
@@ -38,7 +52,7 @@ import { duration }           from '../../theme/motion';
 
 // ─── step catalogue ──────────────────────────────────────────────────────────
 
-export const TUTORIAL_DONE = 4;   // tutorialStep value meaning "all done"
+export const TUTORIAL_DONE = 10;   // tutorialStep value meaning "all done"
 
 interface StepDef {
   key:        CoachmarkKey;
@@ -55,8 +69,17 @@ interface StepDef {
 
 const STEPS: StepDef[] = [
   {
-    key:     'buy-first-property',
+    key:     'empire-tab',
     step:    1,
+    title:   'Welcome to Business Empire',
+    body:    "Let's build your empire. Tap Empire below to see the properties you can buy.",
+    cta:     'Got it',
+    prefer:  'above',
+    padding: 6,
+  },
+  {
+    key:     'buy-first-property',
+    step:    2,
     title:   'Buy your first property',
     body:    'Tap the BUY button to start earning passive income. Every property ticks money into your pocket every second.',
     cta:     'Got it',
@@ -65,7 +88,7 @@ const STEPS: StepDef[] = [
   },
   {
     key:     'property-card',
-    step:    2,
+    step:    3,
     title:   'Manage your property',
     body:    'Tap any property card to open the detail view — hire managers, upgrade income, and unlock sub-businesses.',
     cta:     'Next',
@@ -74,12 +97,57 @@ const STEPS: StepDef[] = [
   },
   {
     key:     'sub-businesses',
-    step:    3,
+    step:    4,
     title:   'Sub-businesses = free income',
     body:    'Each property has up to 5 sub-businesses. Level them up to multiply income without buying more properties.',
     cta:     'Got it',
     prefer:  'above',
     padding: 8,
+  },
+  {
+    key:     'portfolio-tab',
+    step:    5,
+    title:   'Track your progress',
+    body:    'Tap Portfolio to see your goals, daily challenges, and stats.',
+    cta:     'Got it',
+    prefer:  'above',
+    padding: 6,
+  },
+  {
+    key:     'portfolio-highlight',
+    step:    6,
+    title:   'Goals, stats, and rivals',
+    body:    'Claim goals and daily challenges for bonus cash, check your stats, and see how you stack up against rivals.',
+    cta:     'Next',
+    prefer:  'below',
+    padding: 6,
+  },
+  {
+    key:     'hq-tab',
+    step:    7,
+    title:   'Run the business side',
+    body:    'Tap HQ to hire advisors, research upgrades, and manage the economy.',
+    cta:     'Got it',
+    prefer:  'above',
+    padding: 6,
+  },
+  {
+    key:     'hq-highlight',
+    step:    8,
+    title:   'Advisors, research, and prestige',
+    body:    'Hire C-Suite advisors for passive bonuses, research upgrades in R&D, and prestige here once your empire is big enough.',
+    cta:     'Next',
+    prefer:  'below',
+    padding: 6,
+  },
+  {
+    key:     'crime-tab',
+    step:    9,
+    title:   'One more thing…',
+    body:    'Crime unlocks at Level 10 — a whole underworld economy waiting once your empire grows. For now, go build!',
+    cta:     "Let's go!",
+    prefer:  'above',
+    padding: 6,
   },
 ];
 
@@ -273,8 +341,8 @@ export function CoachmarkOverlay() {
         <Text style={s.body}>{currentStep.body}</Text>
 
         <View style={s.ctaRow}>
-          <Text style={s.skip} onPress={handleAdvance}>Skip tutorial</Text>
-          <Pressable style={s.ctaBtn} onPress={handleAdvance}>
+          <Text style={s.skip} onPress={handleAdvance} accessibilityRole="button" accessibilityLabel="Skip tutorial">Skip tutorial</Text>
+          <Pressable style={s.ctaBtn} onPress={handleAdvance} accessibilityRole="button" accessibilityLabel={currentStep.cta}>
             <Text style={s.ctaBtnText}>{currentStep.cta}</Text>
           </Pressable>
         </View>

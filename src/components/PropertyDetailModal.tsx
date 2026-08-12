@@ -200,6 +200,7 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
           radius={16}
           depth={4}
           stroke={2.5}
+          grow={false}
           contentStyle={s.heroIcon}
         >
           {def.image
@@ -328,7 +329,7 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
 /** Small material chip used in the hero row. */
 function Pill({ label, material }: { label: string; material: MaterialName }) {
   return (
-    <Surface3D material={material} radius={8} depth={2} stroke={1.5} contentStyle={s.pill}>
+    <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.pill}>
       <T3D variant="label" size={9} stroke={0}>{label}</T3D>
     </Surface3D>
   );

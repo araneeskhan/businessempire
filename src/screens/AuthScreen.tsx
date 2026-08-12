@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import {
-  View, StyleSheet, TextInput, Pressable,
+  View, StyleSheet, Pressable,
   KeyboardAvoidingView, Platform, Animated, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,12 +12,28 @@ import { Icons, type IconName } from '../theme/icons';
 import { shakeDurations } from '../theme/motion';
 import { GameBackground } from '../components/ui/GameBackground';
 import {
-  Panel, Well, Btn3D, Slot3D, Tabs3D,
+  Panel, Well, Btn3D, Slot3D, Tabs3D, Input3D,
   T3D, Value, ValueSm, Caption, Label,
-  inkOnDark, type MaterialName,
+  useInk, type MaterialName, type InkRole,
 } from '../components/ui3d';
 
 type Mode = 'signin' | 'signup' | 'reset';
+
+/**
+ * A vector icon that takes its colour from the surface it lands on.
+ *
+ * It has to be a COMPONENT, not an element the parent builds inline: colour
+ * must be resolved during render inside the <Well>, not at the point where the
+ * element is authored. Pinning these to `inkOnDark` was the same defect as the
+ * white TextInput — invisible the moment the recess renders light.
+ */
+function InkIcon({ icon, size = 16, role = 'muted' }: {
+  icon: IconName; size?: number; role?: InkRole;
+}) {
+  const palette = useInk();
+  const Ic = Icons[icon];
+  return <Ic size={size} color={palette[role]} />;
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // INPUT FIELD — a recessed Well that lights up on focus
@@ -31,18 +47,16 @@ function Field({
   autoComplete?: any; rightEl?: React.ReactNode;
 }) {
   const [focused, setFocused] = useState(false);
-  const Ic = Icons[icon];
 
   return (
     <Well
       style={[fi.wrap, focused && fi.wrapFocused]}
       contentStyle={fi.content}
     >
-      <Ic size={16} color={focused ? inkOnDark.money : inkOnDark.muted} />
-      <TextInput
+      <InkIcon icon={icon} role={focused ? 'money' : 'muted'} />
+      <Input3D
         style={fi.input}
         placeholder={placeholder}
-        placeholderTextColor={inkOnDark.muted}
         value={value}
         onChangeText={onChange}
         secureTextEntry={secureTextEntry}
@@ -61,10 +75,10 @@ const fi = StyleSheet.create({
   wrap:        { alignSelf: 'stretch', borderColor: 'rgba(0,0,0,0.35)' },
   wrapFocused: { borderColor: '#FFD24A' },
   content:     { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 13 },
+  // No `color` here on purpose — Input3D resolves it from the surface.
   input: {
     flex: 1,
     fontSize: 15,
-    color: '#FFFFFF',
     fontFamily: 'Fredoka_500Medium',
     paddingVertical: 0,
   },
@@ -184,10 +198,8 @@ export default function AuthScreen() {
   const busy     = loading || checking;
 
   const passwordToggle = (
-    <Pressable onPress={() => setShowPass(v => !v)} hitSlop={12} accessibilityLabel="Toggle password visibility">
-      {showPass
-        ? <Icons.eyeOff size={16} color={inkOnDark.muted} />
-        : <Icons.eye    size={16} color={inkOnDark.muted} />}
+    <Pressable onPress={() => setShowPass(v => !v)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Toggle password visibility">
+      <InkIcon icon={showPass ? 'eyeOff' : 'eye'} />
     </Pressable>
   );
 
@@ -266,20 +278,20 @@ export default function AuthScreen() {
               </Animated.View>
 
               {isSignIn && (
-                <Pressable onPress={handleForgotPassword} hitSlop={10} style={s.forgotBtn}>
+                <Pressable onPress={handleForgotPassword} hitSlop={10} style={s.forgotBtn} accessibilityRole="button" accessibilityLabel="Forgot password">
                   <ValueSm size={12} ink="money">Forgot password?</ValueSm>
                 </Pressable>
               )}
 
               {!!error && (
                 <Well contentStyle={s.banner} style={s.bannerWrap}>
-                  <Icons.warning size={14} color={inkOnDark.bad} />
+                  <InkIcon icon="warning" size={14} role="bad" />
                   <ValueSm size={12} ink="bad" containerStyle={s.shrink}>{error}</ValueSm>
                 </Well>
               )}
               {!!info && (
                 <Well contentStyle={s.banner} style={s.bannerWrap}>
-                  <Icons.sparkles size={14} color={inkOnDark.good} />
+                  <InkIcon icon="sparkles" size={14} role="good" />
                   <ValueSm size={12} ink="good" containerStyle={s.shrink}>{info}</ValueSm>
                 </Well>
               )}
@@ -334,7 +346,12 @@ export default function AuthScreen() {
                     <Caption size={12}>
                       {isSignIn ? "Don't have an account? " : 'Already have an account? '}
                     </Caption>
-                    <Pressable onPress={() => switchMode(isSignIn ? 'signup' : 'signin')} hitSlop={10}>
+                    <Pressable
+                      onPress={() => switchMode(isSignIn ? 'signup' : 'signin')}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel={isSignIn ? 'Sign up' : 'Sign in'}
+                    >
                       <ValueSm size={12} ink="money">{isSignIn ? 'Sign up' : 'Sign in'}</ValueSm>
                     </Pressable>
                   </View>

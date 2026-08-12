@@ -41,7 +41,7 @@ export function AchievementToast() {
 
   return (
     <Animated.View style={[styles.container, { transform: [{ translateY }, { scale }], opacity }]}>
-      <Pressable onPress={dismiss}>
+      <Pressable onPress={dismiss} accessibilityRole="button" accessibilityLabel="Dismiss achievement">
         <View style={styles.toast}>
           <View style={styles.headerBar}>
             <Text style={styles.headerTitle}>ACHIEVEMENT UNLOCKED</Text>

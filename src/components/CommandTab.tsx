@@ -1,0 +1,161 @@
+/**
+ * CommandTab — HQ's cross-system operations board.
+ *
+ * Portfolio's Ledger answers "where is my money?". This answers "what is
+ * running, and what is sitting idle?" — the question that previously required
+ * visiting six screens to answer.
+ *
+ * ⚠️ Same selector rule as LedgerTab: `selectCommandBoard()` builds a fresh
+ * array per call, so it is read imperatively via `getState()` and refreshed off
+ * `useScreenNow`, which also unsubscribes while the tab is unfocused.
+ */
+import React from 'react';
+import { View, ScrollView, StyleSheet } from 'react-native';
+
+import { useGameStore } from '../store/gameStore';
+import { selectCommandBoard } from '../store/commandSelector';
+import { needsAttention, type CommandState, type CommandGlyph } from '../data/command';
+import { useScreenNow } from '../context/ClockContext';
+import { useSkinThemeName } from '../theme/skinTheme';
+import {
+  Panel, Well, Bar3D, Icon3D,
+  T3D, Value, ValueSm, BodyBold, Caption, Label,
+  type MaterialName, type InkRole, type GlyphName,
+} from './ui3d';
+
+/**
+ * `idle` gets its own colour — deliberately blue, not grey.
+ *
+ * Grey reads as "disabled / nothing to do here", which is the exact opposite
+ * of what an idle row means: it is unspent capacity and the most actionable
+ * thing on the board. Same principle as the action-button rule in CLAUDE.md.
+ */
+const STATE_MATERIAL: Record<CommandState, MaterialName> = {
+  active: 'green', idle: 'blue', warn: 'orange', bad: 'red',
+};
+const STATE_INK: Record<CommandState, InkRole> = {
+  active: 'good', idle: 'soft', warn: 'warn', bad: 'bad',
+};
+const STATE_LABEL: Record<CommandState, string> = {
+  active: 'RUNNING', idle: 'IDLE', warn: 'CHECK', bad: 'URGENT',
+};
+
+/** Refresh at a 15s resolution: nothing here changes faster than a queue. */
+const REFRESH_MS = 15_000;
+
+export function CommandTab() {
+  useScreenNow(REFRESH_MS);
+  const rows = selectCommandBoard(useGameStore.getState());
+  const attention = needsAttention(rows);
+
+  const light = useSkinThemeName() === 'light';
+  const divider = light ? s.dividerLight : s.dividerDark;
+
+  const running = rows.filter(r => r.state === 'active').length;
+  const urgent = rows.filter(r => r.state === 'bad').length;
+
+  return (
+    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+
+      <Panel padding={14} elevation="lg">
+        <Label>Operations</Label>
+        <T3D variant="hero" size={30} ink={urgent > 0 ? 'bad' : attention.length ? 'warn' : 'good'}>
+          {attention.length === 0 ? 'All clear' : `${attention.length} need${attention.length === 1 ? 's' : ''} you`}
+        </T3D>
+        <Caption size={11}>
+          {attention.length === 0
+            ? 'Every system is running — nothing idle, nothing overdue'
+            : 'Idle capacity earns nothing. Each row below names where to act.'}
+        </Caption>
+
+        <View style={s.totals}>
+          <Well style={s.flex1} contentStyle={s.cell}>
+            <Value size={16} ink="good">{running}</Value>
+            <Label size={9} align="center">Running</Label>
+          </Well>
+          <Well style={s.flex1} contentStyle={s.cell}>
+            <Value size={16} ink={attention.length ? 'warn' : 'muted'}>{attention.length}</Value>
+            <Label size={9} align="center">Idle / check</Label>
+          </Well>
+          <Well style={s.flex1} contentStyle={s.cell}>
+            <Value size={16} ink={urgent ? 'bad' : 'muted'}>{urgent}</Value>
+            <Label size={9} align="center">Urgent</Label>
+          </Well>
+        </View>
+      </Panel>
+
+      {/* Needs-you first: the whole point is that idle work is easy to miss. */}
+      {attention.length > 0 && (
+        <>
+          <View style={s.sectionTitle}>
+            <T3D variant="label" size={11} ink="warn">NEEDS YOU</T3D>
+            <Caption size={11}>{attention.length}</Caption>
+          </View>
+          <Panel flush>
+            {attention.map((r, i) => (
+              <View key={r.id} style={i > 0 ? divider : undefined}>
+                <CommandRowView row={r} />
+              </View>
+            ))}
+          </Panel>
+        </>
+      )}
+
+      <View style={s.sectionTitle}>
+        <T3D variant="label" size={11} ink="soft">EVERY SYSTEM</T3D>
+        <Caption size={11}>{rows.length} tracked</Caption>
+      </View>
+      <Panel flush>
+        {rows.map((r, i) => (
+          <View key={r.id} style={i > 0 ? divider : undefined}>
+            <CommandRowView row={r} />
+          </View>
+        ))}
+      </Panel>
+
+      <Caption size={10} align="center" style={s.footnote}>
+        Locked systems are hidden until you unlock them.
+      </Caption>
+    </ScrollView>
+  );
+}
+
+function CommandRowView({ row }: { row: ReturnType<typeof selectCommandBoard>[number] }) {
+  const mat = STATE_MATERIAL[row.state];
+  return (
+    <View style={s.rowWrap}>
+      <View style={s.row}>
+        <Icon3D name={row.glyph as GlyphName} size={26} material={mat} flat />
+        <View style={s.rowBody}>
+          <BodyBold size={13} numberOfLines={1}>{row.label}</BodyBold>
+          <Caption size={10} numberOfLines={2}>{row.status}</Caption>
+          <Caption size={9} ink="muted" numberOfLines={1}>{row.hint}</Caption>
+        </View>
+        <ValueSm size={10} ink={STATE_INK[row.state]}>{STATE_LABEL[row.state]}</ValueSm>
+      </View>
+      {row.fill != null && (
+        <Bar3D value={row.fill} material={mat} height={9} style={s.bar} />
+      )}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  content: { padding: 12, paddingBottom: 28, gap: 10 },
+  sectionTitle: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 4, marginTop: 2,
+  },
+  rowWrap: { paddingBottom: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  rowBody: { flex: 1, minWidth: 0, gap: 2 },
+  bar: { marginHorizontal: 12 },
+  totals: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  cell: { alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 8 },
+  flex1: { flex: 1 },
+  footnote: { marginTop: 4 },
+  dividerDark:  { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: 'rgba(255,255,255,0.10)' },
+  dividerLight: { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: 'rgba(0,0,0,0.10)' },
+});
+
+export default CommandTab;

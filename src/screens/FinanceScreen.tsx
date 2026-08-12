@@ -3,22 +3,82 @@ import { useScreenNow } from '../context/ClockContext';
 import { View, StyleSheet, ScrollView, Pressable, TextInput } from 'react-native';
 import {
   useGameStore, STOCK_CATALOG, PROPERTY_CATALOG,
-  CONTRACT_CATALOG, getAvailableContracts, getContractProgress,
   VENTURE_CATALOG, DEAL_REFRESH_SEC, AUCTION_DURATION_MS,
   CONTRABAND_CATALOG, TERRITORY_CATALOG,
   DEAL_RARITY_LABEL, getPlayerLevel,
 } from '../store/gameStore';
-import { CONTRACT_TYPE_LABEL } from '../data/contracts';
+import {
+  CONTRACT_SLOTS, CONTRACT_TIERS, METRIC_INFO, STREAK_MAX,
+  contractPayout, contractProgress, formatContractAmount, requirementLabel, streakMultiplier,
+  type ActiveContract, type ContractOffer, type ContractResult, type ContractTier,
+} from '../data/contracts';
+import { contractMetrics } from '../store/slices/mergersContractsSlice';
 import { NPC_BIDDER_NAMES } from '../data/auctions';
 import { CORRUPT_OFFICIALS } from '../data/corruptOfficials';
+import {
+  mergeCost, mergeIncomeGain, mergePaybackSec, mergeState,
+  MERGE_THRESHOLD, ENTERPRISE_MULT,
+} from '../data/mergers';
+import {
+  buyCost as cbBuyCost, sellRevenue as cbSellRevenue, effectiveHalfSpread,
+  territorySpreadReduction, realisedProfit,
+} from '../data/contrabandMarket';
+import type { ContrabandCategory } from '../data/contraband';
+
+/**
+ * Contraband by CATEGORY.
+ *
+ * Seven categories across a dozen goods, so the glyph groups the market the
+ * way a player thinks about it — "the pharma stuff" — while the name carries
+ * the identity. Replaces the emoji, which in a compared column arrived at
+ * whatever weight each device's emoji font felt like.
+ */
+const CONTRABAND_GLYPH: Record<ContrabandCategory, GlyphName> = {
+  smokes:      'store',
+  alcohol:     'gem',
+  fuel:        'truck',
+  counterfeit: 'money',
+  pharma:      'research',
+  weapons:     'dagger',
+  narcotics:   'spy',
+};
 import { ConfirmDialog, EmptyState, useToast, EmojiIcon } from '../components/ui';
+import Svg, {
+  Path as SvgPath, Circle as SvgCircle, Defs, LinearGradient as SvgGradient, Stop,
+} from 'react-native-svg';
 import { Icons } from '../theme/icons';
 import { fmt, fmtIPS, fmtMult } from '../theme/tokens';
 import {
-  Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Modal3D,
-  T3D, Value, ValueSm, Caption, Label,
-  materialForColor, resolveMaterial, inkOnDark, type MaterialName, type InkRole,
+  Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Modal3D, Input3D,
+  Icon3D, T3D, Value, ValueSm, Caption, Label,
+  materialForColor, resolveMaterial, inkOnDark,
+  type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
+
+/**
+ * Sector → glyph.
+ *
+ * The catalogue is 1:1 sector-to-stock, so this is effectively a per-stock
+ * glyph — but keying it on SECTOR means a new listing in an existing sector
+ * inherits the right mark for free, and a new sector is a compile error here
+ * rather than a silent fallback in the list.
+ *
+ * Replaces `stock.emoji`, which had the usual two problems in a compared
+ * column: the system emoji font differs per device, and `₿`, `🏛️` and `✈️`
+ * arrive at wildly different optical weights beside each other.
+ */
+const SECTOR_GLYPH: Record<string, GlyphName> = {
+  'Business':    'briefcase',
+  'Real Estate': 'property',
+  'Finance':     'money',
+  'Consumer':    'crown',
+  'Industrial':  'factory',
+  'Technology':  'terminal',
+  'Mining':      'gem',
+  'Aviation':    'plane',
+  'Aerospace':   'rocket',
+  'Crypto':      'coins',
+};
 
 // ─── Shared presentation ──────────────────────────────────────────────────────
 
@@ -35,7 +95,7 @@ function Cell({ value, label, ink = 'primary' }: { value: string; label: string;
 /** Small material-tinted status chip. */
 function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
   return (
-    <Surface3D material={material} radius={8} depth={2} stroke={1.5} contentStyle={s.chip}>
+    <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.chip}>
       <T3D variant="label" size={9} stroke={0}>{label}</T3D>
     </Surface3D>
   );
@@ -51,32 +111,85 @@ function SectionTitle({ title, action }: { title: string; action?: string }) {
 }
 
 /** Tiny 20-tick sparkline. Kept as a plain View bar chart — no kit primitive needed. */
-function MiniChart({ history, size = 20 }: { history: number[]; size?: number }) {
-  const slice = history.slice(-20);
-  const min   = Math.min(...slice);
-  const max   = Math.max(...slice);
+/**
+ * The price sparkline.
+ *
+ * ── Why this is a LINE and not the bar chart it replaced ────────────────────
+ * The old version drew twenty `<View>`s per stock, each with its height set to
+ * `(v − min) / range`. Two problems, one visual and one structural:
+ *
+ * · **It normalised away the thing you wanted to see.** Every stock filled the
+ *   full height of the box regardless of how much it had actually moved, so
+ *   CryptoBit swinging 40% and BizCorp drifting 1% drew the identical jagged
+ *   shape. The range row under the card is the only reason the difference was
+ *   readable at all.
+ * · **240 views.** Ten stocks × twenty bars, all re-rendering on every price
+ *   tick, on a screen that also mounts a five-segment `Tabs3D` per card.
+ *
+ * One `<Svg>` with two paths and a dot is four nodes instead of twenty, and a
+ * continuous line is what a price series actually looks like. The fill under
+ * the line is what makes the direction legible at 54×22 without a legend.
+ */
+function MiniChart({ history, width = 54, height = 22 }: {
+  history: number[]; width?: number; height?: number;
+}) {
+  const pts = history.slice(-24);
+  if (pts.length < 2) return <View style={{ width, height }} />;
+
+  const min = Math.min(...pts);
+  const max = Math.max(...pts);
   const range = max - min || 1;
-  const up    = slice[slice.length - 1] >= slice[0];
-  const c     = up ? inkOnDark.good : inkOnDark.bad;
+  const up = pts[pts.length - 1] >= pts[0];
+  const c = up ? inkOnDark.good : inkOnDark.bad;
+
+  const dx = width / (pts.length - 1);
+  const yOf = (v: number) => height - 2 - ((v - min) / range) * (height - 4);
+  const line = pts.map((v, i) => `${i === 0 ? 'M' : 'L'}${(i * dx).toFixed(1)} ${yOf(v).toFixed(1)}`).join(' ');
+  const area = `${line} L${width.toFixed(1)} ${height} L0 ${height} Z`;
+  const gid = `spark-${up ? 'u' : 'd'}`;
+
   return (
-    <View style={[s.sparkline, { height: size }]}>
-      {slice.map((v, i) => (
-        <View
-          key={i}
-          style={{
-            width: 2.5, borderRadius: 1.5,
-            backgroundColor: i === slice.length - 1 ? c : c + '60',
-            height: Math.max(2, ((v - min) / range) * (size - 2)),
-          }}
-        />
-      ))}
-    </View>
+    <Svg width={width} height={height}>
+      <Defs>
+        <SvgGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={c} stopOpacity={0.38} />
+          <Stop offset="1" stopColor={c} stopOpacity={0} />
+        </SvgGradient>
+      </Defs>
+      <SvgPath d={area} fill={`url(#${gid})`} />
+      <SvgPath d={line} fill="none" stroke={c} strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" />
+      <SvgCircle cx={width} cy={yOf(pts[pts.length - 1])} r={2} fill={c} />
+    </Svg>
   );
 }
 
 // ────────────────────────────────────────────────────────────────────────────
 // STOCKS TAB
 // ────────────────────────────────────────────────────────────────────────────
+/**
+ * Volatility, as a word.
+ *
+ * `StockDef.volatility` spans 0.05 (BizCorp) to 0.48 (CryptoBit) — a tenfold
+ * difference in how hard a position can move against you — and it was authored
+ * in the catalogue and shown nowhere. Three buckets is the right resolution:
+ * the player is choosing a risk appetite, not reading a number.
+ */
+/** `45s` / `12m` / `3h` / `4d` — a payback figure, never more than one unit. */
+function fmtTimeShort(sec: number): string {
+  if (!Number.isFinite(sec)) return '—';
+  if (sec < 60) return `${Math.round(sec)}s`;
+  if (sec < 3600) return `${Math.round(sec / 60)}m`;
+  if (sec < 86_400) return `${Math.round(sec / 3600)}h`;
+  return `${Math.round(sec / 86_400)}d`;
+}
+
+function volLabel(v: number): string {
+  return v >= 0.18 ? 'HIGH RISK' : v >= 0.10 ? 'MEDIUM' : 'STABLE';
+}
+function volMaterial(v: number): MaterialName {
+  return v >= 0.18 ? 'red' : v >= 0.10 ? 'orange' : 'green';
+}
+
 type StockFilter = 'all' | 'owned' | 'gainers' | 'losers';
 const STOCK_QTY_OPTS = [
   { key: 'x1', label: '×1' }, { key: 'x10', label: '×10' },
@@ -84,7 +197,7 @@ const STOCK_QTY_OPTS = [
 ];
 
 function StocksTab() {
-  const money            = useGameStore(s => s.money);
+  const money            = useGameStore(s => s.money).toNumber();
   const stockPrices      = useGameStore(s => s.stockPrices);
   const stockHoldings    = useGameStore(s => s.stockHoldings);
   const stockAvgCost     = useGameStore(s => s.stockAvgCost);
@@ -224,9 +337,16 @@ function StocksTab() {
         return (
           <Panel key={stock.id} padding={12}>
             <View style={s.row}>
-              <Slot3D size={44} material={material} icon={<EmojiIcon emoji={stock.emoji} size={20} color="#FFFFFF" fallback="income" />} />
+              <Slot3D size={44} material={material}
+                icon={<Icon3D name={SECTOR_GLYPH[stock.sector] ?? 'trending'} size={21} material={material} />} />
               <View style={s.shrink}>
-                <Value size={15} numberOfLines={1}>{stock.ticker}</Value>
+                <View style={s.titleRow}>
+                  <Value size={15} numberOfLines={1}>{stock.ticker}</Value>
+                  {/* Volatility is the single fact that decides whether this is
+                      a savings account or a coin flip, and it was authored in
+                      the catalogue but rendered nowhere. */}
+                  <Chip label={volLabel(stock.volatility)} material={volMaterial(stock.volatility)} />
+                </View>
                 <Caption size={11} numberOfLines={1}>{stock.name} · {stock.sector}</Caption>
               </View>
               <MiniChart history={sp.history} />
@@ -248,11 +368,27 @@ function StocksTab() {
             </View>
 
             {held > 0 && (
-              <Well contentStyle={s.positionRow}>
-                <ValueSm size={12} color={materialColor(stock.color)}>{held} sh · {fmt(holdVal)}</ValueSm>
-                <Caption size={11}>avg {fmt(avgCost)}</Caption>
-                <ValueSm size={12} ink={unrealized >= 0 ? 'good' : 'bad'}>{unrealized >= 0 ? '+' : ''}{fmt(unrealized)}</ValueSm>
-                <ValueSm size={12} ink="money">div {fmt(divPerClaim)}/10m</ValueSm>
+              // Your position, as a table. The old single row printed four
+              // values in a row with no labels — "40 sh · $12.0K  avg $280
+              // +$1.2K  div $6/10m" — and the one number a holder actually
+              // judges the position on, the P&L PERCENTAGE, was not among them:
+              // "+$1.2K" is a great result on $2K and a poor one on $120K.
+              <Well contentStyle={s.wellPad} style={s.mt8}>
+                <View style={s.rowBetween}>
+                  <Caption size={11}>{held.toLocaleString()} shares @ avg {fmt(avgCost)}</Caption>
+                  <ValueSm size={12}>{fmt(holdVal)}</ValueSm>
+                </View>
+                <View style={[s.rowBetween, s.mt4]}>
+                  <Caption size={11}>Unrealized</Caption>
+                  <ValueSm size={12} ink={unrealized >= 0 ? 'good' : 'bad'}>
+                    {unrealized >= 0 ? '+' : ''}{fmt(unrealized)}
+                    {avgCost > 0 ? ` (${unrealized >= 0 ? '+' : ''}${((sp.price / avgCost - 1) * 100).toFixed(1)}%)` : ''}
+                  </ValueSm>
+                </View>
+                <View style={[s.rowBetween, s.mt4]}>
+                  <Caption size={11}>Dividend</Caption>
+                  <ValueSm size={12} ink="money">{fmt(divPerClaim)} / 10m</ValueSm>
+                </View>
               </Well>
             )}
 
@@ -267,13 +403,17 @@ function StocksTab() {
             />
 
             <View style={s.actionRow}>
+              {/* Colour encodes AVAILABILITY, never category: an unaffordable
+                  buy goes `dim` and says how short you are, rather than
+                  staying the stock's own accent and failing on tap. */}
               <Btn3D
-                label={`Buy ×${buyQty}`}
-                sublabel={fmt(buyCost)}
-                material={material}
+                label={canBuy ? `Buy ×${buyQty}` : `Need ${fmt(buyCost - money)}`}
+                sublabel={canBuy ? fmt(buyCost) : undefined}
+                material={canBuy ? 'green' : 'dim'}
                 size="sm"
                 style={s.flex1}
                 muted={!canBuy}
+                disabled={!canBuy}
                 haptic="success"
                 onPress={() => {
                   const ok = buyStock(stock.id, buyQty);
@@ -282,9 +422,12 @@ function StocksTab() {
                 }}
               />
               {held > 0 && (
+                /* Was `slate`. In this skin a grey button means "you cannot
+                   press this", so a fully available exit read as disabled.
+                   Red is the app's colour for the consequential action. */
                 <Btn3D
                   label={`Sell ×${Math.min(buyQty, held)}`}
-                  material="slate"
+                  material="red"
                   size="sm"
                   style={s.flex1}
                   haptic="success"
@@ -349,80 +492,133 @@ function materialColor(hex: string): string {
 function MergersTab() {
   const ownedProperties = useGameStore(s => s.ownedProperties);
   const enterprises     = useGameStore(s => s.enterprises);
-  const money           = useGameStore(s => s.money);
+  const money           = useGameStore(s => s.money).toNumber();
   const merge           = useGameStore(s => s.mergeToEnterprise);
   const toast           = useToast();
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const owned = Object.entries(ownedProperties).map(([id, o]) => ({
-    ...o, id, def: PROPERTY_CATALOG.find(p => p.id === id)!,
-  })).filter(o => o.def).sort((a, b) => {
-    if (enterprises.includes(a.id) !== enterprises.includes(b.id)) return enterprises.includes(a.id) ? -1 : 1;
+  const owned = Object.entries(ownedProperties).map(([id, o]) => {
+    const def = PROPERTY_CATALOG.find(p => p.id === id)!;
+    if (!def) return null;
+    const isEnt = enterprises.includes(id);
+    const cost  = mergeCost(def.cost, o.count);
+    // The line's CURRENT contribution, so the screen can say what doubling it
+    // is actually worth in dollars per second instead of just printing "2×".
+    // Deliberately the same shape as derived.ts's per-property block; it is an
+    // estimate for display only and never feeds a purchase decision.
+    const lineIncome = def.baseIncome * o.count * Math.pow(1.4, o.upgradeLevel) * (o.hasManager ? 2 : 1);
+    return {
+      ...o, id, def, isEnt, cost,
+      lineIncome,
+      gain: mergeIncomeGain(lineIncome),
+      payback: mergePaybackSec(cost, lineIncome),
+      state: mergeState(o.count, isEnt, cost, money),
+    };
+  }).filter(Boolean) as NonNullable<ReturnType<typeof Object.entries> extends never ? never : any>[];
+
+  // Sorted by what the player can DO, not by how many they happen to own:
+  // affordable merges first, then ones they qualify for but can't pay for,
+  // then progress toward the next threshold, and finished lines last.
+  const STATE_ORDER: Record<string, number> = { ready: 0, short: 1, building: 2, merged: 3 };
+  owned.sort((a: any, b: any) => {
+    const d = STATE_ORDER[a.state] - STATE_ORDER[b.state];
+    if (d !== 0) return d;
     return b.count - a.count;
   });
 
-  const totalMerged   = enterprises.length;
-  const totalEligible = owned.filter(o => o.count >= 10 && !enterprises.includes(o.id)).length;
+  const totalMerged = enterprises.length;
+  // "Ready" now means ready AND affordable. It used to count every line at 10+
+  // units regardless of price, so it could read "6 ready" to a player who
+  // could not afford a single one of them.
+  const readyNow  = owned.filter((o: any) => o.state === 'ready').length;
+  const shortCash = owned.filter((o: any) => o.state === 'short').length;
 
-  const selectedItem = selectedId ? owned.find(o => o.id === selectedId) : null;
-  const selIsEnt     = selectedId ? enterprises.includes(selectedId) : false;
-  const selCanMerge  = selectedItem ? selectedItem.count >= 10 && !selIsEnt : false;
-  const selMergeCost = selectedItem ? selectedItem.def.cost * 5 : 0;
-  const selCanAfford = selCanMerge && (typeof money === 'number' ? money >= selMergeCost : (money as any).gte?.(selMergeCost) ?? false);
+  const selectedItem: any = selectedId ? owned.find((o: any) => o.id === selectedId) : null;
+  const selIsEnt     = selectedItem ? selectedItem.isEnt : false;
+  const selCanMerge  = selectedItem ? selectedItem.state === 'ready' || selectedItem.state === 'short' : false;
+  const selMergeCost = selectedItem ? selectedItem.cost : 0;
+  const selCanAfford = selectedItem ? selectedItem.state === 'ready' : false;
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
       <View style={s.tileRow}>
         <Cell value={String(totalMerged)} label="Merged" ink="money" />
-        <Cell value={String(owned.length)} label="Properties" />
-        <Cell value={String(totalEligible)} label="Ready" ink={totalEligible > 0 ? 'good' : 'muted'} />
-        <Cell value="2×" label="Boost" ink="money" />
+        <Cell value={String(owned.length)} label="Lines" />
+        <Cell value={String(readyNow)} label="Can merge" ink={readyNow > 0 ? 'good' : 'muted'} />
+        <Cell value={String(shortCash)} label="Need cash" ink={shortCash > 0 ? 'warn' : 'muted'} />
       </View>
 
-      <Panel padding={12} headerTone="gold" title="Enterprise Mergers" titleIcon={<Icons.crown size={18} color="#FFFFFF" />}>
+      <Panel padding={12} headerTone="gold" title="Enterprise Mergers"
+        titleIcon={<Icon3D name="crown" size={19} material="paper" flat />}>
         <Caption size={12}>
-          Consolidate 10 properties of the same type into an Enterprise for a permanent 2× income boost.
-          Tap any property to view details.
+          Consolidate {MERGE_THRESHOLD} properties of one type into an Enterprise for a permanent
+          {' '}{ENTERPRISE_MULT}× income boost on that line — forever.
+        </Caption>
+        {/*
+          The price rule, said out loud. It scales with how much income you are
+          doubling, so "merge now or keep buying first" is a real decision and
+          not a trap the player only discovers after they have bought 500 more.
+        */}
+        <Caption size={11} ink="warn" style={s.mt8}>
+          The merge price grows with the size of the line — merging early is cheaper.
         </Caption>
       </Panel>
 
       {owned.length === 0 ? (
         <Panel padding={22}>
           <View style={s.emptyBox}>
-            <Slot3D size={56} material="dim" icon={<Icons.property size={26} color="#FFFFFF" />} />
+            <Slot3D size={56} material="dim" icon={<Icon3D name="property" size={27} material="dim" />} />
             <Value size={15} align="center">No Properties Yet</Value>
             <Caption size={12} align="center">Buy properties in the Real Estate tab to unlock merger opportunities</Caption>
           </View>
         </Panel>
       ) : (
-        owned.map(({ id, count, def }) => {
-          const isEnt    = enterprises.includes(id);
-          const canMerge = count >= 10 && !isEnt;
-          const progress = Math.min(count / 10, 1);
-          const material: MaterialName = isEnt ? 'gold' : canMerge ? 'green' : materialForColor(def.color, 'blue');
+        owned.map((row: any) => {
+          const { id, count, def, isEnt, cost, gain, payback, state } = row;
+          const progress = Math.min(count / MERGE_THRESHOLD, 1);
+          const material: MaterialName =
+            isEnt ? 'gold' : state === 'ready' ? 'green' : state === 'short' ? 'orange'
+            : materialForColor(def.color, 'blue');
 
           return (
-            <Pressable key={id} onPress={() => setSelectedId(id)}>
+            <Pressable
+              key={id}
+              onPress={() => setSelectedId(id)}
+              accessibilityRole="button"
+              accessibilityLabel={def.name}
+            >
               <Panel padding={12}>
                 <View style={s.row}>
-                  <Slot3D size={44} material={material} icon={<Icons.property size={20} color="#FFFFFF" />} />
+                  <Slot3D size={44} material={material}
+                    icon={<Icon3D name={isEnt ? 'crown' : 'property'} size={21} material={material} />} />
                   <View style={s.shrink}>
                     <View style={s.titleRow}>
                       <Value size={14} ink={isEnt ? 'money' : 'primary'} numberOfLines={1} containerStyle={s.shrink}>
                         {def.name}{isEnt ? ' Enterprise' : ''}
                       </Value>
-                      {isEnt && <Chip label="2× Active" material="gold" />}
-                      {canMerge && <Chip label="Merge Ready" material="green" />}
+                      {isEnt && <Chip label={`${ENTERPRISE_MULT}× ACTIVE`} material="gold" />}
+                      {state === 'ready' && <Chip label="CAN MERGE" material="green" />}
+                      {state === 'short' && <Chip label="NEED CASH" material="orange" />}
                     </View>
-                    <Caption size={12} ink={isEnt ? 'good' : 'soft'}>
-                      {isEnt ? 'Income doubled — enterprise active' : `${count} / 10 properties owned`}
+                    {/*
+                      The line used to read "8 / 10 properties owned" and stop
+                      there — the player was told the requirement but never what
+                      meeting it would BUY them. `+$/s` is the whole reason to
+                      do this, and it was the one number missing.
+                    */}
+                    <Caption size={12} ink={isEnt ? 'good' : 'soft'} numberOfLines={1}>
+                      {isEnt
+                        ? `Income doubled — ${fmtIPS(gain)} from this merge`
+                        : `${count} / ${MERGE_THRESHOLD} owned · merging adds ${fmtIPS(gain)}`}
                     </Caption>
                   </View>
                 </View>
                 {!isEnt && (
-                  <Bar3D value={progress} material={canMerge ? 'gold' : material} height={14} style={s.mt10}
-                    label={canMerge ? `Cost: ${fmt(def.cost * 5)}` : `${count}/10 · ${10 - count} more needed`} />
+                  <Bar3D value={progress} material={state === 'building' ? material : 'gold'} height={14} style={s.mt10}
+                    label={state === 'building'
+                      ? `${MERGE_THRESHOLD - count} more needed`
+                      : `${fmt(cost)} · pays back in ${payback === Infinity ? '—' : fmtTimeShort(payback)}`} />
                 )}
               </Panel>
             </Pressable>
@@ -437,7 +633,7 @@ function MergersTab() {
             visible={!!selectedId}
             onClose={() => setSelectedId(null)}
             title={`${selectedItem.def.name}${selIsEnt ? ' Enterprise' : ''}`}
-            titleIcon={<Icons.property size={20} color="#FFFFFF" />}
+            titleIcon={<Icon3D name={selIsEnt ? 'crown' : 'property'} size={20} material="paper" flat />}
             headerTone={accentMat}
             tone="steel"
             maxWidth={420}
@@ -451,7 +647,7 @@ function MergersTab() {
               <Cell value={selectedItem.hasManager ? 'Yes' : 'No'} label="Manager" ink={selectedItem.hasManager ? 'good' : 'muted'} />
             </View>
 
-            <Panel flush title="Merger Benefits" titleIcon={<Icons.target size={16} color="#FFFFFF" />}>
+            <Panel flush title="Merger Benefits" titleIcon={<Icon3D name="target" size={17} material="paper" flat />}>
               <Panel.Row first>
                 <View style={s.rowBetween}>
                   <Caption size={12}>Income Multiplier</Caption>
@@ -461,20 +657,35 @@ function MergersTab() {
               <Panel.Row>
                 <View style={s.rowBetween}>
                   <Caption size={12}>Merge Cost</Caption>
-                  <ValueSm size={13}>{fmt(selectedItem.def.cost * 5)}</ValueSm>
+                  <ValueSm size={13} ink={selCanAfford ? 'primary' : 'bad'}>{fmt(selMergeCost)}</ValueSm>
                 </View>
               </Panel.Row>
+              {/* The two rows that were missing: what this actually earns, and
+                  how long it takes to earn back what it costs. Without them the
+                  modal listed a price and a requirement and left the player to
+                  guess whether it was worth paying. */}
               <Panel.Row>
                 <View style={s.rowBetween}>
-                  <Caption size={12}>Properties Required</Caption>
-                  <ValueSm size={13}>10</ValueSm>
+                  <Caption size={12}>{selIsEnt ? 'Income added' : 'Income it would add'}</Caption>
+                  <ValueSm size={13} ink="good">{fmtIPS(selectedItem.gain)}</ValueSm>
                 </View>
               </Panel.Row>
+              {!selIsEnt && (
+                <Panel.Row>
+                  <View style={s.rowBetween}>
+                    <Caption size={12}>Pays for itself in</Caption>
+                    <ValueSm size={13} ink="money">{fmtTimeShort(selectedItem.payback)}</ValueSm>
+                  </View>
+                </Panel.Row>
+              )}
               <Panel.Row>
                 <View style={s.rowBetween}>
                   <Caption size={12}>Status</Caption>
-                  <ValueSm size={13} ink={selIsEnt ? 'money' : selCanMerge ? 'good' : 'muted'}>
-                    {selIsEnt ? 'Enterprise' : selCanMerge ? 'Ready to Merge' : `${10 - selectedItem.count} more needed`}
+                  <ValueSm size={13} ink={selIsEnt ? 'money' : selCanAfford ? 'good' : 'warn'}>
+                    {selIsEnt ? 'Enterprise'
+                      : selectedItem.state === 'ready' ? 'Ready to merge'
+                      : selectedItem.state === 'short' ? `Short ${fmt(selMergeCost - money)}`
+                      : `${MERGE_THRESHOLD - selectedItem.count} more needed`}
                   </ValueSm>
                 </View>
               </Panel.Row>
@@ -487,7 +698,7 @@ function MergersTab() {
 
             {selIsEnt ? (
               <Well contentStyle={s.calloutRow}>
-                <Icons.crown size={16} color={inkOnDark.money} />
+                <Icon3D name="crown" size={17} material="gold" flat />
                 <ValueSm size={13} ink="money">Enterprise active — income is doubled</ValueSm>
               </Well>
             ) : selCanMerge ? (
@@ -529,249 +740,341 @@ function MergersTab() {
 
 // ────────────────────────────────────────────────────────────────────────────
 // CONTRACTS TAB
+//
+// A rotating board of client jobs. Every contract measures a DELTA from the
+// moment you sign it, so the screen's job is to make three things legible at a
+// glance: what you promised, how far along you are, and how long you have left.
 // ────────────────────────────────────────────────────────────────────────────
-type DiffFilter = 'all' | 'bronze' | 'silver' | 'gold' | 'platinum';
-type TypeFilter = 'all' | 'supply' | 'transport' | 'government' | 'exclusive' | 'milestone';
 
-const DIFF_MATERIAL: Record<string, MaterialName> = {
+const TIER_MATERIAL: Record<ContractTier, MaterialName> = {
   bronze: 'orange', silver: 'slate', gold: 'gold', platinum: 'purple',
 };
-const CAT_MATERIAL: Record<string, MaterialName> = {
-  road: 'gold', rail: 'purple', sea: 'teal', air: 'green',
+
+const OUTCOME_STYLE: Record<ContractResult['outcome'], { ink: InkRole; material: MaterialName; icon: 'success' | 'error'; verb: string }> = {
+  completed: { ink: 'good', material: 'green', icon: 'success', verb: 'Delivered' },
+  failed:    { ink: 'bad',  material: 'red',   icon: 'error',   verb: 'Missed'    },
+  abandoned: { ink: 'warn', material: 'dim',   icon: 'error',   verb: 'Walked'    },
 };
 
+/** Formats a duration as the coarsest unit that still reads precisely. */
+function fmtLeft(ms: number): string {
+  if (ms <= 0) return '0s';
+  const h = Math.floor(ms / 3_600_000);
+  const m = Math.floor((ms % 3_600_000) / 60_000);
+  const sec = Math.floor((ms % 60_000) / 1000);
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m ${sec}s`;
+  return `${sec}s`;
+}
+
+/**
+ * Countdown leaf.
+ *
+ * `useScreenNow` lives HERE and not at the top of the tab on purpose — a clock
+ * subscription in the parent re-renders every card, every offer and every
+ * progress bar once a second. This component is the only thing that has to.
+ */
+function Countdown({ endsAt, urgentMs = 60_000, warnMs = 180_000 }: {
+  endsAt: number; urgentMs?: number; warnMs?: number;
+}) {
+  const now  = useScreenNow(1000);
+  const left = Math.max(0, endsAt - now);
+  const ink: InkRole = left < urgentMs ? 'bad' : left < warnMs ? 'warn' : 'soft';
+  return (
+    <Well radius={8} style={s.timerChip} contentStyle={s.timerChipInner}>
+      <Icons.timer size={11} color={inkOnDark[ink === 'soft' ? 'soft' : ink]} />
+      <T3D variant="label" size={9} ink={ink} stroke={0}>{fmtLeft(left)}</T3D>
+    </Well>
+  );
+}
+
+/** Board rotation countdown — same leaf discipline as `Countdown`. */
+function BoardTimer({ refreshAt }: { refreshAt: number }) {
+  const now = useScreenNow(1000);
+  return <Caption size={11}>New offers in {fmtLeft(Math.max(0, refreshAt - now))}</Caption>;
+}
+
+/** One requirement line: metric icon + what was promised. */
+function RequirementLine({ offer }: { offer: ContractOffer }) {
+  const info = METRIC_INFO[offer.metric];
+  const Icon = (Icons as any)[info.icon] ?? Icons.target;
+  return (
+    <View style={s.reqRow}>
+      <Icon size={13} color={inkOnDark.money} />
+      <ValueSm size={12} ink="money" numberOfLines={1}>{requirementLabel(offer)}</ValueSm>
+    </View>
+  );
+}
+
 function ContractsTab() {
-  const activeContracts      = useGameStore(s => s.activeContracts);
-  const completedIds         = useGameStore(s => s.completedContractIds);
-  const money                = useGameStore(s => s.money);
-  const totalEarned          = useGameStore(s => s.totalEarned);
-  const totalTransportEarned = useGameStore(s => s.totalTransportEarned ?? 0);
-  const ips                  = useGameStore(s => s.incomePerSecond)();
-  const fleetIPS             = useGameStore(s => s.transportIncomePerSec)();
-  const nw                   = useGameStore(s => s.netWorth)();
-  const sv                   = useGameStore(s => s.stockPortfolioValue)();
-  const ownedProperties      = useGameStore(s => s.ownedProperties);
-  const ownedFleets          = useGameStore(s => s.ownedFleets ?? {});
-  const activeRoutes         = useGameStore(s => s.activeRoutes ?? []);
-  const accept               = useGameStore(s => s.acceptContract);
-  const abandon              = useGameStore(s => s.abandonContract);
-  const now                  = useScreenNow();
-  const toast                = useToast();
-  const [diffFilter, setDiffFilter] = useState<DiffFilter>('all');
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
-  const [abandonPending, setAbandonPending] = useState<string | null>(null);
+  const activeContracts = useGameStore(st => st.activeContracts);
+  const board           = useGameStore(st => st.contractBoard);
+  const boardRefreshAt  = useGameStore(st => st.contractBoardRefreshAt);
+  const rerollAt        = useGameStore(st => st.contractRerollAt);
+  const completed       = useGameStore(st => st.contractsCompleted);
+  const failedCount     = useGameStore(st => st.contractsFailed);
+  const streak          = useGameStore(st => st.contractStreak);
+  const bestStreak      = useGameStore(st => st.contractBestStreak);
+  const earnings        = useGameStore(st => st.totalContractEarnings);
+  const results         = useGameStore(st => st.contractResults);
+  const money           = useGameStore(st => st.money).toNumber();
+  const accept          = useGameStore(st => st.acceptContract);
+  const abandon         = useGameStore(st => st.abandonContract);
+  const refreshBoard    = useGameStore(st => st.refreshContractBoard);
 
-  const propCount = Object.values(ownedProperties).reduce((sum, p) => sum + p.count, 0);
-  const totalFleetUnits = Object.values(ownedFleets).reduce((sum: number, e: any) => sum + (e?.count ?? 0), 0);
+  // Progress is driven by these three, so they are subscribed individually to
+  // force a re-render when they move. The metrics bag itself is then built by
+  // the store's own helper rather than re-derived here — a second copy of that
+  // arithmetic in the UI is exactly how a progress bar starts disagreeing with
+  // the tick that actually pays the contract out.
+  useGameStore(st => st.totalEarned);
+  useGameStore(st => st.totalTransportEarned);
+  useGameStore(st => st.activeRoutes);
+  const metrics = contractMetrics(useGameStore.getState());
 
-  const allAvailable = getAvailableContracts(completedIds, activeContracts.map(c => c.contractId));
-  const available = allAvailable
-    .filter(c => diffFilter === 'all' || c.difficulty === diffFilter)
-    .filter(c => typeFilter === 'all' || c.contractType === typeFilter)
-    .slice(0, 12);
+  const toast = useToast();
+  const now   = Date.now();
+  const [abandonTarget, setAbandonTarget] = useState<ActiveContract | null>(null);
+  const [ledgerOpen, setLedgerOpen] = useState(false);
 
-  const getCurrentValue = (def: typeof CONTRACT_CATALOG[0]) => {
-    switch (def.requirementType) {
-      case 'totalEarned':     return totalEarned;
-      case 'transportEarned': return totalTransportEarned;
-      case 'ips':             return ips;
-      case 'propertyCount':   return propCount;
-      case 'netWorth':        return nw;
-      case 'stockValue':      return sv;
-      case 'fleetIncome':     return fleetIPS;
-      case 'activeRoutes':    return activeRoutes.length;
-      case 'fleetCount':      return totalFleetUnits;
-      default: return 0;
-    }
-  };
-
-  const getRequirementLabel = (def: typeof CONTRACT_CATALOG[0]) => {
-    const v = def.requirementValue;
-    switch (def.requirementType) {
-      case 'totalEarned':     return `Earn ${fmt(v)} total`;
-      case 'transportEarned': return `Earn ${fmt(v)} from transport`;
-      case 'ips':             return `Reach ${fmt(v)}/s income`;
-      case 'fleetIncome':     return `Reach ${fmt(v)}/s fleet income`;
-      case 'propertyCount':   return `Own ${v} properties`;
-      case 'netWorth':        return `Reach ${fmt(v)} net worth`;
-      case 'stockValue':      return `Hold ${fmt(v)} in stocks`;
-      case 'activeRoutes':    return `Activate ${v} routes`;
-      case 'fleetCount':      return def.requiresCategory ? `Own ${v} ${def.requiresCategory} fleet units` : `Own ${v} total fleet units`;
-      default: return def.description;
-    }
-  };
-
-  const slotsLeft = 3 - activeContracts.length;
+  const slotsUsed  = activeContracts.length;
+  const slotsFull  = slotsUsed >= CONTRACT_SLOTS;
+  const bonusPct   = Math.round((streakMultiplier(streak) - 1) * 100);
+  const streakPct  = Math.min(streak / STREAK_MAX, 1);
+  const rerollIn   = Math.max(0, rerollAt - now);
+  const canReroll  = rerollIn === 0;
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
-      <View style={s.tileRow}>
-        <Cell value={`${activeContracts.length}/3`} label="Active" ink={activeContracts.length >= 3 ? 'bad' : 'primary'} />
-        <Cell value={String(completedIds.length)} label="Completed" ink="good" />
-        <Cell value={String(allAvailable.length)} label="Available" />
-        <Cell value={String(slotsLeft)} label="Slots Free" ink={slotsLeft > 0 ? 'warn' : 'muted'} />
-      </View>
+      {/* ── Client standing ─────────────────────────────────────────────── */}
+      <Panel padding={12} headerTone="gold">
+        <View style={s.row}>
+          <Slot3D size={42} material="gold" icon={<Icons.award size={20} color="#FFFFFF" />} />
+          <View style={s.shrink}>
+            <Value size={14} numberOfLines={1}>Client Standing</Value>
+            <Caption size={11} numberOfLines={2}>
+              {streak === 0
+                ? 'Complete contracts back-to-back to raise every payout'
+                : `${streak} in a row — every payout pays ${bonusPct}% more`}
+            </Caption>
+          </View>
+          <Chip label={`+${bonusPct}%`} material={bonusPct > 0 ? 'green' : 'dim'} />
+        </View>
 
-      <SectionTitle title="Active Contracts" />
+        <Bar3D
+          value={streakPct}
+          material={streak >= STREAK_MAX ? 'green' : 'gold'}
+          height={16}
+          style={s.mt8}
+          label={streak >= STREAK_MAX ? 'MAX STANDING' : `${streak} / ${STREAK_MAX} to max bonus`}
+        />
+
+        <View style={s.tileRow}>
+          <Cell value={String(completed)} label="Delivered" ink="good" />
+          <Cell value={String(failedCount)} label="Missed" ink={failedCount > 0 ? 'bad' : 'muted'} />
+          <Cell value={`×${bestStreak}`} label="Best Run" />
+          <Cell value={fmt(earnings)} label="Earned" ink="money" />
+        </View>
+
+        <Btn3D
+          label={`Ledger · ${results.length}`}
+          material="slate"
+          size="sm"
+          muted={results.length === 0}
+          style={s.mt8}
+          onPress={() => { if (results.length > 0) setLedgerOpen(true); }}
+        />
+      </Panel>
+
+      {/* ── Active contracts ────────────────────────────────────────────── */}
+      <SectionTitle title="Active Contracts" action={`${slotsUsed}/${CONTRACT_SLOTS} slots`} />
 
       {activeContracts.length === 0 ? (
         <Panel padding={22}>
           <View style={s.emptyBox}>
-            <Slot3D size={54} material="dim" icon={<Icons.book size={26} color="#FFFFFF" />} />
-            <Value size={14} align="center">No Active Contracts</Value>
-            <Caption size={11} align="center">Accept contracts below to earn bonus rewards and income boosts</Caption>
+            <Slot3D size={54} material="dim" icon={<Icons.briefcase size={26} color="#FFFFFF" />} />
+            <Value size={14} align="center">No Signed Contracts</Value>
+            <Caption size={11} align="center">
+              Take a job from the board below. Every contract measures what you do AFTER signing —
+              and boosts your income the whole time it runs.
+            </Caption>
           </View>
         </Panel>
       ) : activeContracts.map(ac => {
-        const def = CONTRACT_CATALOG.find(c => c.id === ac.contractId);
-        if (!def) return null;
-        const elapsed   = now - ac.acceptedAt;
-        const remaining = Math.max(0, def.durationMs - elapsed);
-        const mm = Math.floor(remaining / 60_000);
-        const ss = Math.floor((remaining % 60_000) / 1000);
-        const timeStr = remaining > 60_000 ? `${mm}m ${ss}s` : `${Math.ceil(remaining / 1000)}s`;
-        const cur      = getCurrentValue(def);
-        const progress = getContractProgress(def, cur, ac.startValue);
-        const pct      = Math.min(progress / def.requirementValue, 1);
-        const material = DIFF_MATERIAL[def.difficulty] ?? 'slate';
-        const urgent   = remaining < 60_000;
-        const warn     = !urgent && remaining < 180_000;
-        const timerInk: InkRole = urgent ? 'bad' : warn ? 'warn' : 'soft';
+        const material = TIER_MATERIAL[ac.tier];
+        const done     = Math.max(0, contractProgress(ac, metrics));
+        const pct      = Math.min(done / ac.target, 1);
+        const complete = pct >= 1;
+        const payout   = contractPayout(ac.rewardCash, streak);
 
         return (
-          <Panel key={ac.contractId} padding={12} headerTone={material}>
+          <Panel key={ac.id} padding={12} headerTone={material}>
             <View style={s.row}>
-              <Slot3D size={42} material={material} icon={<EmojiIcon emoji={def.clientEmoji} size={20} color="#FFFFFF" fallback="user" />} />
+              <Slot3D size={42} material={material} icon={<EmojiIcon emoji={ac.clientEmoji} size={20} color="#FFFFFF" fallback="user" />} />
               <View style={s.shrink}>
-                <Value size={14} numberOfLines={1}>{def.clientName}</Value>
-                <Caption size={11} numberOfLines={1}>{def.name}</Caption>
+                <Value size={14} numberOfLines={1}>{ac.title}</Value>
+                <Caption size={11} numberOfLines={1}>{ac.clientName}</Caption>
               </View>
-              <Chip label={CONTRACT_TYPE_LABEL[def.contractType]} material={material} />
+              <Chip label={CONTRACT_TIERS[ac.tier].label} material={material} />
             </View>
 
-            {!!def.activeIncomeMult && (
-              <ValueSm size={11} ink="money" style={s.mt8}>
-                +{Math.round((def.activeIncomeMult - 1) * 100)}% {def.activeIncomeCategory === 'all' || !def.activeIncomeCategory ? 'all income' : `${def.activeIncomeCategory} fleet income`} while active
-              </ValueSm>
-            )}
-
-            <View style={s.titleRow}>
-              <Caption size={11}>{getRequirementLabel(def)}</Caption>
-              {!!def.requiresCategory && <Chip label={def.requiresCategory} material={CAT_MATERIAL[def.requiresCategory] ?? 'slate'} />}
+            <View style={s.mt8}>
+              <RequirementLine offer={ac} />
             </View>
 
-            <Bar3D value={pct} material={pct >= 1 ? 'green' : material} height={16} style={s.mt8}
-              label={pct >= 1 ? '✅ Complete — claiming…' : `${fmt(progress)} / ${fmt(def.requirementValue)}`} />
+            <Bar3D
+              value={pct}
+              material={complete ? 'green' : material}
+              height={18}
+              style={s.mt8}
+              label={complete
+                ? 'DELIVERED — paying out'
+                : `${formatContractAmount(ac.metric, done)} / ${formatContractAmount(ac.metric, ac.target)}`}
+            />
 
             <View style={s.footerRow}>
-              <Well radius={8} style={s.timerChip} contentStyle={s.timerChipInner}>
-                <Icons.timer size={11} color={inkOnDark[timerInk === 'soft' ? 'soft' : timerInk]} />
-                <T3D variant="label" size={9} ink={timerInk} stroke={0}>{timeStr}</T3D>
-              </Well>
-              <Chip label={`+${fmt(def.rewardCash)}`} material="gold" />
+              <Countdown endsAt={ac.acceptedAt + ac.durationMs} />
+              <Chip label={`+${fmt(payout)}`} material="gold" />
+              {ac.incomeBoost > 1 && (
+                <Chip label={`+${Math.round((ac.incomeBoost - 1) * 100)}% income`} material="green" />
+              )}
               <View style={s.spacer} />
-              <Pressable
-                onPress={() => {
-                  if (abandonPending === ac.contractId) { abandon(ac.contractId); setAbandonPending(null); toast.show({ variant: 'info', title: 'Contract abandoned' }); }
-                  else setAbandonPending(ac.contractId);
-                }}
-              >
-                <ValueSm size={11} ink={abandonPending === ac.contractId ? 'warn' : 'bad'}>
-                  {abandonPending === ac.contractId ? 'Confirm?' : 'Abandon'}
-                </ValueSm>
-              </Pressable>
+              <Btn3D label="Abandon" material="red" size="sm" onPress={() => setAbandonTarget(ac)} />
             </View>
           </Panel>
         );
       })}
 
-      <SectionTitle title={`Available · ${allAvailable.length}`} action={`${completedIds.length} done`} />
+      {/* ── The board ───────────────────────────────────────────────────── */}
+      <SectionTitle title="Contract Board" />
 
-      <Tabs3D
-        tabs={(['all', 'bronze', 'silver', 'gold', 'platinum'] as DiffFilter[]).map(d => ({
-          key: d, label: d === 'all' ? 'All Tiers' : d.charAt(0).toUpperCase() + d.slice(1),
-        }))}
-        active={diffFilter}
-        onChange={k => setDiffFilter(k as DiffFilter)}
-        material="blue"
-        scrollable
-      />
-      <Tabs3D
-        tabs={(['all', 'supply', 'transport', 'government', 'exclusive', 'milestone'] as TypeFilter[]).map(t => ({
-          key: t, label: t === 'all' ? 'All Types' : CONTRACT_TYPE_LABEL[t as keyof typeof CONTRACT_TYPE_LABEL] ?? t,
-        }))}
-        active={typeFilter}
-        onChange={k => setTypeFilter(k as TypeFilter)}
-        material="purple"
-        scrollable
-        style={s.mt8}
-      />
+      <Panel padding={10}>
+        <View style={s.row}>
+          <View style={s.shrink}>
+            <BoardTimer refreshAt={boardRefreshAt} />
+            <Caption size={10}>Offers are priced against your current income</Caption>
+          </View>
+          <Btn3D
+            label={canReroll ? 'New Offers' : fmtLeft(rerollIn)}
+            material={canReroll ? 'blue' : 'dim'}
+            size="sm"
+            muted={!canReroll}
+            onPress={() => {
+              if (!refreshBoard(true)) return;
+              toast.show({ variant: 'info', title: 'Board refreshed', subtitle: 'New offers posted' });
+            }}
+          />
+        </View>
+      </Panel>
 
-      {available.length === 0 && (
-        <Caption size={12} align="center" style={s.mt10}>No contracts match this filter</Caption>
+      {board.length === 0 && (
+        <Caption size={12} align="center" style={s.mt10}>
+          No offers posted — the board rotates shortly.
+        </Caption>
       )}
 
-      {available.map(def => {
-        const material    = DIFF_MATERIAL[def.difficulty] ?? 'slate';
-        const canAccept    = activeContracts.length < 3;
-        const needsUpfront = (def.upfrontCost ?? 0) > 0;
-        const canAfford    = !needsUpfront || (typeof money === 'number' ? money >= (def.upfrontCost ?? 0) : (money as any).gte?.(def.upfrontCost ?? 0) ?? false);
-        const hrs  = Math.round(def.durationMs / 3_600_000);
-        const mins = Math.round(def.durationMs / 60_000);
-        const timeStr = hrs >= 1 ? `${hrs}h` : `${mins}m`;
+      {board.map(offer => {
+        const material   = TIER_MATERIAL[offer.tier];
+        const shortfall  = offer.upfrontCost - money;
+        const canAfford  = shortfall <= 0;
+        const enabled    = !slotsFull && canAfford;
+        const mins       = Math.round(offer.durationMs / 60_000);
+        const termStr    = mins >= 60 ? `${Math.round(mins / 60)}h term` : `${mins}m term`;
 
         return (
-          <Panel key={def.id} padding={12}>
+          <Panel key={offer.id} padding={12}>
             <View style={s.row}>
-              <Slot3D size={40} material={material} icon={<EmojiIcon emoji={def.clientEmoji} size={19} color="#FFFFFF" fallback="user" />} />
+              <Slot3D size={40} material={material} icon={<EmojiIcon emoji={offer.clientEmoji} size={19} color="#FFFFFF" fallback="user" />} />
               <View style={s.shrink}>
-                <View style={s.titleRow}>
-                  <ValueSm size={13} numberOfLines={1}>{def.clientName}</ValueSm>
-                  <Chip label={def.difficulty} material={material} />
-                </View>
-                <Caption size={11} numberOfLines={1}>{def.name}</Caption>
+                <ValueSm size={13} numberOfLines={1}>{offer.title}</ValueSm>
+                <Caption size={11} numberOfLines={1}>{offer.clientName}</Caption>
               </View>
-              <Chip label={CONTRACT_TYPE_LABEL[def.contractType]} material="slate" />
+              <Chip label={CONTRACT_TIERS[offer.tier].label} material={material} />
             </View>
 
-            <Caption size={12} style={s.mt8}>{def.description}</Caption>
+            <Caption size={12} style={s.mt8}>{offer.brief}</Caption>
 
-            <View style={s.titleRow}>
-              <Chip label={getRequirementLabel(def)} material="slate" />
-              {!!def.requiresCategory && <Chip label={def.requiresCategory} material={CAT_MATERIAL[def.requiresCategory] ?? 'slate'} />}
-            </View>
-
-            {!!def.activeIncomeMult && (
-              <ValueSm size={11} ink="money" style={s.mt8}>
-                While active: +{Math.round((def.activeIncomeMult - 1) * 100)}% {def.activeIncomeCategory === 'all' || !def.activeIncomeCategory ? 'all income' : `${def.activeIncomeCategory} fleet income`}
-              </ValueSm>
-            )}
-
-            <View style={s.rewardFooter}>
-              <View style={s.rewardChips}>
-                <Chip label={timeStr} material="slate" />
-                <Chip label={`+${fmt(def.rewardCash)}`} material="gold" />
-                <Chip label={`+${def.rewardXP} XP`} material="blue" />
-                {needsUpfront && <Chip label={`Upfront ${fmt(def.upfrontCost!)}`} material="red" />}
+            <Well style={s.mt8} contentStyle={s.offerTerms}>
+              <RequirementLine offer={offer} />
+              <View style={s.termsRow}>
+                <Chip label={termStr} material="slate" />
+                <Chip label={`+${fmt(offer.rewardCash)}`} material="gold" />
+                <Chip label={`+${offer.rewardXP} XP`} material="blue" />
+                {offer.incomeBoost > 1 && (
+                  <Chip label={`+${Math.round((offer.incomeBoost - 1) * 100)}% income`} material="green" />
+                )}
+                {offer.upfrontCost > 0 && (
+                  <Chip label={`Advance ${fmt(offer.upfrontCost)}`} material="red" />
+                )}
               </View>
-              <Btn3D
-                label={!canAccept ? 'Full' : !canAfford ? `Need ${fmt((def.upfrontCost ?? 0) - money)}` : 'Accept'}
-                material={material}
-                size="sm"
-                muted={!canAccept || !canAfford}
-                haptic="success"
-                onPress={() => {
-                  if (!canAccept || !canAfford) return;
-                  const ok = accept(def.id);
-                  if (ok) toast.show({ variant: 'success', title: 'Contract accepted', subtitle: def.name });
-                  else    toast.show({ variant: 'error', title: 'Cannot accept', subtitle: activeContracts.length >= 3 ? 'All 3 slots used' : 'Not enough money' });
-                }}
-              />
-            </View>
+            </Well>
+
+            {/* Availability, never category — a grey button here has to mean
+                "you cannot press this", so the accent only appears when the
+                contract can actually be signed. */}
+            <Btn3D
+              label={slotsFull ? 'All Slots Signed' : !canAfford ? `Need ${fmt(shortfall)}` : 'Sign Contract'}
+              material={enabled ? 'green' : 'dim'}
+              size="sm"
+              fullWidth
+              muted={!enabled}
+              haptic="success"
+              style={s.mt8}
+              onPress={() => {
+                if (!enabled) return;
+                if (accept(offer.id)) {
+                  toast.show({ variant: 'success', title: 'Contract signed', subtitle: offer.title });
+                } else {
+                  toast.show({ variant: 'error', title: 'Could not sign', subtitle: 'Terms are no longer available' });
+                }
+              }}
+            />
           </Panel>
         );
       })}
+
+      <ConfirmDialog
+        visible={!!abandonTarget}
+        variant="warning"
+        title="Abandon Contract"
+        description={
+          abandonTarget
+            ? `Walk away from "${abandonTarget.title}"? Your standing streak resets to zero${
+                abandonTarget.upfrontCost > 0 ? ` and the ${fmt(abandonTarget.upfrontCost)} advance is not refunded` : ''
+              }.`
+            : ''
+        }
+        confirmLabel="Abandon"
+        onConfirm={() => {
+          if (abandonTarget) abandon(abandonTarget.id);
+          setAbandonTarget(null);
+          toast.show({ variant: 'warning', title: 'Contract abandoned', subtitle: 'Standing reset' });
+        }}
+        onCancel={() => setAbandonTarget(null)}
+      />
+
+      <Modal3D visible={ledgerOpen} onClose={() => setLedgerOpen(false)} title="Contract Ledger">
+        <ScrollView style={s.ledgerScroll} showsVerticalScrollIndicator={false}>
+          {results.map((r, i) => {
+            const o = OUTCOME_STYLE[r.outcome];
+            const Icon = Icons[o.icon];
+            return (
+              <Well key={`${r.id}-${i}`} style={s.mt8} contentStyle={s.ledgerRow}>
+                <Slot3D size={32} material={o.material} icon={<Icon size={15} color="#FFFFFF" />} />
+                <View style={s.shrink}>
+                  <ValueSm size={12} numberOfLines={1}>{r.title}</ValueSm>
+                  <Caption size={10} numberOfLines={1}>{o.verb} · {r.clientName}</Caption>
+                </View>
+                <ValueSm size={12} ink={o.ink}>
+                  {r.outcome === 'completed' ? `+${fmt(r.payout)}` : '—'}
+                </ValueSm>
+              </Well>
+            );
+          })}
+        </ScrollView>
+      </Modal3D>
+
       <View style={s.bottomPad} />
     </ScrollView>
   );
@@ -781,7 +1084,7 @@ function ContractsTab() {
 // VENTURES TAB
 // ────────────────────────────────────────────────────────────────────────────
 function VenturesTab() {
-  const money              = useGameStore(s => s.money);
+  const money              = useGameStore(s => s.money).toNumber();
   const activeVentures     = useGameStore(s => s.activeVentures);
   const totalVentureProfit = useGameStore(s => s.totalVentureProfit);
   const completedCount     = useGameStore(s => s.completedVentureCount);
@@ -864,7 +1167,7 @@ function VenturesTab() {
 
             <View style={s.mt8}>
               <Caption size={12}>
-                Return: <ValueSm size={12} ink="good">{fmtMult(def.minReturn)}</ValueSm> – <ValueSm size={12} ink="money">{fmtMult(def.maxReturn)}</ValueSm> on success
+                Return: <ValueSm size={12} ink="good">{fmtMult(def.minReturn)}</ValueSm> — <ValueSm size={12} ink="money">{fmtMult(def.maxReturn)}</ValueSm> on success
               </Caption>
             </View>
 
@@ -872,18 +1175,27 @@ function VenturesTab() {
               <>
                 <Well style={s.mt10} contentStyle={s.investRow}>
                   <T3D variant="value" size={14} ink="good">$</T3D>
-                  <TextInput
+                  <Input3D
                     style={s.input}
                     keyboardType="numeric"
                     placeholder={fmt(def.minInvest)}
-                    placeholderTextColor={inkOnDark.muted}
                     value={rawAmt}
-                    onChangeText={v => setAmounts(p => ({ ...p, [def.id]: v }))}
+                    onChangeText={(v: string) => setAmounts(p => ({ ...p, [def.id]: v }))}
                   />
-                  <Pressable onPress={() => setAmounts(p => ({ ...p, [def.id]: String(def.minInvest) }))} hitSlop={6}>
+                  <Pressable
+                    onPress={() => setAmounts(p => ({ ...p, [def.id]: String(def.minInvest) }))}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel="Set minimum investment"
+                  >
                     <ValueSm size={11} ink="money">MIN</ValueSm>
                   </Pressable>
-                  <Pressable onPress={() => setAmounts(p => ({ ...p, [def.id]: String(Math.min(def.maxInvest, money)) }))} hitSlop={6}>
+                  <Pressable
+                    onPress={() => setAmounts(p => ({ ...p, [def.id]: String(Math.min(def.maxInvest, money)) }))}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel="Set maximum investment"
+                  >
                     <ValueSm size={11} ink="money">MAX</ValueSm>
                   </Pressable>
                 </Well>
@@ -899,7 +1211,7 @@ function VenturesTab() {
                 />
               </>
             )}
-            <Caption size={11} style={s.mt8}>{fmt(def.minInvest)} – {fmt(def.maxInvest)}</Caption>
+            <Caption size={11} style={s.mt8}>{fmt(def.minInvest)} — {fmt(def.maxInvest)}</Caption>
           </Panel>
         );
       })}
@@ -927,12 +1239,13 @@ function HeatBar({ heat }: { heat: number }) {
 }
 
 function BlackMarketTab() {
-  const money                   = useGameStore(s => s.money);
+  const money                   = useGameStore(s => s.money).toNumber();
   const dirtyMoney              = useGameStore(s => s.dirtyMoney);
   const heat                    = useGameStore(s => s.heat);
   const streetCred              = useGameStore(s => s.streetCred);
   const influence                = useGameStore(s => s.influence);
   const contrabandInventory     = useGameStore(s => s.contrabandInventory);
+  const contrabandAvgCost       = useGameStore(s => s.contrabandAvgCost);
   const contrabandPrices        = useGameStore(s => s.contrabandPrices);
   const ownedTerritories         = useGameStore(s => s.ownedTerritories);
   const raidActive               = useGameStore(s => s.raidActive);
@@ -962,6 +1275,10 @@ function BlackMarketTab() {
 
   const getQty = (id: string) => quantities[id] ?? 1;
   const setQty = (id: string, n: number) => setQuantities(p => ({ ...p, [id]: Math.max(1, n) }));
+
+  // Territories narrow the fence's cut rather than inflating the sale price —
+  // see data/contrabandMarket.ts for why the old +40% multiplier printed money.
+  const spreadCut = territorySpreadReduction(ownedTerritories);
 
   const accessibleGoods = CONTRABAND_CATALOG.filter(c => streetCred >= c.minCred);
   const lockedGoods     = CONTRABAND_CATALOG.filter(c => streetCred < c.minCred);
@@ -1024,8 +1341,15 @@ function BlackMarketTab() {
             const sp      = contrabandPrices[def.id] ?? { price: def.basePrice, history: Array(12).fill(def.basePrice) };
             const held    = contrabandInventory[def.id] ?? 0;
             const qty     = getQty(def.id);
-            const buyCost = Math.ceil(sp.price * qty);
-            const sellRev = Math.ceil(sp.price * Math.min(qty, held));
+            // Two-sided quote. The old screen priced both directions off the
+            // same mid, which is what made an instant round trip free money.
+            const buyCost = cbBuyCost(sp.price, def.riskLevel, qty, spreadCut);
+            const sellQty = Math.min(qty, held);
+            const sellRev = cbSellRevenue(sp.price, def.riskLevel, sellQty, spreadCut);
+            const avgCost = contrabandAvgCost[def.id] ?? 0;
+            const posValue = cbSellRevenue(sp.price, def.riskLevel, held, spreadCut);
+            const posPnl = held > 0 ? realisedProfit(posValue, avgCost, held) : 0;
+            const spreadPct = effectiveHalfSpread(def.riskLevel, spreadCut) * 200;
             const canBuy  = typeof money === 'number' ? money >= buyCost : (money as any).gte?.(buyCost) ?? false;
             const canSell = held >= qty;
             const riskMat: MaterialName = def.riskLevel === 'low' ? 'green'
@@ -1038,24 +1362,54 @@ function BlackMarketTab() {
             return (
               <Panel key={def.id} padding={12}>
                 <View style={s.row}>
-                  <Slot3D size={42} material={material} icon={<EmojiIcon emoji={def.emoji} size={20} color="#FFFFFF" fallback="income" />} />
+                  <Slot3D size={42} material={material}
+                    icon={<Icon3D name={CONTRABAND_GLYPH[def.category] ?? 'store'} size={21} material={material} />} />
                   <View style={s.shrink}>
                     <View style={s.titleRow}>
                       <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{def.name}</Value>
                       <Chip label={def.riskLevel} material={riskMat} />
                     </View>
-                    <Caption size={11}>{def.description}</Caption>
+                    <Caption size={11} numberOfLines={2}>{def.description}</Caption>
                   </View>
                   <View style={s.alignEnd}>
-                    <MiniChart history={sp.history} size={16} />
+                    <MiniChart history={sp.history} width={46} height={18} />
                     <ValueSm size={13}>{fmt(sp.price)}</ValueSm>
                     <ValueSm size={10} ink={up ? 'good' : 'bad'}>{up ? '▲' : '▼'} {Math.abs(changePct).toFixed(1)}%</ValueSm>
                   </View>
                 </View>
 
+                {/*
+                  The two-sided quote, shown explicitly.
+                  A market where you buy at one price and sell at another has to
+                  SAY so, or the player buys 25 crates, sells them straight back,
+                  loses the spread and concludes the game cheated them.
+                */}
+                <Well contentStyle={s.wellPad} style={s.mt8}>
+                  <View style={s.rowBetween}>
+                    <Caption size={11}>Fence buys at</Caption>
+                    <ValueSm size={12} ink="bad">{fmt(cbSellRevenue(sp.price, def.riskLevel, 1, spreadCut))}</ValueSm>
+                  </View>
+                  <View style={[s.rowBetween, s.mt4]}>
+                    <Caption size={11}>You pay</Caption>
+                    <ValueSm size={12} ink="money">{fmt(cbBuyCost(sp.price, def.riskLevel, 1, spreadCut))}</ValueSm>
+                  </View>
+                  <View style={[s.rowBetween, s.mt4]}>
+                    <Caption size={11}>Spread{spreadCut > 0 ? ' (turf discount)' : ''}</Caption>
+                    <ValueSm size={12} ink={spreadCut > 0 ? 'good' : 'soft'}>{spreadPct.toFixed(1)}%</ValueSm>
+                  </View>
+                  {held > 0 && (
+                    <View style={[s.rowBetween, s.mt4]}>
+                      <Caption size={11}>{held} {def.unit} @ avg {fmt(avgCost)}</Caption>
+                      <ValueSm size={12} ink={posPnl >= 0 ? 'good' : 'bad'}>
+                        {posPnl >= 0 ? '+' : ''}{fmt(posPnl)}
+                      </ValueSm>
+                    </View>
+                  )}
+                </Well>
+
                 <View style={s.titleRow}>
-                  {held > 0 && <Chip label={`Held: ${held} ${def.unit}`} material={material} />}
-                  <Chip label={`+${def.heatPerUnit} heat/unit`} material="red" />
+                  <Chip label={`+${def.heatPerUnit} heat/buy`} material="red" />
+                  <Chip label={`+${(def.heatPerUnit * 0.5).toFixed(2)} heat/sale`} material="orange" />
                   <Chip label={`+${def.credPerSale} cred/sale`} material="gold" />
                 </View>
 
@@ -1069,11 +1423,12 @@ function BlackMarketTab() {
                 />
 
                 <View style={s.actionRow}>
-                  <Btn3D label={`Buy ×${qty}`} sublabel={fmt(buyCost)} material={material} size="sm" style={s.flex1}
-                    muted={!canBuy} haptic="success" onPress={() => buyContraband(def.id, qty)} />
+                  <Btn3D label={canBuy ? `Buy ×${qty}` : `Need ${fmt(buyCost - money)}`} sublabel={canBuy ? fmt(buyCost) : undefined}
+                    material={canBuy ? 'green' : 'dim'} size="sm" style={s.flex1}
+                    muted={!canBuy} disabled={!canBuy} haptic="success" onPress={() => buyContraband(def.id, qty)} />
                   {held > 0 && (
-                    <Btn3D label="Sell" sublabel={fmt(sellRev)} material="green" size="sm" style={s.flex1}
-                      muted={!canSell} haptic="success" onPress={() => sellContraband(def.id, Math.min(qty, held))} />
+                    <Btn3D label={`Sell ×${sellQty}`} sublabel={fmt(sellRev)} material="red" size="sm" style={s.flex1}
+                      muted={!canSell} haptic="success" onPress={() => sellContraband(def.id, sellQty)} />
                   )}
                   {held > qty && (
                     <Btn3D label="All" material="green" size="sm" haptic="success" onPress={() => sellContraband(def.id, held)} />
@@ -1089,7 +1444,7 @@ function BlackMarketTab() {
               {lockedGoods.map(def => (
                 <Panel key={def.id} padding={12} style={s.dim}>
                   <View style={s.row}>
-                    <Slot3D size={40} material="dim" locked icon={<EmojiIcon emoji={def.emoji} size={19} color="#FFFFFF" fallback="locked" />} />
+                    <Slot3D size={40} material="dim" locked icon={<Icon3D name={CONTRABAND_GLYPH[def.category] ?? 'store'} size={19} material="dim" />} />
                     <View style={s.shrink}>
                       <Value size={14}>{def.name}</Value>
                       <Caption size={11}>Requires {def.minCred} Street Cred</Caption>
@@ -1121,7 +1476,7 @@ function BlackMarketTab() {
             return (
               <Panel key={off.id} padding={12} style={locked && !bribed ? s.dim : undefined}>
                 <View style={s.row}>
-                  <Slot3D size={44} material={bribed ? 'green' : 'dim'} locked={locked} icon={<EmojiIcon emoji={off.emoji} size={21} color="#FFFFFF" fallback="user" />} />
+                  <Slot3D size={44} material={bribed ? 'green' : 'dim'} locked={locked} icon={<Icon3D name="legal" size={21} material={bribed ? 'green' : 'dim'} />} />
                   <View style={s.shrink}>
                     <View style={s.titleRow}>
                       <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{off.name}</Value>
@@ -1206,7 +1561,7 @@ function BlackMarketTab() {
 
       {/* ── DEALS ── */}
       {bmTab === 'deals' && (() => {
-        const rerollCost = Math.max(5_000, incomePerSecond() * 60) * Math.pow(2, bmRerollCount ?? 0);
+        const rerollCost = Math.max(5_000, incomePerSecond().toNumber() * 60) * Math.pow(2, bmRerollCount ?? 0);
         const heatBonus  = heat >= 60;
 
         return (
@@ -1294,7 +1649,7 @@ const QUICK_BID_MULTS = [1.05, 1.10, 1.25, 1.50] as const;
 const QUICK_BID_LABELS = ['+5%', '+10%', '+25%', '+50%'] as const;
 
 function AuctionTab() {
-  const money    = useGameStore(s => s.money);
+  const money    = useGameStore(s => s.money).toNumber();
   const auction  = useGameStore(s => s.activeAuction);
   const wonCount = useGameStore(s => s.auctionWonCount);
   const lastEnd  = useGameStore(s => s.lastAuctionEnd);
@@ -1416,11 +1771,10 @@ function AuctionTab() {
               </View>
 
               <Well style={s.mt10} contentStyle={s.investRow}>
-                <TextInput
+                <Input3D
                   style={s.input}
                   keyboardType="numeric"
                   placeholder={`Custom bid (min ${fmt(minBid)})`}
-                  placeholderTextColor={inkOnDark.muted}
                   value={bidInput}
                   onChangeText={setBidInput}
                 />
@@ -1671,6 +2025,13 @@ const s = StyleSheet.create({
 
   emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 6 },
 
+  // Contracts
+  reqRow:      { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  offerTerms:  { gap: 8, padding: 10 },
+  termsRow:    { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  ledgerScroll:{ maxHeight: 380 },
+  ledgerRow:   { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8 },
+
   // Stocks
   pulseRow:  { flexDirection: 'row', gap: 8 },
   pulseCell: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8 },
@@ -1678,7 +2039,7 @@ const s = StyleSheet.create({
   allocLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   allocLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   allocDot: { width: 6, height: 6, borderRadius: 3 },
-  sparkline: { flexDirection: 'row', alignItems: 'flex-end', gap: 1.5 },
+  wellPad: { paddingHorizontal: 10, paddingVertical: 8 },
   rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   rangeTrack: { flex: 1, height: 4, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.14)', justifyContent: 'center' },
   rangeDot: { position: 'absolute', width: 9, height: 9, borderRadius: 5, marginLeft: -5, borderWidth: 2, borderColor: '#0F1A2E' },

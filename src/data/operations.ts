@@ -13,6 +13,12 @@ export interface OperationDef {
   bustRepHit: number;      // rep deducted on bust (public scandal)
 }
 
+// Expected value = (1-riskPct)*(payoutMult-1) - riskPct*(1+bustPenaltyMult), as a
+// fraction of stake. The first 3 tiers are reliably profitable (a safe, steady
+// use of spare cash); shell_network is a genuine coin flip; everything past it
+// has real NEGATIVE expected value — a deliberate high-stakes gamble with an
+// escalating jackpot payoutMult, not "risk" that's secretly always worth taking.
+
 export const OPERATION_CATALOG: OperationDef[] = [
   {
     id: 'shadow_fund',
@@ -36,7 +42,7 @@ export const OPERATION_CATALOG: OperationDef[] = [
     description: 'Acquire non-public market signals for superior trading positioning.',
     cost: 5_000_000,
     durationSec: 180,
-    payoutMult: 2.5,
+    payoutMult: 2.0,
     riskPct: 0.18,
     bustPenaltyMult: 0.8,
     reputationHit: 3,
@@ -50,7 +56,7 @@ export const OPERATION_CATALOG: OperationDef[] = [
     description: 'Plant an operative inside a rival firm. Intercept their next contract.',
     cost: 20_000_000,
     durationSec: 360,
-    payoutMult: 3.0,
+    payoutMult: 1.9,
     riskPct: 0.22,
     bustPenaltyMult: 1.0,
     reputationHit: 5,
@@ -64,9 +70,9 @@ export const OPERATION_CATALOG: OperationDef[] = [
     description: 'Build a labyrinthine network of shell companies to shield assets.',
     cost: 100_000_000,
     durationSec: 600,
-    payoutMult: 3.2,
-    riskPct: 0.20,
-    bustPenaltyMult: 1.2,
+    payoutMult: 1.8,
+    riskPct: 0.26,
+    bustPenaltyMult: 1.3,
     reputationHit: 6,
     bustRepHit: 22,
   },
@@ -78,9 +84,9 @@ export const OPERATION_CATALOG: OperationDef[] = [
     description: 'Aggressively acquire a competitor below market value using pressure tactics.',
     cost: 500_000_000,
     durationSec: 900,
-    payoutMult: 3.5,
-    riskPct: 0.28,
-    bustPenaltyMult: 1.5,
+    payoutMult: 1.8,
+    riskPct: 0.30,
+    bustPenaltyMult: 1.6,
     reputationHit: 8,
     bustRepHit: 25,
   },
@@ -92,9 +98,9 @@ export const OPERATION_CATALOG: OperationDef[] = [
     description: 'Lobby key officials for favorable rules that create a permanent moat.',
     cost: 2_000_000_000,
     durationSec: 1_200,
-    payoutMult: 4.0,
-    riskPct: 0.32,
-    bustPenaltyMult: 2.0,
+    payoutMult: 2.0,
+    riskPct: 0.35,
+    bustPenaltyMult: 1.9,
     reputationHit: 10,
     bustRepHit: 30,
   },
@@ -106,9 +112,9 @@ export const OPERATION_CATALOG: OperationDef[] = [
     description: 'Coordinate massive buy/sell pressure to move entire sectors in your favour.',
     cost: 10_000_000_000,
     durationSec: 1_800,
-    payoutMult: 5.0,
-    riskPct: 0.38,
-    bustPenaltyMult: 2.5,
+    payoutMult: 2.5,
+    riskPct: 0.40,
+    bustPenaltyMult: 2.2,
     reputationHit: 12,
     bustRepHit: 35,
   },
@@ -120,9 +126,9 @@ export const OPERATION_CATALOG: OperationDef[] = [
     description: 'A fully untraceable corporate entity generating shadow revenue at scale.',
     cost: 50_000_000_000,
     durationSec: 3_600,
-    payoutMult: 6.0,
+    payoutMult: 3.0,
     riskPct: 0.45,
-    bustPenaltyMult: 3.0,
+    bustPenaltyMult: 2.5,
     reputationHit: 15,
     bustRepHit: 40,
   },

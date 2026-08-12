@@ -45,13 +45,18 @@ export const CHALLENGE_POOL: ChallengeDef[] = [
   { id: 'ch_upgrade_5',   title: 'Power Upgrade',    description: 'Upgrade properties 5 times',  emoji: '🔧', type: 'upgrade_property',  target: 5,            rewardCash: 12_000,       rewardXP: 140, difficulty: 'medium' },
 
   // ── Hard ─────────────────────────────────────────────────────────────────────
-  { id: 'ch_earn_10m',    title: 'Tycoon Grind',     description: 'Earn $10M today',             emoji: '🏆', type: 'earn_cash',         target: 10_000_000,   rewardCash: 1_500_000,    rewardXP: 400, difficulty: 'hard'   },
-  { id: 'ch_earn_100m',   title: 'Billionaire Push', description: 'Earn $100M today',            emoji: '👑', type: 'earn_cash',         target: 100_000_000,  rewardCash: 12_000_000,   rewardXP: 700, difficulty: 'hard'   },
+  // Reward rates brought down to ~4% of target, matching ALL_GOALS' one-time
+  // epic-tier rate — these are repeatable every single day, so paying out a
+  // much HIGHER percentage than a one-time milestone (the old 12-15%) meant a
+  // player farming them daily would out-earn the game's rarest goals within
+  // weeks, making the whole economy pointless.
+  { id: 'ch_earn_10m',    title: 'Tycoon Grind',     description: 'Earn $10M today',             emoji: '🏆', type: 'earn_cash',         target: 10_000_000,   rewardCash: 400_000,      rewardXP: 400, difficulty: 'hard'   },
+  { id: 'ch_earn_100m',   title: 'Billionaire Push', description: 'Earn $100M today',            emoji: '👑', type: 'earn_cash',         target: 100_000_000,  rewardCash: 4_000_000,    rewardXP: 700, difficulty: 'hard'   },
   { id: 'ch_buy_25',      title: 'Mass Developer',   description: 'Buy 25 properties today',     emoji: '🌆', type: 'buy_properties',    target: 25,           rewardCash: 150_000,      rewardXP: 350, difficulty: 'hard'   },
   { id: 'ch_ips_100k',    title: 'Money River',      description: 'Reach $100K/sec income',      emoji: '🌊', type: 'reach_ips',         target: 100_000,      rewardCash: 3_000_000,    rewardXP: 500, difficulty: 'hard'   },
   { id: 'ch_contract_3',  title: 'Contract King',    description: 'Complete 3 contracts today',  emoji: '📝', type: 'complete_contract', target: 3,            rewardCash: 600_000,      rewardXP: 450, difficulty: 'hard'   },
-  { id: 'ch_nw_10m',      title: 'Wealth Builder',   description: 'Reach $10M net worth',        emoji: '💎', type: 'reach_networth',    target: 10_000_000,   rewardCash: 900_000,      rewardXP: 400, difficulty: 'hard'   },
-  { id: 'ch_nw_1b',       title: 'Billion Club',     description: 'Reach $1B net worth',         emoji: '🌟', type: 'reach_networth',    target: 1_000_000_000,rewardCash: 60_000_000,   rewardXP: 800, difficulty: 'hard'   },
+  { id: 'ch_nw_10m',      title: 'Wealth Builder',   description: 'Reach $10M net worth',        emoji: '💎', type: 'reach_networth',    target: 10_000_000,   rewardCash: 400_000,      rewardXP: 400, difficulty: 'hard'   },
+  { id: 'ch_nw_1b',       title: 'Billion Club',     description: 'Reach $1B net worth',         emoji: '🌟', type: 'reach_networth',    target: 1_000_000_000,rewardCash: 40_000_000,   rewardXP: 800, difficulty: 'hard'   },
 ];
 
 // Seeded pseudo-random using date string — same 3 challenges all day
@@ -68,11 +73,31 @@ export function getTodaySeed(): number {
   return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 }
 
-export function generateDailyChallenges(): ChallengeDef[] {
+/**
+ * `reach_ips`/`reach_networth` are absolute milestones ("have X at any
+ * point"), not same-day deltas — correct for a player who hasn't hit them
+ * yet, but for anyone who's already past the target it's a free challenge
+ * requiring zero action that day. Filtering those out once already-exceeded
+ * keeps the "absolute milestone" design intent while closing that loophole.
+ */
+function isEligible(c: ChallengeDef, current?: { ips: number; netWorth: number }): boolean {
+  if (!current) return true;
+  if (c.type === 'reach_ips')       return current.ips < c.target;
+  if (c.type === 'reach_networth')  return current.netWorth < c.target;
+  return true;
+}
+
+export function generateDailyChallenges(current?: { ips: number; netWorth: number }): ChallengeDef[] {
   const rand = seededRand(getTodaySeed());
-  const easy   = CHALLENGE_POOL.filter(c => c.difficulty === 'easy');
-  const medium = CHALLENGE_POOL.filter(c => c.difficulty === 'medium');
-  const hard   = CHALLENGE_POOL.filter(c => c.difficulty === 'hard');
+  const byDifficulty = (d: ChallengeDef['difficulty']) => {
+    const eligible = CHALLENGE_POOL.filter(c => c.difficulty === d && isEligible(c, current));
+    // Fall back to the full bracket if every entry happens to be ineligible
+    // (e.g. a player who's cleared every absolute milestone in this bracket).
+    return eligible.length > 0 ? eligible : CHALLENGE_POOL.filter(c => c.difficulty === d);
+  };
+  const easy   = byDifficulty('easy');
+  const medium = byDifficulty('medium');
+  const hard   = byDifficulty('hard');
   const pick = <T>(arr: T[]) => arr[Math.floor(rand() * arr.length)];
   return [pick(easy), pick(medium), pick(hard)];
 }

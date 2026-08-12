@@ -5,22 +5,32 @@
  * NOT for game events (use EventModal) or info display (use AppBottomSheet).
  *
  * Anatomy: title · description · [Cancel] [Confirm] buttons
- * Variant 'danger' = red confirm button.
- * Variant 'warning' = amber confirm button.
+ * Variant 'danger' = red confirm button. 'warning' = orange confirm button.
+ *
+ * Built on `Modal3D`, same as every other dialog in the app (DailyBonusModal,
+ * OfflineEarningsModal, ProfileModal's sub-dialogs). This used to be a bespoke
+ * `Modal` with a hand-rolled cream (`#FFF5E4`) card and a separate flat-color
+ * header bar — the only dialog in the app not on the skin v1 3D system, which
+ * is why it read as visually foreign next to everything around it.
+ *
+ * It also had a real layout bug: each button sat in a `flex:1` wrapper, but
+ * neither button was told `fullWidth`, so Btn3D defaulted to sizing itself to
+ * its own label (`alignSelf: 'flex-start'`) instead of stretching to fill
+ * that wrapper. A short label like "Cancel" happened to fit; a longer one
+ * like "Reset Everything" rendered at its full intrinsic width regardless of
+ * the space available and spilled off the card — and off the screen. `Btn3D`
+ * with `fullWidth` truncates gracefully instead (see ArmyScreen's "Abort
+ * upgrade — no refund" for an existing long label that already does this).
+ *
+ * Same exported props as before — every call site (Settings, Profile,
+ * Finance, Transportation) needed zero changes.
  */
-import React, { useEffect, useRef } from 'react';
-import {
-  Modal, View, Text, StyleSheet, Animated, Pressable,
-} from 'react-native';
+import React, { useEffect } from 'react';
+import { View, StyleSheet } from 'react-native';
 import { Icons } from '../../theme/icons';
-import {
-  bg, border, text, typography, radius, space, semantic,
-} from '../../theme/tokens';
-import { duration, spring } from '../../theme/motion';
 import { haptics } from '../../theme/haptics';
-import { GameButton } from './GameButton';
-
-const BACKDROP_OPACITY = 0.72;
+import { Modal3D, Slot3D, Btn3D, Body } from '../ui3d';
+import type { MaterialName } from '../../theme/skin';
 
 interface ConfirmDialogProps {
   visible: boolean;
@@ -33,6 +43,11 @@ interface ConfirmDialogProps {
   variant?: 'danger' | 'warning';
 }
 
+const VARIANT_MATERIAL: Record<'danger' | 'warning', MaterialName> = {
+  danger: 'red',
+  warning: 'orange',
+};
+
 export function ConfirmDialog({
   visible, onConfirm, onCancel,
   title, description,
@@ -40,147 +55,40 @@ export function ConfirmDialog({
   cancelLabel  = 'Cancel',
   variant = 'danger',
 }: ConfirmDialogProps) {
-  const scale    = useRef(new Animated.Value(0.88)).current;
-  const opacity  = useRef(new Animated.Value(0)).current;
-  const backdrop = useRef(new Animated.Value(0)).current;
-
   useEffect(() => {
-    if (visible) {
-      haptics.warning();
-      Animated.parallel([
-        Animated.spring(scale, {
-          toValue: 1, useNativeDriver: true,
-          damping: spring.snappy.damping, stiffness: spring.snappy.stiffness,
-        }),
-        Animated.timing(opacity, {
-          toValue: 1, duration: duration.fast, useNativeDriver: true,
-        }),
-        Animated.timing(backdrop, {
-          toValue: BACKDROP_OPACITY, duration: duration.base, useNativeDriver: true,
-        }),
-      ]).start();
-    } else {
-      scale.setValue(0.88);
-      opacity.setValue(0);
-      backdrop.setValue(0);
-    }
+    if (visible) haptics.warning();
   }, [visible]);
 
-  const accentColor = variant === 'danger' ? semantic.negative : semantic.warning;
+  const material = VARIANT_MATERIAL[variant];
   const IconComp = variant === 'danger' ? Icons.error : Icons.warning;
 
   return (
-    <Modal
+    <Modal3D
       visible={visible}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={onCancel}
+      onClose={onCancel}
+      title={title}
+      headerTone={material}
+      tone="steel"
+      maxWidth={360}
+      footer={
+        <View style={s.actions}>
+          <Btn3D label={cancelLabel} material="slate" fullWidth onPress={onCancel} style={s.flex1} />
+          <Btn3D label={confirmLabel} material={material} fullWidth onPress={onConfirm} style={s.flex1} />
+        </View>
+      }
     >
-      <Pressable style={StyleSheet.absoluteFill} onPress={onCancel}>
-        <Animated.View style={[s.backdrop, { opacity: backdrop }]} />
-      </Pressable>
-
-      <View style={s.center} pointerEvents="box-none">
-        <Animated.View style={[s.card, { transform: [{ scale }], opacity }]}>
-          {/* Top accent header */}
-          <View style={[s.accentHeader, { backgroundColor: accentColor }]}>
-            <Text style={s.headerTitle}>{title}</Text>
-          </View>
-
-          {/* Content */}
-          <View style={s.content}>
-            <View style={[s.iconWrap, { backgroundColor: accentColor + '18' }]}>
-              <IconComp size={32} color={accentColor} />
-            </View>
-
-            <Text style={s.description}>{description}</Text>
-
-            {/* Buttons */}
-            <View style={s.actions}>
-              <View style={{ flex: 1 }}>
-                <GameButton
-                  label={cancelLabel}
-                  color="gray"
-                  onPress={onCancel}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <GameButton
-                  label={confirmLabel}
-                  color={variant === 'danger' ? 'red' : 'red'}
-                  onPress={onConfirm}
-                />
-              </View>
-            </View>
-          </View>
-        </Animated.View>
+      <View style={s.iconWrap}>
+        <Slot3D size={56} material={material} icon={<IconComp size={26} color="#FFFFFF" />} />
       </View>
-    </Modal>
+      <Body align="center" size={14}>{description}</Body>
+    </Modal3D>
   );
 }
 
 const s = StyleSheet.create({
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#000',
-  },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: space.xl,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 320,
-    backgroundColor: '#FFF5E4',
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: '#1E293B',
-    borderBottomWidth: 4,
-    borderBottomColor: '#1E293B',
-    overflow: 'hidden',
-  },
-  accentHeader: {
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderBottomWidth: 3,
-    borderBottomColor: '#1E293B',
-    alignItems: 'center',
-  },
-  headerTitle: {
-    fontFamily: 'Nunito_900Black',
-    fontSize: 16,
-    color: '#FFFFFF',
-    textTransform: 'uppercase',
-    textShadowColor: 'rgba(0,0,0,0.2)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
-  },
-  content: {
-    padding: space.base,
-    alignItems: 'center',
-  },
-  iconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: space.sm,
-  },
-  description: {
-    fontFamily: 'Nunito_600SemiBold',
-    fontSize: 14,
-    color: '#475569',
-    textAlign: 'center',
-    marginBottom: space.lg,
-    lineHeight: 20,
-  },
-  actions: {
-    flexDirection: 'row',
-    alignSelf: 'stretch',
-    gap: space.sm,
-  },
+  iconWrap: { alignItems: 'center', paddingVertical: 4 },
+  actions: { flexDirection: 'row', gap: 10 },
+  flex1: { flex: 1 },
 });
+
+export default ConfirmDialog;

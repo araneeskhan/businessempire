@@ -110,7 +110,7 @@ export function Modal3D({
       <View style={s.root}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: canvas.scrim }, scrimStyle]}>
           {canDismissBackdrop && (
-            <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+            <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
           )}
         </Animated.View>
 

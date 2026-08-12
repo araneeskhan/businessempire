@@ -109,6 +109,7 @@ function Chip3DBase({
             radius={medalSize / 2}
             depth={2}
             stroke={2}
+            grow={false}
             style={cast.sm}
             contentStyle={[s.medalContent, { width: medalSize - 4, height: medalSize - 4 }]}
           >

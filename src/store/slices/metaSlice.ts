@@ -1,0 +1,194 @@
+import type { StateCreator } from 'zustand';
+import { Decimal, D } from '../../lib/num';
+import {
+  PROPERTY_CATALOG, PREMIUM_MEGA_TIERS, PREMIUM_HIGH_TIERS, getMaintenanceRate, getMilestoneMultiplier,
+  type PropertyTier, type OwnedProperty,
+} from '../../data/properties';
+import {
+  incomePerSecond as _computeIncomePerSecondCached,
+  stockPortfolioValue as _computeStockPortfolioValueCached,
+  netWorth as _computeNetWorthCached,
+  netWorthParts as _computeNetWorthPartsCached,
+  type NetWorthParts,
+} from '../derived';
+import type { GameState } from '../types';
+
+export interface MetaSlice {
+  saveVersion: number;
+  analyticsConsent: boolean;
+  musicEnabled: boolean;
+  sfxEnabled: boolean;
+  hapticsEnabled: boolean;
+  reducedMotion: boolean;
+  tutorialStep: number;
+  notificationsEnabled: boolean;
+  money: Decimal;
+  totalEarned: Decimal;
+  lastTickTime: number;
+  xp: number;
+  _hasHydrated: boolean;
+  offlineEarnings: number | null;
+  offlineSeconds: number | null;
+  gameStartTime: number;
+  empireNamee: string;
+  avatarId: string;
+  playerBio: string;
+  netWorthHistory: { t: number; v: number }[];
+  lastNetWorthSnap: number;
+  transactions: { id: string; type: string; label: string; amount: number; t: number }[];
+  /**
+   * Notification id → the timestamp it becomes visible again.
+   *
+   * Persisted so a snooze survives a restart, and a MAP rather than a Set
+   * because dismissing is not muting: see `SNOOZE_MS` in data/notifications.ts
+   * for why a still-true critical condition has to come back.
+   */
+  notifSnoozes: Record<string, number>;
+
+  incomePerSecond: () => Decimal;
+  stockPortfolioValue: () => number;
+  netWorth: () => number;
+  /** netWorth() split into named asset buckets — never re-derive these by subtraction. */
+  netWorthParts: () => NetWorthParts;
+  canAfford: (cost: number) => boolean;
+  maintenanceCostPerSecond: () => number;
+  tick: () => void;
+  addMoney: (amount: number) => void;
+  setEmpireNamee: (name: string) => void;
+  setAvatarId: (id: string) => void;
+  setPlayerBio: (bio: string) => void;
+  dismissOfflineEarnings: () => void;
+  snoozeNotification: (id: string, until: number) => void;
+  setNotifSnoozes: (next: Record<string, number>) => void;
+  setHasHydrated: (v: boolean) => void;
+  setAnalyticsConsent: (v: boolean) => void;
+  setMusicEnabled: (v: boolean) => void;
+  setSfxEnabled: (v: boolean) => void;
+  setHapticsEnabled: (v: boolean) => void;
+  setReducedMotion: (v: boolean) => void;
+  advanceTutorial: () => void;
+  resetTutorial: () => void;
+  setNotificationsEnabled: (v: boolean) => void;
+  _logTx: (type: string, label: string, amount: number) => void;
+}
+
+export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set, get) => ({
+  saveVersion: 0, // overwritten by gameStore.ts's SAVE_VERSION at store-creation time
+  analyticsConsent: true,
+  musicEnabled:    true,
+  sfxEnabled:      true,
+  hapticsEnabled:  true,
+  reducedMotion:   false,
+  tutorialStep:    0,
+  notificationsEnabled: true,
+  money: D(500),
+  totalEarned: D(500),
+  lastTickTime: Date.now(),
+  xp: 0,
+  _hasHydrated: false,
+  offlineEarnings: null,
+  offlineSeconds: null,
+
+  gameStartTime: Date.now(),
+  empireNamee: '',
+  avatarId: 'don',
+  playerBio: '',
+
+  netWorthHistory: [],
+  lastNetWorthSnap: 0,
+
+  transactions: [],
+  notifSnoozes: {},
+
+  incomePerSecond: () => _computeIncomePerSecondCached(get()),
+
+  stockPortfolioValue: () => _computeStockPortfolioValueCached(get()),
+
+  netWorth: () => _computeNetWorthCached(get()),
+
+  netWorthParts: () => _computeNetWorthPartsCached(get()),
+
+  canAfford: (cost) => get().money.gte(cost),
+
+  maintenanceCostPerSecond: () => {
+    const { ownedProperties } = get();
+    let total = 0;
+    for (const [id, owned] of Object.entries(ownedProperties) as [string, OwnedProperty][]) {
+      const def = PROPERTY_CATALOG.find(p => p.id === id);
+      if (!def) continue;
+      const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.06 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.08 : 1.4;
+      const upgradeMultiplier = Math.pow(upgBase, owned.upgradeLevel);
+      const managerBonus = owned.hasManager ? 2 : 1;
+      const rawMilestone = getMilestoneMultiplier(owned.count);
+      const milestoneCap = PREMIUM_MEGA_TIERS.has(def.tier) ? 2 : PREMIUM_HIGH_TIERS.has(def.tier) ? 4 : Infinity;
+      const milestoneBonus = Math.min(rawMilestone, milestoneCap);
+      const grossIncome = def.baseIncome * owned.count * upgradeMultiplier * managerBonus * milestoneBonus;
+      const rate = getMaintenanceRate(def.tier as PropertyTier, owned.count);
+      total += grossIncome * rate;
+    }
+    return total;
+  },
+
+  tick: () => {
+    const now = Date.now();
+    const { lastTickTime, incomePerSecond, drawnCard, lastNetWorthSnap, netWorthHistory, wantedLevel, bustUntil } = get();
+    // Cap foreground-tick delta at 5s — anything larger belongs to offline earnings
+    const elapsedMs  = Math.min(now - lastTickTime, 5_000);
+    const elapsed    = elapsedMs / 1000;
+    const earned     = incomePerSecond().toNumber() * elapsed;
+    // Accumulate actual elapsed ms as active seconds (not a fixed integer per tick)
+    const activeIncrement = drawnCard ? 0 : elapsed;
+
+    // Wanted-level police pressure: active drain per second while not in custody.
+    // Star 1-2 = $50/s, star 3-4 = $300/s, star 5 = $1 500/s (bodyguard bribes, safe houses, etc.)
+    const wantedDrainRate = bustUntil > now ? 0
+      : wantedLevel >= 5 ? 1_500
+      : wantedLevel >= 3 ? 300
+      : wantedLevel >= 1 ? 50
+      : 0;
+    const wantedDrain = wantedDrainRate * elapsed;
+
+    // Net worth snapshot every 5 min (max 288 entries = 24h)
+    const snapInterval = 5 * 60 * 1000;
+    let nwUpdates: Partial<GameState> = {};
+    if (now - lastNetWorthSnap >= snapInterval) {
+      const nw = get().netWorth();
+      const newHistory = [...netWorthHistory, { t: now, v: nw }].slice(-288);
+      nwUpdates = { netWorthHistory: newHistory, lastNetWorthSnap: now };
+    }
+
+    set(s => ({
+      money:              Decimal.max(D(0), s.money.add(earned).subtract(wantedDrain)),
+      totalEarned:        s.totalEarned.add(earned),
+      lastTickTime:       now,
+      powerCardActiveSec: s.powerCardActiveSec + activeIncrement,
+      ...nwUpdates,
+    }));
+  },
+
+  addMoney: (amount) => set(s => ({ money: s.money.add(amount), totalEarned: s.totalEarned.add(amount) })),
+  setEmpireNamee: (name: string) => set({ empireNamee: name }),
+  setAvatarId: (id: string) => set({ avatarId: id }),
+  setPlayerBio: (bio: string) => set({ playerBio: bio }),
+
+  dismissOfflineEarnings: () => set({ offlineEarnings: null, offlineSeconds: null }),
+
+  snoozeNotification: (id: string, until: number) =>
+    set((s: GameState) => ({ notifSnoozes: { ...s.notifSnoozes, [id]: until } })),
+  setNotifSnoozes: (next: Record<string, number>) => set({ notifSnoozes: next }),
+
+  setHasHydrated: (v) => set({ _hasHydrated: v }),
+  setAnalyticsConsent: (v: boolean) => set({ analyticsConsent: v }),
+  setMusicEnabled:    (v: boolean) => set({ musicEnabled: v }),
+  setSfxEnabled:      (v: boolean) => set({ sfxEnabled: v }),
+  setHapticsEnabled:  (v: boolean) => set({ hapticsEnabled: v }),
+  setReducedMotion:   (v: boolean) => set({ reducedMotion: v }),
+  advanceTutorial: () => set((s: GameState) => ({ tutorialStep: s.tutorialStep + 1 })),
+  resetTutorial:   () => set({ tutorialStep: 0 }),
+  setNotificationsEnabled: (v: boolean) => set({ notificationsEnabled: v }),
+
+  _logTx: (type, label, amount) => {
+    const tx = { id: `${Date.now()}_${Math.random()}`, type, label, amount, t: Date.now() };
+    set(s => ({ transactions: [tx, ...s.transactions].slice(0, 50) }));
+  },
+});

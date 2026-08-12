@@ -2,5 +2,13 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true
-  }
+  },
+  "exclude": [
+    "node_modules",
+    ".claude",
+    // Deno edge functions — they use remote URL imports and the `Deno` global,
+    // neither of which resolve under the React Native compiler options. They
+    // are deployed and type-checked by the Supabase CLI, not by this project.
+    "supabase/functions"
+  ]
 }

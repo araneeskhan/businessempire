@@ -251,59 +251,44 @@ export const CRAFTED_ITEMS: CraftedItem[] = [
   },
 ];
 
-// Consumables (buyable items for energy / stat boosts)
+// Consumables (buyable items for stat boosts)
 export interface ConsumableDef {
   id: string;
   name: string;
   emoji: string;
   description: string;
   cost: number;
-  energyRestore: number;
   statBoost?: { stat: 'strength' | 'iq' | 'agility' | 'charisma'; amount: number; durationMin: number };
 }
 
+// Energy cannot be bought — it regenerates on its own clock (see crimeSlice's
+// tickCrime) and is the game's real throttle on how often crimes can be run.
+// Coffee and Energy Drink used to sell instant energy refills for cash, which
+// let money bypass that throttle entirely; removed rather than zeroed out, so
+// there's no dead "restores 0 energy" item sitting in the shop.
 export const CONSUMABLES: ConsumableDef[] = [
-  {
-    id: 'coffee',
-    name: 'Black Coffee',
-    emoji: '☕',
-    description: 'Keeps you sharp. No energy restore — patience is the only refill.',
-    cost: 75_000,
-    energyRestore: 0,
-  },
-  {
-    id: 'energy_drink',
-    name: 'Energy Drink',
-    emoji: '🥤',
-    description: 'Boosts focus. No energy restore.',
-    cost: 250_000,
-    energyRestore: 0,
-  },
   {
     id: 'adrenaline_shot',
     name: 'Adrenaline Shot',
     emoji: '💉',
-    description: '+3 to all stats for 30 min. Street price. No energy restore.',
+    description: '+3 to all stats for 30 min. Street price.',
     cost: 2_000_000,
-    energyRestore: 0,
     statBoost: { stat: 'strength', amount: 3, durationMin: 30 },
   },
   {
     id: 'nootropics',
     name: 'Nootropics',
     emoji: '🧠',
-    description: '+4 IQ for 1 hour. Lab-grade, black market. No energy restore.',
+    description: '+4 IQ for 1 hour. Lab-grade, black market.',
     cost: 1_000_000,
-    energyRestore: 0,
     statBoost: { stat: 'iq', amount: 4, durationMin: 60 },
   },
   {
     id: 'pre_workout',
     name: 'Pre-Workout',
     emoji: '💪',
-    description: '+4 Strength for 45 min. Military grade. No energy restore.',
+    description: '+4 Strength for 45 min. Military grade.',
     cost: 750_000,
-    energyRestore: 0,
     statBoost: { stat: 'strength', amount: 4, durationMin: 45 },
   },
 ];

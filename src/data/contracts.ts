@@ -1,573 +1,532 @@
-export type FleetCategory = 'road' | 'rail' | 'sea' | 'air';
+import { formatMoney } from '../utils/formatMoney';
 
-export interface ContractDef {
+// ─────────────────────────────────────────────────────────────────────────────
+// CONTRACTS — a rotating board of client jobs scaled to the player.
+//
+// This module is PURE and store-free (no zustand, no Date.now(), RNG injected),
+// for the same reason `combat.ts` is: the interesting logic here is arithmetic
+// that tsc cannot check, so it has to be unit-testable in isolation.
+//
+// ── Why this replaces the old fixed catalogue ────────────────────────────────
+// The previous design was a hand-authored list of 25 one-shot contracts with
+// FIXED requirements ("own 25 fleet units", "reach $100M net worth"), measured
+// against your ABSOLUTE current stats. Three things fell out of that, all bad:
+//
+//   1. A contract you already satisfied completed on the very next tick. Most
+//      of the board was free money for pressing Accept — no commitment, no
+//      risk, no gameplay. The countdown timer was decoration.
+//   2. Requirements did not scale, so every contract was either impossible or
+//      already-done depending on when you looked. There was no middle.
+//   3. The catalogue drained. 25 one-shot entries, and the tab went permanently
+//      empty for the rest of the run.
+//
+// The fix is structural, not a rebalance:
+//
+//   · EVERY requirement is a DELTA measured from the moment you accept. A
+//     contract is a commitment to DO something during its term, never a check
+//     that you already did it.
+//   · Targets are generated from YOUR OWN current rate, so a contract is always
+//     demanding-but-possible whether you make $10/s or $10B/s.
+//   · Rewards are paid in MINUTES OF YOUR INCOME (the same idiom CEO events
+//     use), so payout can never drift out of scale with the economy.
+//   · The board REFRESHES on a timer instead of draining, so contracts are a
+//     permanent loop rather than a finite checklist.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type ContractTier = 'bronze' | 'silver' | 'gold' | 'platinum';
+
+/**
+ * What a contract asks you to produce during its term.
+ *
+ * Every one of these is CUMULATIVE and monotonic-ish, so "progress" is simply
+ * `read(now) - read(at acceptance)`. Nothing here is a snapshot test.
+ */
+export type ContractMetric =
+  | 'earn'          // clean money earned
+  | 'transportEarn' // revenue booked by the fleet
+  | 'incomeGrowth'  // $/s ADDED to your income rate
+  | 'buyProperties' // property units purchased
+  | 'buyFleet'      // fleet units purchased
+  | 'openRoutes'    // transport routes brought online
+  | 'stockProfit';  // realised trading profit
+
+/**
+ * Everything the generator and the progress check need to know about a player.
+ *
+ * Deliberately a flat bag of numbers rather than `GameState` — that is what
+ * keeps this module store-free and testable with a literal.
+ */
+export interface ContractMetrics {
+  totalEarned: number;
+  transportEarned: number;
+  incomePerSec: number;
+  transportIncomePerSec: number;
+  propertyUnits: number;
+  fleetUnits: number;
+  routeCount: number;
+  stockProfit: number;
+  stockValue: number;
+}
+
+export const EMPTY_METRICS: ContractMetrics = {
+  totalEarned: 0, transportEarned: 0, incomePerSec: 0, transportIncomePerSec: 0,
+  propertyUnits: 0, fleetUnits: 0, routeCount: 0, stockProfit: 0, stockValue: 0,
+};
+
+// ─── Tiers ───────────────────────────────────────────────────────────────────
+
+export interface ContractTierDef {
+  id: ContractTier;
+  label: string;
+  durationMs: number;
+  /**
+   * Target as a fraction of what you'd produce over the term at your CURRENT
+   * rate. Below 1.0 an idle player finishes comfortably; above 1.0 they have to
+   * actually grow during the term. That crossover between silver and gold is
+   * the whole difficulty curve.
+   */
+  demand: number;
+  /** Reward, expressed in minutes of your current income. */
+  payMinutes: number;
+  /** Floor on the reward, so contracts still mean something at $0/s. */
+  minPay: number;
+  xp: number;
+  /** Multiplier on ALL income while the contract is running. */
+  incomeBoost: number;
+  /** Fraction of your holdings a "buy N things" contract asks for. */
+  growthPct: number;
+  /** Absolute floor for count-based targets. */
+  countFloor: number;
+}
+
+export const CONTRACT_TIERS: Record<ContractTier, ContractTierDef> = {
+  bronze: {
+    id: 'bronze', label: 'Bronze',
+    durationMs: 10 * 60_000, demand: 0.60,
+    payMinutes: 5, minPay: 250, xp: 60,
+    incomeBoost: 1.05, growthPct: 0.03, countFloor: 1,
+  },
+  silver: {
+    id: 'silver', label: 'Silver',
+    durationMs: 30 * 60_000, demand: 0.85,
+    payMinutes: 20, minPay: 2_500, xp: 250,
+    incomeBoost: 1.10, growthPct: 0.06, countFloor: 2,
+  },
+  gold: {
+    id: 'gold', label: 'Gold',
+    durationMs: 60 * 60_000, demand: 1.05,
+    payMinutes: 50, minPay: 25_000, xp: 800,
+    incomeBoost: 1.16, growthPct: 0.10, countFloor: 4,
+  },
+  platinum: {
+    id: 'platinum', label: 'Platinum',
+    durationMs: 120 * 60_000, demand: 1.30,
+    payMinutes: 140, minPay: 250_000, xp: 2_400,
+    incomeBoost: 1.25, growthPct: 0.16, countFloor: 8,
+  },
+};
+
+export const TIER_ORDER: ContractTier[] = ['bronze', 'silver', 'gold', 'platinum'];
+
+// ─── Metric presentation ─────────────────────────────────────────────────────
+
+/**
+ * `unit` is load-bearing, not cosmetic: the old UI ran every progress value
+ * through the money formatter, so "activate 6 routes" rendered as "$3 / $6".
+ */
+export const METRIC_INFO: Record<ContractMetric, {
+  unit: 'money' | 'count' | 'rate';
+  /** Short noun for the requirement line, e.g. "3 routes". */
+  noun: string;
+  /** Singular form. Spelled out rather than derived — "properties" does not
+   *  de-pluralise to "property" by stripping a trailing 's'. */
+  nounOne: string;
+  /** Imperative used in the requirement line. */
+  verb: string;
+  /** Icon key the screen maps to `theme/icons`. */
+  icon: string;
+}> = {
+  earn:          { unit: 'money', noun: 'earned',     nounOne: 'earned',   verb: 'Earn',       icon: 'money'    },
+  transportEarn: { unit: 'money', noun: 'hauled',     nounOne: 'hauled',   verb: 'Haul',       icon: 'truck'    },
+  incomeGrowth:  { unit: 'rate',  noun: 'added',      nounOne: 'added',    verb: 'Add',        icon: 'income'   },
+  buyProperties: { unit: 'count', noun: 'properties', nounOne: 'property', verb: 'Acquire',    icon: 'property' },
+  buyFleet:      { unit: 'count', noun: 'units',      nounOne: 'unit',     verb: 'Commission', icon: 'truck'    },
+  openRoutes:    { unit: 'count', noun: 'routes',     nounOne: 'route',    verb: 'Open',       icon: 'map'      },
+  stockProfit:   { unit: 'money', noun: 'profit',     nounOne: 'profit',   verb: 'Realise',    icon: 'chart'    },
+};
+
+/** Formats a contract amount in ITS OWN unit — never blindly as money. */
+export function formatContractAmount(metric: ContractMetric, value: number): string {
+  const { unit } = METRIC_INFO[metric];
+  if (unit === 'count') return String(Math.max(0, Math.round(value)));
+  if (unit === 'rate')  return `${formatMoney(value)}/s`;
+  return formatMoney(value);
+}
+
+/** The one-line requirement, e.g. "Earn $1.20M" / "Open 3 routes" / "Open 1 route". */
+export function requirementLabel(offer: Pick<ContractOffer, 'metric' | 'target'>): string {
+  const info = METRIC_INFO[offer.metric];
+  const amount = formatContractAmount(offer.metric, offer.target);
+  if (info.unit !== 'count') return `${info.verb} ${amount}`;
+  // Count targets bottom out at 1 for a new player, so the noun has to
+  // de-pluralise or every early board reads "Commission 1 units".
+  const noun = Math.round(offer.target) === 1 ? info.nounOne : info.noun;
+  return `${info.verb} ${amount} ${noun}`;
+}
+
+/** Reads the cumulative value a contract's progress is measured against. */
+export function readMetric(metric: ContractMetric, m: ContractMetrics): number {
+  switch (metric) {
+    case 'earn':          return m.totalEarned;
+    case 'transportEarn': return m.transportEarned;
+    case 'incomeGrowth':  return m.incomePerSec;
+    case 'buyProperties': return m.propertyUnits;
+    case 'buyFleet':      return m.fleetUnits;
+    case 'openRoutes':    return m.routeCount;
+    case 'stockProfit':   return m.stockProfit;
+  }
+}
+
+/**
+ * Progress made since acceptance. Always a delta — that is the central rule of
+ * this system, and the reason every requirement is achievable exactly once
+ * through play rather than satisfied retroactively by your existing stats.
+ */
+export function contractProgress(c: ActiveContract, m: ContractMetrics): number {
+  return readMetric(c.metric, m) - c.startValue;
+}
+
+// ─── Offers ──────────────────────────────────────────────────────────────────
+
+export interface ContractOffer {
   id: string;
-  name: string;
-  clientName: string;         // contracting company name
-  clientEmoji: string;        // company identity emoji
-  emoji: string;              // contract icon
-  description: string;
-  contractType: 'supply' | 'transport' | 'government' | 'exclusive' | 'milestone';
-  industryTag: string;        // "Retail", "Freight", "Government", etc.
-  requirementType:
-    | 'totalEarned'
-    | 'ips'
-    | 'propertyCount'
-    | 'stockValue'
-    | 'netWorth'
-    | 'fleetCount'          // total fleet units owned (optionally in a category)
-    | 'fleetIncome'         // transport income/s
-    | 'activeRoutes'        // number of active routes
-    | 'transportEarned';    // total transport lifetime earnings
-  requirementValue: number;
-  requiresCategory?: FleetCategory; // for fleetCount / fleetIncome — scope to one category
+  templateId: string;
+  tier: ContractTier;
+  clientName: string;
+  clientEmoji: string;
+  title: string;
+  brief: string;
+  metric: ContractMetric;
+  /** The delta to produce. Resolved at generation and then FROZEN. */
+  target: number;
   durationMs: number;
   rewardCash: number;
   rewardXP: number;
-  difficulty: 'bronze' | 'silver' | 'gold' | 'platinum';
-  color: string;
-  // Benefits while the contract is actively running
-  activeIncomeMult?: number;          // multiplier on income (e.g. 1.10 = +10%)
-  activeIncomeCategory?: 'all' | FleetCategory; // which stream gets boosted
-  upfrontCost?: number;               // advance investment required to accept
+  /** Multiplier on all income while this contract runs. 1 = none. */
+  incomeBoost: number;
+  /** Advance payment required to sign. 0 = none. */
+  upfrontCost: number;
 }
 
-export interface ActiveContract {
-  contractId: string;
+/**
+ * An accepted offer. The whole offer is stored INLINE rather than referenced by
+ * catalogue id, because terms are generated from your income at signing time
+ * and must not drift afterwards — if your income triples mid-contract, the deal
+ * you signed is still the deal you signed.
+ */
+export interface ActiveContract extends ContractOffer {
   acceptedAt: number;
-  startValue: number;       // snapshot of the tracked metric at acceptance
+  startValue: number;
 }
 
-export const CONTRACT_CATALOG: ContractDef[] = [
+export interface ContractResult {
+  id: string;
+  title: string;
+  clientName: string;
+  clientEmoji: string;
+  tier: ContractTier;
+  outcome: 'completed' | 'failed' | 'abandoned';
+  /** Cash actually paid out, streak bonus included. 0 for a failure. */
+  payout: number;
+  at: number;
+}
 
-  // ──────────────────────────────────────────────────────────────────────────
-  // BRONZE — Early game, affordable, quick wins
-  // ──────────────────────────────────────────────────────────────────────────
+// ─── Templates ───────────────────────────────────────────────────────────────
+
+export interface ContractTemplate {
+  id: string;
+  clientName: string;
+  clientEmoji: string;
+  title: string;
+  brief: string;
+  metric: ContractMetric;
+  /** Which tiers this client is willing to deal at. */
+  tiers: ContractTier[];
+  /** Advance payment, in minutes of income. Adds real risk to a contract. */
+  upfrontMinutes?: number;
+  /** Gate — a haulage contract makes no sense with no fleet. */
+  requires?: (m: ContractMetrics) => boolean;
+}
+
+const HAS_FLEET  = (m: ContractMetrics) => m.fleetUnits > 0;
+const HAS_ROUTES = (m: ContractMetrics) => m.fleetUnits >= 2;
+const HAS_STOCKS = (m: ContractMetrics) => m.stockValue > 0;
+const ALL_TIERS  = TIER_ORDER;
+
+export const CONTRACT_TEMPLATES: ContractTemplate[] = [
+  // ── Revenue ────────────────────────────────────────────────────────────────
   {
-    id: 'bz_earn_10k',
-    name: 'Quick Cash',
-    clientName: 'Local Investor',
-    clientEmoji: '🧑‍💼',
-    emoji: '💵',
-    description: 'Earn $10K total to prove you\'re a viable business.',
-    contractType: 'milestone',
-    industryTag: 'Finance',
-    requirementType: 'totalEarned',
-    requirementValue: 10_000,
-    durationMs: 5 * 60_000,
-    rewardCash: 500,
-    rewardXP: 50,
-    difficulty: 'bronze',
-    color: '#CD7F32',
+    id: 'revenue_audit',
+    clientName: 'Halcyon Audit Group', clientEmoji: '📋',
+    title: 'Revenue Verification',
+    brief: 'Our underwriters need to watch real money move through your books before they will sign off on your credit rating.',
+    metric: 'earn', tiers: ALL_TIERS,
   },
   {
-    id: 'bz_props_3',
-    name: 'Starter Portfolio',
-    clientName: 'Regional Bank',
-    clientEmoji: '🏦',
-    emoji: '🏠',
-    description: 'Own 3 properties to qualify for our development grant.',
-    contractType: 'milestone',
-    industryTag: 'Real Estate',
-    requirementType: 'propertyCount',
-    requirementValue: 3,
-    durationMs: 10 * 60_000,
-    rewardCash: 300,
-    rewardXP: 40,
-    difficulty: 'bronze',
-    color: '#CD7F32',
+    id: 'growth_proof',
+    clientName: 'Meridian Ventures', clientEmoji: '💼',
+    title: 'Growth Covenant',
+    brief: 'Hit the revenue covenant inside the window and the fund releases its tranche. Miss it and the term sheet dies.',
+    metric: 'earn', tiers: ['silver', 'gold', 'platinum'], upfrontMinutes: 4,
   },
   {
-    id: 'bz_ips_10',
-    name: 'Passive Start',
-    clientName: 'Angel Syndicate',
-    clientEmoji: '👼',
-    emoji: '📈',
-    description: 'Hit $10/s passive income — show us your business is generating.',
-    contractType: 'milestone',
-    industryTag: 'Finance',
-    requirementType: 'ips',
-    requirementValue: 10,
-    durationMs: 8 * 60_000,
-    rewardCash: 400,
-    rewardXP: 45,
-    difficulty: 'bronze',
-    color: '#CD7F32',
-  },
-  {
-    id: 'bz_fleet_first',
-    name: 'First Mile Freight',
-    clientName: 'CityShop Retail',
-    clientEmoji: '🏪',
-    emoji: '🚚',
-    description: 'CityShop needs proof of road delivery capability. Own 2 road units.',
-    contractType: 'supply',
-    industryTag: 'Retail',
-    requirementType: 'fleetCount',
-    requiresCategory: 'road',
-    requirementValue: 2,
-    durationMs: 10 * 60_000,
-    rewardCash: 800,
-    rewardXP: 60,
-    difficulty: 'bronze',
-    color: '#CD7F32',
-    activeIncomeMult: 1.08,
-    activeIncomeCategory: 'road',
-  },
-  {
-    id: 'bz_route_1',
-    name: 'Urban Shuttle Deal',
-    clientName: 'Metro Transit Co.',
-    clientEmoji: '🚌',
-    emoji: '🗺️',
-    description: 'Activate your first transport route for Metro Transit.',
-    contractType: 'transport',
-    industryTag: 'Transit',
-    requirementType: 'activeRoutes',
-    requirementValue: 1,
-    durationMs: 8 * 60_000,
-    rewardCash: 600,
-    rewardXP: 55,
-    difficulty: 'bronze',
-    color: '#CD7F32',
-    activeIncomeMult: 1.05,
-    activeIncomeCategory: 'all',
-  },
-  {
-    id: 'bz_sea_entry',
-    name: 'Harbor Entry Permit',
-    clientName: 'Port Authority',
-    clientEmoji: '⚓',
-    emoji: '🌊',
-    description: 'Port Authority requires 1 sea fleet unit to issue a cargo permit.',
-    contractType: 'supply',
-    industryTag: 'Maritime',
-    requirementType: 'fleetCount',
-    requiresCategory: 'sea',
-    requirementValue: 1,
-    durationMs: 10 * 60_000,
-    rewardCash: 750,
-    rewardXP: 65,
-    difficulty: 'bronze',
-    color: '#CD7F32',
-    activeIncomeMult: 1.10,
-    activeIncomeCategory: 'sea',
+    id: 'sovereign_tranche',
+    clientName: 'Elysium Sovereign Fund', clientEmoji: '👑',
+    title: 'Sovereign Tranche',
+    brief: 'A sovereign allocator does not do small. Post the numbers and the mandate is yours.',
+    metric: 'earn', tiers: ['gold', 'platinum'], upfrontMinutes: 12,
   },
 
-  // ──────────────────────────────────────────────────────────────────────────
-  // SILVER — Mid game, real transport requirements
-  // ──────────────────────────────────────────────────────────────────────────
+  // ── Income rate ────────────────────────────────────────────────────────────
   {
-    id: 'sv_earn_500k',
-    name: 'Growth Spurt',
-    clientName: 'Venture Capital Group',
-    clientEmoji: '💼',
-    emoji: '💰',
-    description: 'Earn $500K to qualify for Series A funding consideration.',
-    contractType: 'milestone',
-    industryTag: 'Finance',
-    requirementType: 'totalEarned',
-    requirementValue: 500_000,
-    durationMs: 15 * 60_000,
-    rewardCash: 10_000,
-    rewardXP: 150,
-    difficulty: 'silver',
-    color: '#C0C0C0',
+    id: 'yield_mandate',
+    clientName: 'Northwind Capital', clientEmoji: '📈',
+    title: 'Yield Mandate',
+    brief: 'We are not paying for what you already make. Grow the run-rate while the clock is on.',
+    metric: 'incomeGrowth', tiers: ALL_TIERS,
   },
   {
-    id: 'sv_national_express',
-    name: 'National Express Contract',
-    clientName: 'National Express',
-    clientEmoji: '🚛',
-    emoji: '📦',
-    description: 'Scale road operations to 8 units. We\'ll route national parcels through your fleet.',
-    contractType: 'supply',
-    industryTag: 'Freight',
-    requirementType: 'fleetCount',
-    requiresCategory: 'road',
-    requirementValue: 8,
-    durationMs: 20 * 60_000,
-    rewardCash: 25_000,
-    rewardXP: 180,
-    difficulty: 'silver',
-    color: '#C0C0C0',
-    activeIncomeMult: 1.15,
-    activeIncomeCategory: 'road',
-  },
-  {
-    id: 'sv_rail_express',
-    name: 'Rail Express Agreement',
-    clientName: 'Continental Rail',
-    clientEmoji: '🚆',
-    emoji: '🛤️',
-    description: 'Continental Rail needs 3 active routes to finalize the intercity freight deal.',
-    contractType: 'transport',
-    industryTag: 'Freight',
-    requirementType: 'activeRoutes',
-    requirementValue: 3,
-    durationMs: 20 * 60_000,
-    rewardCash: 18_000,
-    rewardXP: 160,
-    difficulty: 'silver',
-    color: '#C0C0C0',
-    activeIncomeMult: 1.12,
-    activeIncomeCategory: 'rail',
-  },
-  {
-    id: 'sv_pacific_shipping',
-    name: 'Pacific Shipping Partnership',
-    clientName: 'Pacific Cargo Ltd.',
-    clientEmoji: '🚢',
-    emoji: '⛴️',
-    description: 'Expand sea fleet to 4 units. We\'ll co-load containers and split the freight margin.',
-    contractType: 'supply',
-    industryTag: 'Maritime',
-    requirementType: 'fleetCount',
-    requiresCategory: 'sea',
-    requirementValue: 4,
-    durationMs: 25 * 60_000,
-    rewardCash: 30_000,
-    rewardXP: 200,
-    difficulty: 'silver',
-    color: '#C0C0C0',
-    activeIncomeMult: 1.18,
-    activeIncomeCategory: 'sea',
-  },
-  {
-    id: 'sv_air_initiative',
-    name: 'Air Freight Initiative',
-    clientName: 'SkyBridge Logistics',
-    clientEmoji: '✈️',
-    emoji: '🛫',
-    description: 'SkyBridge needs 2 air units operational to open the express parcel lane.',
-    contractType: 'supply',
-    industryTag: 'Aviation',
-    requirementType: 'fleetCount',
-    requiresCategory: 'air',
-    requirementValue: 2,
-    durationMs: 20 * 60_000,
-    rewardCash: 22_000,
-    rewardXP: 175,
-    difficulty: 'silver',
-    color: '#C0C0C0',
-    activeIncomeMult: 1.15,
-    activeIncomeCategory: 'air',
-  },
-  {
-    id: 'sv_transport_earn',
-    name: 'Logistics Revenue Proof',
-    clientName: 'BancFirst Commercial',
-    clientEmoji: '🏛️',
-    emoji: '📊',
-    description: 'Demonstrate $100K in transport earnings to unlock our logistics credit line.',
-    contractType: 'transport',
-    industryTag: 'Finance',
-    requirementType: 'transportEarned',
-    requirementValue: 100_000,
-    durationMs: 25 * 60_000,
-    rewardCash: 20_000,
-    rewardXP: 180,
-    difficulty: 'silver',
-    color: '#C0C0C0',
-    activeIncomeMult: 1.08,
-    activeIncomeCategory: 'all',
-  },
-  {
-    id: 'sv_fleet_total_15',
-    name: 'Multi-Modal Operator',
-    clientName: 'Global Freight Index',
-    clientEmoji: '🌐',
-    emoji: '🏭',
-    description: 'Own 15 total fleet units across any category to join the certified operator index.',
-    contractType: 'supply',
-    industryTag: 'Freight',
-    requirementType: 'fleetCount',
-    requirementValue: 15,
-    durationMs: 20 * 60_000,
-    rewardCash: 28_000,
-    rewardXP: 200,
-    difficulty: 'silver',
-    color: '#C0C0C0',
-    activeIncomeMult: 1.10,
-    activeIncomeCategory: 'all',
+    id: 'scale_up',
+    clientName: 'Apex Partners', clientEmoji: '🚀',
+    title: 'Scale-Up Agreement',
+    brief: 'Apex backs operators who compound. Show us a step change in your income rate, not a plateau.',
+    metric: 'incomeGrowth', tiers: ['gold', 'platinum'], upfrontMinutes: 8,
   },
 
-  // ──────────────────────────────────────────────────────────────────────────
-  // GOLD — Late game, requires fleet income thresholds
-  // ──────────────────────────────────────────────────────────────────────────
+  // ── Property ───────────────────────────────────────────────────────────────
   {
-    id: 'gd_earn_50m',
-    name: 'Mega Deal',
-    clientName: 'Sovereign Wealth Fund',
-    clientEmoji: '🏆',
-    emoji: '🏆',
-    description: 'Earn $50M total. You\'re now in the same league as institutional investors.',
-    contractType: 'milestone',
-    industryTag: 'Finance',
-    requirementType: 'totalEarned',
-    requirementValue: 50_000_000,
-    durationMs: 45 * 60_000,
-    rewardCash: 900_000,
-    rewardXP: 500,
-    difficulty: 'gold',
-    color: '#FFD700',
+    id: 'development_grant',
+    clientName: 'Civic Development Board', clientEmoji: '🏛️',
+    title: 'Development Grant',
+    brief: 'The board releases grant money against new door count. Buy real estate, not promises.',
+    metric: 'buyProperties', tiers: ALL_TIERS,
   },
   {
-    id: 'gd_amazon_warehouse',
-    name: 'E-Commerce Warehouse Deal',
-    clientName: 'OmniShop Corp.',
-    clientEmoji: '📦',
-    emoji: '🏬',
-    description: 'OmniShop needs 25 fleet units for their warehouse distribution network.',
-    contractType: 'government',
-    industryTag: 'E-Commerce',
-    requirementType: 'fleetCount',
-    requirementValue: 25,
-    durationMs: 60 * 60_000,
-    rewardCash: 800_000,
-    rewardXP: 450,
-    difficulty: 'gold',
-    color: '#FFD700',
-    activeIncomeMult: 1.12,
-    activeIncomeCategory: 'all',
-  },
-  {
-    id: 'gd_transcorp_exclusive',
-    name: 'TransCorp Exclusive Agreement',
-    clientName: 'TransCorp Industries',
-    clientEmoji: '🏢',
-    emoji: '🤝',
-    description: 'Reach $5K/s fleet income. TransCorp signs you as their exclusive logistics arm.',
-    contractType: 'exclusive',
-    industryTag: 'Industrial',
-    requirementType: 'fleetIncome',
-    requirementValue: 5_000,
-    durationMs: 60 * 60_000,
-    rewardCash: 1_200_000,
-    rewardXP: 600,
-    difficulty: 'gold',
-    color: '#FFD700',
-    activeIncomeMult: 1.20,
-    activeIncomeCategory: 'all',
-  },
-  {
-    id: 'gd_federal_logistics',
-    name: 'Federal Logistics Contract',
-    clientName: 'Dept. of Commerce',
-    clientEmoji: '🏛️',
-    emoji: '📜',
-    description: 'The government needs your network active across 6+ routes for disaster relief ops.',
-    contractType: 'government',
-    industryTag: 'Government',
-    requirementType: 'activeRoutes',
-    requirementValue: 6,
-    durationMs: 90 * 60_000,
-    rewardCash: 1_500_000,
-    rewardXP: 700,
-    difficulty: 'gold',
-    color: '#FFD700',
-    activeIncomeMult: 1.15,
-    activeIncomeCategory: 'all',
-    upfrontCost: 100_000,
-  },
-  {
-    id: 'gd_sea_dominance',
-    name: 'Ocean Freight Monopoly',
-    clientName: 'Pacific Trade Alliance',
-    clientEmoji: '🌊',
-    emoji: '🛳️',
-    description: 'PTA awards exclusive sea routes to operators with 10+ sea units.',
-    contractType: 'exclusive',
-    industryTag: 'Maritime',
-    requirementType: 'fleetCount',
-    requiresCategory: 'sea',
-    requirementValue: 10,
-    durationMs: 60 * 60_000,
-    rewardCash: 1_100_000,
-    rewardXP: 550,
-    difficulty: 'gold',
-    color: '#FFD700',
-    activeIncomeMult: 1.25,
-    activeIncomeCategory: 'sea',
-  },
-  {
-    id: 'gd_air_dominance',
-    name: 'Airspace Authority Deal',
-    clientName: 'SkyControl Ltd.',
-    clientEmoji: '🛩️',
-    emoji: '✈️',
-    description: 'Own 8 air fleet units. SkyControl allocates premium cargo slots to qualified operators.',
-    contractType: 'government',
-    industryTag: 'Aviation',
-    requirementType: 'fleetCount',
-    requiresCategory: 'air',
-    requirementValue: 8,
-    durationMs: 60 * 60_000,
-    rewardCash: 1_300_000,
-    rewardXP: 600,
-    difficulty: 'gold',
-    color: '#FFD700',
-    activeIncomeMult: 1.22,
-    activeIncomeCategory: 'air',
-  },
-  {
-    id: 'gd_nw_100m',
-    name: 'Magnate Contract',
-    clientName: 'Elite Investment Circle',
-    clientEmoji: '💎',
-    emoji: '🏛️',
-    description: 'Reach $100M net worth — the minimum bar to join the Magnate\'s Circle.',
-    contractType: 'milestone',
-    industryTag: 'Finance',
-    requirementType: 'netWorth',
-    requirementValue: 100_000_000,
-    durationMs: 90 * 60_000,
-    rewardCash: 1_800_000,
-    rewardXP: 750,
-    difficulty: 'gold',
-    color: '#FFD700',
+    id: 'district_buyout',
+    clientName: 'Kestrel Realty Trust', clientEmoji: '🏢',
+    title: 'District Buyout',
+    brief: 'Kestrel wants a block, not a building. Acquire aggressively and we cover the spread.',
+    metric: 'buyProperties', tiers: ['silver', 'gold', 'platinum'], upfrontMinutes: 5,
   },
 
-  // ──────────────────────────────────────────────────────────────────────────
-  // PLATINUM — Endgame, fleet income and massive fleet counts
-  // ──────────────────────────────────────────────────────────────────────────
+  // ── Fleet ──────────────────────────────────────────────────────────────────
   {
-    id: 'pt_earn_5b',
-    name: 'Titan Deal',
-    clientName: 'Galactic Capital Group',
-    clientEmoji: '👑',
-    emoji: '👑',
-    description: 'Earn $5B total. You operate at a scale that redefines entire industries.',
-    contractType: 'milestone',
-    industryTag: 'Finance',
-    requirementType: 'totalEarned',
-    requirementValue: 5_000_000_000,
-    durationMs: 120 * 60_000,
-    rewardCash: 90_000_000,
-    rewardXP: 2000,
-    difficulty: 'platinum',
-    color: '#E5E4E2',
+    id: 'capacity_pledge',
+    clientName: 'CityShop Retail', clientEmoji: '🏪',
+    title: 'Capacity Pledge',
+    brief: 'Our peak season is coming and your current fleet will not cover it. Commission more capacity.',
+    metric: 'buyFleet', tiers: ['bronze', 'silver', 'gold'],
   },
   {
-    id: 'pt_global_supply_chain',
-    name: 'Global Supply Chain Mandate',
-    clientName: 'World Trade Organization',
-    clientEmoji: '🌐',
-    emoji: '⚡',
-    description: 'WTO designates you a certified global operator at $100K/s fleet income.',
-    contractType: 'government',
-    industryTag: 'Global Trade',
-    requirementType: 'fleetIncome',
-    requirementValue: 100_000,
-    durationMs: 120 * 60_000,
-    rewardCash: 50_000_000,
-    rewardXP: 2500,
-    difficulty: 'platinum',
-    color: '#E5E4E2',
-    activeIncomeMult: 1.25,
-    activeIncomeCategory: 'all',
-    upfrontCost: 5_000_000,
+    id: 'tier_one_carrier',
+    clientName: 'Intl. Freight Consortium', clientEmoji: '🏭',
+    title: 'Tier-1 Carrier Certification',
+    brief: 'Certification is a hardware question. Put the units on the road and the badge follows.',
+    metric: 'buyFleet', tiers: ['gold', 'platinum'], upfrontMinutes: 6,
   },
   {
-    id: 'pt_mega_fleet',
-    name: 'Mega Fleet Operator',
-    clientName: 'International Freight Consortium',
-    clientEmoji: '🏭',
-    emoji: '🚀',
-    description: 'IFC requires 50 total fleet units to certify you as a Tier-1 global carrier.',
-    contractType: 'supply',
-    industryTag: 'Freight',
-    requirementType: 'fleetCount',
-    requirementValue: 50,
-    durationMs: 180 * 60_000,
-    rewardCash: 45_000_000,
-    rewardXP: 1800,
-    difficulty: 'platinum',
-    color: '#E5E4E2',
-    activeIncomeMult: 1.20,
-    activeIncomeCategory: 'all',
+    id: 'haulage_volume',
+    clientName: 'National Express', clientEmoji: '🚛',
+    title: 'Haulage Volume Deal',
+    brief: 'Move our freight. We pay on tonnage delivered, and we are watching the meter.',
+    metric: 'transportEarn', tiers: ALL_TIERS, requires: HAS_FLEET,
   },
   {
-    id: 'pt_full_routes',
-    name: 'Total Route Domination',
-    clientName: 'Omninet Infrastructure',
-    clientEmoji: '🛸',
-    emoji: '🌍',
-    description: 'Activate 10+ routes. Omninet co-brands your network as a global transit backbone.',
-    contractType: 'exclusive',
-    industryTag: 'Infrastructure',
-    requirementType: 'activeRoutes',
-    requirementValue: 10,
-    durationMs: 150 * 60_000,
-    rewardCash: 80_000_000,
-    rewardXP: 3000,
-    difficulty: 'platinum',
-    color: '#E5E4E2',
-    activeIncomeMult: 1.30,
-    activeIncomeCategory: 'all',
-    upfrontCost: 10_000_000,
+    id: 'port_throughput',
+    clientName: 'Pacific Trade Alliance', clientEmoji: '⚓',
+    title: 'Port Throughput Quota',
+    brief: 'PTA allocates berths by throughput. Book the revenue and we allocate you the deep-water slots.',
+    metric: 'transportEarn', tiers: ['silver', 'gold', 'platinum'], requires: HAS_FLEET, upfrontMinutes: 5,
   },
   {
-    id: 'pt_nw_10b',
-    name: 'Oligarch Pact',
-    clientName: 'Elysium Sovereign Fund',
-    clientEmoji: '🛸',
-    emoji: '🏛️',
-    description: 'Reach $10B net worth. The Pact opens channels to markets most can\'t access.',
-    contractType: 'milestone',
-    industryTag: 'Finance',
-    requirementType: 'netWorth',
-    requirementValue: 10_000_000_000,
-    durationMs: 180 * 60_000,
-    rewardCash: 270_000_000,
-    rewardXP: 5000,
-    difficulty: 'platinum',
-    color: '#E5E4E2',
+    id: 'network_expansion',
+    clientName: 'Metro Transit Co.', clientEmoji: '🚌',
+    title: 'Network Expansion',
+    brief: 'Coverage is the product. Bring new lanes online and the city extends your operating licence.',
+    metric: 'openRoutes', tiers: ['bronze', 'silver', 'gold'], requires: HAS_ROUTES,
+  },
+  {
+    id: 'relief_corridor',
+    clientName: 'Dept. of Commerce', clientEmoji: '📜',
+    title: 'Relief Corridor Mandate',
+    brief: 'Federal disaster planning needs redundant lanes standing by. Open them, and the contract is public record.',
+    metric: 'openRoutes', tiers: ['gold', 'platinum'], requires: HAS_ROUTES, upfrontMinutes: 10,
+  },
+
+  // ── Markets ────────────────────────────────────────────────────────────────
+  {
+    id: 'trading_desk',
+    clientName: 'BancFirst Commercial', clientEmoji: '🏦',
+    title: 'Trading Desk Review',
+    brief: 'Anyone can hold a position. Close them at a profit and we will extend you a prop desk.',
+    metric: 'stockProfit', tiers: ['bronze', 'silver', 'gold'], requires: HAS_STOCKS,
+  },
+  {
+    id: 'alpha_proof',
+    clientName: 'Blackline Asset Mgmt', clientEmoji: '💎',
+    title: 'Alpha Proof',
+    brief: 'Blackline seeds managers who print realised gains, not paper marks. Take profit and show us the ticket.',
+    metric: 'stockProfit', tiers: ['gold', 'platinum'], requires: HAS_STOCKS, upfrontMinutes: 7,
   },
 ];
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
+// ─── Target and reward maths ─────────────────────────────────────────────────
 
-const DIFFICULTY_ORDER: ContractDef['difficulty'][] = ['bronze', 'silver', 'gold', 'platinum'];
+/**
+ * Resolves a target from the player's OWN rate, so a contract is always
+ * demanding relative to where they actually are.
+ */
+export function computeTarget(metric: ContractMetric, tier: ContractTierDef, m: ContractMetrics): number {
+  const termSec = tier.durationMs / 1000;
 
-export function getAvailableContracts(
-  completedIds: string[],
-  activeContractIds: string[],
-): ContractDef[] {
-  const busy = new Set([...completedIds, ...activeContractIds]);
-  return CONTRACT_CATALOG
-    .filter(c => !busy.has(c.id))
-    .sort((a, b) => {
-      const da = DIFFICULTY_ORDER.indexOf(a.difficulty);
-      const db = DIFFICULTY_ORDER.indexOf(b.difficulty);
-      return da !== db ? da - db : a.rewardCash - b.rewardCash;
-    });
-}
+  switch (metric) {
+    case 'earn':
+      return Math.max(tier.minPay, m.incomePerSec * termSec * tier.demand);
 
-export function getContractProgress(
-  contract: ContractDef,
-  currentValue: number,
-  startValue: number,
-): number {
-  // Delta-based: totalEarned and transportEarned measure progress since acceptance
-  if (contract.requirementType === 'totalEarned' || contract.requirementType === 'transportEarned') {
-    return currentValue - startValue;
+    case 'transportEarn':
+      return Math.max(tier.minPay, m.transportIncomePerSec * termSec * tier.demand);
+
+    // Trading is bursty and player-driven rather than a passive rate, so it is
+    // priced off a fraction of passive income instead of off past P&L, which
+    // for a losing trader would be negative and produce a free target.
+    case 'stockProfit':
+      return Math.max(tier.minPay, m.incomePerSec * termSec * tier.demand * 0.4);
+
+    // Floor is expressed as "the rate that would produce minPay over the term",
+    // NOT as a flat share of minPay. The latter reads as a rate but is sized
+    // like a lump sum, and at platinum it demanded +$4.2K/s from a player
+    // making $4.4K/s — a floor is meant to catch the zero-income case, not to
+    // outrank the percentage for everyone else.
+    case 'incomeGrowth':
+      return Math.max(tier.minPay / termSec, m.incomePerSec * tier.growthPct);
+
+    case 'buyProperties':
+      return Math.max(tier.countFloor, Math.ceil(m.propertyUnits * tier.growthPct));
+
+    case 'buyFleet':
+      return Math.max(tier.countFloor, Math.ceil(m.fleetUnits * tier.growthPct));
+
+    // Routes are a scarce, hand-authored resource — scaling this off holdings
+    // would quickly ask for more lanes than exist in the catalogue.
+    case 'openRoutes':
+      return Math.min(4, Math.max(1, Math.round(tier.countFloor / 2)));
   }
-  return currentValue;
 }
 
-export const CONTRACT_TYPE_LABEL: Record<ContractDef['contractType'], string> = {
-  supply:      'SUPPLY',
-  transport:   'TRANSPORT',
-  government:  'GOVERNMENT',
-  exclusive:   'EXCLUSIVE',
-  milestone:   'MILESTONE',
-};
+/** Reward in cash: minutes of the player's income, with a per-tier floor. */
+export function computeReward(tier: ContractTierDef, m: ContractMetrics): number {
+  return Math.round(Math.max(tier.minPay, m.incomePerSec * 60 * tier.payMinutes));
+}
 
-export const CONTRACT_TYPE_COLOR: Record<ContractDef['contractType'], string> = {
-  supply:      '#F59E0B',
-  transport:   '#06B6D4',
-  government:  '#8B5CF6',
-  exclusive:   '#EC4899',
-  milestone:   '#6B7280',
-};
+// ─── Client standing (the completion streak) ─────────────────────────────────
+
+/** Consecutive completions needed for the maximum payout bonus. */
+export const STREAK_MAX = 10;
+/** Payout bonus per consecutive completion. */
+export const STREAK_STEP = 0.05;
+
+/** Payout multiplier earned by an unbroken run of completions. Caps at +50%. */
+export function streakMultiplier(streak: number): number {
+  return 1 + Math.min(Math.max(0, streak), STREAK_MAX) * STREAK_STEP;
+}
+
+/** Final cash paid for a contract, standing bonus included. */
+export function contractPayout(rewardCash: number, streak: number): number {
+  return Math.round(rewardCash * streakMultiplier(streak));
+}
+
+// ─── Board generation ────────────────────────────────────────────────────────
+
+export const CONTRACT_SLOTS = 3;
+export const BOARD_SIZE = 6;
+export const BOARD_REFRESH_MS = 20 * 60_000;
+export const BOARD_REROLL_COOLDOWN_MS = 5 * 60_000;
+export const RESULT_LOG_CAP = 20;
+
+/**
+ * Fixed tier shape of the board. Generating tiers randomly produced boards that
+ * were sometimes all-platinum (nothing a new player could take) or all-bronze
+ * (nothing worth a slot); pinning the spread means every refresh offers a real
+ * choice between "safe and quick" and "hard and lucrative".
+ */
+const BOARD_TIER_LAYOUT: ContractTier[] = ['bronze', 'bronze', 'silver', 'silver', 'gold', 'platinum'];
+
+/** Deterministic PRNG so a board cannot be re-rolled by reloading the app. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function buildOffer(
+  template: ContractTemplate, tier: ContractTier, m: ContractMetrics, uid: string,
+): ContractOffer {
+  const tdef = CONTRACT_TIERS[tier];
+  return {
+    id: uid,
+    templateId: template.id,
+    tier,
+    clientName: template.clientName,
+    clientEmoji: template.clientEmoji,
+    title: template.title,
+    brief: template.brief,
+    metric: template.metric,
+    target: computeTarget(template.metric, tdef, m),
+    durationMs: tdef.durationMs,
+    rewardCash: computeReward(tdef, m),
+    rewardXP: tdef.xp,
+    incomeBoost: tdef.incomeBoost,
+    upfrontCost: template.upfrontMinutes
+      ? Math.round(Math.max(tdef.minPay * 0.2, m.incomePerSec * 60 * template.upfrontMinutes))
+      : 0,
+  };
+}
+
+/**
+ * Builds a fresh board of offers.
+ *
+ * `seed` makes generation reproducible, which is what stops a player from
+ * re-rolling the board by force-quitting, and is what lets the tests assert on
+ * exact output.
+ */
+export function generateContractBoard(
+  m: ContractMetrics, seed: number, size: number = BOARD_SIZE,
+): ContractOffer[] {
+  const rng = mulberry32(seed);
+  const eligible = CONTRACT_TEMPLATES.filter(t => !t.requires || t.requires(m));
+  const offers: ContractOffer[] = [];
+  const used = new Set<string>();
+
+  for (let slot = 0; slot < size; slot++) {
+    const tier = BOARD_TIER_LAYOUT[slot % BOARD_TIER_LAYOUT.length];
+
+    // Prefer an unused template that deals at this tier; fall back by relaxing
+    // uniqueness, then the tier itself, so a thin early-game pool still fills
+    // the board rather than returning short.
+    let pool = eligible.filter(t => t.tiers.includes(tier) && !used.has(t.id));
+    if (pool.length === 0) pool = eligible.filter(t => t.tiers.includes(tier));
+    if (pool.length === 0) pool = eligible.filter(t => !used.has(t.id));
+    if (pool.length === 0) pool = eligible;
+    if (pool.length === 0) break;
+
+    const template = pool[Math.floor(rng() * pool.length) % pool.length];
+    used.add(template.id);
+    offers.push(buildOffer(template, tier, m, `${template.id}-${seed}-${slot}`));
+  }
+
+  return offers;
+}

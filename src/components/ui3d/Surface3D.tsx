@@ -49,6 +49,18 @@ export interface Surface3DProps {
   gloss?: number;
   /** Hide the lit top hairline. */
   rim?: boolean;
+  /**
+   * Let the face grow to fill leftover space in a bounded ancestor (a Panel
+   * forwarding `style={{flex:1}}` for a full-screen hero card). Defaults to
+   * `true` to match every existing caller's behavior.
+   *
+   * Pass `false` for anything that must always hug its own content — buttons,
+   * chips, badges, icon buttons, tab segments. Inside a ScrollView, a
+   * `flexGrow` Animated.View with no further-bounded descendant resolves its
+   * own ambiguous auto/grow sizing against the scroll viewport instead of its
+   * content, which is what turned buttons and chips into full-height bars.
+   */
+  grow?: boolean;
   children?: React.ReactNode;
 }
 
@@ -62,6 +74,7 @@ function Surface3DBase({
   contentStyle,
   gloss,
   rim = true,
+  grow = true,
   children,
 }: Surface3DProps) {
   const m = resolveMaterial(material);
@@ -93,7 +106,7 @@ function Surface3DBase({
         which is what made a fully-populated Panel read as "blank". */}
       <Animated.View
         style={[
-          { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', borderRadius: radius, overflow: 'hidden' },
+          { flexGrow: grow ? 1 : 0, flexShrink: 1, flexBasis: 'auto', borderRadius: radius, overflow: 'hidden' },
           faceStyle,
         ]}
       >
@@ -124,7 +137,7 @@ function Surface3DBase({
           />
         )}
 
-        <View style={[{ flexGrow: 1, flexShrink: 1, flexBasis: 'auto' }, contentStyle]}>
+        <View style={[{ flexGrow: grow ? 1 : 0, flexShrink: 1, flexBasis: 'auto' }, contentStyle]}>
           <SurfaceProvider material={m}>{children}</SurfaceProvider>
         </View>
       </Animated.View>

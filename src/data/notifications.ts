@@ -1,0 +1,544 @@
+/**
+ * The notification centre — what the game needs to tell you, ranked.
+ *
+ * ── Why this exists as its own module ──────────────────────────────────────
+ * The bell panel used to be ~330 lines of `if (…) notifItems.push({…})` inline
+ * in DashboardScreen's render body. Three things were wrong with that, and all
+ * three were behavioural, not stylistic:
+ *
+ * 1. **Nothing was ranked.** Items appeared in SOURCE-CODE ORDER, so "Fleet
+ *    Sitting Idle" could sit above "Tax Payment Overdue". One of those is a
+ *    suggestion; the other is money leaving your account every minute.
+ *
+ * 2. **Dismiss meant "never again".** `dismissedNotifs` was a `Set<string>` in
+ *    component state keyed on a stable id, so dismissing "Tax Payment Overdue"
+ *    silenced it for the rest of the session while the penalty kept accruing.
+ *    A warning you can permanently silence *without fixing the cause* is worse
+ *    than no warning, because the player believes they have seen everything.
+ *
+ * 3. **It all ran every second.** The Dashboard re-renders on `useScreenNow()`,
+ *    and the block included `contractMetrics(getState())` plus a pass over the
+ *    stock catalogue — for a panel that is closed almost all of the time.
+ *
+ * ── The three rules ────────────────────────────────────────────────────────
+ * · **Severity decides order, never declaration order.** `critical` is
+ *   reserved for things ACTIVELY costing money or blocked on a forced choice.
+ * · **Dismiss is SNOOZE.** Every dismissal expires (see `SNOOZE_MS`), and the
+ *   snooze is shorter the more the condition costs. Critical conditions come
+ *   back in fifteen minutes, every time, until they are actually resolved.
+ * · **Pure.** No store, no React, no `Date.now()` — `now` is injected. That is
+ *   what makes `notifications.test.ts` able to exercise a raid mid-audit with a
+ *   snoozed tax bill without a running app, and it is the same discipline
+ *   `combat.ts`, `ledger.ts` and `command.ts` already follow.
+ */
+
+/** Ranked, most urgent first. The numeric order lives in `SEVERITY_RANK`. */
+export type NotifSeverity =
+  /** Costing money right now, or a forced choice blocking progress. */
+  | 'critical'
+  /** Will cost money, or is degrading, if left alone. */
+  | 'warn'
+  /** Free value sitting uncollected — the whole idle-game hook. */
+  | 'opportunity'
+  /** Worth knowing; nothing to do. */
+  | 'info';
+
+export type NotifTab =
+  | 'Dashboard' | 'Empire' | 'Portfolio' | 'HQ' | 'Crime' | 'Army' | 'Legal';
+
+/**
+ * The glyphs this module may name.
+ *
+ * A local literal union rather than importing `GlyphName` from
+ * `components/ui3d`, so the data layer keeps pointing at the theme and never at
+ * a component — same shape as `CommandGlyph` and `LedgerGlyph`.
+ */
+export type NotifGlyph =
+  | 'warning' | 'locked' | 'money' | 'coins' | 'trending' | 'clock' | 'star'
+  | 'crown' | 'gem' | 'trophy' | 'sparkle' | 'research' | 'contract' | 'truck'
+  | 'crime' | 'legal' | 'army' | 'user' | 'globe' | 'rocket' | 'bolt' | 'spy'
+  | 'target' | 'ledger' | 'property' | 'store' | 'upgrade' | 'eye';
+
+/**
+ * What tapping the row does beyond navigating.
+ *
+ * Kept as a NAME rather than a closure so this module stays free of store and
+ * navigation imports; the panel maps the name to the actual behaviour.
+ */
+export type NotifIntent = 'navigate' | 'claimDaily' | 'openCeoEvent';
+
+export interface NotifDef {
+  id: string;
+  severity: NotifSeverity;
+  glyph: NotifGlyph;
+  title: string;
+  /** One line. The panel gives it two at most. */
+  body: string;
+  /** Where the player goes to act on it. */
+  tab: NotifTab;
+  intent?: NotifIntent;
+}
+
+export const SEVERITY_RANK: Record<NotifSeverity, number> = {
+  critical: 0, warn: 1, opportunity: 2, info: 3,
+};
+
+export const SEVERITY_LABEL: Record<NotifSeverity, string> = {
+  critical: 'NEEDS YOU NOW',
+  warn: 'GETTING WORSE',
+  opportunity: 'FREE TO COLLECT',
+  info: 'GOOD TO KNOW',
+};
+
+/**
+ * How long a dismissal holds, per severity.
+ *
+ * Deliberately finite for every level. The player is allowed to say "not now"
+ * about anything; they are not allowed to permanently mute a condition that is
+ * still draining their account, because they would then be looking at an empty
+ * bell while losing money. Fifteen minutes is long enough to finish what you
+ * were doing and short enough that you cannot forget.
+ */
+export const SNOOZE_MS: Record<NotifSeverity, number> = {
+  critical: 15 * 60_000,
+  warn: 60 * 60_000,
+  opportunity: 6 * 3_600_000,
+  info: 24 * 3_600_000,
+};
+
+/** Everything `buildNotifications` reads. All optional — a missing system is
+ *  simply a system with nothing to say. */
+export interface NotifSnapshot {
+  now: number;
+
+  // Dashboard / meta
+  dailyBonusReady?: boolean;
+  dailyStreak?: number;
+  ceoEventTitle?: string | null;
+  surgeMult?: number;
+  surgeExpiresAt?: number;
+  economicPhase?: string;
+  economicPhaseEndsAt?: number;
+  prestigeTokens?: number;
+
+  // Empire
+  auctionName?: string | null;
+  auctionEndsAt?: number;
+  auctionNpcLeading?: boolean;
+  blackMarketDealCount?: number;
+  /** Contracts that are BEHIND and expiring — already filtered by the caller. */
+  atRiskContracts?: { title: string; expiresAt: number }[];
+  completedVentureCount?: number;
+  fleetCount?: number;
+  activeRouteCount?: number;
+
+  // HQ
+  researchCompletesAt?: number | null;
+  completedOpCount?: number;
+
+  // Portfolio
+  loanCount?: number;
+  loanTotalDue?: number;
+  claimableGoalCount?: number;
+  claimableChallengeCount?: number;
+  claimableSeasonTiers?: number;
+  bigMover?: { ticker: string; pct: number } | null;
+  activeSynergyExpiresAt?: number | null;
+
+  // Legal
+  auditActive?: boolean;
+  auditEndsAt?: number;
+  taxBillAmount?: number;
+  taxDueAt?: number;
+  suspicionPoints?: number;
+  govTrust?: number;
+  unreadLegalAlert?: { id: string; title: string; body: string } | null;
+  authorityInvestigationEndsAt?: number;
+
+  // Crime
+  wantedLevel?: number;
+  idleCrewCount?: number;
+
+  // Army
+  /** Net supplies per second. Negative means troops are deserting NOW. */
+  supplyNetPerSec?: number;
+  supplies?: number;
+  readyTrainingBatches?: number;
+  woundedTroops?: number;
+  unreadBattleReports?: number;
+
+  // Nemesis
+  nemesisUnread?: number;
+  nemesisName?: string;
+}
+
+/** `12m` / `3h 20m` / `2d 4h` — compact, never seconds above a minute. */
+function dur(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
+
+/**
+ * Build the full list, already sorted.
+ *
+ * Ordering is `severity`, then the order pushed WITHIN a severity — which is
+ * why the pushes below are grouped by how much they cost rather than by which
+ * screen they came from.
+ */
+export function buildNotifications(s: NotifSnapshot): NotifDef[] {
+  const out: NotifDef[] = [];
+  const now = s.now;
+  const push = (n: NotifDef) => out.push(n);
+
+  // ── CRITICAL — money is moving in the wrong direction right now ───────────
+
+  if (s.ceoEventTitle) {
+    push({
+      id: 'ceo', severity: 'critical', glyph: 'contract', tab: 'Dashboard',
+      intent: 'openCeoEvent',
+      title: 'Decision required',
+      body: s.ceoEventTitle,
+    });
+  }
+
+  if (s.auditActive) {
+    push({
+      id: 'audit', severity: 'critical', glyph: 'locked', tab: 'Legal',
+      title: 'Accounts under audit',
+      body: `Vault frozen. Resolves in ${dur((s.auditEndsAt ?? now) - now)}.`,
+    });
+  }
+
+  if ((s.taxBillAmount ?? 0) > 0 && now > (s.taxDueAt ?? 0)) {
+    push({
+      id: 'tax_overdue', severity: 'critical', glyph: 'warning', tab: 'Legal',
+      title: 'Tax overdue',
+      body: 'Penalties are accruing every hour it stays unpaid.',
+    });
+  }
+
+  // Troops desert at a % of the roster per minute while the stockpile is dry.
+  // This is the single most expensive thing that can be happening and it had
+  // no notification at all — it lived only on the Barracks screen.
+  if ((s.supplyNetPerSec ?? 0) < 0) {
+    const empty = (s.supplies ?? 0) > 0
+      ? `Stockpile empty in ${dur(((s.supplies ?? 0) / -(s.supplyNetPerSec ?? 1)) * 1000)}.`
+      : 'Stockpile empty — troops are deserting now.';
+    push({
+      id: 'supply_crisis', severity: 'critical', glyph: 'warning', tab: 'Army',
+      title: 'Army out of supply',
+      body: empty,
+    });
+  }
+
+  if ((s.wantedLevel ?? 0) >= 3) {
+    push({
+      id: 'wanted', severity: 'critical', glyph: 'crime', tab: 'Crime',
+      title: `${s.wantedLevel}★ wanted level`,
+      body: 'Police pressure is draining money. Lay low or bribe an official.',
+    });
+  }
+
+  if ((s.authorityInvestigationEndsAt ?? 0) > now) {
+    push({
+      id: 'authority_investigation', severity: 'critical', glyph: 'locked', tab: 'Legal',
+      title: 'Property income frozen',
+      body: `Under investigation for ${dur((s.authorityInvestigationEndsAt ?? now) - now)} more.`,
+    });
+  }
+
+  // ── WARN — will cost you if ignored ───────────────────────────────────────
+
+  if ((s.taxBillAmount ?? 0) > 0 && now <= (s.taxDueAt ?? 0)
+      && (s.taxDueAt ?? 0) - now < 4 * 3_600_000) {
+    push({
+      id: 'tax_due_soon', severity: 'warn', glyph: 'legal', tab: 'Legal',
+      title: 'Tax due soon',
+      body: `Due in ${dur((s.taxDueAt ?? 0) - now)}.`,
+    });
+  }
+
+  if ((s.suspicionPoints ?? 0) >= 70 && !s.auditActive) {
+    push({
+      id: 'suspicion_high', severity: 'warn', glyph: 'eye', tab: 'Legal',
+      title: 'Audit risk critical',
+      body: `Suspicion at ${Math.round(s.suspicionPoints ?? 0)}%.`,
+    });
+  }
+
+  if ((s.govTrust ?? 100) < 20 && !s.auditActive) {
+    push({
+      id: 'trust_low', severity: 'warn', glyph: 'legal', tab: 'Legal',
+      title: 'Trust score critical',
+      body: `Trust at ${s.govTrust}/100 — tax surcharges are active.`,
+    });
+  }
+
+  if (s.atRiskContracts && s.atRiskContracts.length > 0) {
+    const first = s.atRiskContracts[0];
+    const n = s.atRiskContracts.length;
+    push({
+      id: 'contracts_at_risk', severity: 'warn', glyph: 'contract', tab: 'Empire',
+      title: `${n} ${plural(n, 'contract')} at risk`,
+      body: `"${first.title}" is behind and expires in ${dur(first.expiresAt - now)}.`,
+    });
+  }
+
+  if (s.auctionNpcLeading && s.auctionName) {
+    push({
+      id: 'auction_outbid', severity: 'warn', glyph: 'crown', tab: 'Empire',
+      title: 'Outbid at auction',
+      body: `A rival leads on "${s.auctionName}" — ${dur((s.auctionEndsAt ?? now) - now)} left.`,
+    });
+  }
+
+  if ((s.loanCount ?? 0) > 0) {
+    push({
+      id: 'loans', severity: 'warn', glyph: 'warning', tab: 'Portfolio',
+      title: `${s.loanCount} active ${plural(s.loanCount ?? 0, 'loan')}`,
+      body: 'Interest is compounding until you repay.',
+    });
+  }
+
+  if ((s.nemesisUnread ?? 0) > 0) {
+    push({
+      id: 'nemesis', severity: 'warn', glyph: 'spy', tab: 'Dashboard',
+      title: `${s.nemesisUnread} unread from ${s.nemesisName ?? 'your rival'}`,
+      body: 'He only writes when he has taken something.',
+    });
+  }
+
+  if (s.unreadLegalAlert && !s.auditActive) {
+    push({
+      id: `legal_${s.unreadLegalAlert.id}`, severity: 'warn', glyph: 'legal', tab: 'Legal',
+      title: s.unreadLegalAlert.title,
+      body: s.unreadLegalAlert.body,
+    });
+  }
+
+  if (s.bigMover && s.bigMover.pct <= -15) {
+    push({
+      id: 'stock_crash', severity: 'warn', glyph: 'trending', tab: 'Portfolio',
+      title: `${s.bigMover.ticker.toUpperCase()} is crashing`,
+      body: `${s.bigMover.pct.toFixed(1)}% on a position you hold.`,
+    });
+  }
+
+  // ── OPPORTUNITY — free value sitting uncollected ──────────────────────────
+
+  if (s.dailyBonusReady) {
+    push({
+      id: 'daily_bonus', severity: 'opportunity', glyph: 'gem', tab: 'Dashboard',
+      intent: 'claimDaily',
+      title: 'Daily bonus ready',
+      body: `Day ${(s.dailyStreak ?? 0) + 1} of your streak — tap to claim.`,
+    });
+  }
+
+  if ((s.claimableGoalCount ?? 0) > 0) {
+    const n = s.claimableGoalCount ?? 0;
+    push({
+      id: 'goals_claimable', severity: 'opportunity', glyph: 'target', tab: 'Portfolio',
+      title: `${n} ${plural(n, 'goal')} ready to claim`,
+      body: 'Finished, but not collected.',
+    });
+  }
+
+  if ((s.claimableChallengeCount ?? 0) > 0) {
+    const n = s.claimableChallengeCount ?? 0;
+    push({
+      id: 'challenges_claimable', severity: 'opportunity', glyph: 'trophy', tab: 'Portfolio',
+      title: `${n} daily ${plural(n, 'challenge')} complete`,
+      body: 'Claim before the day rolls over.',
+    });
+  }
+
+  if ((s.claimableSeasonTiers ?? 0) > 0) {
+    const n = s.claimableSeasonTiers ?? 0;
+    push({
+      id: 'season_rewards', severity: 'opportunity', glyph: 'star', tab: 'Portfolio',
+      title: `${n} season ${plural(n, 'reward')} unclaimed`,
+      body: 'Titles reset when the week does.',
+    });
+  }
+
+  if ((s.researchCompletesAt ?? Infinity) <= now) {
+    push({
+      id: 'research_done', severity: 'opportunity', glyph: 'research', tab: 'HQ',
+      title: 'Research complete',
+      body: 'The lab is idle until you start the next project.',
+    });
+  }
+
+  if ((s.completedOpCount ?? 0) > 0) {
+    const n = s.completedOpCount ?? 0;
+    push({
+      id: 'ops_done', severity: 'opportunity', glyph: 'rocket', tab: 'HQ',
+      title: `${n} ${plural(n, 'operation')} complete`,
+      body: 'Collect the results.',
+    });
+  }
+
+  if ((s.completedVentureCount ?? 0) > 0) {
+    const n = s.completedVentureCount ?? 0;
+    push({
+      id: 'ventures_done', severity: 'opportunity', glyph: 'rocket', tab: 'Empire',
+      title: `${n} ${plural(n, 'venture')} matured`,
+      body: 'Your returns are waiting.',
+    });
+  }
+
+  if ((s.readyTrainingBatches ?? 0) > 0) {
+    const n = s.readyTrainingBatches ?? 0;
+    push({
+      id: 'troops_ready', severity: 'opportunity', glyph: 'army', tab: 'Army',
+      title: `${n} training ${plural(n, 'batch', 'batches')} finished`,
+      body: 'They are standing in the yard.',
+    });
+  }
+
+  if ((s.woundedTroops ?? 0) > 0) {
+    push({
+      id: 'wounded', severity: 'opportunity', glyph: 'user', tab: 'Army',
+      title: `${s.woundedTroops} wounded in the hospital`,
+      body: 'Treat them to get them back on the roster.',
+    });
+  }
+
+  if ((s.blackMarketDealCount ?? 0) > 0) {
+    const n = s.blackMarketDealCount ?? 0;
+    push({
+      id: 'blackmarket', severity: 'opportunity', glyph: 'spy', tab: 'Empire',
+      title: `${n} black-market ${plural(n, 'deal')} open`,
+      body: 'Contacts do not hold an offer for long.',
+    });
+  }
+
+  if ((s.idleCrewCount ?? 0) > 0) {
+    const n = s.idleCrewCount ?? 0;
+    push({
+      id: 'crew_idle', severity: 'opportunity', glyph: 'user', tab: 'Crime',
+      title: `${n} crew ${plural(n, 'member')} idle`,
+      body: 'Assigned crew earn while you are away.',
+    });
+  }
+
+  if ((s.fleetCount ?? 0) > 0 && (s.activeRouteCount ?? 0) === 0) {
+    push({
+      id: 'fleet_idle', severity: 'opportunity', glyph: 'truck', tab: 'Empire',
+      title: 'Fleet sitting idle',
+      body: 'Vehicles earn nothing until a route is running.',
+    });
+  }
+
+  if ((s.prestigeTokens ?? 0) >= 3) {
+    push({
+      id: 'prestige_tokens', severity: 'opportunity', glyph: 'crown', tab: 'HQ',
+      title: `${s.prestigeTokens} prestige tokens banked`,
+      body: 'They buy permanent upgrades.',
+    });
+  }
+
+  if (s.bigMover && s.bigMover.pct >= 15) {
+    push({
+      id: 'stock_surge', severity: 'opportunity', glyph: 'trending', tab: 'Portfolio',
+      title: `${s.bigMover.ticker.toUpperCase()} is up ${s.bigMover.pct.toFixed(1)}%`,
+      body: 'A position you hold — consider taking the profit.',
+    });
+  }
+
+  // ── INFO — worth knowing, nothing to do ───────────────────────────────────
+
+  if ((s.surgeMult ?? 1) > 1 && (s.surgeExpiresAt ?? 0) > now) {
+    push({
+      id: 'surge', severity: 'info', glyph: 'bolt', tab: 'Dashboard',
+      title: `${(s.surgeMult ?? 1).toFixed(1)}× income surge`,
+      body: `Expires in ${dur((s.surgeExpiresAt ?? now) - now)}.`,
+    });
+  }
+
+  if ((s.activeSynergyExpiresAt ?? 0) > now) {
+    push({
+      id: 'synergy', severity: 'info', glyph: 'sparkle', tab: 'Portfolio',
+      title: 'Synergy bonus running',
+      body: `Expires in ${dur((s.activeSynergyExpiresAt ?? now) - now)}.`,
+    });
+  }
+
+  if (s.economicPhase === 'contraction' || s.economicPhase === 'trough') {
+    push({
+      id: `econ_${s.economicPhase}`, severity: 'info', glyph: 'trending', tab: 'Dashboard',
+      title: s.economicPhase === 'trough' ? 'Recession — property is cheap' : 'Economy contracting',
+      body: s.economicPhase === 'trough'
+        ? 'Income is suppressed, but so are prices.'
+        : `Downturn for another ${dur((s.economicPhaseEndsAt ?? now) - now)}.`,
+    });
+  }
+
+  if ((s.unreadBattleReports ?? 0) > 0) {
+    const n = s.unreadBattleReports ?? 0;
+    push({
+      id: 'battle_reports', severity: 'info', glyph: 'ledger', tab: 'Army',
+      title: `${n} unread battle ${plural(n, 'report')}`,
+      body: 'See what came home and what did not.',
+    });
+  }
+
+  return out.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
+}
+
+/** Snoozes, as `id → the timestamp it becomes visible again`. */
+export type SnoozeMap = Record<string, number>;
+
+/** The moment `id` should reappear if it is still firing. */
+export function snoozeUntil(severity: NotifSeverity, now: number): number {
+  return now + SNOOZE_MS[severity];
+}
+
+/** What the bell should show: everything not currently snoozed. */
+export function visibleNotifications(all: NotifDef[], snoozed: SnoozeMap, now: number): NotifDef[] {
+  return all.filter(n => (snoozed[n.id] ?? 0) <= now);
+}
+
+/**
+ * Drop snooze entries that can no longer suppress anything.
+ *
+ * Two reasons an entry dies: it expired, or the condition stopped firing. The
+ * second matters more than it looks — without it, a player who snoozes "tax
+ * due soon", pays the bill, and gets a NEW bill inside the hour would have the
+ * new warning silently eaten by the old snooze.
+ */
+export function pruneSnoozes(snoozed: SnoozeMap, all: NotifDef[], now: number): SnoozeMap {
+  const live = new Set(all.map(n => n.id));
+  const out: SnoozeMap = {};
+  for (const [id, until] of Object.entries(snoozed)) {
+    if (until > now && live.has(id)) out[id] = until;
+  }
+  return out;
+}
+
+/** Counts per severity, for the bell badge and the panel's summary strip. */
+export function severityCounts(list: NotifDef[]): Record<NotifSeverity, number> {
+  const counts: Record<NotifSeverity, number> = { critical: 0, warn: 0, opportunity: 0, info: 0 };
+  for (const n of list) counts[n.severity]++;
+  return counts;
+}
+
+/**
+ * The bell badge.
+ *
+ * Deliberately EXCLUDES `info`. A badge is a call to action, and a permanent
+ * "2" from an income surge and a recession — neither of which the player can do
+ * anything about — trains them to stop looking at the bell, which is the one
+ * outcome that makes every other notification useless.
+ */
+export function actionableCount(list: NotifDef[]): number {
+  return list.filter(n => n.severity !== 'info').length;
+}
