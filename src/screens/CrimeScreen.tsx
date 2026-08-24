@@ -1,9 +1,11 @@
+import { getPlayerLevel } from '../data/properties';
 import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { useGameStore } from '../store/gameStore';
+import { AdRescueButton } from '../components/AdRescueButton';
 import {
   CRIME_CATALOG,
   TIER_LABEL,
@@ -23,16 +25,26 @@ import type { TrainStat } from '../data/crimeTraining';
 import { CrimeResultModal, CrimeResult } from '../components/CrimeResultModal';
 // No `EmojiIcon` here any more — every icon on this screen is either an
 // `Icon3D` glyph or one of the icon-FONT wrappers in `theme/icons` (energy,
-// stealth, success, error, info). The remaining `Icons.*` are deliberately
-// left: they are vector, so they carry none of the aspect-ratio drift that
-// makes bitmaps unusable in a compared row.
+// stealth, success, error, info, history). The remaining `Icons.*` are
+// deliberately left: they are vector, so they carry none of the aspect-ratio
+// drift that makes bitmaps unusable in a compared row.
+//
+// ⚠️ THAT IS A PER-NAME FACT, NOT A PROPERTY OF `Icons`. `theme/icons.ts`
+// builds the whole map from FontAwesome and then OVERRIDES ~70 names with
+// `createImageGameIcon` bitmaps (money, clock, locked, star, crown, heat,
+// trophy, the troop classes …). This comment used to assert the safety of
+// "the remaining `Icons.*`" as a group, and it was already false when written:
+// `Icons.money` was a bitmap being drawn at `size * 2.4` in a 10px box in the
+// payout pod. Before adding an `Icons.X` here, check X against the override
+// list at the bottom of `theme/icons.ts` — or just use `Icon3D`.
 import { useToast, EmptyState } from '../components/ui';
 import { fmt } from '../theme/tokens';
 import { Icons } from '../theme/icons';
+import { useSkinThemeName } from '../theme/skinTheme';
 import {
   Header3D, Tabs3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Modal3D,
   Icon3D, T3D, Value, ValueSm, Caption, Label,
-  inkOnDark, type MaterialName, type InkRole, type GlyphName,
+  useInk, type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
 
 const CRIME_MATERIAL: MaterialName = 'purple';
@@ -247,27 +259,138 @@ function nextStatMilestone(stat: TrainStat, value: number): number | null {
   return remaining[0] ?? null;
 }
 
+function getStatTheme(stat: TrainStat, isDark: boolean) {
+  if (isDark) {
+    switch (stat) {
+      case 'strength':
+        return {
+          bg: 'rgba(239, 68, 68, 0.14)',
+          border: 'rgba(239, 68, 68, 0.35)',
+          bottomBorder: '#B91C1C',
+          chipBg: 'rgba(239, 68, 68, 0.22)',
+          ink: 'bad' as InkRole,
+          title: 'STRENGTH',
+        };
+      case 'iq':
+        return {
+          bg: 'rgba(59, 130, 246, 0.14)',
+          border: 'rgba(59, 130, 246, 0.35)',
+          bottomBorder: '#1D4ED8',
+          chipBg: 'rgba(59, 130, 246, 0.22)',
+          ink: 'good' as InkRole,
+          title: 'INTELLECT',
+        };
+      case 'agility':
+        return {
+          bg: 'rgba(34, 197, 94, 0.14)',
+          border: 'rgba(34, 197, 94, 0.35)',
+          bottomBorder: '#15803D',
+          chipBg: 'rgba(34, 197, 94, 0.22)',
+          ink: 'good' as InkRole,
+          title: 'AGILITY',
+        };
+      case 'charisma':
+        return {
+          bg: 'rgba(168, 85, 247, 0.14)',
+          border: 'rgba(168, 85, 247, 0.35)',
+          bottomBorder: '#7E22CE',
+          chipBg: 'rgba(168, 85, 247, 0.22)',
+          ink: 'primary' as InkRole,
+          title: 'CHARISMA',
+        };
+    }
+  } else {
+    switch (stat) {
+      case 'strength':
+        return {
+          bg: '#FEF2F2',
+          border: '#FECACA',
+          bottomBorder: '#F87171',
+          chipBg: 'rgba(239, 68, 68, 0.10)',
+          ink: 'bad' as InkRole,
+          title: 'STRENGTH',
+        };
+      case 'iq':
+        return {
+          bg: '#EFF6FF',
+          border: '#BFDBFE',
+          bottomBorder: '#60A5FA',
+          chipBg: 'rgba(59, 130, 246, 0.10)',
+          ink: 'good' as InkRole,
+          title: 'INTELLECT',
+        };
+      case 'agility':
+        return {
+          bg: '#F0FDF4',
+          border: '#BBF7D0',
+          bottomBorder: '#4ADE80',
+          chipBg: 'rgba(34, 197, 94, 0.10)',
+          ink: 'good' as InkRole,
+          title: 'AGILITY',
+        };
+      case 'charisma':
+        return {
+          bg: '#FAF5FF',
+          border: '#E9D5FF',
+          bottomBorder: '#C084FC',
+          chipBg: 'rgba(168, 85, 247, 0.10)',
+          ink: 'primary' as InkRole,
+          title: 'CHARISMA',
+        };
+    }
+  }
+}
+
 /**
- * A stat tile — icon medallion, current value, and progress toward the NEXT
- * perk rather than a flat /20 bar. The perk thresholds (STAT_MILESTONES) are
- * the actual reason this number matters; showing progress against them (not
- * an arbitrary cap) is what makes the tile explain itself instead of just
- * reporting a count. Used by Overview and Training.
+ * A luxury 3D stat tile — icon medallion, current level counter, and progress
+ * towards the next perk with glowing thematic background.
  */
 function StatTile({ stat, value }: { stat: TrainStat; value: number }) {
+  const isDark = useSkinThemeName() === 'dark';
   const material = STAT_MATERIAL[stat];
   const target = nextStatMilestone(stat, value);
   const pct = target ? Math.min(1, value / target) : 1;
+  const theme = getStatTheme(stat, isDark);
+
   return (
-    <Well style={s.tileHalf} contentStyle={s.statTile}>
-      <Slot3D size={34} material={material} icon={<Icon3D name={STAT_GLYPH[stat]} size={17} material={material} />} />
-      <ValueSm size={16} style={s.mt4}>{value}</ValueSm>
-      <Label size={9}>{stat.toUpperCase()}</Label>
-      <Bar3D value={pct} material={material} height={6} style={s.mt4} />
-      <Caption size={9} ink={target ? 'soft' : 'good'} numberOfLines={1}>
-        {target ? `Next perk at ${target}` : 'All perks unlocked'}
-      </Caption>
-    </Well>
+    <View style={[s.statTileCard, { backgroundColor: theme.bg, borderColor: theme.border, borderBottomColor: theme.bottomBorder }]}>
+      {/* Top Header Row with Medallion & Label */}
+      <View style={s.statTileHeader}>
+        <Slot3D
+          size={38}
+          material={material}
+          icon={<Icon3D name={STAT_GLYPH[stat]} size={20} material={material} />}
+        />
+        <View style={s.shrink}>
+          <Label size={8} ink={theme.ink} style={s.statTileEyebrow}>{theme.title}</Label>
+          <View style={s.statTileLvlRow}>
+            <Value size={18} ink="primary" style={s.statTileVal}>{value}</Value>
+            <View style={s.statLvlBadge}>
+              <T3D variant="label" size={7} ink="primary" stroke={0}>PTS</T3D>
+            </View>
+          </View>
+        </View>
+      </View>
+
+      {/* Progress to Next Perk */}
+      <View style={s.statTileProgressWrap}>
+        <View style={s.rowBetween}>
+          <Caption size={9} ink="muted" style={s.statProgressLabel}>Perk Progress</Caption>
+          <Caption size={9} ink={target ? 'primary' : 'good'} style={{ fontWeight: '700' }}>
+            {target ? `${value}/${target}` : 'MAX'}
+          </Caption>
+        </View>
+        <Bar3D value={pct} material={material} height={8} style={s.statBar3D} />
+      </View>
+
+      {/* Bottom Perk Milestone Chip */}
+      <View style={[s.statMilestoneChip, { backgroundColor: theme.chipBg }]}>
+        <Icon3D name="star" size={10} material={material} flat />
+        <Caption size={9} ink={target ? 'primary' : 'good'} numberOfLines={1} style={s.statMilestoneText}>
+          {target ? `Next perk at ${target}` : 'All perks unlocked'}
+        </Caption>
+      </View>
+    </View>
   );
 }
 
@@ -282,15 +405,32 @@ function StatCol({ label, value, ink = 'primary' }: { label: string; value: stri
 }
 
 function EnergyRow({ crimeEnergy, crimeMaxEnergy }: { crimeEnergy: number; crimeMaxEnergy: number }) {
+  const isDark = useSkinThemeName() === 'dark';
+  const isFull = crimeEnergy >= crimeMaxEnergy;
+  const pct = Math.min(1, crimeEnergy / Math.max(1, crimeMaxEnergy));
+
   return (
-    <View style={s.row}>
-      <Slot3D size={40} material="gold" icon={<Icons.energy size={20} color="#FFFFFF" />} />
+    <View style={[
+      s.energyCoreBox,
+      isDark
+        ? { backgroundColor: 'rgba(234, 179, 8, 0.12)', borderColor: 'rgba(234, 179, 8, 0.35)', borderBottomColor: '#A16207' }
+        : { backgroundColor: '#FFFDF9', borderColor: '#FDE047', borderBottomColor: '#EAB308' }
+    ]}>
+      <Slot3D size={42} material="gold" icon={<Icons.energy size={22} color="#FFFFFF" />} />
       <View style={s.shrink}>
         <View style={s.rowBetween}>
-          <Label size={9}>Energy</Label>
-          <ValueSm size={13} ink="warn">{crimeEnergy} / {crimeMaxEnergy}</ValueSm>
+          <View style={s.energyTitleRow}>
+            <Label size={9} ink="primary" style={s.energyLabel}>ENERGY RESERVE</Label>
+            {isFull && <Chip label="FULL" material="gold" />}
+          </View>
+          <View style={s.energyValueRow}>
+            <ValueSm size={14} ink={crimeEnergy > 0 ? 'warn' : 'bad'}>
+              {crimeEnergy}
+            </ValueSm>
+            <Caption size={11} ink="muted">/{crimeMaxEnergy}</Caption>
+          </View>
         </View>
-        <Bar3D value={crimeEnergy / crimeMaxEnergy} material="gold" height={12} style={s.mt4} />
+        <Bar3D value={pct} material="gold" height={12} style={s.mt4} />
       </View>
     </View>
   );
@@ -536,15 +676,46 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
               toast.show({ variant: 'success', title: 'You went dark', subtitle: 'Heat dropped, wanted level reduced' });
             }}
           />
+          {/* Going dark costs cash and takes 30 heat off; this takes ALL of it
+              and costs none. Both are shortcuts past a number that decays on
+              its own — neither is the only way down. */}
+          <AdRescueButton
+            boost="heatWipe"
+            material="purple"
+            label="Bribe your informant — wipe all heat"
+            sublabel="Heat straight to 0%"
+            successTitle="Heat wiped"
+            successSubtitle="Your informant buried the file. You are off the board."
+          />
         </Panel>
       )}
 
       <Panel padding={12} headerTone="gold" title="Energy" titleIcon={<Icons.energy size={18} color="#FFFFFF" />}>
-        <View style={s.rowBetween}>
-          <Caption size={12}>Full tank refills in 1 hour — can't be bought, only waited out</Caption>
-          <ValueSm size={14} ink="warn">{crimeEnergy} / {crimeMaxEnergy}</ValueSm>
-        </View>
-        <Bar3D value={crimeEnergy / crimeMaxEnergy} material="gold" height={14} style={s.mt8} />
+        {/* ⚠️ The count rides ON the bar, not beside the caption.
+            A 58-character sentence and "10 / 10" sharing one `space-between`
+            row at 360dp leaves the number ~33px: it wrapped after the slash,
+            and pinning it with flexShrink only turned the wrap into "10 …".
+            `Bar3D` already draws an outlined centre label — that is the slot
+            for the exact figure, and it puts the number on the thing it
+            describes instead of at the far end of a line of prose. */}
+        <Caption size={12}>Refills on its own — a full tank takes about an hour</Caption>
+        <Bar3D
+          value={crimeEnergy / crimeMaxEnergy}
+          material="gold"
+          height={18}
+          label={`${crimeEnergy} / ${crimeMaxEnergy}`}
+          style={s.mt8}
+        />
+        <AdRescueButton
+          boost="energy"
+          material="gold"
+          label="Refill the tank now"
+          sublabel={`Back to ${crimeMaxEnergy} / ${crimeMaxEnergy}`}
+          canRun={crimeEnergy < crimeMaxEnergy}
+          blockedLabel="Tank is already full"
+          successTitle="Energy restored"
+          successSubtitle="Full tank. Go and use it."
+        />
       </Panel>
 
       <T3D variant="heading" size={15} style={s.sectionHead}>Operative Stats</T3D>
@@ -554,26 +725,91 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
         ))}
       </View>
 
-      <T3D variant="heading" size={15} style={s.sectionHead}>Stat Perks</T3D>
-      <Panel flush>
+      <View style={s.sectionRow}>
+        <T3D variant="heading" size={15}>Operative Perks</T3D>
+        <Chip
+          label={`${STAT_MILESTONES.filter(m => crimeStats[m.stat] >= m.threshold).length} / ${STAT_MILESTONES.length} UNLOCKED`}
+          material={STAT_MILESTONES.some(m => crimeStats[m.stat] >= m.threshold) ? 'gold' : 'slate'}
+        />
+      </View>
+
+      <View style={s.perkList}>
         {STAT_MILESTONES.map((m, i) => {
-          const unlocked = crimeStats[m.stat] >= m.threshold;
+          const isDark = useSkinThemeName() === 'dark';
+          const current = crimeStats[m.stat] ?? 0;
+          const unlocked = current >= m.threshold;
           const material = STAT_MATERIAL[m.stat];
+          const theme = getStatTheme(m.stat, isDark);
+          const ptsLeft = Math.max(0, m.threshold - current);
+          const progressPct = Math.min(1, current / m.threshold);
+
           return (
-            <Panel.Row key={i} first={i === 0}>
-              <View style={s.row}>
-                <Slot3D size={36} material={unlocked ? material : 'dim'}
-                  icon={<Icon3D name={STAT_GLYPH[m.stat]} size={18} material={unlocked ? material : 'dim'} />} />
+            <View
+              key={i}
+              style={[
+                s.perkCard,
+                unlocked
+                  ? { backgroundColor: theme.bg, borderColor: theme.border, borderBottomColor: theme.bottomBorder }
+                  : isDark
+                    ? { backgroundColor: 'rgba(255, 255, 255, 0.05)', borderColor: 'rgba(255, 255, 255, 0.12)', borderBottomColor: '#1E293B' }
+                    : s.perkCardLocked
+              ]}
+            >
+              <View style={s.perkMainRow}>
+                {/* `slate`, not `dim` — a milestone you are training toward is
+                    not a dead control, and a `dim` glyph inside a `dim` slot has
+                    so little tonal separation that the mark disappears into its
+                    own container. The threshold chip and the progress bar below
+                    already say it is not yours yet. */}
+                <Slot3D
+                  size={42}
+                  material={unlocked ? material : 'slate'}
+                  icon={
+                    <Icon3D
+                      name={STAT_GLYPH[m.stat]}
+                      size={20}
+                      material={unlocked ? material : 'slate'}
+                    />
+                  }
+                />
                 <View style={s.shrink}>
-                  <ValueSm size={13} ink={unlocked ? 'primary' : 'muted'}>{m.label}</ValueSm>
-                  <Caption size={11}>{m.desc}</Caption>
+                  <View style={s.perkTitleRow}>
+                    <ValueSm size={14} ink={unlocked ? 'primary' : 'muted'}>
+                      {m.label}
+                    </ValueSm>
+                    {unlocked && (
+                      <View style={[s.activePerkBadge, isDark && { backgroundColor: 'rgba(34, 197, 94, 0.20)', borderColor: '#22C55E' }]}>
+                        <Icon3D name="star" size={9} material="gold" flat />
+                        <T3D variant="label" size={7} ink="good" stroke={0}>ACTIVE</T3D>
+                      </View>
+                    )}
+                  </View>
+                  <Caption size={11} ink={unlocked ? 'primary' : 'muted'} style={s.mt2}>
+                    {m.desc}
+                  </Caption>
                 </View>
-                <Chip label={unlocked ? 'ACTIVE' : `${m.stat.slice(0, 3).toUpperCase()} ${m.threshold}`} material={unlocked ? material : 'dim'} />
+
+                {unlocked ? (
+                  <Chip label="UNLOCKED" material={material} />
+                ) : (
+                  <View style={s.perkReqBox}>
+                    <Chip label={`${m.stat.slice(0, 3).toUpperCase()} ${m.threshold}`} material="dim" />
+                    <Caption size={9} ink="muted" align="center" style={s.mt2}>
+                      Need +{ptsLeft}
+                    </Caption>
+                  </View>
+                )}
               </View>
-            </Panel.Row>
+
+              {!unlocked && (
+                <View style={s.perkProgressBarWrap}>
+                  <Bar3D value={progressPct} material={material} height={5} />
+                </View>
+              )}
+            </View>
           );
         })}
-      </Panel>
+      </View>
 
       {dirtyMoney > 0 && (
         <>
@@ -639,7 +875,12 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
                   <View style={s.row}>
                     {/* Officials are all one thing — someone on the payroll.
                         Their identity is the name and the title beside it. */}
-                    <Slot3D size={40} material="green" icon={<Icon3D name="legal" size={19} material="green" />} />
+                    <Slot3D
+                      size={40}
+                      material="green"
+                      image={off.image}
+                      icon={<Icon3D name="legal" size={19} material="green" />}
+                    />
                     <View style={s.shrink}>
                       <ValueSm size={13}>{off.name}</ValueSm>
                       <Caption size={11} ink="good">{off.benefit}</Caption>
@@ -735,12 +976,13 @@ function CrimesTab() {
   const hiredCrew        = useGameStore(s => s.hiredCrew);
   const now = useScreenNow();
   const xp = useGameStore(s => s.xp);
-  const playerLevel = Math.floor(xp / 500) + 1;
+  const playerLevel = getPlayerLevel(xp);
   const [tierFilter, setTierFilter] = useState<TierFilter>('all');
   const [crimeResult, setCrimeResult] = useState<CrimeResult | null>(null);
   const toast = useToast();
   const boosted = useBoostedStats();
   const isBusted = bustUntil > now;
+  const isDark = useSkinThemeName() === 'dark';
 
   const filtered = CRIME_CATALOG.filter(c => tierFilter === 'all' || c.tier === tierFilter);
 
@@ -787,15 +1029,62 @@ function CrimesTab() {
           const material = TIER_MATERIAL[crime.tier];
 
           if (levelLocked) {
+            /**
+             * ⚠️ A LOCKED CRIME IS A GOAL, NOT A DEAD CONTROL.
+             *
+             * This card stacked FOUR dimming mechanisms on the same content:
+             * `s.dim` (0.55 opacity) on the Panel, `material="dim"` on the slot,
+             * `dim` AGAIN on the glyph inside that dim slot — whose outline then
+             * almost traces the container's own — and `locked`, which paints
+             * Slot3D's 62%-black scrim plus a padlock straight over
+             * `crime.image`. The art was under a scrim under a padlock at 55%
+             * opacity, i.e. invisible, and `skin.ts` defines `dim` as "locked /
+             * unaffordable", so the whole row read as BROKEN rather than as
+             * something you are working toward.
+             *
+             * Same defect the hero roster, the avatar picker, the Daily Bonus
+             * calendar, the season ladder and the fleet card all carried, and the
+             * same fix: keep the TIER material, show the art, and let the words
+             * carry the requirement. The padlock is redundant three times over —
+             * the level chip, the "Unlocks in" row and the missing Execute button
+             * all say it already.
+             */
+            const levelsToGo = crime.minPlayerLevel - playerLevel;
             return (
-              <Panel key={crime.id} padding={14} style={s.dim}>
+              <Panel key={crime.id} padding={14} headerTone={material}>
                 <View style={s.row}>
-                  <Slot3D size={44} material="dim" locked
-                    icon={<Icon3D name={CRIME_STAT_GLYPH[crime.primaryStat]} size={21} material="dim" />} />
+                  <Slot3D
+                    size={44}
+                    material={material}
+                    image={crime.image}
+                    icon={<Icon3D name={CRIME_STAT_GLYPH[crime.primaryStat]} size={21} material={material} />}
+                  />
                   <View style={s.shrink}>
-                    <ValueSm size={14} ink="muted">{crime.name}</ValueSm>
-                    <Caption size={11}>Unlocks at Level {crime.minPlayerLevel}</Caption>
+                    <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{crime.name}</Value>
+                    <View style={s.titleRow}>
+                      <Chip label={TIER_LABEL[crime.tier]} material={material} />
+                      <Chip label={`LEVEL ${crime.minPlayerLevel}`} material="dim" />
+                    </View>
                   </View>
+                </View>
+
+                {/* The card used to print the crime's NAME and nothing else — not
+                    what the job is, not what it pays. A locked row that states
+                    only its own gate gives the player no reason to want it. Same
+                    call the War Room makes for an espionage rung it cannot yet
+                    afford: show the goal WITH the number it takes, because hiding
+                    the figure hides the goal. */}
+                <Caption size={12} style={s.mt8}>{crime.description}</Caption>
+
+                <View style={[s.rowBetween, s.mt8]}>
+                  <Label size={9}>Est. Payout</Label>
+                  <ValueSm size={12} ink="money">{`${fmt(crime.cashMin)}–${fmt(crime.cashMax)}`}</ValueSm>
+                </View>
+                <View style={s.rowBetween}>
+                  <Label size={9}>Unlocks In</Label>
+                  <ValueSm size={12} ink="warn">
+                    {`${levelsToGo} level${levelsToGo === 1 ? '' : 's'}`}
+                  </ValueSm>
                 </View>
               </Panel>
             );
@@ -815,12 +1104,12 @@ function CrimesTab() {
           return (
             <Panel key={crime.id} padding={14} headerTone={material}>
               <View style={s.row}>
-                {/* The glyph is the crime's PRIMARY STAT, not a picture of the
-                    job. That stat is what decides the success rate shown right
-                    below it, so the icon now previews the thing the player is
-                    actually choosing on. */}
-                <Slot3D size={44} material={material}
-                  icon={<Icon3D name={CRIME_STAT_GLYPH[crime.primaryStat]} size={22} material={material} />} />
+                <Slot3D
+                  size={44}
+                  material={material}
+                  image={crime.image}
+                  icon={<Icon3D name={CRIME_STAT_GLYPH[crime.primaryStat]} size={22} material={material} />}
+                />
                 <View style={s.shrink}>
                   <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{crime.name}</Value>
                   <View style={s.titleRow}>
@@ -846,16 +1135,81 @@ function CrimesTab() {
                 </Caption>
               </View>
 
-              <View style={s.tileRow}>
-                <StatCol label="PAYOUT" value={`${fmt(crime.cashMin)}–${fmt(crime.cashMax)}`} ink="money" />
-                <StatCol label="ENERGY" value={String(crime.energyCost)} ink={canEnergy ? 'primary' : 'bad'} />
-                <StatCol label="XP" value={`+${crime.xpGain}`} />
+              {/* 3D Triple Inset Hub */}
+              <View style={s.crimeStatGrid}>
+                {/* Payout */}
+                <View style={[
+                  s.crimeStatPod,
+                  isDark
+                    ? { backgroundColor: 'rgba(34, 197, 94, 0.14)', borderColor: 'rgba(34, 197, 94, 0.35)', borderBottomColor: '#15803D' }
+                    : s.crimeStatPodPayout
+                ]}>
+                  {/* ⚠️ This was `Icons.money`, and the header comment's claim
+                      that the surviving `Icons.*` are all vector is FALSE for
+                      exactly this one: `theme/icons.ts` overrides `money` with
+                      `createImageGameIcon`, which renders an <Image> at
+                      `size * 2.4` inside a `size x size` View with no
+                      `overflow: hidden`. `size={10}` therefore painted a 24px
+                      bitmap in a 10px box — spilling 7px on every side into the
+                      label beside it, silently ignoring `color`, and sitting in a
+                      row of three pods whose third mark is a correctly-sized 10px
+                      `Icon3D star`. Two of three pods agreed; the money one was
+                      two and a half times bigger than both.
+                      (`energy` below is genuinely FontAwesome — not overridden —
+                      so it stays: `bolt` is this screen's AGILITY stat and would
+                      collide with the medallion on an agility crime's own card.) */}
+                  <View style={s.crimeStatEyebrow}>
+                    <Icon3D name="money" size={10} material="green" flat />
+                    <Label size={8} ink="good" style={s.crimeStatLabel}>EST. PAYOUT</Label>
+                  </View>
+                  <ValueSm size={13} ink="money" numberOfLines={1} adjustsFontSizeToFit>
+                    {`${fmt(crime.cashMin)}–${fmt(crime.cashMax)}`}
+                  </ValueSm>
+                </View>
+
+                {/* Energy */}
+                <View style={[
+                  s.crimeStatPod,
+                  isDark
+                    ? { backgroundColor: 'rgba(234, 179, 8, 0.14)', borderColor: 'rgba(234, 179, 8, 0.35)', borderBottomColor: '#A16207' }
+                    : s.crimeStatPodEnergy
+                ]}>
+                  <View style={s.crimeStatEyebrow}>
+                    <Icons.energy size={10} color={canEnergy ? '#F59E0B' : '#EF4444'} />
+                    <Label size={8} style={s.crimeStatLabel}>ENERGY</Label>
+                  </View>
+                  <ValueSm size={13} ink={canEnergy ? 'warn' : 'bad'} numberOfLines={1} adjustsFontSizeToFit>
+                    {`${crime.energyCost} Energy`}
+                  </ValueSm>
+                </View>
+
+                {/* XP */}
+                <View style={[
+                  s.crimeStatPod,
+                  isDark
+                    ? { backgroundColor: 'rgba(59, 130, 246, 0.14)', borderColor: 'rgba(59, 130, 246, 0.35)', borderBottomColor: '#1D4ED8' }
+                    : s.crimeStatPodXP
+                ]}>
+                  <View style={s.crimeStatEyebrow}>
+                    <Icon3D name="star" size={10} material="blue" flat />
+                    <Label size={8} style={s.crimeStatLabel}>REWARD</Label>
+                  </View>
+                  <ValueSm size={13} ink="primary" numberOfLines={1} adjustsFontSizeToFit>
+                    {`+${crime.xpGain} XP`}
+                  </ValueSm>
+                </View>
               </View>
 
               {!meetsStats && (
-                <Caption size={11} ink="bad" style={s.mt8}>
-                  Requires STR {crime.minStrength} · IQ {crime.minIQ} · AGI {crime.minAgility} · CHA {crime.minCharisma}
-                </Caption>
+                <View style={[
+                  s.statWarningAlert,
+                  isDark && { backgroundColor: 'rgba(239, 68, 68, 0.15)', borderColor: 'rgba(239, 68, 68, 0.35)' }
+                ]}>
+                  <Icon3D name="warning" size={14} material="red" flat />
+                  <Caption size={11} ink="bad" containerStyle={s.shrink} numberOfLines={2}>
+                    Requires STR {crime.minStrength} · IQ {crime.minIQ} · AGI {crime.minAgility} · CHA {crime.minCharisma}
+                  </Caption>
+                </View>
               )}
 
               {/* Colour encodes AVAILABILITY, not crime tier. Tier identity is
@@ -977,8 +1331,13 @@ function TrainingTab() {
                 return (
                   <Panel.Row key={course.id} first={idx === 0}>
                     <View style={s.row}>
-                      <Slot3D size={36} material={locked ? 'dim' : material}
-                        icon={<Icon3D name={STAT_GLYPH[stat]} size={17} material={locked ? 'dim' : material} />} />
+                      {/* `slate` for a course you have not yet qualified for —
+                          the caption already spells out "needs {stat} N" and the
+                          button already reads LOCKED (Btn3D resolves `muted` to
+                          the dim material itself, so the CTA carries the
+                          availability signal). See the locked-crime note above. */}
+                      <Slot3D size={36} material={locked ? 'slate' : material}
+                        icon={<Icon3D name={STAT_GLYPH[stat]} size={17} material={locked ? 'slate' : material} />} />
                       <View style={s.shrink}>
                         <View style={s.titleRow}>
                           <ValueSm size={13} ink={locked ? 'muted' : 'primary'}>{course.name}</ValueSm>
@@ -1096,9 +1455,12 @@ function ShopTab() {
         return (
           <Panel key={perk.id} padding={12} style={s.mt10}>
             <View style={s.row}>
-              <Slot3D size={44} material={isUnlocked ? material : 'dim'}
+              {/* An unbought Infamy perk is a thing you are EARNING toward — the
+                  cost line and the priced button carry that. `dim` made the
+                  whole perk list read as a wall of dead controls. */}
+              <Slot3D size={44} material={isUnlocked ? material : 'slate'}
                 icon={<Icon3D name={PERK_TYPE_GLYPH[perk.type] ?? 'star'} size={21}
-                  material={isUnlocked ? material : 'dim'} />} />
+                  material={isUnlocked ? material : 'slate'} />} />
               <View style={s.shrink}>
                 <ValueSm size={14}>{perk.name}</ValueSm>
                 <Caption size={11} ink={isUnlocked ? 'primary' : 'muted'}>{perk.desc}</Caption>
@@ -1127,6 +1489,21 @@ function ShopTab() {
 // ═══════════════════════════════════════════════════════════════════════════════
 // CREW
 // ═══════════════════════════════════════════════════════════════════════════════
+/**
+ * The "this crew member is on this job" tick.
+ *
+ * ⚠️ It was `color={inkOnDark.good}` — the good ink for a DARK surface. This
+ * renders inside a <Well> inside a Modal3D, and Modal3D pins `paper`, so the
+ * brightest green in the palette was being painted on the lightest surface in
+ * the app. It has to be its own component rather than a colour picked at
+ * CrimePicker's top level: `useInk()` reads the surface at the point it is
+ * CALLED, and CrimePicker's body sits outside the modal's own SurfaceProvider.
+ */
+function AssignedTick() {
+  const ink = useInk();
+  return <Icons.success size={18} color={ink.good} />;
+}
+
 function CrimePicker({ crewId, onSelect, onClose }: { crewId: string; onSelect: (crimeId: string) => void; onClose: () => void }) {
   const crimeProficiency = useGameStore(s => s.crimeProficiency);
   const policeIntel      = useGameStore(s => s.policeIntel);
@@ -1183,7 +1560,7 @@ function CrimePicker({ crewId, onSelect, onClose }: { crewId: string; onSelect: 
                         {'  ·  '}{fmt(crime.cashMin)}–{fmt(crime.cashMax)}
                       </Caption>
                     </View>
-                    {isAssigned && <Icons.success size={18} color={inkOnDark.good} />}
+                    {isAssigned && <AssignedTick />}
                   </Well>
                 </Pressable>
               );
@@ -1362,12 +1739,18 @@ function LootTab() {
     .filter(i => i.def);
 
   if (inventory.length === 0) {
+    // No `iconColor`. It was `inkOnDark.primary` — i.e. `#FFFFFF` — passed to a
+    // prop that does not take an ink at all: EmptyState funnels it through
+    // `materialForColor()` to choose the SLOT's material. White carries no hue,
+    // so that lands in the near-grey branch and returns `slate`, and the glyph is
+    // then drawn in white on top of it — ~3.2:1, the dullest pairing available,
+    // and the same neutral this screen uses to mean "not yours yet". Dropping
+    // the prop takes the component's own `blue` default instead.
     return (
       <EmptyState
         icon="package"
         title="No loot yet"
         caption="Commit crimes to acquire items. Fence them for cash or combine matching pairs to craft rarer goods."
-        iconColor={inkOnDark.primary}
       />
     );
   }
@@ -1461,7 +1844,9 @@ function CrimeHistoryModal({ visible, onClose }: { visible: boolean; onClose: ()
       titleIcon={<Icon3D name="clock" size={19} material={CRIME_MATERIAL} flat />} scrollable maxWidth={480}>
       {crimeTimeline.length === 0 ? (
         <View style={s.emptyBox}>
-          <Slot3D size={54} material="dim" icon={<Icon3D name="clock" size={27} material="dim" />} />
+          {/* An ABSENCE is not a disabled control — the same call the empty hero
+              roster and the avatar picker's unpicked slots make. */}
+          <Slot3D size={54} material="slate" icon={<Icon3D name="clock" size={27} material="slate" />} />
           <Value size={14} align="center">No Operations Yet</Value>
           <Caption size={12} align="center">Your crime history will appear here.</Caption>
         </View>
@@ -1586,12 +1971,34 @@ function HeroCard({ onDrawer }: { onDrawer: () => void }) {
           </View>
           <View style={s.pillsRow}>
             {dirtyMoney > 0 && <Chip label={`${fmt(dirtyMoney)} dirty`} material="red" />}
+            {/*
+              ⚠️ Two defects in one chip. It was ★ (U+2605) and ☆ (U+2606) —
+              both outside Nunito's coverage, so the filled and hollow stars
+              fell back to the system font and drew at a different size and
+              weight from every other chip on the card. And it was GOLD: this
+              screen reserves gold for payouts and `red` for heat / wanted /
+              busted, so the one indicator meaning "the police are closing in"
+              was painted in the reward colour.
+            */}
             {wantedLevel > 0 && (
-              <Chip label={'★'.repeat(Math.ceil(wantedLevel)) + '☆'.repeat(5 - Math.ceil(wantedLevel))} material="gold" />
+              <View style={s.wantedRow}>
+                <Label size={9} ink="bad">WANTED</Label>
+                {[0, 1, 2, 3, 4].map(i => (
+                  <Icon3D key={i} name="star" size={11}
+                    material={i < Math.ceil(wantedLevel) ? 'red' : 'slate'} flat />
+                ))}
+              </View>
             )}
           </View>
         </View>
-        <IconBtn3D icon={<Icon3D name="clock" size={19} material="paper" flat />} material="steel" size={40} onPress={onDrawer} accessibilityLabel="Crime history" />
+        <IconBtn3D
+          icon={<Icons.history size={19} color="#FFFFFF" />}
+          material="purple"
+          size={40}
+          shape="squircle"
+          onPress={onDrawer}
+          accessibilityLabel="Crime history"
+        />
       </View>
     </Panel>
   );
@@ -1647,6 +2054,7 @@ const s = StyleSheet.create({
   safe: { flex: 1 },
   flex1: { flex: 1 },
   shrink: { flex: 1, minWidth: 0 },
+  noShrink: { flexShrink: 0 },
   alignEnd: { alignItems: 'flex-end', gap: 1 },
   dim: { opacity: 0.55 },
 
@@ -1662,6 +2070,7 @@ const s = StyleSheet.create({
   tileGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tileHalf: { flexBasis: '47%', flexGrow: 1, alignItems: 'center', paddingVertical: 10, gap: 2 },
   statTile: { alignItems: 'center', paddingVertical: 10, gap: 2, width: '100%' },
+  statBar:  { alignSelf: 'stretch', marginTop: 4 },
 
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
@@ -1674,6 +2083,7 @@ const s = StyleSheet.create({
 
   heroValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 5, marginTop: 2 },
   pillsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 8 },
+  wantedRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
 
   timerWell: { alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, gap: 1 },
 
@@ -1683,4 +2093,192 @@ const s = StyleSheet.create({
   mt8: { marginTop: 8 },
   mt10: { marginTop: 10 },
   bottomPad: { height: 24 },
+
+  // Stat tile luxury 3D styles
+  statTileCard: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    padding: 10,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
+    gap: 8,
+  },
+  statTileHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  statTileEyebrow: {
+    letterSpacing: 0.5,
+    fontWeight: '800',
+  },
+  statTileLvlRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
+  },
+  statTileVal: {
+    fontSize: 18,
+    lineHeight: 20,
+    fontWeight: '900',
+  },
+  statLvlBadge: {
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 4,
+    backgroundColor: 'rgba(30, 41, 59, 0.08)',
+  },
+  statTileProgressWrap: {
+    gap: 3,
+  },
+  statProgressLabel: {
+    fontSize: 9,
+  },
+  statBar3D: {
+    width: '100%',
+  },
+  statMilestoneChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  statMilestoneText: {
+    fontSize: 9,
+    fontWeight: '700',
+  },
+
+  // Energy Core Box
+  energyCoreBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFFDF9',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#FDE047',
+    borderBottomWidth: 3.5,
+    borderBottomColor: '#EAB308',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  energyTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  energyLabel: {
+    letterSpacing: 0.5,
+    fontWeight: '800',
+  },
+  energyValueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+  },
+
+  // Crime Inset Stat Pods
+  crimeStatGrid: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 10,
+  },
+  crimeStatPod: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    alignItems: 'center',
+    gap: 2,
+  },
+  crimeStatPodPayout: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+    borderBottomColor: '#86EFAC',
+  },
+  crimeStatPodEnergy: {
+    backgroundColor: '#FEFCE8',
+    borderColor: '#FEF08A',
+    borderBottomColor: '#FDE047',
+  },
+  crimeStatPodXP: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+    borderBottomColor: '#93C5FD',
+  },
+  crimeStatEyebrow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  crimeStatLabel: {
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  statWarningAlert: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: '#FEF2F2',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+
+  // Stat Perks 3D Styles
+  perkList: {
+    gap: 8,
+    marginTop: 4,
+  },
+  perkCard: {
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
+    gap: 6,
+  },
+  perkCardLocked: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#CBD5E1',
+    borderBottomColor: '#94A3B8',
+  },
+  perkMainRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  perkTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  activePerkBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+  },
+  perkReqBox: {
+    alignItems: 'center',
+  },
+  perkProgressBarWrap: {
+    marginTop: 2,
+    paddingHorizontal: 2,
+  },
+  mt2: {
+    marginTop: 2,
+  },
 });

@@ -316,6 +316,33 @@ export function materialForColor(color?: string | null, fallback: MaterialName =
   return 'pink';
 }
 
+/**
+ * The material an `Icon3D` should wear so it reads ON a given surface.
+ *
+ * ⚠️ `T3D` flips its own ink off `SurfaceProvider`; **`Icon3D` does not.** A
+ * `paper` glyph reads on a purple header band and vanishes on a gold one, which
+ * is the trap the Profile ID card's `avMat.tone === 'light'` line documents.
+ * Three files had each grown their own private copy of this two-line function
+ * (FloorTab, StashTab, SeasonCard) — it lives here now, beside the material
+ * table it reads.
+ */
+export function glyphOn(m: MaterialName | Material): MaterialName {
+  return resolveMaterial(m).tone === 'light' ? 'steel' : 'paper';
+}
+
+/**
+ * The material an icon wears so it AGREES with the number it sits beside.
+ *
+ * The neutral inks all map to `slate` on purpose: an icon is never the thing
+ * that carries "primary vs muted" — the text does that — so a neutral mark just
+ * needs to be legible in both themes. The semantic inks map to their own accent
+ * so a red figure never gets a blue mark.
+ */
+export const INK_MATERIAL: Record<InkRole, MaterialName> = {
+  primary: 'slate', soft: 'slate', muted: 'slate',
+  good: 'green', bad: 'red', warn: 'orange', money: 'gold',
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // CANVAS — the app background beneath every panel
 // ─────────────────────────────────────────────────────────────────────────────

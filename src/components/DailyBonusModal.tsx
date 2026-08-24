@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, Animated } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useGameStore } from '../store/gameStore';
 import { Icons } from '../theme/icons';
 import { getDailyReward } from '../data/goals';
@@ -8,9 +9,9 @@ import { formatMoney } from '../utils/formatMoney';
 import { haptics } from '../theme/haptics';
 import { playSfx } from '../lib/audio';
 import {
-  Modal3D, Well, Btn3D, Slot3D, Chip3D, Icon3D,
-  T3D, Value, ValueSm, Caption, Label,
-  type GlyphName,
+  Modal3D, Surface3D, Well, Btn3D, Chip3D, Icon3D, SurfaceProvider,
+  T3D, ValueSm, Caption, Label, resolveMaterial,
+  type GlyphName, type MaterialName,
 } from './ui3d';
 
 interface Props {
@@ -29,6 +30,23 @@ const CYCLE = 7;
  */
 const DAY_GLYPH: GlyphName[] = ['gift', 'money', 'coins', 'money', 'gem', 'trophy', 'crown'];
 
+/**
+ * Accent per day of the cycle — indexed identically to `DAY_GLYPH` for the
+ * same anti-drift reason.
+ *
+ * The calendar used to render every unclaimed day in ONE material (`dim`),
+ * which did two bad things at once. It made the week read as a row of
+ * identical grey boxes with nothing to look forward to — the opposite of what
+ * a reward calendar is for — and `dim` is defined in `skin.ts` as
+ * "locked / unaffordable", the same misuse the action-button rule documents.
+ * Worse, a `dim` glyph inside a `dim` container is nearly invisible: that is
+ * exactly why days 2–4 rendered as blank slabs.
+ *
+ * Upcoming days now escalate through real accents toward gold at day 7, so the
+ * grid shows a ladder you are climbing rather than a wall of grey.
+ */
+const DAY_MATERIAL: MaterialName[] = ['teal', 'green', 'green', 'blue', 'purple', 'orange', 'gold'];
+
 function fmtCountdown(ms: number): string {
   if (ms <= 0) return 'now';
   const totalSec = Math.ceil(ms / 1000);
@@ -38,6 +56,101 @@ function fmtCountdown(ms: number): string {
   if (h > 0) return `${h}h ${m}m`;
   if (m > 0) return `${m}m ${s}s`;
   return `${s}s`;
+}
+
+type DayState = 'past' | 'next' | 'future';
+
+interface DayCardProps {
+  day: number;
+  glyph: GlyphName;
+  cash: number;
+  state: DayState;
+  accent: MaterialName;
+  /** Day 7 spans the full row as the cycle's grand prize. */
+  wide?: boolean;
+  /** Idle bob, applied to the claimable day's art only. */
+  floatY?: Animated.AnimatedInterpolation<number>;
+}
+
+/**
+ * One day of the calendar: an accent band naming the day over a light card
+ * holding the reward art and its value.
+ *
+ * This replaced a 38px `Slot3D` per day. A slot is a single square with an
+ * icon in it — at seven-across it left no room to print what the reward
+ * actually IS, so the entire week was seven anonymous squares and the player
+ * had to claim a day to discover its value. The card carries the amount, which
+ * is the only thing that makes an unclaimed day worth looking at.
+ *
+ * Built from `Surface3D` rather than `Panel` because `Panel`'s header band has
+ * a 46px minimum — over half the height of a card in a three-across grid.
+ */
+function DayCard({ day, glyph, cash, state, accent, wide = false, floatY }: DayCardProps) {
+  // A claimed day is DONE, not disabled — it keeps a neutral band and trades
+  // its art for a check, the way the reference calendar greys a collected day
+  // while leaving it perfectly readable.
+  const bandMat = resolveMaterial(state === 'past' ? 'slate' : accent);
+  const artSize = wide ? 40 : 30;
+
+  const art = state === 'past'
+    ? <Icons.success size={artSize} color={resolveMaterial('green').edge} />
+    : <Icon3D name={glyph} size={artSize} material={accent} />;
+
+  return (
+    <Surface3D
+      material="paperRaised"
+      radius={10}
+      depth={3}
+      stroke={state === 'next' ? 3 : 2}
+      grow={false}
+      style={[
+        s.card,
+        wide && s.cardWide,
+        // The claimable day is the only white-outlined thing in the grid —
+        // same "colour IS the selection" device the tab bar uses.
+        state === 'next' && { borderColor: '#FFFFFF' },
+      ]}
+      contentStyle={s.cardFace}
+    >
+      <View style={[s.band, { borderBottomColor: bandMat.stroke }]}>
+        <LinearGradient
+          colors={bandMat.face}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <LinearGradient
+          colors={[`rgba(255,255,255,${bandMat.gloss})`, 'rgba(255,255,255,0)']}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={[StyleSheet.absoluteFill, { bottom: '45%' }]}
+          pointerEvents="none"
+        />
+        {/* The band is its own material, so its label inks against the band
+            rather than against the light card below it. */}
+        <SurfaceProvider material={bandMat}>
+          <T3D variant="label" size={9} align="center" numberOfLines={1}>
+            {wide ? `DAY ${day} · GRAND PRIZE` : `DAY ${day}`}
+          </T3D>
+        </SurfaceProvider>
+      </View>
+
+      <View style={[s.cardBody, wide && s.cardBodyWide]}>
+        {floatY && state === 'next'
+          ? <Animated.View style={{ transform: [{ translateY: floatY }] }}>{art}</Animated.View>
+          : art}
+        <T3D
+          variant="valueSm"
+          size={wide ? 17 : 12}
+          ink={state === 'past' ? 'muted' : 'money'}
+          align="center"
+          numberOfLines={1}
+        >
+          {formatMoney(cash)}
+        </T3D>
+      </View>
+    </Surface3D>
+  );
 }
 
 export function DailyBonusModal({ visible, onClose }: Props) {
@@ -62,7 +175,7 @@ export function DailyBonusModal({ visible, onClose }: Props) {
    *
    * `claimedInCycle` is how many days of THIS cycle are already banked (0–6),
    * and `nextDay` is the one you'd collect next (1–7). Both the header label
-   * and the day strip derive from these two numbers, so they cannot disagree.
+   * and the day grid derive from these two numbers, so they cannot disagree.
    *
    * The previous version computed `(dailyStreak % 7) || 7`, which had two
    * bugs. The `|| 7` turned a brand-new player's 0 into 7, so someone who had
@@ -79,12 +192,14 @@ export function DailyBonusModal({ visible, onClose }: Props) {
 
   const weekDays = Array.from({ length: CYCLE }, (_, i) => {
     const day = i + 1;
+    const isPast = day <= claimedInCycle;
+    const isNext = day === nextDay;
     return {
       day,
-      reward: getDailyReward(Math.floor(dailyStreak / CYCLE) * CYCLE + day),
+      cash:   getDailyReward(Math.floor(dailyStreak / CYCLE) * CYCLE + day).cash,
       glyph:  DAY_GLYPH[i],
-      isNext: day === nextDay,
-      isPast: day <= claimedInCycle,
+      accent: DAY_MATERIAL[i],
+      state:  (isPast ? 'past' : isNext ? 'next' : 'future') as DayState,
     };
   });
 
@@ -118,8 +233,9 @@ export function DailyBonusModal({ visible, onClose }: Props) {
     }
   };
 
-  const floatY = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -8] });
-  const heroGlyph = DAY_GLYPH[(nextDay - 1) % CYCLE];
+  // Kept shallow — the art bobs inside a card whose face clips at 10px radius,
+  // so the medallion's old -8 would crop on the upstroke.
+  const floatY = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -4] });
 
   return (
     <Modal3D
@@ -129,6 +245,7 @@ export function DailyBonusModal({ visible, onClose }: Props) {
       titleIcon={<Icon3D name="gift" size={20} material="gold" />}
       headerTone="gold"
       tone="steel"
+      scrollable
       titleRight={
         <Chip3D
           icon={<Icons.heat size={12} color="#FFFFFF" />}
@@ -159,75 +276,66 @@ export function DailyBonusModal({ visible, onClose }: Props) {
         )
       }
     >
-      {/* Floating reward medallion */}
-      <View style={s.center}>
-        <Animated.View style={{ transform: [{ translateY: floatY }] }}>
-          <Slot3D
-            size={78}
-            material="gold"
-            icon={<Icon3D name={claimed ? 'coins' : heroGlyph} size={40} material="gold" />}
-          />
-        </Animated.View>
-      </View>
-
-      {/* What you're about to get, or just got */}
+      {/* Status strip — one line answering "what am I getting, and when".
+          The reference calendar puts the countdown directly under its title
+          for the same reason: it's the question the player opened this for. */}
       {claimed ? (
-        <Well contentStyle={s.rewardWell}>
+        <Well contentStyle={s.statusWell}>
           <Label>You Collected</Label>
           <MoneyCounter value={claimedAmount} style={s.claimedAmount} />
           <Caption align="center">Come back tomorrow for Day {nextDay}</Caption>
         </Well>
       ) : (
-        <Well contentStyle={s.rewardWell}>
-          {/* Day number is the CYCLE day, so it always matches the strip below. */}
-          <Label>{isReady ? `Day ${nextDay} Reward` : `Next Reward · Day ${nextDay}`}</Label>
-          <T3D variant="hero" size={32} ink="money">{formatMoney(todayReward.cash)}</T3D>
-          {cycleMult > 1 && (
-            <Chip3D
-              icon={<Icon3D name="sparkle" size={11} material="gold" />}
-              iconTone="gold"
-              value={`×${cycleMult.toFixed(1)}`}
-              suffix=" cycle bonus"
-              tone="well"
-              height={22}
-            />
-          )}
-        </Well>
-      )}
-
-      {/* 7-day streak calendar */}
-      <View style={s.calendar}>
-        {weekDays.map(({ day, glyph, isNext, isPast }) => (
-          <View key={day} style={s.calCell}>
-            <Slot3D
-              size={38}
-              material={isNext ? 'gold' : isPast ? 'green' : 'dim'}
-              selected={isNext}
-              icon={
-                isPast
-                  ? <Icons.success size={17} color="#FFFFFF" />
-                  : <Icon3D name={glyph} size={19} material={isNext ? 'gold' : 'dim'} />
-              }
-            />
-            <Label size={9} ink={isNext ? 'money' : 'muted'}>D{day}</Label>
+        <Well contentStyle={s.statusRow}>
+          <View style={s.statusLeft}>
+            <Label numberOfLines={1}>{isReady ? 'Ready to collect' : 'Next reward'}</Label>
+            <T3D variant="hero" size={26} ink="money" numberOfLines={1}>
+              {formatMoney(todayReward.cash)}
+            </T3D>
           </View>
-        ))}
-      </View>
-
-      {!isReady && !claimed && (
-        <Well contentStyle={s.notReady}>
-          <ValueSm size={13}>Already claimed today</ValueSm>
-          <Caption size={12}>Next bonus available in {fmtCountdown(nextClaimMs)}</Caption>
+          <View style={s.statusRight}>
+            {cycleMult > 1 && (
+              <Chip3D
+                icon={<Icon3D name="sparkle" size={11} material="gold" />}
+                iconTone="gold"
+                value={`×${cycleMult.toFixed(1)}`}
+                suffix=" cycle"
+                tone="well"
+                height={22}
+              />
+            )}
+            <Caption size={12} align="right">
+              {isReady ? `Day ${nextDay} unlocked` : `Opens in ${fmtCountdown(nextClaimMs)}`}
+            </Caption>
+          </View>
         </Well>
       )}
+
+      {/* The 7-day calendar. A GRID of priced cards, not a strip of anonymous
+          slots — day 7 spans the row because the cycle builds toward it. */}
+      <View style={s.grid}>
+        {weekDays.slice(0, CYCLE - 1).map(d => (
+          <DayCard key={d.day} {...d} floatY={floatY} />
+        ))}
+        <DayCard {...weekDays[CYCLE - 1]} wide floatY={floatY} />
+      </View>
     </Modal3D>
   );
 }
 
 const s = StyleSheet.create({
-  center: { alignItems: 'center' },
+  statusWell: { alignItems: 'center', paddingVertical: 14, paddingHorizontal: 12, gap: 5 },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    gap: 10,
+  },
+  statusLeft:  { flexShrink: 1 },
+  statusRight: { alignItems: 'flex-end', gap: 4 },
 
-  rewardWell:    { alignItems: 'center', paddingVertical: 14, paddingHorizontal: 12, gap: 5 },
   claimedAmount: {
     fontFamily: 'Fredoka_700Bold',
     fontSize: 30,
@@ -235,8 +343,22 @@ const s = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
 
-  calendar: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
-  calCell:  { alignItems: 'center', gap: 5 },
+  // `flexBasis: '28%'` + `flexGrow` is what pins this to exactly three per row:
+  // a fourth card at 28% cannot fit alongside three plus gaps, and grow then
+  // shares the remainder evenly. Fixed pixel widths would not survive the
+  // modal's `maxWidth` being reached on a narrow phone.
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  card: { flexGrow: 1, flexBasis: '28%' },
+  cardWide: { flexBasis: '100%' },
 
-  notReady: { alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12, gap: 2 },
+  cardFace: { overflow: 'hidden' },
+  band: {
+    minHeight: 19,
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    borderBottomWidth: 1.5,
+  },
+  cardBody: { alignItems: 'center', justifyContent: 'center', paddingVertical: 9, paddingHorizontal: 4, gap: 4 },
+  cardBodyWide: { flexDirection: 'row', gap: 12, paddingVertical: 11 },
 });

@@ -10,6 +10,7 @@ import React from 'react';
 import { View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { CanvasBackdrop } from './CanvasBackdrop';
+import { SurfaceProvider } from './SurfaceContext';
 import { useSkinTheme } from '../../theme/skinTheme';
 
 export interface Screen3DProps {
@@ -29,13 +30,33 @@ export function Screen3D({
   style,
   contentStyle,
 }: Screen3DProps) {
-  const { canvas } = useSkinTheme();
+  const theme = useSkinTheme();
+  const { canvas } = theme;
   return (
     <View style={[s.root, { backgroundColor: canvas.gradient[1] }, style]}>
       <CanvasBackdrop canvas={canvas} vignette={vignette} />
-      <SafeAreaView edges={edges} style={[s.safe, contentStyle]}>
-        {children}
-      </SafeAreaView>
+      {/* ⚠️ The canvas has to PUBLISH a surface, or bare text sitting on it is
+          unreadable in the shipping theme.
+
+          `SurfaceContext`'s default is the constant `steel`, written back when
+          dark was the shipping theme ("i.e. the dark canvas"). Light ships now,
+          so anything rendered outside a Panel/Well/Btn — a group heading, a
+          sub-caption, an empty-state line — resolved DARK-surface inks against
+          a light background. Measured on EmpireScreen: the group sub-captions
+          came out `inkOnDark.muted` #8AA3C4 on a ~#C3D2EE canvas, 1.7:1, while
+          the heading directly above them was white and survived only because
+          its stroke ring is dark. `Header3D` had already worked around this
+          locally with the same one-line provider; doing it here fixes the whole
+          class in one place, for every screen, at one provider per screen —
+          rather than a `useSkinTheme` subscription inside every `T3D`.
+
+          `panel` is the nearest material whose TONE matches the canvas in both
+          themes, which is all `T3D` reads. */}
+      <SurfaceProvider material={theme.panel}>
+        <SafeAreaView edges={edges} style={[s.safe, contentStyle]}>
+          {children}
+        </SafeAreaView>
+      </SurfaceProvider>
     </View>
   );
 }

@@ -5,9 +5,9 @@ const base: LedgerSnapshot = {
   stockValue: 0, shareCount: 0, fleetValue: 0, fleetCount: 0,
   territoryCount: 0, territoryValue: 0, troopCount: 0, troopValue: 0,
   dirtyMoney: 0,
-  operatingIncomePerSec: 0, maintenancePerSec: 0, skimPerSec: 0,
+  operatingIncomePerSec: 0, maintenancePerSec: 0, skimPerSec: 0, taxGarnishPerSec: 0,
   advisorSalaryPerSec: 0, crewSalaryPerSec: 0, armyUpkeepPerSec: 0,
-  loanOutstanding: 0, loanCount: 0, taxBill: 0, taxDueInMs: 0,
+  loanOutstanding: 0, loanCount: 0, taxBill: 0, taxDueInMs: 0, taxArrears: 0,
   heat: 0, wantedLevel: 0, auditActive: false,
   nemesisGrudge: 0, nemesisActive: false, suppliesPerSec: 0,
 };
@@ -65,6 +65,29 @@ describe('double-counting rule', () => {
     expect(l.burn.find(b => b.id === 'skim')!.alreadyDeducted).toBe(true);
     expect(l.liveBurnPerSec).toBe(0);
     expect(l.netPerSec).toBe(100);
+  });
+
+  // The garnishment goes into _computeIncomePerSecond exactly like the skim,
+  // so it belongs in the same bucket — shown, never re-subtracted.
+  it('shows the tax garnishment but does NOT subtract it again', () => {
+    const l = buildLedger(snap({ operatingIncomePerSec: 70, taxGarnishPerSec: 30, taxArrears: 5_000 }));
+    const g = l.burn.find(b => b.id === 'garnish')!;
+    expect(g.alreadyDeducted).toBe(true);
+    expect(g.severity).toBe('bad');
+    expect(l.liveBurnPerSec).toBe(0);
+    expect(l.netPerSec).toBe(70);
+  });
+
+  it('reports tax arrears as a liability, above the current bill', () => {
+    const l = buildLedger(snap({ taxArrears: 5_000, taxBill: 1_000, taxDueInMs: 60_000 }));
+    expect(l.liabilities.map(x => x.id)).toEqual(['arrears', 'tax']);
+    expect(l.totalLiabilities).toBe(6_000);
+    expect(l.liabilities[0].severity).toBe('bad');
+  });
+
+  it('has no garnish row when nothing is owed', () => {
+    expect(buildLedger(snap({ operatingIncomePerSec: 100 })).burn.some(b => b.id === 'garnish')).toBe(false);
+    expect(buildLedger(snap({ operatingIncomePerSec: 100 })).liabilities.some(l => l.id === 'arrears')).toBe(false);
   });
 
   it('subtracts only the live drains income has not seen', () => {

@@ -1,7 +1,19 @@
+/**
+ * ⚠️ A UNION, not a bare `string` — FinanceScreen's `TERRITORY_GLYPH` is keyed
+ * off it, so a new territory is a compile error until it has a mark. Same
+ * tightening `VentureSector` got, for the same reason.
+ *
+ * The `emoji` field is gone with it: it was rendered through `EmojiIcon`, which
+ * resolves an emoji to a `theme/icons` key, and most of those are
+ * `createImageGameIcon` BITMAPS drawn at 2.4× the size asked for.
+ */
+export type TerritoryId =
+  | 'street_corner' | 'back_alley' | 'dockyard'
+  | 'warehouse_district' | 'financial_quarter' | 'downtown_district';
+
 export interface TerritoryDef {
-  id: string;
+  id: TerritoryId;
   name: string;
-  emoji: string;
   description: string;
   cost: number;         // influence cost to claim
   minStreetCred: number;
@@ -15,7 +27,6 @@ export const TERRITORY_CATALOG: TerritoryDef[] = [
   {
     id: 'street_corner',
     name: 'Street Corner',
-    emoji: '🚦',
     description: 'A humble corner. Scouts report foot traffic. Your first piece of turf.',
     cost: 10,
     minStreetCred: 0,
@@ -27,7 +38,6 @@ export const TERRITORY_CATALOG: TerritoryDef[] = [
   {
     id: 'back_alley',
     name: 'Back Alley Network',
-    emoji: '🌆',
     description: 'A maze of alleys where deals vanish without a trace. Cops avoid it.',
     cost: 40,
     minStreetCred: 10,
@@ -39,7 +49,6 @@ export const TERRITORY_CATALOG: TerritoryDef[] = [
   {
     id: 'dockyard',
     name: 'Dockyard',
-    emoji: '⚓',
     description: 'Shipping containers, no questions asked. Contraband prices here are favorable.',
     cost: 120,
     minStreetCred: 25,
@@ -51,7 +60,6 @@ export const TERRITORY_CATALOG: TerritoryDef[] = [
   {
     id: 'warehouse_district',
     name: 'Warehouse District',
-    emoji: '🏭',
     description: 'Industrial zone. Bulk storage, off-the-books logistics, paid-off inspectors.',
     cost: 400,
     minStreetCred: 45,
@@ -63,7 +71,6 @@ export const TERRITORY_CATALOG: TerritoryDef[] = [
   {
     id: 'financial_quarter',
     name: 'Financial Quarter',
-    emoji: '🏦',
     description: 'Money laundering done right. Heat barely sticks when you own the banks.',
     cost: 1_500,
     minStreetCred: 65,
@@ -75,7 +82,6 @@ export const TERRITORY_CATALOG: TerritoryDef[] = [
   {
     id: 'downtown_district',
     name: 'Downtown District',
-    emoji: '🌃',
     description: 'You own the city. Police are on the payroll. Maximum territory control.',
     cost: 6_000,
     minStreetCred: 80,

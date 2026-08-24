@@ -1,3 +1,4 @@
+import type { ImageSourcePropType } from 'react-native';
 import type { MaterialName } from '../theme/skin';
 
 /**
@@ -17,19 +18,22 @@ export interface AvatarDef {
   glyph: AvatarGlyph;
   /**
    * The identity's colour, as a named skin material.
-   *
-   * Was a raw hex (`color`) plus a pre-baked `bgColor`/`borderColor` pair, run
-   * through `materialForColor()` at the call site. That helper exists to carry
-   * UNMIGRATED screens across; naming the material directly is what the skin
-   * asks new code to do, and it drops two fields nothing ever read.
-   *
-   * All six are saturated and distinct. None is `slate` or `dim`: in this skin
-   * a neutral means "you cannot pick this", and every identity is free.
    */
   material: MaterialName;
   /** In-game passive flavour — no mechanical effect, just character identity. */
   flavor: string;
+  /** Custom 3D character portrait bust asset. */
+  image: ImageSourcePropType;
 }
+
+export const AVATAR_IMAGES: Record<string, ImageSourcePropType> = {
+  don:       require('../../assets/images/avatars/avatar_don.jpg'),
+  wolf:      require('../../assets/images/avatars/avatar_wolf.jpg'),
+  mogul:     require('../../assets/images/avatars/avatar_mogul.jpg'),
+  phantom:   require('../../assets/images/avatars/avatar_phantom.jpg'),
+  fixer:     require('../../assets/images/avatars/avatar_fixer.jpg'),
+  commander: require('../../assets/images/avatars/avatar_commander.jpg'),
+};
 
 export const AVATAR_DEFS: AvatarDef[] = [
   {
@@ -39,6 +43,7 @@ export const AVATAR_DEFS: AvatarDef[] = [
     glyph:    'fedora',
     material: 'gold',
     flavor:   'Commands respect. Every empire begins with one bold move.',
+    image:    AVATAR_IMAGES.don,
   },
   {
     id:       'wolf',
@@ -47,6 +52,7 @@ export const AVATAR_DEFS: AvatarDef[] = [
     glyph:    'wolf',
     material: 'purple',
     flavor:   'Moves fast, strikes faster. The streets fear the wolf.',
+    image:    AVATAR_IMAGES.wolf,
   },
   {
     id:       'mogul',
@@ -55,6 +61,7 @@ export const AVATAR_DEFS: AvatarDef[] = [
     glyph:    'briefcase',
     material: 'green',
     flavor:   'Turns every deal into an opportunity. Profit is the only language.',
+    image:    AVATAR_IMAGES.mogul,
   },
   {
     id:       'phantom',
@@ -63,6 +70,7 @@ export const AVATAR_DEFS: AvatarDef[] = [
     glyph:    'mask',
     material: 'indigo',
     flavor:   'Never seen, never caught. The ghost of the underworld.',
+    image:    AVATAR_IMAGES.phantom,
   },
   {
     id:       'fixer',
@@ -71,6 +79,7 @@ export const AVATAR_DEFS: AvatarDef[] = [
     glyph:    'key',
     material: 'blue',
     flavor:   'No problem too big, no job too dirty. Name your price.',
+    image:    AVATAR_IMAGES.fixer,
   },
   {
     id:       'commander',
@@ -79,6 +88,7 @@ export const AVATAR_DEFS: AvatarDef[] = [
     glyph:    'medal',
     material: 'teal',
     flavor:   'Ran an army before running an empire. Discipline built the fortune.',
+    image:    AVATAR_IMAGES.commander,
   },
 ];
 

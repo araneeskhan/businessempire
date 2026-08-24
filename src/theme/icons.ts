@@ -110,6 +110,7 @@ const iconMappings = {
   drama:       'theater-masks',
   pickaxe:     'hammer',
   sun:         'sun',
+  moon:        'moon',
   snowflake:   'snowflake',
   map:         'map',
   route:       'route',
@@ -140,6 +141,7 @@ const iconMappings = {
   gallery:     'images',
   scroll:      'scroll',
   list:        'list',
+  history:     'history',
   logout:      'sign-out-alt',
   google:      'google',
 
@@ -260,6 +262,7 @@ for (const [key, faName] of Object.entries(iconMappings)) {
 (Icons as any).google = createImageGameIcon(require('../../assets/icons/icon_google.png'));
 
 // Avatars
+(Icons as any).guest = createImageGameIcon(require('../../assets/icons/guest-pic.png'));
 (Icons as any).avatar1 = createImageGameIcon(require('../../assets/icons/Avatar_01.png'));
 (Icons as any).avatar2 = createImageGameIcon(require('../../assets/icons/Avatar_02.png'));
 (Icons as any).avatar3 = createImageGameIcon(require('../../assets/icons/Avatar_03.png'));

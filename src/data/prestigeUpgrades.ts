@@ -1,7 +1,26 @@
+/**
+ * The glyphs this catalogue is allowed to name — a local literal union rather
+ * than importing `GlyphName`, so the data layer never points at a component
+ * (same shape as `AvatarGlyph`).
+ */
+export type PrestigeGlyph =
+  | 'money' | 'research' | 'store' | 'medal' | 'target'
+  | 'sparkle' | 'globe' | 'crown' | 'terminal' | 'empire'
+  | 'gem';
+
+/**
+ * ⚠️ `glyph`, not `emoji` — see the note on `GoalDef` in `data/goals.ts` for the
+ * `createImageGameIcon` defect that removed the old field: a bitmap fitted at 2.4×
+ * the requested size inside an unclipped box, ignoring the `color` prop, with
+ * unmapped emoji collapsing onto one shared fallback.
+ *
+ * Per-ITEM: the prestige tree draws a tier as a row, so a shared mark would make
+ * that row identical. No two may share a glyph.
+ */
 export interface PrestigeUpgradeDef {
   id: string;
   name: string;
-  emoji: string;
+  glyph: PrestigeGlyph;
   description: string;
   tokenCost: number;
   tier: 1 | 2 | 3 | 4;
@@ -29,7 +48,7 @@ export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
   {
     id: 'golden_touch',
     name: 'Golden Touch',
-    emoji: '✨',
+    glyph: 'money',
     description: 'Every asset generates +15% more income permanently across all runs.',
     tokenCost: 1,
     tier: 1,
@@ -39,7 +58,7 @@ export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
   {
     id: 'scientific_legacy',
     name: 'Scientific Legacy',
-    emoji: '⚡',
+    glyph: 'research',
     description: 'Prior research accelerates future breakthroughs. −25% research duration.',
     tokenCost: 1,
     tier: 1,
@@ -49,7 +68,7 @@ export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
   {
     id: 'bulk_buyer',
     name: 'Bulk Buyer',
-    emoji: '🏷️',
+    glyph: 'store',
     description: "Your volume reputation earns −15% on all property purchase costs.",
     tokenCost: 2,
     tier: 1,
@@ -61,7 +80,7 @@ export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
   {
     id: 'respected_name',
     name: 'Respected Name',
-    emoji: '🌟',
+    glyph: 'medal',
     description: "Your empire's legacy ensures reputation never falls below 70 after reset.",
     tokenCost: 2,
     tier: 2,
@@ -71,7 +90,7 @@ export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
   {
     id: 'milestone_mastery',
     name: 'Milestone Mastery',
-    emoji: '🎯',
+    glyph: 'target',
     description: 'Milestone income bonuses are 50% more powerful across all properties.',
     tokenCost: 4,
     tier: 2,
@@ -81,7 +100,7 @@ export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
   {
     id: 'dynasty_seed',
     name: 'Dynasty Seed',
-    emoji: '💰',
+    glyph: 'sparkle',
     description: 'Begin each run with far more starting capital — the head start grows bigger with every prestige.',
     tokenCost: 2,
     tier: 2,
@@ -91,7 +110,7 @@ export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
   {
     id: 'diplomatic_network',
     name: 'Diplomatic Network',
-    emoji: '🤝',
+    glyph: 'globe',
     description: 'Global connections reduce world region unlock costs by 30%.',
     tokenCost: 3,
     tier: 2,
@@ -103,7 +122,7 @@ export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
   {
     id: 'dynasty_legacy',
     name: 'Dynasty Legacy',
-    emoji: '👑',
+    glyph: 'crown',
     description: "Your empire's legend adds +30% to every income stream. Requires Respected Name and Dynasty Seed.",
     tokenCost: 5,
     tier: 3,
@@ -113,7 +132,7 @@ export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
   {
     id: 'quantum_mastery',
     name: 'Quantum Mastery',
-    emoji: '⚛️',
+    glyph: 'terminal',
     description: '+50% income from all sources. Requires Milestone Mastery and Diplomatic Network.',
     tokenCost: 8,
     tier: 3,
@@ -125,7 +144,7 @@ export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
   {
     id: 'empire_eternal',
     name: 'Empire Eternal',
-    emoji: '♾️',
+    glyph: 'empire',
     description: 'The pinnacle. ×2 income, −25% costs, ×1.5 milestones. Requires Dynasty Legacy and Quantum Mastery.',
     tokenCost: 15,
     tier: 4,
@@ -137,7 +156,7 @@ export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
   {
     id: 'endless_legacy',
     name: 'Endless Legacy',
-    emoji: '🌠',
+    glyph: 'gem',
     description: '+2% income per level, forever. No cap — every extra token you ever earn has somewhere to go.',
     tokenCost: 10,
     tier: 4,

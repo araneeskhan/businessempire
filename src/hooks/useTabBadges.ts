@@ -13,6 +13,7 @@
  * only when a badge count actually moves.
  */
 import { useEffect, useState } from 'react';
+import { AppState, AppStateStatus } from 'react-native';
 import { useGameStore, PROPERTY_CATALOG, CARD_DRAW_INTERVAL_SEC, type GameState } from '../store/gameStore';
 import { ALL_GOALS, getGoalProgress } from '../data/goals';
 import { goalProgressState } from '../store/goalSelector';
@@ -49,11 +50,6 @@ function num(v: unknown): number {
 
 function computeBadges(s: GameState): TabBadges {
   const now = Date.now();
-
-  // These are memoised in the store, so calling them here is cheap.
-  const ips = s.incomePerSecond();
-  const nw  = s.netWorth();
-  const spv = s.stockPortfolioValue();
 
   // ── Dashboard ──────────────────────────────────────────────────────────────
   let Dashboard = 0;
@@ -117,6 +113,8 @@ export function useTabBadges(): TabBadges {
   const [badges, setBadges] = useState<TabBadges>(EMPTY);
 
   useEffect(() => {
+    let t: ReturnType<typeof setInterval> | null = null;
+
     const refresh = () => {
       const next = computeBadges(useGameStore.getState());
       // Returning the previous object when nothing moved means React skips the
@@ -124,9 +122,41 @@ export function useTabBadges(): TabBadges {
       setBadges(prev => (sameBadges(prev, next) ? prev : next));
     };
 
-    refresh();
-    const t = setInterval(refresh, POLL_MS);
-    return () => clearInterval(t);
+    const start = () => {
+      if (t) return;
+      // Refresh FIRST, then start the clock. On resume every time-based badge
+      // (`completesAt <= now`) may have come due while we were away, and waiting
+      // out a poll would show a stale bar for the first two seconds back.
+      refresh();
+      t = setInterval(refresh, POLL_MS);
+    };
+
+    const stop = () => {
+      if (!t) return;
+      clearInterval(t);
+      t = null;
+    };
+
+    start();
+
+    /**
+     * ⚠️ THE POLL MUST PAUSE WITH THE APP.
+     *
+     * `computeBadges` walks all 30 goals, the property catalog, both contract
+     * boards and six queues. `useGameLoop` already stops on background — this
+     * ran on regardless, so a backgrounded game spent 30 catalog walks a minute
+     * recomputing counts for a tab bar nobody could see. `sameBadges` only ever
+     * skipped the RENDER; the computation happened either way.
+     */
+    const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
+      if (next === 'active') start();
+      else stop();
+    });
+
+    return () => {
+      stop();
+      sub.remove();
+    };
   }, []);
 
   return badges;

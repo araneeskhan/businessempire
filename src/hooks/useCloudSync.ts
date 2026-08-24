@@ -101,6 +101,31 @@ const SAVE_KEYS = [
   'lastArmyRaidCheck', 'armyShieldBroken', 'armyIntroSeen',
   // Heroes
   'heroShards', 'ownedHeroes', 'activeHeroIds', 'nextFreeRecruitAt',
+
+  // ⚠️ GOLD COINS AND THE ACCESS THEY BOUGHT. These were persisted locally and
+  // omitted from this list, which meant a reinstall or a second device pulled a
+  // cloud save with no coins and no `unlockedSinks` in it — and `pullSave` calls
+  // `setState(..., true)` in REPLACE mode. The player lost the balance and the
+  // Personal AI Agent they had paid 50 coins for: ten watched videos, or
+  // twenty-five days of free claims. Of every field in this file these are the
+  // two that cost real attention to earn, so they are the two that must never be
+  // device-local.
+  //
+  // The daily ad counters ride along on purpose. Leaving them out would let a
+  // player refill `DAILY_AD_CAP` by signing in on a second device, which is the
+  // same hole the local-persist omission opened by restarting the app.
+  'goldCoins', 'goldCoinsEarnedTotal',
+  'adsWatchedToday', 'adDayStamp', 'lastFreeClaimAt', 'unlockedSinks',
+
+  // Ad boosts. `pendingLevelUp` is excluded for the same reason it is excluded
+  // from `partialize` — it is a transient "open the modal" flag, not progress.
+  'turboBoostUntil', 'boostUses', 'boostsWatchedTotal', 'lastSeenLevel',
+
+  // ⚠️ The Analyst's learned weights. `analystAffinity` is built from the
+  // player's own accept/ignore history and cannot be reconstructed from any
+  // other field, so dropping it on a device change silently resets the
+  // recommender to neutral with nothing on screen to say so.
+  'analystAffinity',
 ] as const;
 
 function extractSave(): Record<string, unknown> {
@@ -110,6 +135,30 @@ function extractSave(): Record<string, unknown> {
     if (k in state) save[k] = state[k];
   }
   return save;
+}
+
+// ── Silent-failure guard for the AUTOMATIC sync paths ─────────────────────────
+// The two manual "Save to Cloud" buttons (ProfileModal, SettingsScreen) already
+// check pushSave's return value and toast themselves. The three automatic paths
+// below — login pull-then-push, the 5-minute timer, and the background-transition
+// push — never did, so a real failure (e.g. RLS not set up yet) only ever showed
+// up as a console network error with nothing on screen. `notifyAutoPushResult`
+// is the single place that surfaces those. It's deduped with a module-level flag
+// rather than showing a toast every 5 minutes while offline/misconfigured, and
+// clears on the next success so a real NEW failure still gets reported.
+let autoSyncErrorShown = false;
+function notifyAutoPushResult(ok: boolean) {
+  if (ok) {
+    autoSyncErrorShown = false;
+    return;
+  }
+  if (autoSyncErrorShown) return;
+  autoSyncErrorShown = true;
+  showToastImperative({
+    variant: 'error',
+    title: 'Cloud save failed',
+    subtitle: 'Your progress is safe on this device — check your connection.',
+  });
 }
 
 // ── Push local save → Supabase ────────────────────────────────────────────────
@@ -192,7 +241,7 @@ export async function pullSave(userId: string): Promise<'loaded' | 'kept_local' 
     }
 
     // Local is ahead — push it up immediately
-    await pushSave(userId);
+    notifyAutoPushResult(await pushSave(userId));
     return 'kept_local';
   } catch {
     setStatus('error');
@@ -253,11 +302,11 @@ export function useCloudSync() {
     pullSave(user.id);
 
     // Push every 5 minutes
-    timer.current = setInterval(() => pushSave(user.id), 5 * 60 * 1000);
+    timer.current = setInterval(() => { pushSave(user.id).then(notifyAutoPushResult); }, 5 * 60 * 1000);
 
     // Push when app goes to background
     const sub = AppState.addEventListener('change', state => {
-      if (state === 'background' || state === 'inactive') pushSave(user.id);
+      if (state === 'background' || state === 'inactive') pushSave(user.id).then(notifyAutoPushResult);
     });
 
     return () => {

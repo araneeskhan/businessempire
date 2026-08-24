@@ -89,7 +89,8 @@ export const PRIVACY_POLICY: LegalDoc = {
       bullets: [
         'Supabase — provides authentication and database hosting for accounts, cloud saves, and the leaderboard.',
         'Sentry — provides crash and error reporting so we can identify and fix technical problems.',
-        'Your device\'s app store (Apple App Store, Google Play, or a web browser) — processes basic install and update information under its own privacy policy, entirely outside our control.',
+        'Google AdMob — serves rewarded and interstitial ads to support optional in-game boosts and rewards.',
+        'Your device\'s app store (Google Play or a web browser) — processes basic install and update information under its own privacy policy, entirely outside our control.',
       ],
     },
     {
@@ -108,14 +109,14 @@ export const PRIVACY_POLICY: LegalDoc = {
         'Play without an account. Guest mode gives you the complete single-player game with nothing sent to our servers.',
         'Turn off analytics and notifications at any time from Settings — these toggles take effect immediately.',
         'Delete your account and all associated cloud data at any time from Settings → Account, without needing to email support.',
-        'Request a copy of the personal data we hold about you, or ask us to correct it, by contacting us at the email address in Section 12.',
+        'Request a copy of the personal data we hold about you, or ask us to correct it, by contacting us at the email address in Section 11.',
         'Depending on your jurisdiction (including the EEA, UK, and California), you may have additional rights such as data portability, objection to processing, or lodging a complaint with a supervisory authority. We will honor legitimate requests to the extent required by applicable law.',
       ],
     },
     {
       heading: '7. Children\'s Privacy',
       body: [
-        `${COMPANY_NAME} is a satirical business-simulation game rated for a general audience, but its crime-themed setting and fictional depictions of illicit activity mean it is not directed at, marketed to, or intended for use by children under 13 (or the applicable minimum age in your region). We do not knowingly collect personal information from children under that age. If you believe a child has provided us with personal information, please contact us at the email address in Section 12 and we will delete it promptly.`,
+        `${COMPANY_NAME} is a satirical business-simulation game rated for a general audience, but its crime-themed setting and fictional depictions of illicit activity mean it is not directed at, marketed to, or intended for use by children under 13 (or the applicable minimum age in your region). We do not knowingly collect personal information from children under that age. If you believe a child has provided us with personal information, please contact us at the email address in Section 11 and we will delete it promptly.`,
       ],
     },
     {
@@ -131,19 +132,13 @@ export const PRIVACY_POLICY: LegalDoc = {
       ],
     },
     {
-      heading: '10. No Advertising or In-App Purchases',
-      body: [
-        'As of this version, the Game contains no third-party advertising network and no in-app purchases, so we do not share your data with ad networks, ad-attribution services, or payment processors. If this changes in a future update, we will update this Policy before the change takes effect and, where required by law, seek your consent.',
-      ],
-    },
-    {
-      heading: '11. Changes to This Policy',
+      heading: '10. Changes to This Policy',
       body: [
         `We may update this Privacy Policy from time to time to reflect changes in the Game, our practices, or legal requirements. If we make material changes, we will update the "Last Updated" date below and, where appropriate, notify you in-app. Continuing to use the Game after an update constitutes acceptance of the revised Policy.`,
       ],
     },
     {
-      heading: '12. Contact Us',
+      heading: '11. Contact Us',
       body: [
         `If you have questions about this Privacy Policy, want to exercise any of the rights described in Section 6, or want to report a concern, contact us at ${SUPPORT_EMAIL}. We aim to respond to all legitimate privacy requests within 30 days.`,
       ],

@@ -1,3 +1,4 @@
+import { xpForLevel } from '../data/properties';
 import React, { useState, useEffect } from 'react';
 import { useScreenNow } from '../context/ClockContext';
 import { View, StyleSheet, ScrollView, Pressable, TextInput } from 'react-native';
@@ -7,11 +8,19 @@ import {
   CONTRABAND_CATALOG, TERRITORY_CATALOG,
   DEAL_RARITY_LABEL, getPlayerLevel,
 } from '../store/gameStore';
+// The three level gates live in one table with the LEVEL_UNLOCKS list the
+// level-up celebration reads, so a retune moves the gate and the promise the
+// modal made about it together, and cannot move only one.
+import { VENTURES_LEVEL, BLACK_MARKET_LEVEL, AUCTION_LEVEL } from '../data/adBoosts';
 import {
-  CONTRACT_SLOTS, CONTRACT_TIERS, METRIC_INFO, STREAK_MAX,
+  CONTRACT_SLOTS, CONTRACT_TIERS, STREAK_MAX,
   contractPayout, contractProgress, formatContractAmount, requirementLabel, streakMultiplier,
-  type ActiveContract, type ContractOffer, type ContractResult, type ContractTier,
+  type ActiveContract, type ContractMetric, type ContractOffer, type ContractResult, type ContractTier,
 } from '../data/contracts';
+import { type VentureSector } from '../data/ventures';
+import { type TerritoryId } from '../data/territories';
+import { type DealType } from '../data/blackMarket';
+import { type AuctionItemType } from '../data/auctions';
 import { contractMetrics } from '../store/slices/mergersContractsSlice';
 import { NPC_BIDDER_NAMES } from '../data/auctions';
 import { CORRUPT_OFFICIALS } from '../data/corruptOfficials';
@@ -19,30 +28,15 @@ import {
   mergeCost, mergeIncomeGain, mergePaybackSec, mergeState,
   MERGE_THRESHOLD, ENTERPRISE_MULT,
 } from '../data/mergers';
-import {
-  buyCost as cbBuyCost, sellRevenue as cbSellRevenue, effectiveHalfSpread,
-  territorySpreadReduction, realisedProfit,
-} from '../data/contrabandMarket';
-import type { ContrabandCategory } from '../data/contraband';
-
-/**
- * Contraband by CATEGORY.
- *
- * Seven categories across a dozen goods, so the glyph groups the market the
- * way a player thinks about it — "the pharma stuff" — while the name carries
- * the identity. Replaces the emoji, which in a compared column arrived at
- * whatever weight each device's emoji font felt like.
- */
-const CONTRABAND_GLYPH: Record<ContrabandCategory, GlyphName> = {
-  smokes:      'store',
-  alcohol:     'gem',
-  fuel:        'truck',
-  counterfeit: 'money',
-  pharma:      'research',
-  weapons:     'dagger',
-  narcotics:   'spy',
-};
-import { ConfirmDialog, EmptyState, useToast, EmojiIcon } from '../components/ui';
+// The two-sided quote helpers (`buyCost`/`sellRevenue`/`effectiveHalfSpread`)
+// went with the Trading tab. `contrabandMarket.ts` still governs the sell side
+// through the slice, and its spread rules are still what stop a round trip
+// from printing money — see components/blackmarket/StashTab.tsx.
+import { CONTRABAND_GLYPH } from '../components/blackmarket/glyphs';
+import { FloorTab } from '../components/blackmarket/FloorTab';
+import { StashTab } from '../components/blackmarket/StashTab';
+import { ConfirmDialog, EmptyState, useToast } from '../components/ui';
+import { useSkinThemeName } from '../theme/skinTheme';
 import Svg, {
   Path as SvgPath, Circle as SvgCircle, Defs, LinearGradient as SvgGradient, Stop,
 } from 'react-native-svg';
@@ -51,7 +45,7 @@ import { fmt, fmtIPS, fmtMult } from '../theme/tokens';
 import {
   Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Modal3D, Input3D,
   Icon3D, T3D, Value, ValueSm, Caption, Label,
-  materialForColor, resolveMaterial, inkOnDark,
+  materialForColor, resolveMaterial, inkOnDark, glyphOn, INK_MATERIAL,
   type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
 
@@ -502,10 +496,6 @@ function MergersTab() {
     if (!def) return null;
     const isEnt = enterprises.includes(id);
     const cost  = mergeCost(def.cost, o.count);
-    // The line's CURRENT contribution, so the screen can say what doubling it
-    // is actually worth in dollars per second instead of just printing "2×".
-    // Deliberately the same shape as derived.ts's per-property block; it is an
-    // estimate for display only and never feeds a purchase decision.
     const lineIncome = def.baseIncome * o.count * Math.pow(1.4, o.upgradeLevel) * (o.hasManager ? 2 : 1);
     return {
       ...o, id, def, isEnt, cost,
@@ -516,9 +506,6 @@ function MergersTab() {
     };
   }).filter(Boolean) as NonNullable<ReturnType<typeof Object.entries> extends never ? never : any>[];
 
-  // Sorted by what the player can DO, not by how many they happen to own:
-  // affordable merges first, then ones they qualify for but can't pay for,
-  // then progress toward the next threshold, and finished lines last.
   const STATE_ORDER: Record<string, number> = { ready: 0, short: 1, building: 2, merged: 3 };
   owned.sort((a: any, b: any) => {
     const d = STATE_ORDER[a.state] - STATE_ORDER[b.state];
@@ -527,11 +514,8 @@ function MergersTab() {
   });
 
   const totalMerged = enterprises.length;
-  // "Ready" now means ready AND affordable. It used to count every line at 10+
-  // units regardless of price, so it could read "6 ready" to a player who
-  // could not afford a single one of them.
-  const readyNow  = owned.filter((o: any) => o.state === 'ready').length;
-  const shortCash = owned.filter((o: any) => o.state === 'short').length;
+  const readyNow    = owned.filter((o: any) => o.state === 'ready').length;
+  const shortCash   = owned.filter((o: any) => o.state === 'short').length;
 
   const selectedItem: any = selectedId ? owned.find((o: any) => o.id === selectedId) : null;
   const selIsEnt     = selectedItem ? selectedItem.isEnt : false;
@@ -555,11 +539,6 @@ function MergersTab() {
           Consolidate {MERGE_THRESHOLD} properties of one type into an Enterprise for a permanent
           {' '}{ENTERPRISE_MULT}× income boost on that line — forever.
         </Caption>
-        {/*
-          The price rule, said out loud. It scales with how much income you are
-          doubling, so "merge now or keep buying first" is a real decision and
-          not a trap the player only discovers after they have bought 500 more.
-        */}
         <Caption size={11} ink="warn" style={s.mt8}>
           The merge price grows with the size of the line — merging early is cheaper.
         </Caption>
@@ -601,12 +580,6 @@ function MergersTab() {
                       {state === 'ready' && <Chip label="CAN MERGE" material="green" />}
                       {state === 'short' && <Chip label="NEED CASH" material="orange" />}
                     </View>
-                    {/*
-                      The line used to read "8 / 10 properties owned" and stop
-                      there — the player was told the requirement but never what
-                      meeting it would BUY them. `+$/s` is the whole reason to
-                      do this, and it was the one number missing.
-                    */}
                     <Caption size={12} ink={isEnt ? 'good' : 'soft'} numberOfLines={1}>
                       {isEnt
                         ? `Income doubled — ${fmtIPS(gain)} from this merge`
@@ -660,10 +633,6 @@ function MergersTab() {
                   <ValueSm size={13} ink={selCanAfford ? 'primary' : 'bad'}>{fmt(selMergeCost)}</ValueSm>
                 </View>
               </Panel.Row>
-              {/* The two rows that were missing: what this actually earns, and
-                  how long it takes to earn back what it costs. Without them the
-                  modal listed a price and a requirement and left the player to
-                  guess whether it was worth paying. */}
               <Panel.Row>
                 <View style={s.rowBetween}>
                   <Caption size={12}>{selIsEnt ? 'Income added' : 'Income it would add'}</Caption>
@@ -723,7 +692,7 @@ function MergersTab() {
               />
             ) : (
               <Well contentStyle={s.calloutRow}>
-                <Icons.locked size={15} color={inkOnDark.muted} />
+                <Icon3D name="locked" size={15} material="slate" />
                 <Caption size={12} containerStyle={s.shrink} style={s.shrink}>
                   Own {10 - selectedItem.count} more {selectedItem.def.name} properties to unlock this merger
                 </Caption>
@@ -753,7 +722,10 @@ const TIER_MATERIAL: Record<ContractTier, MaterialName> = {
 const OUTCOME_STYLE: Record<ContractResult['outcome'], { ink: InkRole; material: MaterialName; icon: 'success' | 'error'; verb: string }> = {
   completed: { ink: 'good', material: 'green', icon: 'success', verb: 'Delivered' },
   failed:    { ink: 'bad',  material: 'red',   icon: 'error',   verb: 'Missed'    },
-  abandoned: { ink: 'warn', material: 'dim',   icon: 'error',   verb: 'Walked'    },
+  // 'Walked' is an OUTCOME in a history list, not a disabled control. `dim`
+  // means "locked / unaffordable" in skin.ts, so an abandoned contract read as
+  // a row you were forbidden from touching rather than one you chose to drop.
+  abandoned: { ink: 'warn', material: 'slate', icon: 'error',   verb: 'Walked'    },
 };
 
 /** Formats a duration as the coarsest unit that still reads precisely. */
@@ -782,7 +754,14 @@ function Countdown({ endsAt, urgentMs = 60_000, warnMs = 180_000 }: {
   const ink: InkRole = left < urgentMs ? 'bad' : left < warnMs ? 'warn' : 'soft';
   return (
     <Well radius={8} style={s.timerChip} contentStyle={s.timerChipInner}>
-      <Icons.timer size={11} color={inkOnDark[ink === 'soft' ? 'soft' : ink]} />
+      {/* ⚠️ `Icon3D`, not `Icons.timer`. Two defects in one line:
+          `createImageGameIcon` multiplies its source by `scaleMultiplier`
+          (2.4 by default) inside an unclipped `size × size` box, so `size={11}`
+          drew a 26px PNG straddling a chip 11px tall — it overlapped the digits
+          it sits next to. And being a bitmap it ignored the `color` prop
+          entirely, so the urgency ink (`bad` under a minute) never reached it.
+          `INK_MATERIAL` gives the mark the same accent as the number. */}
+      <Icon3D name="clock" size={11} material={INK_MATERIAL[ink]} flat />
       <T3D variant="label" size={9} ink={ink} stroke={0}>{fmtLeft(left)}</T3D>
     </Well>
   );
@@ -794,13 +773,67 @@ function BoardTimer({ refreshAt }: { refreshAt: number }) {
   return <Caption size={11}>New offers in {fmtLeft(Math.max(0, refreshAt - now))}</Caption>;
 }
 
+/**
+ * The mark for each contract metric.
+ *
+ * ⚠️ Seven DISTINCT silhouettes — the requirement lines are read down a board of
+ * offers, so two metrics sharing a mark is the same failure the tab bar
+ * documents. `transportEarn` (money moved) takes the truck and `buyFleet`
+ * (vehicles bought) takes the wheel rather than both taking the truck, which is
+ * what the old `theme/icons` keys did.
+ */
+const METRIC_GLYPH: Record<ContractMetric, GlyphName> = {
+  earn: 'money', transportEarn: 'truck', incomeGrowth: 'trending',
+  buyProperties: 'property', buyFleet: 'wheel', openRoutes: 'pin',
+  stockProfit: 'coins',
+};
+
+/**
+ * The mark for each venture SECTOR.
+ *
+ * Sector, not risk: risk is already the chip beside the name and the panel
+ * material, whereas the sector was previously carried only by a caption. Eight
+ * distinct silhouettes for a catalogue read as one scrolling column — `wheel`
+ * for Automotive against `rocket` for Aerospace, `terminal` for Tech against
+ * `brain` for Deep Tech.
+ */
+const VENTURE_GLYPH: Record<VentureSector, GlyphName> = {
+  'Food & Bev': 'store', 'Tech': 'terminal', 'Energy': 'bolt',
+  'Healthcare': 'research', 'Finance': 'money', 'Automotive': 'wheel',
+  'Aerospace': 'rocket', 'Deep Tech': 'brain',
+};
+
+/**
+ * Marks for the three remaining catalogues that were drawing emoji bitmaps.
+ *
+ * All three are exhaustive over a union, so a new deal type / auction lot /
+ * territory is a compile error rather than a silent fallback — the rule
+ * `SECTOR_GLYPH` and `CONTRABAND_GLYPH` already follow. Within each map no two
+ * entries share a silhouette, because each is read as one scrolling column.
+ */
+const DEAL_GLYPH: Record<DealType, GlyphName> = {
+  cash_drop: 'money', stock_dump: 'trendingDown', rep_boost: 'star',
+  research_skip: 'research', property_discount: 'property', income_surge: 'bolt',
+};
+
+export const AUCTION_GLYPH: Record<AuctionItemType, GlyphName> = {
+  cash_package: 'money', income_surge: 'bolt', stock_bundle: 'trending',
+  prestige_tokens: 'gem', rep_mega: 'star', research_data: 'research',
+  venture_slot: 'rocket', global_rush: 'globe', income_asset: 'factory',
+};
+
+/** Turf, in the order it is claimed — corner → alley → docks → yards → banks → the city. */
+const TERRITORY_GLYPH: Record<TerritoryId, GlyphName> = {
+  street_corner: 'pin', back_alley: 'mask', dockyard: 'truck',
+  warehouse_district: 'factory', financial_quarter: 'money',
+  downtown_district: 'crown',
+};
+
 /** One requirement line: metric icon + what was promised. */
 function RequirementLine({ offer }: { offer: ContractOffer }) {
-  const info = METRIC_INFO[offer.metric];
-  const Icon = (Icons as any)[info.icon] ?? Icons.target;
   return (
     <View style={s.reqRow}>
-      <Icon size={13} color={inkOnDark.money} />
+      <Icon3D name={METRIC_GLYPH[offer.metric]} size={13} material="gold" flat />
       <ValueSm size={12} ink="money" numberOfLines={1}>{requirementLabel(offer)}</ValueSm>
     </View>
   );
@@ -859,7 +892,8 @@ function ContractsTab() {
                 : `${streak} in a row — every payout pays ${bonusPct}% more`}
             </Caption>
           </View>
-          <Chip label={`+${bonusPct}%`} material={bonusPct > 0 ? 'green' : 'dim'} />
+          {/* +0% is a value you are building toward, not a locked control. */}
+          <Chip label={`+${bonusPct}%`} material={bonusPct > 0 ? 'green' : 'slate'} />
         </View>
 
         <Bar3D
@@ -893,7 +927,10 @@ function ContractsTab() {
       {activeContracts.length === 0 ? (
         <Panel padding={22}>
           <View style={s.emptyBox}>
-            <Slot3D size={54} material="dim" icon={<Icons.briefcase size={26} color="#FFFFFF" />} />
+            {/* `slate`, not `dim` — an empty slot list is an absence, not a
+                disabled control. And `Icon3D`: `Icons.briefcase` is a bitmap,
+                so `size={26}` drew a 62px picture spilling out of a 54px slot. */}
+            <Slot3D size={54} material="slate" icon={<Icon3D name="contract" size={26} material="paper" />} />
             <Value size={14} align="center">No Signed Contracts</Value>
             <Caption size={11} align="center">
               Take a job from the board below. Every contract measures what you do AFTER signing —
@@ -911,7 +948,17 @@ function ContractsTab() {
         return (
           <Panel key={ac.id} padding={12} headerTone={material}>
             <View style={s.row}>
-              <Slot3D size={42} material={material} icon={<EmojiIcon emoji={ac.clientEmoji} size={20} color="#FFFFFF" fallback="user" />} />
+              {/* ⚠️ The medallion carries the JOB, not a company mascot.
+                  It was `<EmojiIcon emoji={ac.clientEmoji}>`, which resolves an
+                  emoji through `theme/icons` — so a board of four offers drew
+                  four unrelated PNGs (crown, briefcase, factory, trending) at
+                  2.4× their requested size in their own baked-in palettes, the
+                  compare-them-in-a-row failure in a literal vertical list. And
+                  a client mascot is flavour: what decides whether you take a
+                  contract is the tier (the material, already) and the METRIC.
+                  `clientEmoji` was deleted from the catalogue rather than left
+                  unrendered — `clientName` still prints beside this. */}
+              <Slot3D size={42} material={material} icon={<Icon3D name={METRIC_GLYPH[ac.metric]} size={20} material={glyphOn(material)} />} />
               <View style={s.shrink}>
                 <Value size={14} numberOfLines={1}>{ac.title}</Value>
                 <Caption size={11} numberOfLines={1}>{ac.clientName}</Caption>
@@ -985,7 +1032,8 @@ function ContractsTab() {
         return (
           <Panel key={offer.id} padding={12}>
             <View style={s.row}>
-              <Slot3D size={40} material={material} icon={<EmojiIcon emoji={offer.clientEmoji} size={19} color="#FFFFFF" fallback="user" />} />
+              {/* The metric, not a mascot — see the note on the active card. */}
+              <Slot3D size={40} material={material} icon={<Icon3D name={METRIC_GLYPH[offer.metric]} size={19} material={glyphOn(material)} />} />
               <View style={s.shrink}>
                 <ValueSm size={13} numberOfLines={1}>{offer.title}</ValueSm>
                 <Caption size={11} numberOfLines={1}>{offer.clientName}</Caption>
@@ -1116,14 +1164,19 @@ function VenturesTab() {
             const hrs  = Math.floor(remaining / 3_600_000);
             const mins = Math.floor((remaining % 3_600_000) / 60_000);
             const secs = Math.floor((remaining % 60_000) / 1000);
-            const etaStr = remaining > 0 ? (hrs > 0 ? `${hrs}h ${mins}m` : mins > 0 ? `${mins}m ${secs}s` : `${secs}s`) : '✓ Resolving…';
+            const etaStr = remaining > 0 ? (hrs > 0 ? `${hrs}h ${mins}m` : mins > 0 ? `${mins}m ${secs}s` : `${secs}s`) : 'Resolving…';
             const maxPayout = Math.floor(av.amount * def.maxReturn);
             const material = materialForColor(def.color, 'blue');
 
             return (
               <Panel key={av.instanceId} padding={12}>
                 <View style={s.row}>
-                  <Slot3D size={42} material={material} icon={<EmojiIcon emoji={def.emoji} size={20} color="#FFFFFF" fallback="income" />} />
+                  <Slot3D
+                    size={42}
+                    material={material}
+                    image={def.image}
+                    icon={<Icon3D name={VENTURE_GLYPH[def.sector]} size={20} material={glyphOn(material)} />}
+                  />
                   <View style={s.shrink}>
                     <Value size={14}>{def.name}</Value>
                     <Caption size={11}>{def.sector} · Invested {fmt(av.amount)}</Caption>
@@ -1154,7 +1207,12 @@ function VenturesTab() {
         return (
           <Panel key={def.id} padding={12} style={isActive ? s.dim : undefined}>
             <View style={s.row}>
-              <Slot3D size={44} material={material} icon={<EmojiIcon emoji={def.emoji} size={21} color="#FFFFFF" fallback="income" />} />
+              <Slot3D
+                size={44}
+                material={material}
+                image={def.image}
+                icon={<Icon3D name={VENTURE_GLYPH[def.sector]} size={21} material={glyphOn(material)} />}
+              />
               <View style={s.shrink}>
                 <View style={s.titleRow}>
                   <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{def.name}</Value>
@@ -1223,7 +1281,14 @@ function VenturesTab() {
 // ────────────────────────────────────────────────────────────────────────────
 // BLACK MARKET TAB
 // ────────────────────────────────────────────────────────────────────────────
-type BmSubTab = 'trading' | 'contacts' | 'territory' | 'deals';
+/**
+ * `trading` is gone. It was a price ticker with Buy/Sell buttons — the stock
+ * screen with a different catalogue, and therefore a system with no identity of
+ * its own. It split into two verbs that stocks does not have: bidding against
+ * named rivals for a timed lot (`floor`) and setting your own ask and fielding
+ * offers (`stash`). See `components/blackmarket/`.
+ */
+type BmSubTab = 'floor' | 'stash' | 'contacts' | 'territory' | 'deals';
 
 function HeatBar({ heat }: { heat: number }) {
   const material: MaterialName = heat >= 90 ? 'red' : heat >= 70 ? 'gold' : heat >= 40 ? 'orange' : 'green';
@@ -1244,9 +1309,6 @@ function BlackMarketTab() {
   const heat                    = useGameStore(s => s.heat);
   const streetCred              = useGameStore(s => s.streetCred);
   const influence                = useGameStore(s => s.influence);
-  const contrabandInventory     = useGameStore(s => s.contrabandInventory);
-  const contrabandAvgCost       = useGameStore(s => s.contrabandAvgCost);
-  const contrabandPrices        = useGameStore(s => s.contrabandPrices);
   const ownedTerritories         = useGameStore(s => s.ownedTerritories);
   const raidActive               = useGameStore(s => s.raidActive);
   const raidLossAmt               = useGameStore(s => s.raidLossAmt);
@@ -1255,8 +1317,6 @@ function BlackMarketTab() {
   const bribedOfficials           = useGameStore(s => s.bribedOfficials);
   const bribeOfficial             = useGameStore(s => s.bribeOfficial);
   const infamy                    = useGameStore(s => s.infamy);
-  const buyContraband             = useGameStore(s => s.buyContraband);
-  const sellContraband            = useGameStore(s => s.sellContraband);
   const buyTerritory               = useGameStore(s => s.buyTerritory);
   const dismissRaid                = useGameStore(s => s.dismissRaid);
   const buyBlackMarketDeal         = useGameStore(s => s.buyBlackMarketDeal);
@@ -1268,20 +1328,13 @@ function BlackMarketTab() {
   const now = useScreenNow();
   const toast = useToast();
 
-  const [bmTab, setBmTab] = useState<BmSubTab>('trading');
-  const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [bmTab, setBmTab] = useState<BmSubTab>('floor');
 
   useEffect(() => { checkBlackMarketRefresh(); }, [now]);
 
-  const getQty = (id: string) => quantities[id] ?? 1;
-  const setQty = (id: string, n: number) => setQuantities(p => ({ ...p, [id]: Math.max(1, n) }));
-
-  // Territories narrow the fence's cut rather than inflating the sale price —
-  // see data/contrabandMarket.ts for why the old +40% multiplier printed money.
-  const spreadCut = territorySpreadReduction(ownedTerritories);
-
-  const accessibleGoods = CONTRABAND_CATALOG.filter(c => streetCred >= c.minCred);
-  const lockedGoods     = CONTRABAND_CATALOG.filter(c => streetCred < c.minCred);
+  // Street cred still decides what the room will sell you — the goods below
+  // this line never come up on the floor.
+  const lockedGoods = CONTRABAND_CATALOG.filter(c => streetCred < c.minCred);
 
   const dealRefreshIn = Math.max(0, (blackMarketRefreshAt ?? 0) - now);
   const dealMins = Math.floor(dealRefreshIn / 60_000);
@@ -1300,23 +1353,32 @@ function BlackMarketTab() {
       <Panel padding={12}><HeatBar heat={heat} /></Panel>
 
       <View style={s.tileRow}>
-        <Cell value={streetCred.toFixed(1)} label="Street Cred" ink="money" />
-        <Cell value={influence.toFixed(1)} label="Influence" />
+        {/* ⚠️ FLOOR, not `toFixed(1)`. Both stats are compared against INTEGER
+            thresholds that this same screen prints bare — "Requires 200 Street
+            Cred" three panels down, and every territory `def.cost` — so a tile
+            reading "400.0" beside a gate reading "400" invents a precision the
+            rest of the surface does not use. Flooring is also the safe
+            direction: rounding would print 400 at 399.6 and the gate would
+            still refuse you. `credPerSale` is fractional (0.2/unit), so the
+            fraction is real — it just isn't what the number is FOR. */}
+        <Cell value={Math.floor(streetCred).toLocaleString()} label="Street Cred" ink="money" />
+        <Cell value={Math.floor(influence).toLocaleString()} label="Influence" />
         <Cell value={fmt(dirtyMoney)} label="Dirty $" ink="bad" />
       </View>
 
       {dirtyMoney > 0 && (
-        <Panel padding={12} headerTone="gold" title={`${fmt(dirtyMoney)} dirty money`} titleIcon={<Icons.money size={17} color="#FFFFFF" />}>
+        <Panel padding={12} headerTone="gold" title={`${fmt(dirtyMoney)} dirty money`} titleIcon={<Icon3D name="money" size={17} material={glyphOn('gold')} flat />}>
           <Caption size={12}>Go to Crime tab → Overview to launder it.</Caption>
         </Panel>
       )}
 
       <Tabs3D
         tabs={[
-          { key: 'trading', label: 'Trading' },
-          { key: 'contacts', label: 'Contacts' },
-          { key: 'territory', label: 'Territory' },
-          { key: 'deals', label: 'Deals' },
+          { key: 'floor', label: 'Floor', glyph: 'coins' },
+          { key: 'stash', label: 'Stash', glyph: 'briefcase' },
+          { key: 'contacts', label: 'Contacts', glyph: 'user' },
+          { key: 'territory', label: 'Territory', glyph: 'globe' },
+          { key: 'deals', label: 'Deals', glyph: 'contract' },
         ]}
         active={bmTab}
         onChange={k => setBmTab(k as BmSubTab)}
@@ -1324,130 +1386,33 @@ function BlackMarketTab() {
         scrollable
       />
 
-      {/* ── TRADING ── */}
-      {bmTab === 'trading' && (
+      {/* ── FLOOR ── the buy side: bid against named rivals for a timed lot */}
+      {bmTab === 'floor' && (
         <>
           {heat >= 70 && (
             <Panel padding={10}>
               <Caption size={12} ink="warn">
-                {heat >= 90 ? 'EXTREME RISK — Raid imminent! Sell or cool down.' : 'HIGH HEAT — Reduce heat by owning territories.'}
+                {heat >= 90 ? 'EXTREME RISK — Raid imminent! Move goods or cool down.' : 'HIGH HEAT — Reduce heat by owning territories.'}
               </Caption>
             </Panel>
           )}
-
-          <SectionTitle title="Contraband Market" />
-
-          {accessibleGoods.map(def => {
-            const sp      = contrabandPrices[def.id] ?? { price: def.basePrice, history: Array(12).fill(def.basePrice) };
-            const held    = contrabandInventory[def.id] ?? 0;
-            const qty     = getQty(def.id);
-            // Two-sided quote. The old screen priced both directions off the
-            // same mid, which is what made an instant round trip free money.
-            const buyCost = cbBuyCost(sp.price, def.riskLevel, qty, spreadCut);
-            const sellQty = Math.min(qty, held);
-            const sellRev = cbSellRevenue(sp.price, def.riskLevel, sellQty, spreadCut);
-            const avgCost = contrabandAvgCost[def.id] ?? 0;
-            const posValue = cbSellRevenue(sp.price, def.riskLevel, held, spreadCut);
-            const posPnl = held > 0 ? realisedProfit(posValue, avgCost, held) : 0;
-            const spreadPct = effectiveHalfSpread(def.riskLevel, spreadCut) * 200;
-            const canBuy  = typeof money === 'number' ? money >= buyCost : (money as any).gte?.(buyCost) ?? false;
-            const canSell = held >= qty;
-            const riskMat: MaterialName = def.riskLevel === 'low' ? 'green'
-              : def.riskLevel === 'medium' ? 'gold'
-              : def.riskLevel === 'high' ? 'orange' : 'red';
-            const material = materialForColor(def.color, 'blue');
-            const changePct = sp.history.length > 1 ? ((sp.price - sp.history[0]) / sp.history[0]) * 100 : 0;
-            const up = changePct >= 0;
-
-            return (
-              <Panel key={def.id} padding={12}>
-                <View style={s.row}>
-                  <Slot3D size={42} material={material}
-                    icon={<Icon3D name={CONTRABAND_GLYPH[def.category] ?? 'store'} size={21} material={material} />} />
-                  <View style={s.shrink}>
-                    <View style={s.titleRow}>
-                      <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{def.name}</Value>
-                      <Chip label={def.riskLevel} material={riskMat} />
-                    </View>
-                    <Caption size={11} numberOfLines={2}>{def.description}</Caption>
-                  </View>
-                  <View style={s.alignEnd}>
-                    <MiniChart history={sp.history} width={46} height={18} />
-                    <ValueSm size={13}>{fmt(sp.price)}</ValueSm>
-                    <ValueSm size={10} ink={up ? 'good' : 'bad'}>{up ? '▲' : '▼'} {Math.abs(changePct).toFixed(1)}%</ValueSm>
-                  </View>
-                </View>
-
-                {/*
-                  The two-sided quote, shown explicitly.
-                  A market where you buy at one price and sell at another has to
-                  SAY so, or the player buys 25 crates, sells them straight back,
-                  loses the spread and concludes the game cheated them.
-                */}
-                <Well contentStyle={s.wellPad} style={s.mt8}>
-                  <View style={s.rowBetween}>
-                    <Caption size={11}>Fence buys at</Caption>
-                    <ValueSm size={12} ink="bad">{fmt(cbSellRevenue(sp.price, def.riskLevel, 1, spreadCut))}</ValueSm>
-                  </View>
-                  <View style={[s.rowBetween, s.mt4]}>
-                    <Caption size={11}>You pay</Caption>
-                    <ValueSm size={12} ink="money">{fmt(cbBuyCost(sp.price, def.riskLevel, 1, spreadCut))}</ValueSm>
-                  </View>
-                  <View style={[s.rowBetween, s.mt4]}>
-                    <Caption size={11}>Spread{spreadCut > 0 ? ' (turf discount)' : ''}</Caption>
-                    <ValueSm size={12} ink={spreadCut > 0 ? 'good' : 'soft'}>{spreadPct.toFixed(1)}%</ValueSm>
-                  </View>
-                  {held > 0 && (
-                    <View style={[s.rowBetween, s.mt4]}>
-                      <Caption size={11}>{held} {def.unit} @ avg {fmt(avgCost)}</Caption>
-                      <ValueSm size={12} ink={posPnl >= 0 ? 'good' : 'bad'}>
-                        {posPnl >= 0 ? '+' : ''}{fmt(posPnl)}
-                      </ValueSm>
-                    </View>
-                  )}
-                </Well>
-
-                <View style={s.titleRow}>
-                  <Chip label={`+${def.heatPerUnit} heat/buy`} material="red" />
-                  <Chip label={`+${(def.heatPerUnit * 0.5).toFixed(2)} heat/sale`} material="orange" />
-                  <Chip label={`+${def.credPerSale} cred/sale`} material="gold" />
-                </View>
-
-                <Tabs3D
-                  tabs={[1, 5, 10, 25].map(q => ({ key: String(q), label: `×${q}` }))}
-                  active={String(qty)}
-                  onChange={k => setQty(def.id, Number(k))}
-                  material={material}
-                  style={s.mt10}
-                  height={34}
-                />
-
-                <View style={s.actionRow}>
-                  <Btn3D label={canBuy ? `Buy ×${qty}` : `Need ${fmt(buyCost - money)}`} sublabel={canBuy ? fmt(buyCost) : undefined}
-                    material={canBuy ? 'green' : 'dim'} size="sm" style={s.flex1}
-                    muted={!canBuy} disabled={!canBuy} haptic="success" onPress={() => buyContraband(def.id, qty)} />
-                  {held > 0 && (
-                    <Btn3D label={`Sell ×${sellQty}`} sublabel={fmt(sellRev)} material="red" size="sm" style={s.flex1}
-                      muted={!canSell} haptic="success" onPress={() => sellContraband(def.id, sellQty)} />
-                  )}
-                  {held > qty && (
-                    <Btn3D label="All" material="green" size="sm" haptic="success" onPress={() => sellContraband(def.id, held)} />
-                  )}
-                </View>
-              </Panel>
-            );
-          })}
-
+          <FloorTab />
           {lockedGoods.length > 0 && (
             <>
               <SectionTitle title="Locked — Need More Street Cred" />
               {lockedGoods.map(def => (
                 <Panel key={def.id} padding={12} style={s.dim}>
                   <View style={s.row}>
-                    <Slot3D size={40} material="dim" locked icon={<Icon3D name={CONTRABAND_GLYPH[def.category] ?? 'store'} size={19} material="dim" />} />
+                    <Slot3D
+                      size={40}
+                      material="dim"
+                      locked
+                      image={def.image}
+                      icon={<Icon3D name={CONTRABAND_GLYPH[def.category] ?? 'store'} size={19} material="dim" />}
+                    />
                     <View style={s.shrink}>
                       <Value size={14}>{def.name}</Value>
-                      <Caption size={11}>Requires {def.minCred} Street Cred</Caption>
+                      <Caption size={11}>Requires {def.minCred} Street Cred — these never come up on the floor</Caption>
                     </View>
                   </View>
                 </Panel>
@@ -1457,10 +1422,13 @@ function BlackMarketTab() {
         </>
       )}
 
+      {/* ── STASH ── the sell side: your ask, their offers */}
+      {bmTab === 'stash' && <StashTab />}
+
       {/* ── CONTACTS ── */}
       {bmTab === 'contacts' && (
         <>
-          <Panel padding={12} headerTone="purple" title="Corrupt Officials" titleIcon={<Icons.manager size={17} color="#FFFFFF" />}>
+          <Panel padding={12} headerTone="purple" title="Corrupt Officials" titleIcon={<Icon3D name="user" size={17} material={glyphOn('purple')} flat />}>
             <Caption size={12}>The right people on your payroll make problems disappear. One-time bribe — benefits apply permanently.</Caption>
           </Panel>
 
@@ -1476,7 +1444,13 @@ function BlackMarketTab() {
             return (
               <Panel key={off.id} padding={12} style={locked && !bribed ? s.dim : undefined}>
                 <View style={s.row}>
-                  <Slot3D size={44} material={bribed ? 'green' : 'dim'} locked={locked} icon={<Icon3D name="legal" size={21} material={bribed ? 'green' : 'dim'} />} />
+                  <Slot3D
+                    size={44}
+                    material={bribed ? 'green' : 'dim'}
+                    locked={locked}
+                    image={off.image}
+                    icon={<Icon3D name="legal" size={21} material={bribed ? 'green' : 'dim'} />}
+                  />
                   <View style={s.shrink}>
                     <View style={s.titleRow}>
                       <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{off.name}</Value>
@@ -1506,7 +1480,7 @@ function BlackMarketTab() {
       {/* ── TERRITORY ── */}
       {bmTab === 'territory' && (
         <>
-          <Panel padding={12} headerTone="purple" title="Territory Control" titleIcon={<Icons.map size={17} color="#FFFFFF" />}>
+          <Panel padding={12} headerTone="purple" title="Territory Control" titleIcon={<Icon3D name="globe" size={17} material={glyphOn('purple')} flat />}>
             <Caption size={12}>
               Claim turf to decay heat faster, generate Influence, and earn passive income.
               Cost is paid in Influence — earn it from owned territories.
@@ -1523,7 +1497,7 @@ function BlackMarketTab() {
             return (
               <Panel key={def.id} padding={12}>
                 <View style={s.row}>
-                  <Slot3D size={44} material={owned ? material : 'dim'} icon={<EmojiIcon emoji={def.emoji} size={21} color="#FFFFFF" fallback="bag" />} />
+                  <Slot3D size={44} material={owned ? material : 'dim'} icon={<Icon3D name={TERRITORY_GLYPH[def.id]} size={21} material={glyphOn(owned ? material : 'slate')} />} />
                   <View style={s.shrink}>
                     <View style={s.titleRow}>
                       <Value size={14} ink={owned ? 'good' : 'primary'} numberOfLines={1} containerStyle={s.shrink}>{def.name}</Value>
@@ -1606,7 +1580,7 @@ function BlackMarketTab() {
               return (
                 <Panel key={deal.id} padding={12} headerTone={material}>
                   <View style={s.row}>
-                    <Slot3D size={48} material={material} icon={<EmojiIcon emoji={deal.emoji} size={24} color="#FFFFFF" fallback="gem" />} />
+                    <Slot3D size={48} material={material} icon={<Icon3D name={DEAL_GLYPH[deal.type]} size={24} material={glyphOn(material)} />} />
                     <View style={s.shrink}>
                       <View style={s.titleRow}>
                         <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{deal.name}</Value>
@@ -1673,14 +1647,17 @@ function AuctionTab() {
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
       <View style={s.tileRow}>
         <Cell value={String(wonCount)} label="Won" ink="money" />
-        <Cell value={auction ? 'LIVE 🔴' : 'Waiting'} label="Status" ink={auction ? 'good' : 'muted'} />
+        {/* 'LIVE', not 'LIVE 🔴' — the red dot was a device-font emoji doing
+            the job `ink="good"` already does, and it pushed the cell over its
+            width at 360dp. */}
+        <Cell value={auction ? 'LIVE' : 'Waiting'} label="Status" ink={auction ? 'good' : 'muted'} />
         <Cell value={nextAuctionIn > 0 ? `${nextMins}m ${String(nextSecs).padStart(2, '0')}s` : auction ? '—' : 'NOW'} label="Next In" />
       </View>
 
       {!auction ? (
         <Panel padding={20} headerTone="gold">
           <View style={s.center}>
-            <Slot3D size={72} material="gold" icon={<Icons.landmark size={34} color="#FFFFFF" />} />
+            <Slot3D size={72} material="gold" icon={<Icon3D name="trophy" size={34} material={glyphOn('gold')} />} />
             <T3D variant="title" size={17} align="center" style={s.mt10}>
               {nextAuctionIn > 0 ? `Next auction in ${nextMins}m ${String(nextSecs).padStart(2, '0')}s` : 'Auction House Ready'}
             </T3D>
@@ -1714,18 +1691,27 @@ function AuctionTab() {
         return (
           <>
             <Panel padding={10} headerTone={isLeading ? 'green' : auction.bidLeader === 'npc' ? 'red' : 'slate'}>
-              <ValueSm size={13} ink={isLeading ? 'good' : auction.bidLeader === 'npc' ? 'bad' : 'soft'} align="center">
-                {isLeading
-                  ? `✓ You're winning — ${fmt(auction.currentBid)}`
-                  : auction.bidLeader === 'npc'
-                    ? `⚠ Outbid — ${NPC_BIDDER_NAMES[auction.bidLog.length % NPC_BIDDER_NAMES.length]} at ${fmt(auction.currentBid)}`
-                    : '— No bids yet. Be first!'}
-              </ValueSm>
+              <View style={s.statusRow}>
+                <Icon3D
+                  name={isLeading ? 'trophy' : auction.bidLeader === 'npc' ? 'warning' : 'clock'}
+                  size={14}
+                  material={isLeading ? 'green' : auction.bidLeader === 'npc' ? 'red' : 'slate'}
+                  flat
+                />
+                <ValueSm size={13} ink={isLeading ? 'good' : auction.bidLeader === 'npc' ? 'bad' : 'soft'}
+                  align="center" numberOfLines={2} containerStyle={s.shrink}>
+                  {isLeading
+                    ? `You're winning — ${fmt(auction.currentBid)}`
+                    : auction.bidLeader === 'npc'
+                      ? `Outbid — ${NPC_BIDDER_NAMES[auction.bidLog.length % NPC_BIDDER_NAMES.length]} at ${fmt(auction.currentBid)}`
+                      : 'No bids yet. Be first!'}
+                </ValueSm>
+              </View>
             </Panel>
 
             <Panel padding={12} headerTone={isLeading ? 'green' : 'gold'}>
               <View style={s.row}>
-                <Slot3D size={52} material="gold" icon={<EmojiIcon emoji={auction.emoji} size={26} color="#FFFFFF" fallback="trophy" />} />
+                <Slot3D size={52} material="gold" icon={<Icon3D name={AUCTION_GLYPH[auction.type]} size={26} material={glyphOn('gold')} />} />
                 <View style={s.shrink}>
                   <Value size={15}>{auction.name}</Value>
                   <View style={s.titleRow}>
@@ -1790,7 +1776,17 @@ function AuctionTab() {
                   return (
                     <Panel.Row key={i} first={i === 0}>
                       <View style={s.rowBetween}>
-                        <ValueSm size={12} ink={isPlayer ? 'good' : 'soft'}>{isPlayer ? '👤 You' : `🤖 ${npcName}`}</ValueSm>
+                        {/* The bidder mark is a SIBLING glyph, not a 👤/🤖
+                            inside the label — two emoji fonts drawing two
+                            different sizes in a column the player scans
+                            top-to-bottom is exactly what `Icon3D` exists for. */}
+                        <View style={s.bidderRow}>
+                          <Icon3D name={isPlayer ? 'user' : 'terminal'} size={13}
+                            material={isPlayer ? 'green' : 'slate'} flat />
+                          <ValueSm size={12} ink={isPlayer ? 'good' : 'soft'} numberOfLines={1}>
+                            {isPlayer ? 'You' : npcName}
+                          </ValueSm>
+                        </View>
                         <ValueSm size={13} ink={isPlayer ? 'good' : 'primary'}>{fmt(entry.amount)}</ValueSm>
                       </View>
                     </Panel.Row>
@@ -1809,29 +1805,48 @@ function AuctionTab() {
 // ────────────────────────────────────────────────────────────────────────────
 // HISTORY TAB
 // ────────────────────────────────────────────────────────────────────────────
-type TxMeta = { icon: keyof typeof Icons; material: MaterialName; label: string };
+/**
+ * ⚠️ `GlyphName`, not `keyof typeof Icons`.
+ *
+ * The ledger is the longest un-broken LIST in the app — seventeen transaction
+ * types scrolling past in one column — which makes it the purest form of the
+ * compare-them-in-a-row case the nav-icon note documents. Seven of the old keys
+ * (`income`, `incomeDown`, `sparkles`, `clock`, `locked`, `coins`, `crown`)
+ * resolved to `createImageGameIcon` BITMAPS, which multiply their source by
+ * `scaleMultiplier` (2.4) inside an unclipped box and ignore the `color` prop —
+ * so a 16px request drew a 38px picture in its own palette, overflowing the 36px
+ * `Slot3D` it was supposed to sit inside, while the row above it drew a tidy
+ * white vector. Every mark is an `Icon3D` glyph now, so all seventeen are the
+ * same size and take the slot's material by construction.
+ *
+ * The pairs that share a concept are separated by MATERIAL, not by glyph:
+ * property purchase/sale is one `property` mark in red vs green, which is the
+ * "carry the category, never the item" rule. The one exception is stocks, where
+ * `trending`/`trendingDown` is the direction itself.
+ */
+type TxMeta = { icon: GlyphName; material: MaterialName; label: string };
 
 function getTxMeta(type: string, amount: number): TxMeta {
   const isIncome = amount >= 0;
   switch (type) {
-    case 'buy_property':  return { icon: 'property',   material: 'red',    label: 'Property Purchase' };
-    case 'sell_property': return { icon: 'property',   material: 'green',  label: 'Property Sale' };
-    case 'upgrade':       return { icon: 'arrowUp',    material: 'blue',   label: 'Upgrade' };
-    case 'stock_buy':     return { icon: 'income',     material: 'red',    label: 'Stock Purchase' };
-    case 'stock_sell':    return { icon: 'incomeDown', material: 'green',  label: 'Stock Sale' };
-    case 'goal':          return { icon: 'trophy',     material: 'gold',   label: 'Goal Reward' };
-    case 'challenge':     return { icon: 'target',     material: 'blue',   label: 'Challenge Reward' };
-    case 'daily_bonus':   return { icon: 'sparkles',   material: 'gold',   label: 'Daily Bonus' };
-    case 'contract':      return { icon: 'briefcase',  material: 'green',  label: 'Contract Payout' };
-    case 'venture':       return { icon: 'chart',      material: 'green',  label: 'Venture Return' };
-    case 'offline':       return { icon: 'clock',      material: 'blue',   label: 'Offline Earnings' };
-    case 'crime':         return { icon: 'danger',     material: 'orange', label: 'Crime Payout' };
-    case 'launder':       return { icon: 'resilience', material: 'blue',   label: 'Laundered Funds' };
-    case 'tax':           return { icon: 'locked',     material: 'red',    label: 'Tax Payment' };
-    case 'loan':          return { icon: 'coins',      material: isIncome ? 'green' : 'red', label: isIncome ? 'Loan Received' : 'Loan Repayment' };
-    case 'advisor':       return { icon: 'users',      material: 'red',    label: 'Advisor Salary' };
-    case 'prestige':      return { icon: 'crown',      material: 'gold',   label: 'Prestige Bonus' };
-    default:              return { icon: 'coins',      material: isIncome ? 'green' : 'red', label: 'Transaction' };
+    case 'buy_property':  return { icon: 'property',     material: 'red',    label: 'Property Purchase' };
+    case 'sell_property': return { icon: 'property',     material: 'green',  label: 'Property Sale' };
+    case 'upgrade':       return { icon: 'upgrade',      material: 'blue',   label: 'Upgrade' };
+    case 'stock_buy':     return { icon: 'trending',     material: 'red',    label: 'Stock Purchase' };
+    case 'stock_sell':    return { icon: 'trendingDown', material: 'green',  label: 'Stock Sale' };
+    case 'goal':          return { icon: 'target',       material: 'gold',   label: 'Goal Reward' };
+    case 'challenge':     return { icon: 'trophy',       material: 'blue',   label: 'Challenge Reward' };
+    case 'daily_bonus':   return { icon: 'gift',         material: 'gold',   label: 'Daily Bonus' };
+    case 'contract':      return { icon: 'contract',     material: 'green',  label: 'Contract Payout' };
+    case 'venture':       return { icon: 'rocket',       material: 'green',  label: 'Venture Return' };
+    case 'offline':       return { icon: 'clock',        material: 'blue',   label: 'Offline Earnings' };
+    case 'crime':         return { icon: 'mask',         material: 'orange', label: 'Crime Payout' };
+    case 'launder':       return { icon: 'sparkle',      material: 'blue',   label: 'Laundered Funds' };
+    case 'tax':           return { icon: 'legal',        material: 'red',    label: 'Tax Payment' };
+    case 'loan':          return { icon: 'money',        material: isIncome ? 'green' : 'red', label: isIncome ? 'Loan Received' : 'Loan Repayment' };
+    case 'advisor':       return { icon: 'user',         material: 'red',    label: 'Advisor Salary' };
+    case 'prestige':      return { icon: 'crown',        material: 'gold',   label: 'Prestige Bonus' };
+    default:              return { icon: 'coins',        material: isIncome ? 'green' : 'red', label: 'Transaction' };
   }
 }
 
@@ -1879,7 +1894,9 @@ function HistoryTab() {
       {visible.length === 0 ? (
         <Panel padding={22}>
           <View style={s.emptyBox}>
-            <Slot3D size={56} material="dim" icon={<Icons.book size={26} color="#FFFFFF" />} />
+            {/* `slate`, not `dim` — an empty ledger is an absence, not a
+                disabled control. Same rule the avatar picker follows. */}
+            <Slot3D size={56} material="slate" icon={<Icon3D name="ledger" size={26} material="paper" />} />
             <Value size={15} align="center">No Transactions</Value>
             <Caption size={12} align="center">
               {filter === 'all' ? 'Activity will appear here as you play.' : `No ${filter} transactions recorded yet.`}
@@ -1890,12 +1907,11 @@ function HistoryTab() {
         <Panel flush>
           {visible.map((tx, i) => {
             const meta = getTxMeta(tx.type, tx.amount);
-            const IconComp = Icons[meta.icon] ?? Icons.coins;
             const isPos = tx.amount > 0;
             return (
               <Panel.Row key={tx.id} first={i === 0}>
                 <View style={s.row}>
-                  <Slot3D size={36} material={meta.material} icon={<IconComp size={16} color="#FFFFFF" />} />
+                  <Slot3D size={36} material={meta.material} icon={<Icon3D name={meta.icon} size={16} material={glyphOn(meta.material)} />} />
                   <View style={s.shrink}>
                     <ValueSm size={13} numberOfLines={1}>{tx.label}</ValueSm>
                     <View style={s.titleRow}>
@@ -1923,7 +1939,7 @@ function LockedFeature({ requiredLevel, featureName, teaser, emoji }: {
 }) {
   const xp = useGameStore(st => st.xp);
   const currentLevel = getPlayerLevel(xp);
-  const xpNeeded = (requiredLevel - 1) * 500;
+  const xpNeeded = xpForLevel(requiredLevel);
   const pct = Math.min(xp / xpNeeded, 1);
   const xpLeft = Math.max(0, xpNeeded - xp);
 
@@ -1956,8 +1972,8 @@ function LockedFeature({ requiredLevel, featureName, teaser, emoji }: {
 export function BlackMarketContent() {
   const xp = useGameStore(s => s.xp);
   const level = getPlayerLevel(xp);
-  if (level < 35) return (
-    <LockedFeature requiredLevel={35} featureName="Black Market" emoji="🕶️"
+  if (level < BLACK_MARKET_LEVEL) return (
+    <LockedFeature requiredLevel={BLACK_MARKET_LEVEL} featureName="Black Market" emoji="🕶️"
       teaser="Trade contraband, bribe officials, and move through underground networks. High risk. Extreme reward." />
   );
   return <BlackMarketTab />;
@@ -1967,8 +1983,8 @@ export function ContractsContent() { return <ContractsTab />; }
 export function VenturesContent() {
   const xp = useGameStore(s => s.xp);
   const level = getPlayerLevel(xp);
-  if (level < 20) return (
-    <LockedFeature requiredLevel={20} featureName="Ventures" emoji="🚀"
+  if (level < VENTURES_LEVEL) return (
+    <LockedFeature requiredLevel={VENTURES_LEVEL} featureName="Ventures" emoji="🚀"
       teaser="High-return investment opportunities with fixed timelines. Put your capital to work in cutting-edge deals." />
   );
   return <VenturesTab />;
@@ -1977,8 +1993,8 @@ export function MergersContent() { return <MergersTab />; }
 export function AuctionContent() {
   const xp = useGameStore(s => s.xp);
   const level = getPlayerLevel(xp);
-  if (level < 50) return (
-    <LockedFeature requiredLevel={50} featureName="Auction House" emoji="🏛️"
+  if (level < AUCTION_LEVEL) return (
+    <LockedFeature requiredLevel={AUCTION_LEVEL} featureName="Auction House" emoji="🏛️"
       teaser="Bid on rare income assets, power surges, and exclusive items. Compete against live rivals in timed auctions." />
   );
   return <AuctionTab />;
@@ -2004,6 +2020,8 @@ const s = StyleSheet.create({
   row:        { flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   titleRow:   { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 },
+  bidderRow:  { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  statusRow:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
 
   sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, marginLeft: 4 },
 

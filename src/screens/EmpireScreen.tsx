@@ -75,50 +75,62 @@ interface SectorDef {
   material: MaterialName;
 }
 
+/**
+ * ⚠️ A `desc` has a HARD BUDGET of ~60 characters.
+ *
+ * Tighter than ArmyScreen's 95, because this card carries `numberOfLines={2}`
+ * (not 3) and an `IconBtn3D` chevron that is wider than Army's bare glyph.
+ * Every string here ran 64–85, so all nine descriptions ended in an ellipsis
+ * — "Hire managers for …", "Activate routes and run …" — which is the worst
+ * possible place to cut, since the clause that survived is the one the sector
+ * TITLE already told you and the clause that vanished is the reason to tap.
+ * A third line is not the fix: nine cards in one scroll means every extra
+ * line costs a whole card of visible hub.
+ */
 const SECTORS: SectorDef[] = [
   {
     id: 'properties', icon: 'property', title: 'Real Estate', badge: 'Properties',
-    desc: 'Buy apartments, offices, malls & skyscrapers. Hire managers for passive income.',
+    desc: 'Buy apartments, offices and malls. Hire managers.',
     material: 'indigo',
   },
   {
     id: 'transport', icon: 'plane', title: 'Transportation', badge: 'Logistics',
-    desc: 'Build road, rail, sea & air fleets. Activate routes and run smuggling operations.',
+    desc: 'Road, rail, sea & air fleets. Routes and smuggling.',
     material: 'teal',
   },
   {
     id: 'stocks', icon: 'trending', title: 'Stock Market', badge: 'Trading',
-    desc: 'Buy and sell stocks across 8 companies. Collect dividends and build your portfolio.',
+    desc: 'Trade 8 companies and collect dividends.',
     material: 'green',
   },
   {
     id: 'contracts', icon: 'contract', title: 'Contracts', badge: 'Missions',
-    desc: 'Accept timed contracts for bonus cash and XP. Up to 3 active at once.',
+    desc: 'Timed jobs for bonus cash and XP. Up to 3 at once.',
     material: 'blue',
   },
   {
     id: 'ventures', icon: 'rocket', title: 'Ventures', badge: 'Investment',
-    desc: 'High-risk investments with massive returns. Up to 3 active slots.',
+    desc: 'High-risk investments, massive returns. 3 slots.',
     material: 'pink',
   },
   {
     id: 'mergers', icon: 'crown', title: 'Mergers', badge: 'Enterprise',
-    desc: 'Consolidate 10 properties into a mega-Enterprise for 25× income boost.',
+    desc: 'Merge 10 properties into a 25× Enterprise.',
     material: 'gold',
   },
   {
     id: 'blackmarket', icon: 'spy', title: 'Black Market', badge: 'Underground',
-    desc: 'Trade contraband, control territories and launder dirty money. High risk, high reward.',
+    desc: 'Bid on contraband lots, then resell from your stash.',
     material: 'red',
   },
   {
     id: 'auction', icon: 'bolt', title: 'Auction House', badge: 'Live Bids',
-    desc: 'Bid on rare items every 10 minutes. Outbid NPCs for exclusive bonuses.',
+    desc: 'Bid on rare items every 10 minutes. Outbid the NPCs.',
     material: 'orange',
   },
   {
     id: 'history', icon: 'ledger', title: 'History', badge: 'Ledger',
-    desc: 'Full transaction log — every purchase, sale, and payout recorded.',
+    desc: 'Every purchase, sale and payout, logged.',
     material: 'slate',
   },
 ];
@@ -331,7 +343,21 @@ function SectorCard({ def, stats, onPress }: { def: SectorDef; stats: Stat[]; on
                 category is secondary to the name. */}
             <Badge material={def.material} label={def.badge} />
           </View>
-          <Caption size={12} numberOfLines={2}>{def.desc}</Caption>
+          {/* ⚠️ `ink="primary"`, not Caption's default `muted`.
+              `steel`'s face gradient (#557EBE → #33507F) is the LIGHTEST
+              material anything sits directly on, and `inkOnDark.muted`
+              (#8AA3C4) against it measures 1.6:1 at the top of the sweep and
+              3.1:1 at the very bottom — the description on every sector card
+              was effectively unreadable. No ink fixes that: pure white on the
+              top of the gradient is only 4.1:1, so the surface, not the
+              colour, is the constraint. At the y this caption actually renders
+              (~40% down) white measures 5.3:1 and clears AA.
+              The card stays `steel` on purpose — it is a BUTTON, and the kit's
+              rule is that buttons keep their own material in both themes while
+              only panels/wells follow the theme. Hierarchy is carried by size
+              and weight instead: the title is 16px Fredoka with a stroke ring
+              and a drop shadow, this is 12px regular with neither. */}
+          <Caption size={12} ink="primary" numberOfLines={2}>{def.desc}</Caption>
         </View>
 
         {/* Decorative affordance only — the whole card is already the press

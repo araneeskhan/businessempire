@@ -5,6 +5,7 @@ import {
 } from '../../data/contrabandMarket';
 import { CONTRABAND_CATALOG, nextContrabandPrice } from '../../data/contraband';
 import { TERRITORY_CATALOG } from '../../data/territories';
+import { seizeFromListings } from './blackMarketFloorSlice';
 import type { GameState } from '../types';
 
 export interface UndergroundSlice {
@@ -196,15 +197,22 @@ export const createUndergroundSlice: StateCreator<GameState, [], [], Underground
       if (raidChance > 0 && Math.random() < raidChance) {
         // Major raid: lose 30-60% of contraband and a chunk of money
         const moneyLoss = Math.floor(toNumberSafe(updates.money ?? state.money) * (0.05 + Math.random() * 0.10));
+        const keep = heat >= 90 ? 0.3 : 0.6;
         const newInventory = { ...state.contrabandInventory };
         for (const id of Object.keys(newInventory)) {
-          newInventory[id] = Math.floor((newInventory[id] ?? 0) * (heat >= 90 ? 0.3 : 0.6));
+          newInventory[id] = Math.floor((newInventory[id] ?? 0) * keep);
           if (newInventory[id] <= 0) delete newInventory[id];
         }
         updates.raidActive = true;
         updates.raidLossAmt = moneyLoss;
         updates.money = Decimal.max(D(0), (updates.money ?? state.money).subtract(moneyLoss));
         updates.contrabandInventory = newInventory;
+        // Goods on the sell desk are OUT IN THE OPEN and get taken at the same
+        // rate. Without this, listing everything at an absurd ask would be a
+        // raid-proof vault, and the correct play would be to never hold stock.
+        if (state.sellListings.length > 0) {
+          updates.sellListings = seizeFromListings(state.sellListings, keep);
+        }
         updates.heat = Math.max(0, (updates.heat ?? state.heat) - 20); // raid clears some heat
       }
       updates.lastRaidCheck = now;

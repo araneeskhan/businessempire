@@ -22,6 +22,7 @@
  * right — it can simply rise out of the bar.
  */
 
+import { getPlayerLevel } from '../data/properties';
 import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
@@ -87,7 +88,6 @@ const TABS: Record<string, TabSpec> = {
   Crime:     { icon: 'crime',     label: 'Crime',     material: 'red'    },
   Army:      { icon: 'army',      label: 'Army',      material: 'orange' },
   Legal:     { icon: 'legal',     label: 'Legal',     material: 'purple' },
-  UIKit:     { icon: 'sparkle',   label: 'UI Kit',    material: 'green'  },
 };
 
 /**
@@ -107,7 +107,7 @@ export function TabBar3D({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const badges = useTabBadges();
   const xp = useGameStore(s => s.xp);
-  const level = Math.floor(xp / 500) + 1;
+  const level = getPlayerLevel(xp);
   const reduced = useReducedMotion();
 
   // The glow follows the active tab across the bar, so the bar reads as LIT
@@ -298,7 +298,7 @@ const TabItem = React.memo(function TabItem({
               floors it at ~7.6px so a future long label degrades instead of
               vanishing. NOTE: this is a native-only Text behaviour — on
               react-native-web it is inert, so the label still ellipsises in a
-              browser. Android/iOS are the shipping targets. */}
+              browser. Android is the shipping target. */}
           <T3D
             variant="label"
             size={9.5}

@@ -32,6 +32,40 @@
  * (raids, busts) — so that taking the money now is felt later, somewhere else.
  */
 
+/**
+ * ⚠️ THE PAYOUT BUDGET — why these numbers are small.
+ *
+ * `cashMinutes` is not flavour: the reducer pays `ips × 60 × minutes`, i.e. N
+ * minutes of the player's CURRENT income, instantly, at any empire size. An
+ * event fires roughly every 12 minutes (`CEO_EVENT_MIN_INTERVAL_SEC` 480s of
+ * cooldown plus ~250s of expected wait at `CEO_EVENT_FIRE_CHANCE`).
+ *
+ * The catalogue shipped with grants of 18–45 minutes. Against a ~12 minute
+ * cadence that is **~250% of baseline income arriving as free cash**, which
+ * makes every other earner in the game — properties, fleet, crime, the floor —
+ * a rounding error next to a dialog you dismiss.
+ *
+ * Grants are now sized so the whole system contributes on the order of **20% of
+ * baseline income**, a welcome bonus rather than the main faucet:
+ *
+ *   flat grant      <= 6 min of income      (was up to 45)
+ *   surge           <= 1.10x for <= 8 min   (was 1.5x for 20, 1.1x for 60), so
+ *                   at most 0.8 min-equivalents of income ((mult-1) x minutes)
+ *   xp              <= 400                  (500 XP is ONE level — 3500 was seven,
+ *                                            enough to jump the Crime and Army
+ *                                            tab gates from a single dialog)
+ *
+ * Costs were scaled down LESS than rewards on purpose. Cutting both by the same
+ * factor preserves the ratio and so leaves every "pay Y to get X" branch the
+ * same easy yes it already was; leaving costs proportionally heavier is what
+ * keeps a dilemma feeling like one.
+ *
+ * ⚠️ Surge duration must stay well under the event cadence. A 60-minute surge on
+ * a 12-minute cadence is not a surge, it is a permanent multiplier spelled as a
+ * temporary one — and `addSurge` stacks by MAX, so the player would simply never
+ * be un-surged. Asserted by `ceoEvents.test.ts`.
+ */
+
 /** One atomic, self-describing change. Outcomes are lists of these. */
 export type CeoEffect =
   // ── Economy ───────────────────────────────────────────────────────────────
@@ -63,10 +97,20 @@ export interface CeoOutcome {
   flavour?: string;
 }
 
+/**
+ * ⚠️ No `emoji`. It was rendered through `EmojiIcon`, which resolves an emoji to
+ * a `theme/icons` key — mostly `createImageGameIcon` BITMAPS drawn at 2.4× the
+ * requested size in their own baked-in palettes, so the modal header band held a
+ * picture spilling past its own box.
+ *
+ * The Dashboard draws one mark for every event (`speech`) rather than fourteen.
+ * These are not a row being compared — exactly one is on screen at a time, in a
+ * dialog whose TITLE names it — so per-event art buys nothing the title does not
+ * already say, and "an offer is on your desk" is the thing the mark is for.
+ */
 export interface CeoEventDef {
   id: string;
   title: string;
-  emoji: string;
   situation: string;
   accept: CeoOutcome;
   decline: CeoOutcome;
@@ -162,13 +206,12 @@ export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'gov_contract',
     title: 'Government Contract',
-    emoji: '🏛️',
     situation:
       'A lucrative government contract is on the table. It pays extremely well, but the compliance paperwork would have to be… optimistic.',
     accept: {
       label: 'Sign it',
       effects: [
-        { kind: 'cashMinutes', minutes: 25 },
+        { kind: 'cashMinutes', minutes: 4 },
         { kind: 'suspicion',   amount: 15 },
         { kind: 'reputation',  amount: -8 },
       ],
@@ -187,14 +230,13 @@ export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'media_deal',
     title: 'Media Partnership',
-    emoji: '📺',
     situation:
       'A network wants to build a documentary around your empire. Enormous exposure — but they want the books open on camera.',
     accept: {
       label: 'Open the doors',
       effects: [
         { kind: 'reputation', amount: 20 },
-        { kind: 'xp',         amount: 2000 },
+        { kind: 'xp',         amount: 250 },
         { kind: 'suspicion',  amount: 12 },
       ],
       flavour: 'Fame cuts both ways: everyone is watching now, including them.',
@@ -209,13 +251,12 @@ export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'activist_investor',
     title: 'Activist Shareholder',
-    emoji: '📣',
     situation:
       'An activist investor has built a position and is demanding you restructure for short-term returns.',
     accept: {
       label: 'Restructure',
       effects: [
-        { kind: 'cashMinutes', minutes: 35 },
+        { kind: 'cashMinutes', minutes: 5 },
         { kind: 'reputation',  amount: -12 },
       ],
       flavour: 'The market loves it. Your people do not.',
@@ -223,7 +264,7 @@ export const CEO_EVENTS: CeoEventDef[] = [
     decline: {
       label: 'Hold firm',
       effects: [
-        { kind: 'incomeSurge', mult: 1.3, minutes: 15 },
+        { kind: 'incomeSurge', mult: 1.1, minutes: 8 },
         { kind: 'reputation',  amount: 4 },
       ],
       flavour: 'You win the proxy fight. Morale spikes.',
@@ -233,13 +274,12 @@ export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'charity_gala',
     title: 'Charity Gala',
-    emoji: '🎪',
     situation:
       'The city\'s biggest charity gala wants you on the donor list — publicly, and generously.',
     accept: {
       label: 'Attend & donate',
       effects: [
-        { kind: 'cashMinutes', minutes: -10 },
+        { kind: 'cashMinutes', minutes: -3 },
         { kind: 'reputation',  amount: 18 },
         { kind: 'govTrust',    amount: 5 },
       ],
@@ -255,13 +295,12 @@ export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'whistleblower',
     title: 'Whistleblower Threat',
-    emoji: '⚠️',
     situation:
       'An employee has documentation of some questionable practices, and a lawyer. Settle quietly, or dare them to publish?',
     accept: {
       label: 'Pay them off',
       effects: [
-        { kind: 'cashMinutes', minutes: -15 },
+        { kind: 'cashMinutes', minutes: -4 },
         { kind: 'suspicion',   amount: 10 },
       ],
       flavour: 'Silence is purchasable. It is never cheap, and it leaves a paper trail.',
@@ -280,18 +319,17 @@ export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'board_bonus',
     title: 'Board Approves Bonus',
-    emoji: '🎉',
     situation:
       'The board has voted you a special performance bonus. Take the payout, or plough it back into operations?',
     accept: {
       label: 'Take the bonus',
-      effects: [{ kind: 'cashMinutes', minutes: 30 }],
+      effects: [{ kind: 'cashMinutes', minutes: 4 }],
       flavour: 'Earned, and banked.',
     },
     decline: {
       label: 'Reinvest it',
       effects: [
-        { kind: 'incomeSurge', mult: 1.25, minutes: 30 },
+        { kind: 'incomeSurge', mult: 1.1, minutes: 8 },
         { kind: 'reputation',  amount: 5 },
       ],
       flavour: 'The floor hears you turned down your own bonus.',
@@ -301,13 +339,12 @@ export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'overseas_deal',
     title: 'Offshore Opportunity',
-    emoji: '🌏',
     situation:
       'A foreign partner offers to route your earnings through an offshore structure. Entirely legal, they say, in the jurisdiction that matters.',
     accept: {
       label: 'Take the deal',
       effects: [
-        { kind: 'cashMinutes', minutes: 45 },
+        { kind: 'cashMinutes', minutes: 6 },
         { kind: 'govTrust',    amount: -12 },
         { kind: 'suspicion',   amount: 20 },
       ],
@@ -326,14 +363,13 @@ export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'talent_war',
     title: 'Talent War',
-    emoji: '🏆',
     situation:
       'A rival is poaching your best operators with absurd offers. Match them, or let them walk?',
     accept: {
       label: 'Match & raise',
       effects: [
-        { kind: 'cashMinutes', minutes: -8 },
-        { kind: 'incomeSurge', mult: 1.5, minutes: 20 },
+        { kind: 'cashMinutes', minutes: -1 },
+        { kind: 'incomeSurge', mult: 1.1, minutes: 8 },
       ],
       flavour: 'Expensive. Worth it.',
     },
@@ -347,13 +383,12 @@ export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'ipo_rumor',
     title: 'IPO Rumour',
-    emoji: '📊',
     situation:
       'Rumours of an IPO are moving your valuation. You could fuel the speculation with a well-placed comment — or kill it.',
     accept: {
       label: 'Fuel the rumour',
       effects: [
-        { kind: 'cashMinutes', minutes: 18 },
+        { kind: 'cashMinutes', minutes: 3 },
         { kind: 'reputation',  amount: -10 },
         { kind: 'suspicion',   amount: 12 },
       ],
@@ -372,20 +407,19 @@ export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'research_bid',
     title: 'Research Acquisition',
-    emoji: '🔬',
     situation:
       'A collapsing startup is quietly selling its research data before the liquidators arrive.',
     accept: {
       label: 'Buy the data',
       effects: [
-        { kind: 'cashMinutes', minutes: -12 },
-        { kind: 'xp',          amount: 3500 },
+        { kind: 'cashMinutes', minutes: -3 },
+        { kind: 'xp',          amount: 400 },
       ],
       flavour: 'Years of somebody else\'s work, for the price of an afternoon.',
     },
     decline: {
       label: 'Build in-house',
-      effects: [{ kind: 'incomeSurge', mult: 1.1, minutes: 60 }],
+      effects: [{ kind: 'incomeSurge', mult: 1.1, minutes: 8 }],
       flavour: 'Slower. Yours.',
     },
     weight: 15,
@@ -398,13 +432,12 @@ export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'cartel_offer',
     title: 'An Offer From The Cartel',
-    emoji: '🕶️',
     situation:
       'A cartel accountant proposes running volume through your front businesses. You would take a cut, and a risk.',
     accept: {
       label: 'Take the cut',
       effects: [
-        { kind: 'dirtyMinutes', minutes: 40 },
+        { kind: 'dirtyMinutes', minutes: 6 },
         { kind: 'heat',         amount: 15 },
         { kind: 'suspicion',    amount: 10 },
       ],
@@ -420,13 +453,12 @@ export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'customs_officer',
     title: 'A Friendly Customs Officer',
-    emoji: '🛃',
     situation:
       'A customs officer makes it quietly known that certain paperwork could go missing, for a consideration.',
     accept: {
       label: 'Pay the man',
       effects: [
-        { kind: 'cashMinutes', minutes: -14 },
+        { kind: 'cashMinutes', minutes: -4 },
         { kind: 'heat',        amount: -20 },
         { kind: 'wanted',      amount: -1 },
       ],
@@ -442,14 +474,13 @@ export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'political_favor',
     title: 'Campaign Season',
-    emoji: '🤝',
     situation:
       'A councilman up for re-election would very much appreciate a donation. He is the sort who remembers.',
     accept: {
       label: 'Back his campaign',
       effects: [
-        { kind: 'cashMinutes', minutes: -16 },
-        { kind: 'influence',   amount: 12 },
+        { kind: 'cashMinutes', minutes: -4 },
+        { kind: 'influence',   amount: 5 },
         { kind: 'govTrust',    amount: 6 },
       ],
       flavour: 'You now have a councilman. They are useful things to have.',
@@ -464,13 +495,12 @@ export const CEO_EVENTS: CeoEventDef[] = [
   {
     id: 'insider_tip',
     title: 'An Insider Tip',
-    emoji: '📈',
     situation:
       'A board member from another company shares something over dinner that has not been announced yet.',
     accept: {
       label: 'Trade on it',
       effects: [
-        { kind: 'cashMinutes', minutes: 28 },
+        { kind: 'cashMinutes', minutes: 4 },
         { kind: 'suspicion',   amount: 18 },
         { kind: 'govTrust',    amount: -10 },
       ],

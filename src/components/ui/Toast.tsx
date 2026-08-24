@@ -27,7 +27,12 @@ import { space } from '../../theme/tokens';
 import { duration, swipeThreshold } from '../../theme/motion';
 import { haptics } from '../../theme/haptics';
 import { playSfx } from '../../lib/audio';
-import { Surface3D, T3D, Value } from '../ui3d';
+// ⚠️ Imported from the source FILES, not the '../ui3d' barrel. Modal3D now
+// imports ToastPortal from this module, so going through the barrel would close
+// a require cycle (ui3d/index → Modal3D → ui/Toast → ui3d/index) and hand this
+// module a half-initialised exports object.
+import { Surface3D } from '../ui3d/Surface3D';
+import { T3D, Value } from '../ui3d/T3D';
 import { fmtDelta } from '../../theme/tokens';
 import type { MaterialName } from '../../theme/skin';
 
@@ -87,6 +92,81 @@ const ToastContext = createContext<ToastContextValue>({
 
 export function useToast() {
   return useContext(ToastContext);
+}
+
+/**
+ * ⚠️ THE NATIVE-WINDOW RULE — why a second context exists.
+ *
+ * `ToastProvider` sits at the app root and renders `ToastLayer` as an absolutely
+ * positioned sibling of the navigator, at `zIndex: 9999`. That is enough to
+ * float a toast over any SCREEN, and it is not enough to float one over a
+ * MODAL: React Native's `<Modal>` is not a view in this tree, it is a separate
+ * native window (a `UIWindow` on iOS, a `Dialog` on Android). `zIndex` does not
+ * order across windows, so the root layer is unreachably BELOW every open
+ * modal, whatever number it carries.
+ *
+ * The symptom was reported from the Profile sheet, which is itself a raw
+ * `<Modal>`: pressing "Save to Cloud" fired a toast into the window underneath,
+ * so the only way to learn whether the save reached the server was to close the
+ * sheet — by which time the 3s auto-dismiss had usually eaten it. It looked like
+ * "toasts only work on the Dashboard" because the Dashboard is the one surface
+ * that is NOT a modal.
+ *
+ * ⚠️ Being a "screen" is not the exemption it looks like. `SettingsScreen` has
+ * its own Save to Cloud button and is presented ONLY through the `<Modal>` at
+ * DashboardScreen's `settingsOpen` branch — so it was trapped too, and
+ * `LegalDocumentScreen` with it (an early-return swap inside Settings, sharing
+ * the same window). The test is "is there a `<Modal>` anywhere above me", not
+ * "am I called a screen". Every raw `<Modal>` in the app therefore mounts a
+ * portal: Modal3D · ProfileModal · GuestUpgradeModal · RewardsModal ·
+ * AppBottomSheet · EventModal · ReportModal · the Settings shell.
+ *
+ * The fix is to render the SAME live toast list a second time, inside whichever
+ * native window is currently on top. `ToastRenderContext` publishes that list
+ * plus a claim/release pair; `ToastPortal` is what a modal drops in to claim it.
+ * Exactly one layer ever draws — verified in the running app: with a modal up,
+ * zero toast nodes in the root tree; with none, five in the root tree and none
+ * anywhere else.
+ */
+interface ToastRenderValue {
+  toasts: ToastItem[];
+  dismiss: (id: string) => void;
+  claim: (id: number) => void;
+  release: (id: number) => void;
+  /** The most recently mounted portal, or null when the root layer should draw. */
+  top: number | null;
+}
+
+const ToastRenderContext = createContext<ToastRenderValue>({
+  toasts: [], dismiss: () => {}, claim: () => {}, release: () => {}, top: null,
+});
+
+let _portalSeq = 0;
+
+/**
+ * Drop this inside any React Native `<Modal>` so toasts appear in ITS window.
+ *
+ * Only the most recently mounted portal renders — with nested modals (a
+ * `Modal3D` confirm opened from inside the Profile sheet) every portal below the
+ * top one is occluded anyway, and drawing into all of them would run the
+ * entrance animation several times over for one toast.
+ *
+ * Safe to mount unconditionally: it renders nothing unless it is the top
+ * claimant AND there is something to show.
+ */
+export function ToastPortal() {
+  const { toasts, dismiss, claim, release, top } = useContext(ToastRenderContext);
+  const idRef = useRef<number>(0);
+  if (idRef.current === 0) idRef.current = ++_portalSeq;
+
+  useEffect(() => {
+    const id = idRef.current;
+    claim(id);
+    return () => release(id);
+  }, [claim, release]);
+
+  if (top !== idRef.current || toasts.length === 0) return null;
+  return <ToastLayer toasts={toasts} onDismiss={dismiss} />;
 }
 
 // ─── single toast entry ───────────────────────────────────────────────────────
@@ -225,10 +305,29 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts(prev => prev.filter(t => t.id !== id));
   }, []);
 
+  // A stack rather than a bare counter: modals do not always unmount in the
+  // order they mounted (closing the Profile sheet while a Modal3D opened from
+  // inside it is still animating out), so "the newest id still registered" is
+  // the only reading of "on top" that survives that.
+  const [portals, setPortals] = useState<number[]>([]);
+  const claim   = useCallback((id: number) => setPortals(p => (p.includes(id) ? p : [...p, id])), []);
+  const release = useCallback((id: number) => setPortals(p => p.filter(x => x !== id)), []);
+  const top = portals.length ? portals[portals.length - 1] : null;
+
+  const renderValue = React.useMemo(
+    () => ({ toasts, dismiss, claim, release, top }),
+    [toasts, dismiss, claim, release, top],
+  );
+
   return (
     <ToastContext.Provider value={{ show, dismiss }}>
-      {children}
-      <ToastLayer toasts={toasts} onDismiss={dismiss} />
+      <ToastRenderContext.Provider value={renderValue}>
+        {children}
+        {/* The root layer stands down while a modal window is on top — the
+            portal up there is drawing the same list, and running both would
+            play the spring twice for one toast. */}
+        {top === null && <ToastLayer toasts={toasts} onDismiss={dismiss} />}
+      </ToastRenderContext.Provider>
     </ToastContext.Provider>
   );
 }

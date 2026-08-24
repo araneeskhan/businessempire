@@ -23,12 +23,12 @@ import {
   type NotifDef, type NotifSeverity, type NotifTab,
 } from '../data/notifications';
 import { useScreenNow } from '../context/ClockContext';
-import { useSkinThemeName } from '../theme/skinTheme';
 import { haptics } from '../theme/haptics';
 import {
-  Modal3D, Panel, Well, Btn3D, Icon3D, Slot3D,
+  Modal3D, Panel, Well, Surface3D, Btn3D, Icon3D, Slot3D,
   T3D, Value, ValueSm, BodyBold, Caption, Label,
-  type MaterialName, type InkRole, type GlyphName,
+  glyphOn, useSurface,
+  type MaterialName, type GlyphName,
 } from './ui3d';
 
 /**
@@ -41,8 +41,18 @@ import {
 const SEV_MATERIAL: Record<NotifSeverity, MaterialName> = {
   critical: 'red', warn: 'orange', opportunity: 'green', info: 'blue',
 };
-const SEV_INK: Record<NotifSeverity, InkRole> = {
-  critical: 'bad', warn: 'warn', opportunity: 'good', info: 'soft',
+/**
+ * Severity -> the mark on its section band.
+ *
+ * The four groups were headed by a floating 11px small-caps label sitting
+ * DIRECTLY ON THE CANVAS, tinted `warn` / `bad` — small saturated text on the
+ * light backdrop is the lowest-contrast pairing this kit can produce, and the
+ * headerless `<Panel flush>` beneath it meant a section had no visible top at
+ * all. They are real header bands now, so the severity is carried by a lit
+ * accent strip the way it is on every other card in the app.
+ */
+const SEV_GLYPH: Record<NotifSeverity, GlyphName> = {
+  critical: 'warning', warn: 'bell', opportunity: 'gift', info: 'star',
 };
 
 /** Nothing in the list changes faster than a countdown label. */
@@ -86,7 +96,6 @@ export function NotificationsPanel({
   visible, onClose, onGoTab, onOpenCeoEvent,
 }: NotificationsPanelProps) {
   useScreenNow(REFRESH_MS);
-  const light = useSkinThemeName() === 'light';
 
   const now = Date.now();
   const state = useGameStore.getState();
@@ -95,6 +104,8 @@ export function NotificationsPanel({
   const list = visibleNotifications(all, snoozes, now);
   const counts = severityCounts(list);
   const hidden = all.length - list.length;
+  const headerMat: MaterialName =
+    counts.critical > 0 ? 'red' : counts.warn > 0 ? 'orange' : 'blue';
 
   const claimDailyBonus = useGameStore(st => st.claimDailyBonus);
   const snoozeNotification = useGameStore(st => st.snoozeNotification);
@@ -155,16 +166,33 @@ export function NotificationsPanel({
       visible={visible}
       onClose={onClose}
       title="Notifications"
-      titleIcon={<Icon3D name="warning" size={20} material="paper" flat />}
-      headerTone={counts.critical > 0 ? 'red' : counts.warn > 0 ? 'orange' : 'blue'}
+      // `material="paper"` was hard-coded, so the glyph was white-on-orange in
+      // one state and near-invisible in another; `glyphOn` is the rule the kit
+      // states for Icon3D, which (unlike T3D) does not flip itself.
+      titleIcon={<Icon3D name="bell" size={20} material={glyphOn(headerMat)} flat />}
+      headerTone={headerMat}
       scrollable
       maxWidth={480}
       footer={
         <View style={s.footer}>
+          {/*
+            These two wore each other's colours. "Snooze all" WRITES to every
+            row in the list and had `slate`, which the action-button rule
+            reserves for "you cannot press this"; "Close" only dismisses the
+            sheet and had `steel` — the panel BODY material — which made the
+            do-nothing button the most saturated thing on screen.
+          */}
           {list.length > 0 && (
-            <Btn3D label="Snooze all" material="slate" size="md" style={s.flex1} onPress={snoozeAll} />
+            <Btn3D
+              label="Snooze all"
+              sublabel={`${list.length} row${list.length === 1 ? '' : 's'}`}
+              material="blue"
+              size="md"
+              style={s.flex1}
+              onPress={snoozeAll}
+            />
           )}
-          <Btn3D label="Close" material="steel" size="md" style={s.flex1} onPress={onClose} />
+          <Btn3D label="Close" material="purple" size="md" style={s.flex1} onPress={onClose} />
         </View>
       }
     >
@@ -201,7 +229,9 @@ export function NotificationsPanel({
 
       {list.length === 0 && (
         <View style={s.emptyBox}>
-          <Slot3D size={56} material="slate" icon={<Icon3D name="star" size={27} material="slate" />} />
+          {/* A `slate` glyph on a `slate` slot face traces its own container's
+              outline — the "same material inside the same material" defect. */}
+          <Slot3D size={56} material="green" icon={<Icon3D name="sparkle" size={27} material={glyphOn('green')} />} />
           <BodyBold align="center">All caught up</BodyBold>
           <Caption align="center" size={11}>
             {hidden > 0
@@ -212,19 +242,19 @@ export function NotificationsPanel({
       )}
 
       {groups.map(g => (
-        <View key={g.sev}>
-          <View style={s.sectionTitle}>
-            <T3D variant="label" size={11} ink={SEV_INK[g.sev]}>{SEVERITY_LABEL[g.sev]}</T3D>
-            <Caption size={11}>{g.rows.length}</Caption>
-          </View>
-          <Panel flush>
-            {g.rows.map((n, i) => (
-              <View key={n.id} style={i > 0 ? (light ? s.dividerLight : s.dividerDark) : undefined}>
-                <NotifRow row={n} onAct={act} onSnooze={snooze} />
-              </View>
-            ))}
-          </Panel>
-        </View>
+        <Panel
+          key={g.sev}
+          flush
+          style={s.group}
+          headerTone={SEV_MATERIAL[g.sev]}
+          title={SEVERITY_LABEL[g.sev]}
+          titleIcon={<Icon3D name={SEV_GLYPH[g.sev]} size={18} material={glyphOn(SEV_MATERIAL[g.sev])} />}
+          titleRight={<T3D variant="badge" size={13} stroke={0}>{String(g.rows.length)}</T3D>}
+        >
+          {g.rows.map((n, i) => (
+            <NotifRow key={n.id} row={n} first={i === 0} onAct={act} onSnooze={snooze} />
+          ))}
+        </Panel>
       ))}
 
       {/*
@@ -241,19 +271,34 @@ export function NotificationsPanel({
   );
 }
 
-function NotifRow({ row, onAct, onSnooze }: {
+function NotifRow({ row, first, onAct, onSnooze }: {
   row: NotifDef;
+  first: boolean;
   onAct: (n: NotifDef) => void;
   onSnooze: (n: NotifDef) => void;
 }) {
   const mat = SEV_MATERIAL[row.severity];
+  // Derived from the panel this row is actually sitting in, not from the global
+  // theme — the pattern `Panel.Row` already follows. The two hard-coded
+  // divider styles it replaces were picked by a `useSkinThemeName()` read at
+  // the top of the screen, which is the wrong question: what matters is the
+  // tone of the SURFACE, and a pinned-tone panel would have got it backwards.
+  const surface = useSurface();
+  const hairline = surface.tone === 'light' ? 'rgba(0,0,0,0.10)' : 'rgba(255,255,255,0.10)';
   return (
     // No accessibilityRole on the outer Pressable: it contains its own snooze
     // Pressable, and RN-Web turns a role of "button" into a real <button>,
     // which cannot legally nest another. Same rule as PropertyCard.
-    <Pressable onPress={() => onAct(row)} accessibilityLabel={`${row.title}. ${row.body}`}>
+    <Pressable
+      onPress={() => onAct(row)}
+      accessibilityLabel={`${row.title}. ${row.body}`}
+      style={first ? undefined : { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: hairline }}
+    >
       <View style={s.row}>
-        <Slot3D size={38} material={mat} icon={<Icon3D name={row.glyph as GlyphName} size={19} material={mat} />} />
+        {/* The glyph was drawn in the SLOT'S OWN MATERIAL, so a red alert icon
+            sat on a red face and every row's badge rendered as a blank
+            coloured square. `glyphOn` is the fix the kit already publishes. */}
+        <Slot3D size={38} material={mat} icon={<Icon3D name={row.glyph as GlyphName} size={19} material={glyphOn(mat)} />} />
         <View style={s.rowBody}>
           <BodyBold size={13} numberOfLines={1}>{row.title}</BodyBold>
           <Caption size={11} numberOfLines={2}>{row.body}</Caption>
@@ -268,8 +313,15 @@ function NotifRow({ row, onAct, onSnooze }: {
         >
           {/* "Later", not "✕". The row is not being deleted — it comes back,
               and the label has to say so or the player will read a returning
-              notification as a bug. */}
-          <ValueSm size={10} ink="muted">LATER</ValueSm>
+              notification as a bug.
+
+              It was bare `ink="muted"` text, which is the one treatment in this
+              kit that reads as a caption rather than a control — on a row whose
+              whole surface is already tappable, nothing said this word did
+              something different. It is a raised pill now. */}
+          <Surface3D material="blue" radius={7} depth={2} stroke={1.5} grow={false} contentStyle={s.snoozeBox}>
+            <T3D variant="label" size={9} stroke={0}>Later</T3D>
+          </Surface3D>
         </Pressable>
       </View>
     </Pressable>
@@ -281,17 +333,13 @@ const s = StyleSheet.create({
   footer: { flexDirection: 'row', gap: 8 },
   totals: { flexDirection: 'row', gap: 8, marginTop: 12 },
   cell: { alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 8 },
-  sectionTitle: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 4, marginTop: 10, marginBottom: 4,
-  },
+  group: { marginTop: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10 },
   rowBody: { flex: 1, minWidth: 0, gap: 2 },
-  snoozeBtn: { paddingHorizontal: 6, paddingVertical: 4 },
+  snoozeBtn: { paddingVertical: 2 },
+  snoozeBox: { paddingHorizontal: 9, paddingVertical: 5 },
   emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 28 },
   footnote: { marginTop: 10 },
-  dividerDark:  { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: 'rgba(255,255,255,0.10)' },
-  dividerLight: { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: 'rgba(0,0,0,0.10)' },
 });
 
 export default NotificationsPanel;

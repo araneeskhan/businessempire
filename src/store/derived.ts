@@ -33,6 +33,8 @@ import {
 import { TROOP_CATALOG, TROOP_BY_ID, COMBAT_CLASSES } from '../data/troops';
 import { researchTargetTotal } from '../data/militaryResearch';
 import { skimMultiplier } from '../data/nemesis';
+import { garnishMultiplier } from '../data/tax';
+import { turboMultiplier } from '../data/adBoosts';
 
 const DERIVED_TTL_MS = 200;
 
@@ -224,8 +226,27 @@ function _computeIncomePerSecond(state: GameState): Decimal {
     // additive drain could take income to zero and soft-lock a run, at which
     // point the only exit is an arc the player can no longer afford to
     // progress. See the two rules in data/nemesis.ts.
-    const gross = propertyAndSubTotal * contractIncomeMult(state) + transportIPS;
-    return D(gross * nemesisSkim(state));
+    // ── The tax garnishment ────────────────────────────────────────────────
+    // Applied alongside the skim, for the same reason and with the same shape:
+    // a capped multiplier on the whole figure, so what the Dashboard prints is
+    // what actually lands in the balance. A garnish applied only where income
+    // is credited would be a downside the game never shows — precisely the
+    // defect `data/ledger.ts` was built to fix. See `data/tax.ts`.
+    // ── The 2× turbo boost ─────────────────────────────────────────────────
+    // ⚠️ Its own field, NOT an `addSurge` call. Surges stack by MAX, so routing
+    // turbo through them would let a live CEO surge silently swallow the thing
+    // the player just watched a video for — and vice versa, which is worse,
+    // because they would have spent a video on nothing. These multiply
+    // independently, and turbo is bounded by a hard 30-minute stack ceiling in
+    // `data/adBoosts.ts` rather than by how often it can be topped up.
+    //
+    // Applied INSIDE gross, so Vale's skim and the tax garnish still take their
+    // cut of the boosted figure. A boost that also dodged the downsides would
+    // be two rewards wearing one label.
+    const turbo = turboMultiplier(state.turboBoostUntil ?? 0, now);
+
+    const gross = (propertyAndSubTotal * contractIncomeMult(state) + transportIPS) * turbo;
+    return D(gross * nemesisSkim(state) * garnishMultiplier(state.taxArrears ?? 0));
 }
 
 /**
@@ -551,3 +572,32 @@ export function transportIncomePerSec(state: GameState): number { return _transp
 export function suppliesPerSec(state: GameState): number { return _suppliesCache(state); }
 export function armyUpkeepPerSec(state: GameState): number { return _upkeepCache(state); }
 export function armyPower(state: GameState): number { return _powerCache(state); }
+
+/**
+ * ⚠️ UNCACHED income, for HYPOTHETICAL states.
+ *
+ * `incomePerSecond()` memoises on `(state identity, 200ms)`, which is exactly
+ * wrong for the analyst: it evaluates dozens of cloned states inside a single
+ * tick, each differing from the live one by a single purchase, and it needs the
+ * real answer for every one of them.
+ *
+ * This exists so `store/analystSelector.ts` can measure what a purchase is
+ * WORTH by applying it to a clone and re-running the real formula, instead of
+ * keeping a second copy of an income calculation that folds in upgrade curves,
+ * manager doubling, milestone caps, maintenance, market events, advisors,
+ * research, regions, reputation, the economic phase, prestige, synergies,
+ * surges, heat, Vale's skim and the tax garnish. A second copy of that would be
+ * wrong within a week — and wrong advice is worse than no advice.
+ *
+ * ⚠️ Pass a clone whose `transportIncomePerSec` is overridden. The property
+ * path reads it as a METHOD, which is bound to the live store's `get()` and
+ * would otherwise ignore the clone entirely.
+ */
+export function incomePerSecondOf(state: GameState): Decimal {
+  return _computeIncomePerSecond(state);
+}
+
+/** Uncached transport income, for the same reason. Pure over `state`. */
+export function transportIncomePerSecOf(state: GameState): number {
+  return _computeTransportIncomePerSec(state);
+}

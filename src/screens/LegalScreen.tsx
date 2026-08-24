@@ -3,6 +3,7 @@ import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useScreenNow } from '../context/ClockContext';
 import { useGameStore } from '../store/gameStore';
+import { AdRescueButton } from '../components/AdRescueButton';
 import {
   FRONT_CATALOG,
   getTaxRate,
@@ -18,9 +19,13 @@ import { Icons } from '../theme/icons';
 import { useToast, EmojiIcon } from '../components/ui';
 import {
   Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Input3D,
+  Icon3D, Chip3D,
   T3D, Value, ValueSm, Body, Caption, Label,
   materialForColor, inkOnDark, type MaterialName, type InkRole,
 } from '../components/ui3d';
+import {
+  OVERDUE_PENALTY, GARNISH_RATE, overduePenalty, arrearsEtaMs, garnishFromNet,
+} from '../data/tax';
 
 const LEGAL_ACCENT: MaterialName = 'green';
 
@@ -106,6 +111,8 @@ function OverviewTab() {
   const ownedFronts = useGameStore(st => st.ownedFronts);
   const incomePerSecond = useGameStore(st => st.incomePerSecond);
   const payTax = useGameStore(st => st.payTax);
+  const taxArrears = useGameStore(st => st.taxArrears);
+  const payTaxArrears = useGameStore(st => st.payTaxArrears);
   const makePRDonation = useGameStore(st => st.makePRDonation);
   const bribeInspector = useGameStore(st => st.bribeInspector);
   const payAuditFine = useGameStore(st => st.payAuditFine);
@@ -121,6 +128,13 @@ function OverviewTab() {
   const msUntilTax = Math.max(0, taxDueAt - now);
   const taxOverdue = taxBillAmount > 0 && now > taxDueAt;
   const canPay = money.gte(taxBillAmount) && taxBillAmount > 0;
+  // The garnishment, reconstructed for display. `incomePerSecond()` is already
+  // net of it, so this inverts the multiplier rather than reapplying it — see
+  // the double-counting rule in data/ledger.ts.
+  const latePenalty     = overduePenalty(taxBillAmount);
+  const garnishPerSec   = taxArrears > 0 ? garnishFromNet(incomePerSecond().toNumber()) : 0;
+  const arrearsEta      = arrearsEtaMs(taxArrears, incomePerSecond().toNumber());
+  const canClearArrears = taxArrears > 0 && money.gte(taxArrears);
 
   const hourlyIncome = Math.floor(incomePerSecond().toNumber() * 3600);
   const totalShield = Object.entries(ownedFronts).reduce((sum, [id, f]) => {
@@ -261,6 +275,65 @@ function OverviewTab() {
       {/* ── Tax compliance ── */}
       <T3D variant="heading" size={15} style={s.sectionHead}>Tax Compliance</T3D>
 
+      {/*
+        ── THE GARNISHMENT ──────────────────────────────────────────────────
+        Sits ABOVE the bill on purpose: while a debt is running it is taking a
+        third of everything, which outranks a bill that is not due yet. Before
+        this panel existed the only evidence was an income number that had
+        quietly dropped — the exact "downside the game applies but never shows"
+        defect the Ledger was built for.
+      */}
+      {taxArrears > 0 && (
+        <Panel padding={12} headerTone="red" title="Income Garnished"
+          titleIcon={<Icon3D name="warning" size={18} material="paper" flat />}>
+          <View style={s.rowBetween}>
+            <View style={s.shrink}>
+              <Label size={9}>Outstanding debt</Label>
+              <T3D variant="hero" size={22} ink="bad">{fmt(taxArrears)}</T3D>
+            </View>
+            <View style={s.alignEnd}>
+              <Chip3D
+                value={`−${Math.round(GARNISH_RATE * 100)}% income`}
+                tone="red"
+                height={24}
+                icon={<Icon3D name="warning" size={13} material="paper" flat />}
+                iconTone="red"
+              />
+              <Caption size={11}>{fmt(garnishPerSec)}/s recovered</Caption>
+            </View>
+          </View>
+
+          <Well style={s.mt10} contentStyle={s.assessWell}>
+            <View style={s.rowBetween}>
+              <Label size={9}>Clears on its own in</Label>
+              <ValueSm size={12} ink={Number.isFinite(arrearsEta) ? 'warn' : 'bad'}>
+                {Number.isFinite(arrearsEta) ? fmtTime(arrearsEta) : 'never — no income'}
+              </ValueSm>
+            </View>
+            <View style={[s.rowBetween, s.assessDivider]}>
+              <Label size={9}>Full income restored at</Label>
+              <ValueSm size={12} ink="good">{fmt(taxArrears)} paid</ValueSm>
+            </View>
+          </Well>
+
+          <Btn3D
+            label={canClearArrears ? 'Settle Debt Now' : `Need ${fmt(taxArrears - money.toNumber())} more`}
+            sublabel={canClearArrears ? fmt(taxArrears) : undefined}
+            material={canClearArrears ? 'green' : 'dim'}
+            size="md" fullWidth muted={!canClearArrears} disabled={!canClearArrears}
+            haptic="success" style={s.mt10}
+            onPress={() => {
+              const paid = payTaxArrears(taxArrears);
+              if (paid > 0) toast.show({ variant: 'success', title: 'Debt settled', subtitle: 'Garnishment lifted — income back to full.' });
+              else toast.show({ variant: 'error', title: 'Cannot settle', subtitle: 'Insufficient funds' });
+            }}
+          />
+          <Caption size={11} align="center" style={s.mt8}>
+            No discount for settling and no extra fee for waiting — the {Math.round(OVERDUE_PENALTY * 100)}% is already in this figure.
+          </Caption>
+        </Panel>
+      )}
+
       <Panel padding={12} headerTone={taxOverdue ? 'red' : 'green'}
         title={taxOverdue ? 'Tax Overdue' : 'Hourly Tax Bill'}
         titleIcon={<Icons.tax size={17} color="#FFFFFF" />}>
@@ -269,14 +342,36 @@ function OverviewTab() {
             {taxBillAmount === 0 && hourlyIncome === 0
               ? 'No empire income detected — buy properties to get started.'
               : taxOverdue
-                ? 'Deadline passed. Auto-collection with 35% penalty is pending.'
-                : `Next assessment in ${fmtTime(msUntilTax)}`}
+                ? 'Deadline passed — collection is running.'
+                : `Collected automatically in ${fmtTime(msUntilTax)}`}
           </Caption>
           <View style={s.alignEnd}>
             <T3D variant="hero" size={22} ink={taxOverdue ? 'bad' : 'good'}>{fmt(taxBillAmount)}</T3D>
             <Caption size={11}>{Math.round(taxRate * 100)}% of {fmt(taxableIncome)}</Caption>
           </View>
         </View>
+
+        {/*
+          What happens if you do nothing, stated BEFORE it happens. The old
+          screen only mentioned auto-collection in the past tense, in a
+          notification, after it had already taken the money.
+        */}
+        {taxBillAmount > 0 && (
+          <Well style={s.mt10} contentStyle={s.assessWell}>
+            <View style={s.rowBetween}>
+              <View style={s.rowIcon}>
+                <Icon3D name="clock" size={13} material={taxOverdue ? 'red' : 'gold'} />
+                <Label size={9}>If you don't pay</Label>
+              </View>
+              <ValueSm size={12} ink="warn">+{fmt(latePenalty)} late fee</ValueSm>
+            </View>
+            <Caption size={11} style={s.mt4}>
+              {money.gte(taxBillAmount + latePenalty)
+                ? `Taken from your cash automatically — ${fmt(taxBillAmount + latePenalty)} in total.`
+                : `Cash covers ${fmt(Math.min(money.toNumber(), taxBillAmount + latePenalty))}; the rest becomes a debt garnished at ${Math.round(GARNISH_RATE * 100)}% of income.`}
+            </Caption>
+          </Well>
+        )}
 
         {hourlyIncome > 0 && (
           <Well style={s.mt10} contentStyle={s.assessWell}>
@@ -319,10 +414,33 @@ function OverviewTab() {
                 else toast.show({ variant: 'error', title: 'Cannot pay', subtitle: 'Insufficient funds' });
               }}
             />
+            {/* Offered only when the bill cannot be covered — the moment the
+                cliff this whole system was rebuilt to remove used to fire.
+                It moves the DEADLINE and nothing else: the arrears are a real
+                debt that survives prestige, and an ad that erased one would
+                make the legal system optional. */}
+            {!canPay && (
+              <AdRescueButton
+                boost="taxExtension"
+                material="gold"
+                label="Ask for a 24-hour extension"
+                sublabel="Pushes the deadline, not the bill"
+                canRun={!taxOverdue && !auditActive}
+                blockedLabel={taxOverdue ? "Deadline already passed" : "Not during an audit"}
+                successTitle="Extension granted"
+                successSubtitle="You have another 24 hours to find the money."
+              />
+            )}
             {taxStreak >= 3 && (
-              <ValueSm size={12} ink="money" align="center" style={s.mt8}>
-                🔥 {taxStreak}-payment streak — bonus Trust on each payment
-              </ValueSm>
+              // The mark is a SIBLING of the text, not a 🔥 inside it: a raw
+              // emoji renders in the device's own emoji font, at its own weight
+              // and colour, which is the defect this kit exists to remove.
+              <View style={[s.streakRow, s.mt8]}>
+                <Icon3D name="sparkle" size={13} material="gold" flat />
+                <ValueSm size={12} ink="money" align="center" numberOfLines={2} containerStyle={s.shrink}>
+                  {taxStreak}-payment streak — bonus Trust on each payment
+                </ValueSm>
+              </View>
             )}
           </>
         )}
@@ -682,7 +800,12 @@ function VaultTab() {
             </View>
             <T3D variant="hero" size={26} ink="good">{fmt(legalVaultBalance)}</T3D>
           </View>
-          <Slot3D size={62} material="green" icon={<Icons.vault size={28} color="#FFFFFF" />} />
+          <Slot3D
+            size={62}
+            material="green"
+            image={require('../../assets/images/facilities/facility_vault.jpeg')}
+            icon={<Icons.vault size={28} color="#FFFFFF" />}
+          />
         </View>
 
         <View style={s.tileRow}>
@@ -903,6 +1026,8 @@ const s = StyleSheet.create({
 
   tabsWrap: { paddingHorizontal: 12, paddingBottom: 4, paddingTop: 4 },
 
+  streakRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+
   cell:    { alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4, gap: 2 },
   tileRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
 
@@ -922,6 +1047,7 @@ const s = StyleSheet.create({
   sectionRow:  { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, marginLeft: 4 },
 
   assessWell:    { paddingHorizontal: 10, paddingVertical: 8, gap: 4 },
+  rowIcon:       { flexDirection: 'row', alignItems: 'center', gap: 6 },
   assessDivider: { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: 'rgba(255,255,255,0.12)', paddingTop: 6, marginTop: 2 },
 
   prGrid:  { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },

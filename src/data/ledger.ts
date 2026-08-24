@@ -56,9 +56,10 @@ export interface LedgerSnapshot {
   dirtyMoney: number;
 
   // Flows
-  operatingIncomePerSec: number;   // already net of maintenance AND skim
+  operatingIncomePerSec: number;   // already net of maintenance, skim AND garnishment
   maintenancePerSec: number;       // already deducted — display only
   skimPerSec: number;              // already deducted — display only
+  taxGarnishPerSec: number;        // already deducted — display only
   advisorSalaryPerSec: number;
   crewSalaryPerSec: number;
   armyUpkeepPerSec: number;
@@ -68,6 +69,8 @@ export interface LedgerSnapshot {
   loanCount: number;
   taxBill: number;
   taxDueInMs: number;
+  /** Unpaid tax already being garnished out of income. */
+  taxArrears: number;
 
   // Risk
   heat: number;            // 0–100
@@ -191,6 +194,14 @@ export function buildLedger(s: LedgerSnapshot): Ledger {
       severity: n(s.nemesisGrudge) > 60 ? 'bad' : 'warn',
     });
   }
+  if (n(s.taxGarnishPerSec) > 0) {
+    burn.push({
+      id: 'garnish', label: 'Tax garnishment', glyph: 'legal',
+      perSec: n(s.taxGarnishPerSec), alreadyDeducted: true,
+      hint: 'Settle the arrears in Legal to lift it',
+      severity: 'bad',
+    });
+  }
   if (n(s.advisorSalaryPerSec) > 0) {
     burn.push({
       id: 'advisors', label: 'C-Suite salaries', glyph: 'user',
@@ -230,12 +241,23 @@ export function buildLedger(s: LedgerSnapshot): Ledger {
       severity: n(s.loanOutstanding) > n(s.cash) ? 'warn' : 'ok',
     });
   }
+  if (n(s.taxArrears) > 0) {
+    liabilities.push({
+      id: 'arrears', label: 'Tax arrears', glyph: 'legal',
+      amount: n(s.taxArrears),
+      detail: 'Being taken from income until clear — settle it in Legal',
+      severity: 'bad',
+    });
+  }
   if (n(s.taxBill) > 0) {
     const overdue = n(s.taxDueInMs) <= 0;
     liabilities.push({
       id: 'tax', label: overdue ? 'Tax OVERDUE' : 'Tax due', glyph: 'legal',
       amount: n(s.taxBill),
-      detail: overdue ? 'Unpaid tax triggers an audit' : 'Pay before the deadline',
+      // The overdue copy used to promise an audit. Collection is automatic
+      // now: cash first, the rest garnished — the audit is several ignored
+      // cycles further down the road. See `data/tax.ts`.
+      detail: overdue ? 'Auto-collected with a 20% late fee' : 'Pay before the deadline',
       severity: overdue ? 'bad' : 'warn',
     });
   }

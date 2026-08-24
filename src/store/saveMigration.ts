@@ -15,7 +15,7 @@
 
 import { deserializeDecimal } from '../lib/num';
 
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 21;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -360,6 +360,266 @@ export function migrateSave(
         }
       }
     }
+    // eslint-disable-next-line no-fallthrough
+    case v < 14: {
+      // v13 → v14: automatic tax collection with income garnishment.
+      //
+      // Both fields open at the "nothing owed" state. Seeding `taxArrears`
+      // from anything in the old save would be inventing a debt: the previous
+      // system had no concept of one — an unpayable bill went straight to an
+      // audit — so there is no historical figure to carry over, and a
+      // returning player must never load into a garnishment they never
+      // incurred. `lastTaxGarnishAt` is stamped NOW rather than left at 0, or
+      // the first tick would bill the entire epoch against a debt of zero.
+      s.saveVersion = 14;
+      if (typeof s.taxArrears !== 'number' || !Number.isFinite(s.taxArrears)) s.taxArrears = 0;
+      if (typeof s.lastTaxGarnishAt !== 'number' || !Number.isFinite(s.lastTaxGarnishAt)) {
+        s.lastTaxGarnishAt = Date.now();
+      }
+    }
+    // eslint-disable-next-line no-fallthrough
+    case v < 15: {
+      // v14 → v15: the Black Market's Floor (auctions) and Stash (sell desk).
+      //
+      // Everything opens EMPTY, including `floorEscrow`. A returning player has
+      // no lot in flight and nothing on the desk, so there is no state to carry
+      // over — and seeding an escrow would hand out cash the old save never
+      // held. `contrabandInventory` is deliberately untouched: the auction
+      // changed how contraband is ACQUIRED, not what it is, so goods bought
+      // under the old ticker are listable on the new desk with the cost basis
+      // `contrabandAvgCost` already carries.
+      //
+      // `floorCooldownUntil` stays 0 so the first lot appears on the first tick
+      // after the tab is opened rather than 45 seconds into an empty screen.
+      s.saveVersion = 15;
+      if (!Array.isArray(s.sellListings)) s.sellListings = [];
+      if (!Array.isArray(s.floorResults)) s.floorResults = [];
+      s.floorLot = null;
+      if (typeof s.floorEscrow !== 'number' || !Number.isFinite(s.floorEscrow)) s.floorEscrow = 0;
+      if (typeof s.floorCooldownUntil !== 'number' || !Number.isFinite(s.floorCooldownUntil)) {
+        s.floorCooldownUntil = 0;
+      }
+      if (typeof s.floorSeed !== 'number' || !Number.isFinite(s.floorSeed)) s.floorSeed = 1;
+    }
+    // eslint-disable-next-line no-fallthrough
+    case v < 16: {
+      // v15 → v16: the Analyst's learned preference model.
+      //
+      // Opens EMPTY, and an empty map is not a missing one — `affinityOf()`
+      // reads a missing key as `AFFINITY_START` (dead neutral), which is
+      // exactly the right state for a player the model has never observed.
+      //
+      // ⚠️ Seeding it from the existing save would be inventing evidence. It
+      // is tempting to look at a returning player's 400 apartments and preload
+      // a taste for property, but owning a lot of something is not the same
+      // signal as CHOOSING it over an alternative that was offered alongside —
+      // it mostly records which screen they happened to be on in 2024. A model
+      // that starts with a fabricated prior is a model whose first
+      // recommendations cannot be trusted, and the whole board is worthless
+      // the moment its numbers stop being checkable. Same reasoning as v14's
+      // refusal to seed `taxArrears` from a system that had no concept of one.
+      s.saveVersion = 16;
+      if (!s.analystAffinity || typeof s.analystAffinity !== 'object' || Array.isArray(s.analystAffinity)) {
+        s.analystAffinity = {};
+      }
+    }
+    // eslint-disable-next-line no-fallthrough
+    case v < 17: {
+      // v16 → v17: gold coins, the premium currency.
+      //
+      // Opens at ZERO for everybody, including a maxed save. It is tempting to
+      // hand a returning player a starting balance as a goodwill gesture, but
+      // a premium currency granted for free at migration is a currency whose
+      // price list was written for a different amount of it — and the balance
+      // it seeds is indistinguishable, afterwards, from one bought with ads.
+      // The free daily trickle (`DAILY_FREE_COINS`) is the goodwill, and it is
+      // one every player gets on the same terms.
+      //
+      // `unlockedSinks` is likewise empty: nothing was purchasable before this
+      // version, so there is nothing anyone could have bought.
+      s.saveVersion = 17;
+      if (typeof s.goldCoins !== 'number' || !Number.isFinite(s.goldCoins)) s.goldCoins = 0;
+      if (typeof s.goldCoinsEarnedTotal !== 'number' || !Number.isFinite(s.goldCoinsEarnedTotal)) s.goldCoinsEarnedTotal = 0;
+      if (typeof s.adsWatchedToday !== 'number' || !Number.isFinite(s.adsWatchedToday)) s.adsWatchedToday = 0;
+      if (typeof s.adDayStamp !== 'number' || !Number.isFinite(s.adDayStamp)) s.adDayStamp = 0;
+      if (typeof s.lastFreeClaimAt !== 'number' || !Number.isFinite(s.lastFreeClaimAt)) s.lastFreeClaimAt = 0;
+      if (!Array.isArray(s.unlockedSinks)) s.unlockedSinks = [];
+    }
+
+    case v < 18: {
+      // v17 -> v18: ad boosts.
+      //
+      // Everything opens EMPTY: no turbo running, no allowances spent. There is
+      // no equivalent of a goodwill grant here because a boost is temporary by
+      // construction, so seeding one would just expire unnoticed.
+      //
+      // ⚠️ `lastSeenLevel` is seeded to the CURRENT level, NOT to 1. Seeding it
+      // at 1 would leave a returning level-40 save owing 39 celebrations, and
+      // `checkLevelUp` would fire the modal on the very next XP gain for a
+      // level reached months ago. The player has already seen the game unlock
+      // those things; the modal exists to announce a NEW one.
+      s.saveVersion = 18;
+      if (typeof s.turboBoostUntil !== 'number' || !Number.isFinite(s.turboBoostUntil)) s.turboBoostUntil = 0;
+      if (typeof s.boostsWatchedTotal !== 'number' || !Number.isFinite(s.boostsWatchedTotal)) s.boostsWatchedTotal = 0;
+      if (typeof s.pendingLevelUp !== 'number' || !Number.isFinite(s.pendingLevelUp)) s.pendingLevelUp = 0;
+      {
+        const b = s.boostUses as { used?: unknown; dayStamp?: unknown } | undefined;
+        if (!b || typeof b !== 'object' || Array.isArray(b)
+            || typeof b.used !== 'object' || b.used === null
+            || typeof b.dayStamp !== 'number') {
+          s.boostUses = { used: {}, dayStamp: 0 };
+        }
+      }
+      if (typeof s.lastSeenLevel !== 'number' || !Number.isFinite(s.lastSeenLevel)) {
+        const xp = typeof s.xp === 'number' && Number.isFinite(s.xp) ? s.xp : 0;
+        // ⚠️ The literal 500 is CORRECT and frozen. A migration step reads the
+        // save in the units of the version it is migrating FROM, and at v17 the
+        // rate was 500. Swapping this for `XP_PER_LEVEL` would make an old
+        // step silently change meaning every time that constant is retuned.
+        s.lastSeenLevel = Math.floor(xp / 500) + 1;
+      }
+    }
+
+    case v < 19: {
+      // v18 -> v19: levelling went from a flat 500 XP per level to a curve.
+      //
+      // ⚠️ STORED XP IS RE-EXPRESSED SO THAT NOBODY IS DEMOTED. Reading an old
+      // save under the new curve would collapse every returning player's level
+      // — a level-76 empire, worth 37,500 XP at the flat rate, would open at
+      // level 9 — and level is not cosmetic: it gates Ventures (20), the Black
+      // Market and the Floor (35) and the Auction (50). Content the player had
+      // yesterday would be locked today, which is the one migration outcome that
+      // is worse than not shipping the change at all.
+      //
+      // So the conversion goes through the LEVEL, not through the XP number:
+      // read the old level and the old fraction through it, then write whatever
+      // XP the new curve needs to land on exactly that spot. Level and bar
+      // position are preserved to the pixel; nothing else in the game reads
+      // `xp` (it is only ever displayed as a level and a within-level
+      // fraction), so there is no second meaning to corrupt.
+      //
+      // ⚠️ EVERY CONSTANT HERE IS A FROZEN LITERAL, NOT AN IMPORT. A migration
+      // step reads and writes in the units of the versions it sits between. If
+      // this called `xpForLevel()` and someone later retuned the ladder, this
+      // step would silently start producing different output for the same input
+      // save — the identical trap the v18 note above describes for `500`.
+      //
+      // `lastSeenLevel` is deliberately untouched: the level it names is
+      // unchanged by a conversion that preserves levels exactly.
+      s.saveVersion = 19;
+      {
+        const OLD_PER_LEVEL = 500;   // frozen: the v18 flat rate
+        const B = 1000;              // frozen: v19 XP_LEVEL_BASE
+        const S = 250;               // frozen: v19 XP_LEVEL_STEP
+        const oldXp = typeof s.xp === 'number' && Number.isFinite(s.xp) && s.xp > 0 ? s.xp : 0;
+        const k = Math.floor(oldXp / OLD_PER_LEVEL);          // completed levels
+        const frac = (oldXp % OLD_PER_LEVEL) / OLD_PER_LEVEL; // progress through the current one
+        const cumulative = B * k + (S * k * (k - 1)) / 2;     // XP to reach level k+1
+        const span = B + S * k;                               // what level k+1 costs
+        s.xp = Math.floor(cumulative + frac * span);
+      }
+    }
+
+    // eslint-disable-next-line no-fallthrough
+    case v < 20: {
+      // v19 -> v20: the XP curve got SHALLOWER. `XP_LEVEL_STEP` went 250 -> 50.
+      //
+      // At 250 the level from 75 to 76 cost 19,500 XP — twenty times what level
+      // 2 costs — while every XP award in the game (contracts, daily goals,
+      // challenges, the spin, CEO events, the Vale arc) is a FLAT number that
+      // does not scale with the player. A slope that steep is the geometric
+      // failure arriving by another route: it does not compound, but the
+      // activities feeding it never catch up, so late levels stop being a goal
+      // and become a ceiling. At 50 the same level costs 4,700 — still ~5x the
+      // first, which is what a progression is supposed to feel like.
+      //
+      // ⚠️ THIS DIRECTION PROMOTES, WHICH IS WHY IT STILL NEEDS A STEP. v19
+      // existed to stop a steeper ladder DEMOTING players; a shallower one has
+      // the mirror problem — the same stored XP buys more levels, so a v19 save
+      // would jump several levels on load and hand out unlock gates (Ventures
+      // 20, Black Market / the Floor 35, the Auction 50) that were never earned.
+      // Converting through the LEVEL pins it either way: read the old level and
+      // the old fraction on the v19 curve, write whatever XP the v20 curve needs
+      // to land on exactly that spot.
+      //
+      // ⚠️ EVERY CONSTANT HERE IS A FROZEN LITERAL, NOT AN IMPORT — same rule as
+      // v19 above. The inverse is inlined for the same reason: `getPlayerLevel`
+      // solves the CURRENT curve, and this step needs the one it is migrating
+      // FROM. The corrective loops are not optional; `Math.sqrt` is not exact on
+      // a double, and landing one rung either side of a boundary here is a
+      // permanent off-by-one written into the save.
+      //
+      // `lastSeenLevel` is deliberately untouched: level is preserved exactly.
+      s.saveVersion = 20;
+      {
+        const OB = 1000, OS = 250;   // frozen: the v19 ladder
+        const NB = 1000, NS = 50;    // frozen: the v20 ladder
+        const oldXp = typeof s.xp === 'number' && Number.isFinite(s.xp) && s.xp > 0 ? s.xp : 0;
+
+        const oldCum = (k: number) => OB * k + (OS * k * (k - 1)) / 2;
+        const a = OS / 2;
+        const b = OB - a;
+        let k = Math.floor((-b + Math.sqrt(b * b + 4 * a * oldXp)) / (2 * a));
+        if (!Number.isFinite(k) || k < 0) k = 0;
+        while (k > 0 && oldCum(k) > oldXp) k--;
+        while (oldCum(k + 1) <= oldXp) k++;
+
+        const frac = (oldXp - oldCum(k)) / (OB + OS * k);     // position within level k+1
+        const newCum = NB * k + (NS * k * (k - 1)) / 2;       // XP to reach level k+1
+        const newSpan = NB + NS * k;                          // what level k+1 costs
+        s.xp = Math.floor(newCum + frac * newSpan);
+      }
+    }
+
+    // eslint-disable-next-line no-fallthrough
+    case v < 21: {
+      // v20 -> v21: the ladder settled on `500 × L`. BASE 1000 -> 500 and
+      // STEP 50 -> 500, i.e. the first level got CHEAPER and the slope got much
+      // steeper: 500 to reach level 2, 1,500 for level 3, 3,000 for level 4.
+      //
+      // v19 and v20 were two halves of the same misread — v19 raised the base
+      // (which only ever taxes a new player) and v20 flattened the slope (which
+      // only ever affects the endgame), so between them they made the start
+      // expensive and the finish trivial, which is the exact inverse of what a
+      // progression is for. This step moves both dials at once and in opposite
+      // directions, which is why it is a third migration rather than a retune of
+      // the second: v20 is already stamped into saves that have been opened.
+      //
+      // ⚠️ THE CONVERSION IS THE SAME SHAPE AS v19 AND v20 AND FOR THE SAME
+      // REASON. Level is not cosmetic — it gates Ventures (20), the Black Market
+      // and the Floor (35) and the Auction (50) — so the stored XP is re-expressed
+      // through the LEVEL, never carried across as a raw number. Carrying it
+      // across would DEMOTE every long save here (the same XP buys far fewer
+      // levels on a steeper ladder), taking back content the player already had.
+      //
+      // ⚠️ EVERY CONSTANT HERE IS A FROZEN LITERAL, NOT AN IMPORT, and the
+      // inverse is inlined rather than calling `getPlayerLevel` — that helper
+      // solves the CURRENT ladder, and this step needs the one it is migrating
+      // FROM. The corrective loops are not optional: `Math.sqrt` is not exact on
+      // a double, and landing one rung either side of a boundary here writes a
+      // permanent off-by-one into the save.
+      //
+      // `lastSeenLevel` is deliberately untouched: level is preserved exactly.
+      s.saveVersion = 21;
+      {
+        const OB = 1000, OS = 50;    // frozen: the v20 ladder
+        const NB = 500, NS = 500;    // frozen: the v21 ladder
+        const oldXp = typeof s.xp === 'number' && Number.isFinite(s.xp) && s.xp > 0 ? s.xp : 0;
+
+        const oldCum = (k: number) => OB * k + (OS * k * (k - 1)) / 2;
+        const a = OS / 2;
+        const b = OB - a;
+        let k = Math.floor((-b + Math.sqrt(b * b + 4 * a * oldXp)) / (2 * a));
+        if (!Number.isFinite(k) || k < 0) k = 0;
+        while (k > 0 && oldCum(k) > oldXp) k--;
+        while (oldCum(k + 1) <= oldXp) k++;
+
+        const frac = (oldXp - oldCum(k)) / (OB + OS * k);     // position within level k+1
+        const newCum = NB * k + (NS * k * (k - 1)) / 2;       // XP to reach level k+1
+        const newSpan = NB + NS * k;                          // what level k+1 costs
+        s.xp = Math.floor(newCum + frac * newSpan);
+      }
+    }
   }
 
   s.saveVersion = SAVE_VERSION;
@@ -395,6 +655,7 @@ const ARRAY_FIELDS = [
   'ownedStreetGear', 'unlockedInfamyPerks',
   'activeRoutes', 'hiredTransportDrivers', 'transportUpgrades', 'activeSmugRoutes',
   'legalNotifications', 'activeHeroIds',
+  'sellListings', 'floorResults',
 ] as const;
 
 const OBJECT_FIELDS = [
@@ -408,6 +669,7 @@ const OBJECT_FIELDS = [
   'activeSynergies',
   'fleetSubUpgrades',
   'heroShards', 'ownedHeroes', 'nextFreeRecruitAt',
+  'boostUses',
 ] as const;
 
 export function normalizeSaveFields(

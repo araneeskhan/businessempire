@@ -5,16 +5,18 @@ import { useGameStore, REGION_CATALOG, OPERATION_CATALOG, PRESTIGE_UPGRADES } fr
 import {
   FLEET_CATALOG, ROUTE_CATALOG, TRANSPORT_DRIVERS, TRANSPORT_UPGRADES, DEMAND_EVENTS,
   FLEET_SUB_UPGRADES,
-  calcFleetCost, fleetUpgradeCost, FleetCategory, CATEGORY_COLOR, CATEGORY_EMOJI,
+  calcFleetCost, fleetUpgradeCost, FleetCategory, CATEGORY_COLOR,
 } from '../data/transportation';
 import type { OperationDef } from '../data/operations';
 import { fmt, fmtTime } from '../theme/tokens';
 import { Icons } from '../theme/icons';
-import { useToast, EmojiIcon, ConfirmDialog } from '../components/ui';
+import { useToast, ConfirmDialog } from '../components/ui';
 import {
-  Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Modal3D,
+  Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Modal3D, Icon3D,
+  FleetVehicleArt,
   T3D, Value, ValueSm, Body, Caption, Label,
-  materialForColor, inkOnDark, type MaterialName, type InkRole,
+  materialForColor, inkOnDark, glyphOn, useSurface, INK_MATERIAL,
+  type MaterialName, type InkRole,
 } from '../components/ui3d';
 import { useScreenNow } from '../context/ClockContext';
 
@@ -87,19 +89,38 @@ function Chip({ label, material = 'slate' }: { label: string; material?: Materia
   );
 }
 
+/**
+ * ⚠️ BOTH OF THESE WERE BITMAP ICONS, AND BOTH OVERFLOWED THEIR OWN BOX.
+ *
+ * `Icons.clock` / `Icons.locked` come from `createImageGameIcon`, which renders
+ * an <Image> at `size * 2.4` inside a `size x size` View with no
+ * `overflow: hidden` — so `size={13}` painted a 31px graphic in a 13px slot,
+ * spilling ~9px on every side and colliding with the caption beside it. That is
+ * the same defect the onboarding hero marks and the Espionage eyes carried.
+ * It also silently ignored `color`, so the tints below were doing nothing.
+ *
+ * ⚠️ AND THE TINT WAS DARK-MODE-ONLY. `inkOnDark.*` is the ink for a DARK
+ * surface, but LockChip/EtaChip also render inside <Panel> on the Routes tab,
+ * which follows the theme — so on the shipping LIGHT skin they were painting
+ * light-surface text in dark-surface colours. Deriving from the live surface is
+ * what makes one component correct in both themes:
+ *   · neutral mark  -> `glyphOn(surface)`, which flips paper/steel by tone
+ *   · semantic mark -> INK_MATERIAL, so the glyph agrees with its caption
+ */
 function EtaChip({ label }: { label: string }) {
   return (
     <View style={s.etaRow}>
-      <Icons.clock size={13} color={inkOnDark.warn} />
+      <Icon3D name="clock" size={13} material={INK_MATERIAL.warn} flat />
       <Caption size={11} ink="warn">{label}</Caption>
     </View>
   );
 }
 
 function LockChip({ label }: { label: string }) {
+  const surface = useSurface();
   return (
     <View style={s.etaRow}>
-      <Icons.locked size={13} color={inkOnDark.muted} />
+      <Icon3D name="locked" size={13} material={glyphOn(surface)} flat />
       <Caption size={11}>{label}</Caption>
     </View>
   );
@@ -212,7 +233,7 @@ function OverviewTab() {
               return (
                 <Panel.Row key={did} first={i === 0}>
                   <View style={s.row}>
-                    <Slot3D size={38} material={material} icon={<EmojiIcon emoji={d.emoji} size={18} color="#FFFFFF" fallback="user" />} />
+                    <Slot3D size={38} material={material} icon={<Icon3D name={d.glyph} size={18} material={glyphOn(material)} flat />} />
                     <View style={s.shrink}>
                       <ValueSm size={14}>{d.name}</ValueSm>
                       <Caption size={11}>+{Math.round((d.incomeMult - 1) * 100)}% {d.specialty} income</Caption>
@@ -241,6 +262,22 @@ function OverviewTab() {
 }
 
 // ─── Category filter bar ─────────────────────────────────────────────────────
+/*
+ * ⚠️ No icon per segment, and no `dim` — two of the kit's own rules were
+ * broken here at once.
+ *
+ * It shipped with raw EMOJI (🌐 🛣️ 🚆 🌊 ✈️) sized, weighted and coloured by
+ * whatever emoji font the device happened to ship, which is precisely what
+ * `Icon3D` exists to stop. The fix is not to swap in five glyphs: this is a
+ * FILTER bar, and `Tabs3D`'s rule says filter bars get no marks — the segments
+ * are one set being narrowed, every label is already a single word, and a
+ * glyph per segment buys an `<Svg>` each to repeat what the word said.
+ *
+ * The idle segments were also `dim`, which `skin.ts` defines as "locked /
+ * unaffordable" — so four perfectly pressable filters read as disabled. Same
+ * misuse the action-button rule, the avatar picker and the Season ladder all
+ * document. Idle is `slate`; the accent plus the lift carries the selection.
+ */
 const CAT_KEYS = ['all', 'road', 'rail', 'sea', 'air'] as const;
 type CatKey = typeof CAT_KEYS[number];
 
@@ -260,7 +297,6 @@ function CategoryFilterBar({
       {CAT_KEYS.map(key => {
         const isActive = key === active;
         const material: MaterialName = key === 'all' ? TRANSPORT_ACCENT : materialForColor(CATEGORY_COLOR[key as FleetCategory], 'blue');
-        const emoji    = key === 'all' ? '🌐' : CATEGORY_EMOJI[key as FleetCategory];
         const label    = key === 'all' ? 'All' : key.charAt(0).toUpperCase() + key.slice(1);
         const count    = key === 'all' ? totalUnits : (unitsByCategory[key] ?? 0);
 
@@ -273,14 +309,13 @@ function CategoryFilterBar({
             accessibilityLabel={label}
           >
             <Surface3D
-              material={isActive ? material : 'dim'}
+              material={isActive ? material : 'slate'}
               radius={999}
-              depth={isActive ? 3 : 0}
+              depth={isActive ? 3 : 1}
               stroke={1.5}
               grow={false}
               contentStyle={s.filterPill}
             >
-              <T3D variant="body" size={14} stroke={0}>{emoji}</T3D>
               <T3D variant="buttonSm" size={12}>{label}</T3D>
               {count > 0 && <Chip label={String(count)} material={isActive ? 'gold' : 'slate'} />}
             </Surface3D>
@@ -334,20 +369,23 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
       visible={!!fleetId}
       onClose={onClose}
       title={fleet.name}
-      titleIcon={<EmojiIcon emoji={fleet.emoji} size={20} color="#FFFFFF" fallback="truck" />}
+      titleIcon={<Icon3D name={(fleet.glyph || 'truck') as any} size={20} material="paper" flat />}
       headerTone={material}
       tone="steel"
       scrollable
       maxWidth={440}
     >
-      <View style={s.row}>
-        <Slot3D size={56} material={material} icon={<EmojiIcon emoji={fleet.emoji} size={26} color="#FFFFFF" fallback="truck" />} />
+      <View style={s.heroVehicleCard}>
+        <Surface3D material={material} radius={16} depth={3} stroke={2} contentStyle={s.heroVehicleInner}>
+          <FleetVehicleArt fleetId={fleet.id} size={88} category={fleet.category} material={material} />
+        </Surface3D>
         <View style={s.shrink}>
           <Caption size={12}>{fleet.category.toUpperCase()} · {fleet.description}</Caption>
           <View style={s.pillsRow}>
             {isOwned && <Chip label={`×${owned} owned`} material={material} />}
             {isOwned && <Chip label={UPG_LEVEL_NAMES[level]} material={material} />}
             {purchased.length > 0 && <Chip label={`+${purchased.length} upgrades`} material="gold" />}
+            {fleet.smug && <Chip label="Smuggling Ready" material="red" />}
           </View>
         </View>
       </View>
@@ -420,7 +458,10 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
 
           {!isOwned ? (
             <Well contentStyle={s.lockWell}>
-              <Caption size={12} align="center">🔒 Acquire this fleet to unlock upgrades</Caption>
+              <Icon3D name="locked" size={14} material="slate" flat />
+              <Caption size={12} align="center" containerStyle={s.shrink}>
+                Acquire this fleet to unlock upgrades
+              </Caption>
             </Well>
           ) : subs.map(sub => {
             const isActive = purchased.includes(sub.id);
@@ -429,16 +470,26 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
             return (
               <Panel key={sub.id} padding={10} style={s.subCard}>
                 <View style={s.row}>
-                  <Slot3D size={38} material={isActive ? material : 'dim'} locked={!isActive}
-                    icon={<EmojiIcon emoji={sub.emoji} size={18} color="#FFFFFF" fallback="wrench" />} />
+                  {/*
+                    An unbought upgrade carries its own category material, never
+                    `dim`, and gets no padlock — the fleet is already owned, so
+                    every row here is purchasable the moment you can afford it.
+                    Same rule the hero roster documents: `dim` + a lock reads
+                    "you cannot have this", which is false. The Buy button
+                    already carries affordability via `muted`.
+                  */}
+                  <Slot3D size={38} material={material}
+                    icon={<Icon3D name={(sub.glyph || 'wrench') as any} size={18} material="paper" flat />} />
                   <View style={s.shrink}>
                     <ValueSm size={13} ink={isActive ? 'good' : 'primary'}>{sub.name}</ValueSm>
                     <Caption size={11} numberOfLines={2}>{sub.description}</Caption>
                     <ValueSm size={11} ink="good">+{pct}% income</ValueSm>
                   </View>
                   <Btn3D
-                    label={isActive ? '✓' : 'Buy'}
-                    sublabel={isActive ? 'Owned' : fmt(sub.cost)}
+                    // "✓ / Owned" printed the same fact twice, and the tick was
+                    // a bare character in a kit that draws its own marks.
+                    label={isActive ? 'Owned' : 'Buy'}
+                    sublabel={isActive ? undefined : fmt(sub.cost)}
                     material={isActive ? 'green' : 'blue'}
                     size="xs"
                     muted={!isActive && !canBuy}
@@ -506,9 +557,17 @@ function FleetTab() {
 
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         {anyRegionLocked && (
-          <Panel padding={12} headerTone="blue" title="Some fleets require unlocked regions" titleIcon={<Icons.globe size={17} color="#FFFFFF" />}>
-            <Caption size={12}>Unlock regions in the Regions tab to access these fleets.</Caption>
-          </Panel>
+          <Well contentStyle={s.noticeWell}>
+            {/* Was `Icons.globe size={16}` — a bitmap drawn at 16 x 2.4 = 38px
+                inside a 16px box, which is the oversized map graphic that was
+                bursting out of this banner. `blue` is kept because it is the
+                informational accent this notice already meant to wear, and a
+                saturated accent reads on a Well in either theme. */}
+            <Icon3D name="globe" size={16} material="blue" flat />
+            <Caption size={11} containerStyle={s.shrink}>
+              Unlock additional regions in the Regions tab to expand your fleet catalog.
+            </Caption>
+          </Well>
         )}
 
         {filtered.map(fleet => {
@@ -526,92 +585,110 @@ function FleetTab() {
           const etaStr     = !canAfford && !locked ? eta(buyCost, money, ips) : null;
           const subs       = FLEET_SUB_UPGRADES.filter(u => u.fleetId === fleet.id);
           const levelPct   = fleet.maxLevel > 0 ? level / fleet.maxLevel : 0;
-          const cardMat: MaterialName = isOwned ? material : locked ? 'dim' : canAfford ? material : 'slate';
+          /**
+           * ⚠️ LOCKED IS `slate`, NOT `dim`.
+           *
+           * `skin.ts` defines `dim` as "locked / unaffordable", and the kit has
+           * been bitten by that reading four times now (the Daily Bonus
+           * calendar, the hero roster, the avatar picker, the season ladder):
+           * a fleet you are working TOWARD rendered as the same grey as a dead
+           * control, and a `dim` vehicle inside a `dim` slot has so little
+           * tonal separation that the art became one flat blob. Slate is
+           * plainly "not yours yet" without reading as broken — and the
+           * requirement is stated in words by the LockChip below anyway.
+           */
+          const cardMat: MaterialName = isOwned ? material : locked ? 'slate' : canAfford ? material : 'slate';
 
           return (
-            <Btn3D
+            <Pressable
               key={fleet.id}
-              material="steel"
-              size="md"
-              block
-              fullWidth
               onPress={() => setSelectedFleet(fleet.id)}
-              contentStyle={s.blockBody}
-              // The unowned+unlocked branch below renders its own real "Buy"
-              // Btn3D inside this card — see nestsInteractive doc in Btn3D.tsx.
-              nestsInteractive={!isOwned && !locked}
+              accessibilityRole="button"
+              accessibilityLabel={`Fleet details for ${fleet.name}`}
             >
-              <View style={s.row}>
-                <Slot3D size={48} material={cardMat} locked={locked} qty={isOwned ? owned : undefined}
-                  icon={<EmojiIcon emoji={fleet.emoji} size={22} color="#FFFFFF" fallback="truck" />} />
-                <View style={s.shrink}>
-                  <Value size={15} numberOfLines={1}>{fleet.name}</Value>
-                  <Caption size={11} numberOfLines={1}>{fleet.description}</Caption>
+              <Panel
+                padding={12}
+                style={locked && !isOwned ? s.dim : undefined}
+              >
+                <View style={s.row}>
+                  <Slot3D
+                    size={52}
+                    material={cardMat}
+                    qty={isOwned ? owned : undefined}
+                    icon={
+                      <FleetVehicleArt
+                        fleetId={fleet.id}
+                        size={46}
+                        category={fleet.category}
+                        material={cardMat}
+                      />
+                    }
+                  />
+                  <View style={s.shrink}>
+                    <Value size={15} numberOfLines={1}>{fleet.name}</Value>
+                    <Caption size={11} numberOfLines={2}>{fleet.description}</Caption>
+                  </View>
                 </View>
-                {isOwned ? (
-                  <Chip label={`×${owned}`} material={material} />
-                ) : canAfford ? (
-                  <Chip label="Buy" material="green" />
-                ) : locked ? (
-                  <Chip label="Locked" material="dim" />
-                ) : (
-                  <Chip label="Saving" material="gold" />
+
+                <Well style={s.mt10} contentStyle={s.statsRow}>
+                  <View style={s.statCol}>
+                    <Label size={9}>{isOwned ? 'Total Income/s' : 'Per Unit/s'}</Label>
+                    <ValueSm size={13} ink={isOwned ? 'good' : 'muted'}>{isOwned ? fmt(actualInc) : fmt(incPerUnit)}</ValueSm>
+                    {isOwned && owned > 1 && <Caption size={9}>×{owned} · {fmt(actualInc / owned)}/ea</Caption>}
+                  </View>
+                  <View style={s.statDivider} />
+                  <View style={s.statCol}>
+                    <Label size={9}>Next Unit</Label>
+                    <ValueSm size={13} ink={canAfford ? 'money' : 'muted'}>{fmt(buyCost)}</ValueSm>
+                  </View>
+                </Well>
+
+                {isOwned && (
+                  <Bar3D value={levelPct} material={material} height={14} style={s.mt8}
+                    label={`${UPG_LEVEL_NAMES[level]} ${level}/${fleet.maxLevel}${level < fleet.maxLevel ? ` → ×${fleet.upgradeMultipliers[level + 1]}` : ' · MAX'}`} />
                 )}
-              </View>
 
-              <Well style={s.mt10} contentStyle={s.statsRow}>
-                <View style={s.statCol}>
-                  <Label size={9}>{isOwned ? 'Total Income/s' : 'Per Unit/s'}</Label>
-                  <ValueSm size={13} ink={isOwned ? 'good' : 'muted'}>{isOwned ? fmt(actualInc) : fmt(incPerUnit)}</ValueSm>
-                  {isOwned && owned > 1 && <Caption size={9}>×{owned} · {fmt(actualInc / owned)}/ea</Caption>}
-                </View>
-                <View style={s.statDivider} />
-                <View style={s.statCol}>
-                  <Label size={9}>Next Unit</Label>
-                  <ValueSm size={13} ink={canAfford ? 'money' : 'muted'}>{fmt(buyCost)}</ValueSm>
-                </View>
-              </Well>
+                {!!etaStr && <View style={s.mt8}><EtaChip label={`~${etaStr} to afford`} /></View>}
 
-              {isOwned && (
-                <Bar3D value={levelPct} material={material} height={14} style={s.mt8}
-                  label={`${UPG_LEVEL_NAMES[level]} ${level}/${fleet.maxLevel}${level < fleet.maxLevel ? ` → ×${fleet.upgradeMultipliers[level + 1]}` : ' · MAX'}`} />
-              )}
+                {isOwned && subs.length > 0 && (
+                  <View style={s.subsRow}>
+                    <Chip
+                      label={`${purchased.length}/${subs.length} Upgrades`}
+                      material={purchased.length === subs.length ? 'gold' : material}
+                    />
+                    {purchased.length === subs.length ? (
+                      <Caption size={11} ink="good">Maxed</Caption>
+                    ) : (
+                      <Caption size={11} ink="muted">Tap card to upgrade</Caption>
+                    )}
+                  </View>
+                )}
 
-              {!!etaStr && <View style={s.mt8}><EtaChip label={`~${etaStr} to afford`} /></View>}
+                {locked && (
+                  <View style={s.mt8}>
+                    <LockChip label={`Requires ${fleet.requiresRegions} ${fleet.requiresRegions === 1 ? 'region' : 'regions'}`} />
+                  </View>
+                )}
 
-              {isOwned && subs.length > 0 && (
-                <View style={s.subsRow}>
-                  {subs.map(sub => {
-                    const active = purchased.includes(sub.id);
-                    return <Chip key={sub.id} label={sub.name} material={active ? material : 'dim'} />;
-                  })}
-                </View>
-              )}
-
-              {locked && <View style={s.mt8}><LockChip label={`Requires ${fleet.requiresRegions} regions`} /></View>}
-
-              {/* Direct buy — a nested Pressable captures its own touch, so this
-                  fires independently of the card's "open details" onPress.
-                  The outer card passes nestsInteractive to stop this from
-                  becoming a <button> nested in a <button> on web. */}
-              {!isOwned && !locked && (
-                <Btn3D
-                  label={canAfford ? 'Buy' : `Need ${fmt(buyCost - money)} more`}
-                  sublabel={canAfford ? fmt(buyCost) : undefined}
-                  material={material}
-                  size="sm"
-                  fullWidth
-                  muted={!canAfford}
-                  haptic="success"
-                  style={s.mt10}
-                  onPress={() => {
-                    const ok = buyFleet(fleet.id);
-                    if (ok) toast.show({ variant: 'success', title: `${fleet.name} acquired`, subtitle: `Earning ${fmt(incPerUnit)}/s` });
-                    else    toast.show({ variant: 'error', title: 'Not enough money' });
-                  }}
-                />
-              )}
-            </Btn3D>
+                {!isOwned && !locked && (
+                  <Btn3D
+                    label={canAfford ? 'Acquire' : `Need ${fmt(buyCost - money)}`}
+                    sublabel={canAfford ? fmt(buyCost) : undefined}
+                    material={canAfford ? 'green' : 'slate'}
+                    size="sm"
+                    fullWidth
+                    muted={!canAfford}
+                    haptic="success"
+                    style={s.mt10}
+                    onPress={() => {
+                      const ok = buyFleet(fleet.id);
+                      if (ok) toast.show({ variant: 'success', title: `${fleet.name} acquired`, subtitle: `Earning ${fmt(incPerUnit)}/s` });
+                      else    toast.show({ variant: 'error', title: 'Not enough money' });
+                    }}
+                  />
+                )}
+              </Panel>
+            </Pressable>
           );
         })}
         <View style={s.bottomPad} />
@@ -694,7 +771,7 @@ function RoutesTab() {
         return (
           <Panel key={route.id} padding={12} style={locked && !isActive ? s.dim : undefined}>
             <View style={s.row}>
-              <Slot3D size={44} material={isActive ? catMat : 'dim'} icon={<EmojiIcon emoji={route.emoji} size={21} color="#FFFFFF" fallback="route" />} />
+              <Slot3D size={44} material={isActive ? catMat : 'dim'} icon={<Icon3D name={(route.glyph || 'pin') as any} size={21} material="paper" flat />} />
               <View style={s.shrink}>
                 <Value size={15} numberOfLines={1}>{route.name}</Value>
                 <Caption size={11} numberOfLines={2}>{route.description}</Caption>
@@ -770,7 +847,7 @@ function RoutesTab() {
                     }}
                   />
                 )}
-                <Btn3D label="Close Route" material="slate" size="sm" style={s.flex1} onPress={() => setConfirmClose(route.id)} />
+                <Btn3D label="Close Route" material="red" size="sm" style={s.flex1} onPress={() => setConfirmClose(route.id)} />
               </View>
             )}
           </Panel>
@@ -826,7 +903,7 @@ function DriversTab() {
         return (
           <Panel key={driver.id} padding={12}>
             <View style={s.row}>
-              <Slot3D size={44} material={isHired ? material : 'dim'} icon={<EmojiIcon emoji={driver.emoji} size={21} color="#FFFFFF" fallback="user" />} />
+              <Slot3D size={44} material={isHired ? material : 'dim'} icon={<Icon3D name={(driver.glyph || 'user') as any} size={21} material="paper" flat />} />
               <View style={s.shrink}>
                 <View style={s.titleRow}>
                   <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{driver.name}</Value>
@@ -905,7 +982,7 @@ function UpgradesTab() {
         return (
           <Panel key={upg.id} padding={12}>
             <View style={s.row}>
-              <Slot3D size={44} material={isPurchased ? material : 'dim'} icon={<EmojiIcon emoji={upg.emoji} size={21} color="#FFFFFF" fallback="wrench" />} />
+              <Slot3D size={44} material={isPurchased ? material : 'dim'} icon={<Icon3D name={(upg.glyph || 'wrench') as any} size={21} material="paper" flat />} />
               <View style={s.shrink}>
                 <View style={s.titleRow}>
                   <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{upg.name}</Value>
@@ -990,7 +1067,7 @@ function OpCountdown({ def, completesAt, payout }: { def: OperationDef; complete
   const pct       = Math.max(0, 1 - remaining / total);
   return (
     <View style={s.row}>
-      <EmojiIcon emoji={def.emoji} size={18} color={inkOnDark.soft} fallback="route" />
+      <Icon3D name={(def.glyph || 'pin') as any} size={18} material="paper" flat />
       <View style={s.shrink}>
         <View style={s.rowBetween}>
           <ValueSm size={13}>{def.name}</ValueSm>
@@ -1035,7 +1112,23 @@ function RegionsTab() {
         return (
           <Panel key={region.id} padding={12}>
             <View style={s.row}>
-              <Slot3D size={44} material={unlocked ? material : 'dim'} icon={<T3D variant="title" size={22} stroke={0}>{region.flag}</T3D>} />
+              {/*
+                ⚠️ `region.flag` was a raw emoji rendered as TEXT, and the eight
+                are read down a scrolling list — the compare-them-in-a-row case
+                `Icon3D`'s header documents. Worse, they were not even the same
+                KIND of character: 🇪🇺 is a regional-indicator pair, which
+                platforms without flag support draw as the two letters "EU" in
+                boxes, sitting beside ordinary pictographs like 🧊 and 🌿.
+
+                One `globe` in the region's OWN material: identical size and
+                weight for all eight, colour carries which region it is, and
+                the name sits at 15px directly beside it. `dim` is gone for the
+                same reason the hero roster dropped it — a region you can buy
+                right now is not "locked", and the Unlock button already
+                carries affordability via `muted`.
+              */}
+              <Slot3D size={44} material={material}
+                icon={<Icon3D name="globe" size={22} material={material} />} />
               <View style={s.shrink}>
                 <View style={s.titleRow}>
                   <Value size={15} ink={unlocked ? 'good' : 'primary'} numberOfLines={1} containerStyle={s.shrink}>{region.name}</Value>
@@ -1092,7 +1185,9 @@ function RegionsTab() {
         return (
           <Panel key={op.id} padding={12}>
             <View style={s.row}>
-              <Slot3D size={40} material={isActive ? 'purple' : 'dim'} icon={<EmojiIcon emoji={op.emoji} size={19} color="#FFFFFF" fallback="route" />} />
+              {/* An operation you can start right now is `slate`, not `dim` —
+                  the Start button already carries whether you can afford it. */}
+              <Slot3D size={40} material={isActive ? 'purple' : 'slate'} icon={<Icon3D name={(op.glyph || 'pin') as any} size={19} material="paper" flat />} />
               <View style={s.shrink}>
                 <View style={s.titleRow}>
                   <ValueSm size={14} numberOfLines={1} containerStyle={s.shrink}>{op.name}</ValueSm>
@@ -1200,6 +1295,9 @@ const s = StyleSheet.create({
   titleRow:   { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   pillsRow:   { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 5 },
 
+  heroVehicleCard: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 10 },
+  heroVehicleInner: { padding: 6, alignItems: 'center', justifyContent: 'center' },
+
   sectionHead: { marginTop: 6, marginLeft: 4 },
   sectionRow:  { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, marginLeft: 4 },
 
@@ -1228,7 +1326,17 @@ const s = StyleSheet.create({
   opStatsRow:{ flexDirection: 'row', gap: 10, marginTop: 2 },
 
   emptyBox: { alignItems: 'center', gap: 10, paddingVertical: 8 },
-  lockWell: { paddingVertical: 16, paddingHorizontal: 12 },
+  lockWell: {
+    paddingVertical: 16, paddingHorizontal: 12,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+  },
+  noticeWell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
 
   filterWrap: { flexGrow: 0 },
   filterRow:  { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingVertical: 10 },

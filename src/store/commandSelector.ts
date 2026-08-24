@@ -6,6 +6,7 @@
  *
  * ⚠️ Builds a fresh object per call — never pass straight to `useGameStore()`.
  */
+import { getPlayerLevel } from '../data/properties';
 import { CONTRACT_SLOTS } from '../data/contracts';
 import { COMBAT_CLASSES } from '../data/troops';
 import { buildCommandBoard, type CommandRow, type CommandSnapshot } from '../data/command';
@@ -16,7 +17,7 @@ const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0
 /** Army unlocks at XP level 15 — TAB_UNLOCK_LEVEL in TabBar3D. */
 const ARMY_LEVEL = 15;
 const CRIME_LEVEL = 10;
-const level = (xp: number) => Math.floor(num(xp) / 500) + 1;
+const level = (xp: number) => getPlayerLevel(num(xp));
 
 export function commandSnapshot(s: GameState): CommandSnapshot {
   const lvl = level(num(s.xp));

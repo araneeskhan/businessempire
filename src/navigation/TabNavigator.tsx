@@ -6,11 +6,31 @@ import HQScreen        from '../screens/HQScreen';
 import CrimeScreen     from '../screens/CrimeScreen';
 import ArmyScreen      from '../screens/ArmyScreen';
 import LegalScreen     from '../screens/LegalScreen';
-import UIKitScreen     from '../screens/UIKitScreen';
 import { TabBar3D, TAB_BAR_TOTAL_H } from './TabBar3D';
 import { Screen3D } from '../components/ui3d';
+import { guardScreen } from '../components/ErrorBoundary';
 
 const Tab = createBottomTabNavigator();
+
+/**
+ * Every tab is wrapped in its own error boundary, built HERE at module scope so
+ * each guarded component keeps a stable identity — constructing them inside
+ * render would remount the screen on every parent render.
+ *
+ * Per-tab rather than only at the root because the blast radius is the whole
+ * point: a crash in Crime should cost Crime. The navigator and the tab bar stay
+ * mounted, so the player switches tab and keeps playing instead of losing the
+ * whole session to one bad screen.
+ */
+const S = {
+  Dashboard: guardScreen('Dashboard', DashboardScreen),
+  Empire:    guardScreen('Empire',    EmpireScreen),
+  Portfolio: guardScreen('Portfolio', PortfolioScreen),
+  HQ:        guardScreen('HQ',        HQScreen),
+  Crime:     guardScreen('Crime',     CrimeScreen),
+  Army:      guardScreen('Army',      ArmyScreen),
+  Legal:     guardScreen('Legal',     LegalScreen),
+};
 
 /**
  * Scenes render transparent on top of a single shared Screen3D canvas, so the
@@ -32,15 +52,13 @@ export default function TabNavigator() {
           },
         }}
       >
-        <Tab.Screen name="Dashboard" component={DashboardScreen} />
-        <Tab.Screen name="Empire"    component={EmpireScreen}    />
-        <Tab.Screen name="Portfolio" component={PortfolioScreen} />
-        <Tab.Screen name="HQ"        component={HQScreen}        />
-        <Tab.Screen name="Crime"     component={CrimeScreen}     />
-        <Tab.Screen name="Army"      component={ArmyScreen}      />
-        <Tab.Screen name="Legal"     component={LegalScreen}     />
-        {/* Dev-only gallery for the ui3d skin. Stripped from release builds. */}
-        {__DEV__ && <Tab.Screen name="UIKit" component={UIKitScreen} />}
+        <Tab.Screen name="Dashboard" component={S.Dashboard} />
+        <Tab.Screen name="Empire"    component={S.Empire}    />
+        <Tab.Screen name="Portfolio" component={S.Portfolio} />
+        <Tab.Screen name="HQ"        component={S.HQ}        />
+        <Tab.Screen name="Crime"     component={S.Crime}     />
+        <Tab.Screen name="Army"      component={S.Army}      />
+        <Tab.Screen name="Legal"     component={S.Legal}     />
       </Tab.Navigator>
     </Screen3D>
   );

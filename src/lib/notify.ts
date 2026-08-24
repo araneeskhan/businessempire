@@ -53,7 +53,8 @@ import { TROOP_BY_ID } from '../data/troops';
  * Guarded at every entry point rather than at the call sites, so a future
  * caller can't reintroduce it by forgetting the check.
  */
-const NOTIFICATIONS_AVAILABLE = Platform.OS === 'ios' || Platform.OS === 'android';
+// Android is the only shipping target; the check exists to exclude web.
+const NOTIFICATIONS_AVAILABLE = Platform.OS === 'android';
 
 // ─── Android channel ─────────────────────────────────────────────────────────
 

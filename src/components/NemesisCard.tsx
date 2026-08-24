@@ -10,15 +10,19 @@
  * transitions in `store/slices/nemesisSlice.ts` — nothing here decides
  * anything, so the balance cannot drift into a component.
  */
-import React, { useCallback, useState } from 'react';
+import React, { memo, useCallback, useState } from 'react';
 import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 
 import { useGameStore } from '../store/gameStore';
-import { VALE, chapterFor, FINAL_CHAPTER, MAX_GRUDGE, type NemesisMessage } from '../data/nemesis';
+import { useScreenNow } from '../context/ClockContext';
+import {
+  VALE, chapterFor, FINAL_CHAPTER, MAX_GRUDGE,
+  type NemesisMessage, type GateKind,
+} from '../data/nemesis';
 import { haptics } from '../theme/haptics';
 import { fmt } from '../theme/tokens';
 import {
-  Panel, Well, Btn3D, Bar3D, Slot3D, Modal3D,
+  Panel, Well, Btn3D, Bar3D, Slot3D, Modal3D, Icon3D,
   T3D, Value, ValueSm, Body, BodyBold, Caption, Label,
 } from './ui3d';
 
@@ -29,6 +33,25 @@ function relTime(at: number, now: number): string {
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return `${Math.floor(s / 86400)}d ago`;
 }
+
+/**
+ * The plural noun each gate counts, for the locked action button's
+ * "N more <noun>" label. Exhaustive over `GateKind`, so adding a gate kind is
+ * a compile error rather than a button that silently loses its unit.
+ */
+const GATE_NOUN: Record<GateKind, string> = {
+  properties: 'properties',
+  netWorth:   'net worth',
+  laundered:  'laundered',
+  infamy:     'infamy',
+  officials:  'officials',
+  fleet:      'vehicles',
+  troops:     'troops',
+  battle:     'wins',
+};
+
+/** Gates measured in dollars — these go through `fmt`, not `toLocaleString`. */
+const GATE_MONEY = new Set<GateKind>(['netWorth', 'laundered']);
 
 const KIND_MATERIAL: Record<NemesisMessage['kind'], 'purple' | 'red' | 'gold' | 'blue' | 'green'> = {
   taunt: 'purple',
@@ -41,7 +64,18 @@ const KIND_MATERIAL: Record<NemesisMessage['kind'], 'purple' | 'red' | 'gold' | 
 function Inbox({ open, onClose }: { open: boolean; onClose: () => void }) {
   const inbox = useGameStore(s => s.nemesisInbox);
   const stolen = useGameStore(s => s.nemesisStolen);
-  const now = Date.now();
+  /**
+   * Its OWN clock, because the card around it is memoised.
+   *
+   * This used to read a bare `Date.now()` and stay honest only because the
+   * Dashboard re-rendered it every second. Now that `NemesisCard` no longer
+   * re-renders on the parent's tick, an open inbox would freeze its stamps at
+   * whatever they read when it was opened. `relTime` is minute-granular
+   * ("just now" / "3m ago" / "2h ago"), so a 60s resolution is the coarsest
+   * tick that can never show a wrong figure — and `useScreenNow` unsubscribes
+   * while the Dashboard is unfocused, so a closed inbox costs nothing.
+   */
+  const now = useScreenNow(60_000);
 
   return (
     <Modal3D visible={open} onClose={onClose} title="Messages">
@@ -69,7 +103,7 @@ function Inbox({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
-export function NemesisCard() {
+function NemesisCardImpl() {
   const introduced = useGameStore(s => s.nemesisIntroduced);
   const chapterIdx = useGameStore(s => s.nemesisChapter);
   const grudge = useGameStore(s => s.nemesisGrudge);
@@ -129,7 +163,7 @@ export function NemesisCard() {
       <>
         <Panel title="Cassian Vale" headerTone="green">
           <View style={s.head}>
-            <Slot3D size={44} material="green" icon={<T3D variant="title" size={22}>{VALE.emoji}</T3D>} />
+            <Slot3D size={44} material="green" icon={<Icon3D name="nemesis" size={24} material="green" />} />
             <View style={s.headText}>
               <BodyBold size={13} ink="good">Finished</BodyBold>
               <Caption size={11}>Nobody is skimming you any more.</Caption>
@@ -143,6 +177,7 @@ export function NemesisCard() {
   }
 
   const gatePct = Math.min(1, Math.max(0, gateCurrent / Math.max(1, gateTarget)));
+  const gateKind = ch.gate.kind;
   const isBattleChapter = ch.garrison != null;
   const canClaim = gateMet;
   // An action button's colour encodes AVAILABILITY, never category — a grey
@@ -151,7 +186,16 @@ export function NemesisCard() {
     ? (chapterIdx >= FINAL_CHAPTER ? 'Take the compound' : 'Settle it')
     : isBattleChapter && !battleWon
       ? 'Attack Vale'
-      : `${gateCurrent.toLocaleString()} / ${gateTarget.toLocaleString()}`;
+      // ⚠️ Say what is LEFT, not the fraction again. The rule is `dim` plus a
+      // label that says WHY you cannot press it — and the button used to read
+      // `11 / 25`, which is the same fact as the "44%" Bar3D two rows above it
+      // in a different notation, with no noun attached. `GATE_NOUN` supplies
+      // the unit and is exhaustive over `GateKind`, so a new gate is a compile
+      // error rather than a button reading "14 more".
+      : `${GATE_MONEY.has(gateKind)
+            ? fmt(Math.max(0, gateTarget - gateCurrent))
+            : Math.max(0, gateTarget - gateCurrent).toLocaleString()
+         } more ${GATE_NOUN[gateKind]}`;
   const actionMaterial = canClaim ? 'green' : isBattleChapter && !battleWon ? 'red' : 'dim';
   const actionEnabled = canClaim || (isBattleChapter && !battleWon);
 
@@ -159,14 +203,17 @@ export function NemesisCard() {
     <>
       <Panel title={`Ch.${ch.index} · ${ch.title}`} headerTone="purple">
         <View style={s.head}>
-          <Slot3D size={44} material="purple" icon={<T3D variant="title" size={22}>{VALE.emoji}</T3D>} />
+          <Slot3D size={44} material="purple" icon={<Icon3D name="nemesis" size={24} material="purple" />} />
           <View style={s.headText}>
             <BodyBold size={13}>{VALE.name}</BodyBold>
             <Caption size={11} numberOfLines={2}>{ch.subtitle}</Caption>
           </View>
           <Pressable onPress={openInbox} accessibilityRole="button" accessibilityLabel="Vale messages">
             <Well contentStyle={s.mail}>
-              <T3D variant="body" size={16}>✉️</T3D>
+              {/* A speech bubble, not the ✉️ character: Vale's inbox is taunts
+                  and intel, and a raw emoji renders in whatever font the device
+                  shipped — the one thing this kit exists to stop. */}
+              <Icon3D name="speech" size={17} material="slate" />
               {unread > 0 && (
                 <View style={s.dot}><Label size={9} ink="primary">{unread > 9 ? '9+' : unread}</Label></View>
               )}
@@ -261,5 +308,24 @@ const s = StyleSheet.create({
   msgInner: { gap: 4, padding: 10 },
   stolenWell: { alignItems: 'center', gap: 2, paddingVertical: 8, marginBottom: 10 },
 });
+
+
+/**
+ * ⚠️ MEMOISED BECAUSE THE DASHBOARD RE-RENDERS EVERY SECOND, ALWAYS.
+ *
+ * `metaSlice.tick()` runs on a 1s interval and writes
+ * `money: s.money.add(earned)` unconditionally — `.add()` returns a NEW Decimal
+ * even when `earned` is 0 — and DashboardScreen selects `s.money` at its top
+ * level. So the whole screen re-renders once a second for every player, from a
+ * brand-new account with no income to a maxed empire.
+ *
+ * This component takes NO PROPS and reads everything it needs from the store
+ * itself, so `memo` here can only ever skip a re-render caused by the parent;
+ * its own subscriptions, clock ticks and state are untouched. Without it, the
+ * careful scoping inside this file is defeated from the outside — the inner
+ * timer split exists precisely so the per-second cost is one label, and the
+ * parent was re-rendering the entire card around it anyway.
+ */
+export const NemesisCard = memo(NemesisCardImpl);
 
 export default NemesisCard;

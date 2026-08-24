@@ -2,12 +2,11 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useGameStore, RARITY_COLOR, CARD_DRAW_INTERVAL_SEC } from '../store/gameStore';
 import { PowerCardDef } from '../data/powerCards';
-import { EmojiIcon } from './ui';
-import { Icons } from '../theme/icons';
+
 import {
-  Modal3D, Panel, Well, Btn3D, Slot3D,
+  Modal3D, Panel, Well, Btn3D, Slot3D, Icon3D,
   T3D, Value, ValueSm, Caption,
-  materialForColor, type MaterialName,
+  materialForColor, glyphOn, type MaterialName, type GlyphName,
 } from './ui3d';
 
 function effectDescription(card: PowerCardDef): string {
@@ -27,6 +26,18 @@ function effectDescription(card: PowerCardDef): string {
   }
 }
 
+/**
+ * The mark a card wears — its EFFECT, exhaustive over `PowerCardEffect['type']`
+ * so a new effect is a compile error rather than a silent fallback. See the note
+ * on `PowerCardDef` for why the per-card emoji is gone.
+ */
+const CARD_GLYPH: Record<PowerCardDef['effect']['type'], GlyphName> = {
+  income_boost: 'bolt', cash_bonus: 'money', rep_boost: 'star',
+  stock_pump: 'trending', prestige_token: 'gem', research_skip: 'research',
+  clear_debt: 'ledger', venture_jackpot: 'rocket', dividend_flood: 'coins',
+  xp_boost: 'brain',
+};
+
 interface Props {
   card: PowerCardDef;
   onDismiss: () => void;
@@ -42,7 +53,7 @@ export function PowerCardModal({ card, onDismiss }: Props) {
       visible
       onClose={onDismiss}
       title={card.rarity.toUpperCase()}
-      titleIcon={<Icons.sparkles size={20} color="#FFFFFF" />}
+      titleIcon={<Icon3D name={CARD_GLYPH[card.effect.type]} size={20} material={glyphOn(material)} flat />}
       headerTone={material}
       tone="steel"
       dismissible={false}
@@ -57,7 +68,7 @@ export function PowerCardModal({ card, onDismiss }: Props) {
         <Slot3D
           size={104}
           material={material}
-          icon={<EmojiIcon emoji={card.emoji} size={52} color="#FFFFFF" fallback="sparkles" />}
+          icon={<Icon3D name={CARD_GLYPH[card.effect.type]} size={52} material={glyphOn(material)} />}
         />
 
         <T3D variant="title" size={22} align="center">{card.name}</T3D>
@@ -97,8 +108,8 @@ export function PowerCardWidget() {
           size={44}
           material={isReady ? 'gold' : 'dim'}
           icon={isReady
-            ? <Icons.sparkles size={21} color="#FFFFFF" />
-            : <Icons.hourglass size={21} color="#FFFFFF" />}
+            ? <Icon3D name="sparkle" size={21} material={glyphOn('gold')} />
+            : <Icon3D name="clock" size={21} material="dim" />}
         />
 
         <View style={s.shrink}>

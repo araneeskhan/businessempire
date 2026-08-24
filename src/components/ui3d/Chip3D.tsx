@@ -59,9 +59,20 @@ function Chip3DBase({
   const medal = resolveMaterial(iconTone);
   const radius = height / 2;
   const medalSize = height + 6;
+  /**
+   * ⚠️ The label must clear the MEDALLION'S RIGHT EDGE, not its centre.
+   *
+   * The medallion hangs off the capsule at `left: -0.18 × medalSize` and is
+   * `medalSize` wide, so it reaches `+0.82 × medalSize`. The padding was
+   * `0.62 ×`, which put the text start 0.20 × medalSize *behind* a disc drawn
+   * after it — every icon chip in the app silently ate its own first
+   * character. Caught on screen ("You lead" → "ou lead", "Yusuf Demir" →
+   * "usuf Demir"), not in the code.
+   */
+  const labelPadLeft = medalSize * 0.82 + 5;
 
   const body = (
-    <View style={[s.wrap, { height, minWidth }, !!icon && { paddingLeft: medalSize * 0.62 }, style]}>
+    <View style={[s.wrap, { height, minWidth }, !!icon && { paddingLeft: labelPadLeft }, style]}>
       <View
         style={[
           StyleSheet.absoluteFill,
@@ -94,12 +105,26 @@ function Chip3DBase({
           numberOfLines={1}
         >
           {value}
-          {!!suffix && (
-            <T3D variant="valueSm" size={Math.max(10, height * 0.40)} ink="soft" stroke={0}>
-              {suffix}
-            </T3D>
-          )}
         </T3D>
+        {/*
+          ⚠️ The suffix is a SIBLING, never a child of the stroked value.
+          `T3D` draws its stroke by mounting the same children up to 9 times at
+          ring offsets, so a nested `<T3D>` gets multiplied too — the unit
+          rendered as nine overlapping copies of itself, which is an
+          unreadable grey smear, not a word. Seen on screen as "1,300 ▬▬▬".
+        */}
+        {!!suffix && (
+          <T3D
+            variant="valueSm"
+            size={Math.max(10, height * 0.40)}
+            ink="soft"
+            stroke={0}
+            numberOfLines={1}
+            containerStyle={s.suffix}
+          >
+            {suffix}
+          </T3D>
+        )}
       </SurfaceProvider>
 
       {!!icon && (
@@ -147,6 +172,7 @@ const s = StyleSheet.create({
   track: { borderWidth: 2, overflow: 'hidden' },
   medallion: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   medalContent: { alignItems: 'center', justifyContent: 'center' },
+  suffix: { marginLeft: 3 },
   action: { marginLeft: 8, marginRight: -14 },
 });
 

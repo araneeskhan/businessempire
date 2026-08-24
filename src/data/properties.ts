@@ -1,5 +1,131 @@
+/**
+ * The XP ladder. THE ONE PLACE THESE NUMBERS LIVE.
+ *
+ * ⚠️ LEVELLING IS A CURVE, NOT A FIXED PRICE. It shipped as a flat
+ * `floor(xp / 500) + 1` — every level cost exactly the same, so level 76 was no
+ * harder to reach than level 3 and the number stopped meaning anything about
+ * how far the player had come. A ladder whose rungs are evenly spaced is a
+ * counter, not a progression.
+ *
+ * Cost of the level that takes you from L to L+1:
+ *
+ *   span(L) = XP_LEVEL_BASE + XP_LEVEL_STEP × (L − 1)
+ *
+ * With BASE and STEP both 500 that collapses to a clean `500 × L`: the first
+ * level costs 500, the second 1,000, the third 1,500. Cumulative XP to REACH
+ * level L is the sum of those — `250 × (L−1) × L` — which is a plain quadratic,
+ * and that matters: it gives `getPlayerLevel` an exact closed-form inverse
+ * rather than a loop that gets slower the further a player progresses.
+ *
+ *   Level  2 →        500        Level 20 →     95,000
+ *   Level  3 →      1,500        Level 40 →    390,000
+ *   Level  5 →      5,000        Level 76 →  1,425,000
+ *   Level 10 →     22,500        Level 100 →  2,475,000
+ *
+ * ⚠️ LINEAR STEP, NOT GEOMETRIC. `BASE × growth^L` is the obvious reach and is
+ * the trap `heroes.ts` and `rivals.ts` both document from the other direction:
+ * an exponential wall stops being a goal you build past and becomes a ceiling,
+ * because the XP awards feeding it (contracts, goals, challenges, the spin, the
+ * Vale arc) are FLAT numbers that do not grow with the player. A linear step
+ * keeps late levels meaningfully expensive while staying reachable by the same
+ * activities that got the player there.
+ *
+ * ⚠️ BASE AND STEP ARE TWO DIFFERENT DIALS AND ARE OFTEN CONFUSED. `BASE` is
+ * what the FIRST level costs — it is the tutorial, and raising it to fix the
+ * endgame punishes a brand-new player for a problem they will not meet for
+ * weeks. `STEP` is the slope, i.e. how much harder each level is than the one
+ * before, and it is the only one that touches the endgame. This ladder has been
+ * through both mistakes in order: the original flat 500 had no slope at all,
+ * then BASE 1000 / STEP 250 doubled the first level while making the 76th cost
+ * 19,500. Holding both at 500 is the deliberate answer — a cheaper start than
+ * either previous version AND a steeper climb than either.
+ *
+ * ⚠️ THE SLOPE IS DELIBERATELY STEEP, AND THAT IS A LOAD ON THE XP SOURCES.
+ * Every XP award in the game (contracts, daily goals, challenges, the spin, CEO
+ * events, the Vale arc) is a FLAT number that does not scale with the player,
+ * while level 76 here costs 37,500 — seventy-five times the first level. A
+ * linear step can never run away the way `BASE × growth^L` does, so this stays a
+ * wall you climb rather than one you hit; but it does mean late levels are paced
+ * by how often those flat sources fire. If high levels ever feel unreachable
+ * rather than merely slow, the fix is to move `XP_LEVEL_STEP` down — NOT to make
+ * any individual award scale with the player, which is the money-printer shape
+ * `ceoEvents.ts` and `adBoosts.ts` both document.
+ *
+ * ⚠️ RETUNING EITHER CONSTANT REQUIRES A MIGRATION. Level is not cosmetic — it
+ * gates Ventures (20), the Black Market and the Floor (35) and the Auction (50)
+ * — so reading an existing save under a new ladder silently demotes players and
+ * takes back content they already had. `saveMigration` v19, v20 and v21 are the
+ * worked examples, and all three convert through the LEVEL rather than through
+ * the XP number, so every returning player keeps their exact level AND their
+ * exact position within it. Note they do not all move saves the same way — a
+ * steeper ladder would DEMOTE on load, a shallower one would PROMOTE and hand
+ * out unlock gates nobody earned. Converting through the level pins it in both
+ * directions, which is why the rule is the same step every time.
+ *
+ * ⚠️ These were the literal `500`, hand-copied into ten files — plus `xp % 500`
+ * and `(level - 1) * 500` spelled out by hand in several of them. A rate that
+ * lives in ten places desyncs the level PRINTED on the Dashboard from the level
+ * the unlock GATES read, which the player experiences as the game lying. Every
+ * caller now goes through the helpers below.
+ */
+export const XP_LEVEL_BASE = 500;
+export const XP_LEVEL_STEP = 500;
+
+/** Total XP required to REACH `level`. The inverse of `getPlayerLevel`. */
+export function xpForLevel(level: number): number {
+  return cumulative(Math.max(0, Math.floor(finiteOr(level, 1)) - 1));
+}
+
+/** XP the level `level` costs on its own, i.e. the width of one bar. */
+export function xpLevelSpan(level: number): number {
+  return XP_LEVEL_BASE + XP_LEVEL_STEP * Math.max(0, Math.floor(finiteOr(level, 1)) - 1);
+}
+
 export function getPlayerLevel(xp: number): number {
-  return Math.floor(xp / 500) + 1;
+  const x = safeXp(xp);
+  // Closed-form inverse of `cumulative`: (S/2)k² + (B − S/2)k − x = 0.
+  const a = XP_LEVEL_STEP / 2;
+  const b = XP_LEVEL_BASE - a;
+  let k = Math.floor((-b + Math.sqrt(b * b + 4 * a * x)) / (2 * a));
+  // ⚠️ The algebra is exact; `Math.sqrt` on a double is not. At the XP totals a
+  // long-running save reaches, rounding can land one rung either side of a
+  // boundary — which would show as a level that flickers as XP ticks past it.
+  // These two loops settle onto the true rung and run at most once in practice.
+  if (!Number.isFinite(k) || k < 0) k = 0;
+  while (k > 0 && cumulative(k) > x) k--;
+  while (cumulative(k + 1) <= x) k++;
+  return k + 1;
+}
+
+/** XP earned INSIDE the current level, i.e. the numerator of the bar. */
+export function xpIntoLevel(xp: number): number {
+  const x = safeXp(xp);
+  return x - xpForLevel(getPlayerLevel(x));
+}
+
+/** How much more XP the next level needs. Never 0 — at a boundary it is a full level. */
+export function xpToNextLevel(xp: number): number {
+  const x = safeXp(xp);
+  return xpLevelSpan(getPlayerLevel(x)) - xpIntoLevel(x);
+}
+
+/** Progress through the current level, 0..1. The `Bar3D` value. */
+export function xpLevelPct(xp: number): number {
+  const x = safeXp(xp);
+  return xpIntoLevel(x) / xpLevelSpan(getPlayerLevel(x));
+}
+
+/** Cumulative XP for `k` completed levels. `k = level - 1`. */
+function cumulative(k: number): number {
+  return XP_LEVEL_BASE * k + (XP_LEVEL_STEP * k * (k - 1)) / 2;
+}
+
+function finiteOr(v: number, fallback: number): number {
+  return Number.isFinite(v) ? v : fallback;
+}
+/** NaN/negative/undefined all mean "no XP" rather than a crash or a negative level. */
+function safeXp(xp: number): number {
+  return Number.isFinite(xp) && xp > 0 ? xp : 0;
 }
 
 export type PropertyTier =
@@ -7,11 +133,22 @@ export type PropertyTier =
   | 'hotel' | 'casino' | 'airport' | 'space_station'
   | 'megayacht' | 'private_island' | 'oil_empire' | 'tech_megacorp';
 
+/**
+ * ⚠️ No `emoji`. It was drawn through `EmojiIcon`, which resolves an emoji to a
+ * `theme/icons` key — mostly `createImageGameIcon` BITMAPS, which fit their source
+ * at 2.4× the requested size inside an unclipped box and ignore the `color` prop.
+ * So the detail sheet's 20px title mark painted a 48px picture in its own palette,
+ * straddling the header band it sits in.
+ *
+ * The tier carries the mark instead (`TIER_GLYPH` in `components/glyphs.ts`), which
+ * is the "carry the CATEGORY, never the item" rule — and here the category IS the
+ * item, since every property is its own tier. Twelve of the twelve entries also
+ * carry a real `image`, so the emoji was already dead art on the list screen.
+ */
 export interface PropertyDef {
   id: string;
   name: string;
   tier: PropertyTier;
-  emoji: string;
   image?: any;
   cost: number;
   baseIncome: number;
@@ -67,20 +204,20 @@ export interface OwnedProperty {
  */
 export const PROPERTY_CATALOG: PropertyDef[] = [
   // ── Core Tiers ────────────────────────────────────────────────────────────
-  { id: 'apartment',     name: 'Apartment',        tier: 'apartment',     emoji: '🏠', image: require('../../assets/images/properties/icon_apartment.jpg'),     cost: 100,                  baseIncome: 1.0,           managerCost: 20_000,               color: '#4CAF50' },
-  { id: 'office',        name: 'Office Building',  tier: 'office',        emoji: '🏢', image: require('../../assets/images/properties/icon_office.jpg'),        cost: 1_000,                baseIncome: 8,             managerCost: 200_000,              color: '#2196F3' },
-  { id: 'mall',          name: 'Shopping Mall',    tier: 'mall',          emoji: '🏬', image: require('../../assets/images/properties/icon_mall.jpg'),          cost: 10_000,               baseIncome: 60,            managerCost: 2_000_000,            color: '#9C27B0' },
-  { id: 'skyscraper',    name: 'Skyscraper',       tier: 'skyscraper',    emoji: '🏙️', image: require('../../assets/images/properties/icon_skyscraper.jpg'),    cost: 100_000,              baseIncome: 400,           managerCost: 20_000_000,           color: '#FF9800' },
-  { id: 'hotel',         name: 'Luxury Hotel',     tier: 'hotel',         emoji: '🏨', image: require('../../assets/images/properties/icon_hotel.jpg'),         cost: 1_000_000,            baseIncome: 2_800,         managerCost: 200_000_000,          color: '#F44336' },
-  { id: 'casino',        name: 'Casino',           tier: 'casino',        emoji: '🎰', image: require('../../assets/images/properties/icon_casino.jpg'),        cost: 10_000_000,           baseIncome: 19_000,        managerCost: 2_000_000_000,        color: '#E91E63' },
-  { id: 'airport',       name: 'Airport',          tier: 'airport',       emoji: '✈️', image: require('../../assets/images/properties/icon_airport.jpg'),       cost: 250_000_000,          baseIncome: 75_000,        managerCost: 20_000_000_000,       color: '#00BCD4' },
-  { id: 'space_station', name: 'Space Station',    tier: 'space_station', emoji: '🚀', image: require('../../assets/images/properties/icon_space_station.jpg'), cost: 3_000_000_000,        baseIncome: 430_000,       managerCost: 200_000_000_000,      color: '#00D97E' },
+  { id: 'apartment',     name: 'Apartment',        tier: 'apartment',     image: require('../../assets/images/properties/icon_apartment.jpg'),     cost: 100,                  baseIncome: 1.0,           managerCost: 20_000,               color: '#4CAF50' },
+  { id: 'office',        name: 'Office Building',  tier: 'office',        image: require('../../assets/images/properties/icon_office.jpg'),        cost: 1_000,                baseIncome: 8,             managerCost: 200_000,              color: '#2196F3' },
+  { id: 'mall',          name: 'Shopping Mall',    tier: 'mall',          image: require('../../assets/images/properties/icon_mall.jpg'),          cost: 10_000,               baseIncome: 60,            managerCost: 2_000_000,            color: '#9C27B0' },
+  { id: 'skyscraper',    name: 'Skyscraper',       tier: 'skyscraper',    image: require('../../assets/images/properties/icon_skyscraper.jpg'),    cost: 100_000,              baseIncome: 400,           managerCost: 20_000_000,           color: '#FF9800' },
+  { id: 'hotel',         name: 'Luxury Hotel',     tier: 'hotel',         image: require('../../assets/images/properties/icon_hotel.jpg'),         cost: 1_000_000,            baseIncome: 2_800,         managerCost: 200_000_000,          color: '#F44336' },
+  { id: 'casino',        name: 'Casino',           tier: 'casino',        image: require('../../assets/images/properties/icon_casino.jpg'),        cost: 10_000_000,           baseIncome: 19_000,        managerCost: 2_000_000_000,        color: '#E91E63' },
+  { id: 'airport',       name: 'Airport',          tier: 'airport',       image: require('../../assets/images/properties/icon_airport.jpg'),       cost: 250_000_000,          baseIncome: 75_000,        managerCost: 20_000_000_000,       color: '#00BCD4' },
+  { id: 'space_station', name: 'Space Station',    tier: 'space_station', image: require('../../assets/images/properties/icon_space_station.jpg'), cost: 3_000_000_000,        baseIncome: 430_000,       managerCost: 200_000_000_000,      color: '#00D97E' },
 
   // ── Ultra-Premium Tiers (costs tripled, income ~40% lower than original) ────
-  { id: 'megayacht',     name: 'Megayacht Fleet',  tier: 'megayacht',     emoji: '🛥️', image: require('../../assets/images/properties/icon_megayacht.jpg'),     cost: 30_000_000_000,       baseIncome: 2_900_000,     managerCost: 2_000_000_000_000,    color: '#38BDF8' },
-  { id: 'private_island',name: 'Private Island',   tier: 'private_island',emoji: '🏝️', image: require('../../assets/images/properties/icon_private_island.jpg'),cost: 300_000_000_000,      baseIncome: 20_000_000,    managerCost: 20_000_000_000_000,   color: '#34D399' },
-  { id: 'oil_empire',    name: 'Oil Empire',       tier: 'oil_empire',    emoji: '🛢️', image: require('../../assets/images/properties/icon_oil_empire.jpg'),    cost: 3_000_000_000_000,    baseIncome: 130_000_000,   managerCost: 200_000_000_000_000,  color: '#FBBF24' },
-  { id: 'tech_megacorp', name: 'Tech Megacorp',    tier: 'tech_megacorp', emoji: '💡', image: require('../../assets/images/properties/icon_tech_megacorp.jpg'), cost: 30_000_000_000_000,   baseIncome: 800_000_000,   managerCost: 2_000_000_000_000_000,color: '#A78BFA' },
+  { id: 'megayacht',     name: 'Megayacht Fleet',  tier: 'megayacht',     image: require('../../assets/images/properties/icon_megayacht.jpg'),     cost: 30_000_000_000,       baseIncome: 2_900_000,     managerCost: 2_000_000_000_000,    color: '#38BDF8' },
+  { id: 'private_island',name: 'Private Island',   tier: 'private_island',image: require('../../assets/images/properties/icon_private_island.jpg'),cost: 300_000_000_000,      baseIncome: 20_000_000,    managerCost: 20_000_000_000_000,   color: '#34D399' },
+  { id: 'oil_empire',    name: 'Oil Empire',       tier: 'oil_empire',    image: require('../../assets/images/properties/icon_oil_empire.jpg'),    cost: 3_000_000_000_000,    baseIncome: 130_000_000,   managerCost: 200_000_000_000_000,  color: '#FBBF24' },
+  { id: 'tech_megacorp', name: 'Tech Megacorp',    tier: 'tech_megacorp', image: require('../../assets/images/properties/icon_tech_megacorp.jpg'), cost: 30_000_000_000_000,   baseIncome: 800_000_000,   managerCost: 2_000_000_000_000_000,color: '#A78BFA' },
 ];
 
 // Premium tier sets (reused in incomePerSecond and maintenanceCostPerSecond)

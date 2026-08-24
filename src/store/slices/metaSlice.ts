@@ -11,6 +11,11 @@ import {
   netWorthParts as _computeNetWorthPartsCached,
   type NetWorthParts,
 } from '../derived';
+import {
+  applyOutcome as applyAnalystOutcome,
+  type Affinity as AnalystAffinity,
+  type MoveCategory as AnalystCategory,
+} from '../../data/analyst';
 import type { GameState } from '../types';
 
 export interface MetaSlice {
@@ -44,6 +49,16 @@ export interface MetaSlice {
    * for why a still-true critical condition has to come back.
    */
   notifSnoozes: Record<string, number>;
+  /**
+   * The Analyst's on-device preference model — category → affinity in [0,1].
+   *
+   * Persisted for the same reason `notifSnoozes` is: it is a model of THIS
+   * player built from their own behaviour, and re-learning it from scratch on
+   * every restart would make it permanently neutral and therefore pointless.
+   * A plain map rather than a class so it serialises as-is; see
+   * `data/analyst.ts` for why the weights it produces are clamped.
+   */
+  analystAffinity: AnalystAffinity;
 
   incomePerSecond: () => Decimal;
   stockPortfolioValue: () => number;
@@ -60,6 +75,8 @@ export interface MetaSlice {
   dismissOfflineEarnings: () => void;
   snoozeNotification: (id: string, until: number) => void;
   setNotifSnoozes: (next: Record<string, number>) => void;
+  /** One round of Analyst learning. `taken` null means "shown, acted on nothing". */
+  recordAnalystOutcome: (taken: AnalystCategory | null, shown: AnalystCategory[]) => void;
   setHasHydrated: (v: boolean) => void;
   setAnalyticsConsent: (v: boolean) => void;
   setMusicEnabled: (v: boolean) => void;
@@ -99,6 +116,7 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
 
   transactions: [],
   notifSnoozes: {},
+  analystAffinity: {},
 
   incomePerSecond: () => _computeIncomePerSecondCached(get()),
 
@@ -176,6 +194,11 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
   snoozeNotification: (id: string, until: number) =>
     set((s: GameState) => ({ notifSnoozes: { ...s.notifSnoozes, [id]: until } })),
   setNotifSnoozes: (next: Record<string, number>) => set({ notifSnoozes: next }),
+
+  recordAnalystOutcome: (taken, shown) =>
+    set((s: GameState) => ({
+      analystAffinity: applyAnalystOutcome(s.analystAffinity ?? {}, taken, shown),
+    })),
 
   setHasHydrated: (v) => set({ _hasHydrated: v }),
   setAnalyticsConsent: (v: boolean) => set({ analyticsConsent: v }),

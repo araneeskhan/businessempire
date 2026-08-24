@@ -14,6 +14,7 @@ import { TROOP_CATALOG, TROOP_BY_ID, COMBAT_CLASSES } from '../data/troops';
 import { ADVISOR_CATALOG } from '../data/advisors';
 import { CREW_CATALOG } from '../data/crewMembers';
 import { skimFraction } from '../data/nemesis';
+import { garnishFromNet } from '../data/tax';
 import { buildLedger, type Ledger, type LedgerSnapshot } from '../data/ledger';
 import { toNumberSafe } from '../lib/num';
 import type { GameState } from './types';
@@ -77,6 +78,10 @@ export function ledgerSnapshot(s: GameState): LedgerSnapshot {
     : 0;
   const skimPerSec = f > 0 && f < 1 ? (operatingIncomePerSec * f) / (1 - f) : 0;
 
+  // Same reconstruction for the tax garnishment — income is already net of it.
+  const taxArrears = num(s.taxArrears);
+  const taxGarnishPerSec = taxArrears > 0 ? garnishFromNet(operatingIncomePerSec) : 0;
+
   const loans = s.loans ?? [];
 
   return {
@@ -94,6 +99,7 @@ export function ledgerSnapshot(s: GameState): LedgerSnapshot {
     operatingIncomePerSec,
     maintenancePerSec: num(s.maintenanceCostPerSecond?.()),
     skimPerSec,
+    taxGarnishPerSec,
     advisorSalaryPerSec,
     crewSalaryPerSec,
     armyUpkeepPerSec: num(s.armyUpkeepPerSec?.()),
@@ -102,6 +108,7 @@ export function ledgerSnapshot(s: GameState): LedgerSnapshot {
     loanCount: loans.length,
     taxBill: num(s.taxBillAmount),
     taxDueInMs: num(s.taxDueAt) - Date.now(),
+    taxArrears,
 
     heat: num(s.heat),
     wantedLevel: num(s.wantedLevel),

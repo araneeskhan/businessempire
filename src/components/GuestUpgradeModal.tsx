@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, Modal, Pressable, TextInput,
-  KeyboardAvoidingView, Platform, ScrollView, Animated,
+  KeyboardAvoidingView, ScrollView, Animated,
 } from 'react-native';
 import { supabase }     from '../lib/supabase';
 import { useAuthStore } from '../store/authStore';
 import { Icons }        from '../theme/icons';
-import { GameButton, InlineBanner } from './ui';
+import { GameButton, InlineBanner, ToastPortal } from './ui';
 import { shakeDurations } from '../theme/motion';
+import { CheckEmailModal } from './CheckEmailModal';
+import { looksLikeEmail } from '../lib/authLink';
 
 interface Props {
   visible:   boolean;
@@ -20,8 +22,20 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
   const [password,  setPassword]  = useState('');
   const [showPass,  setShowPass]  = useState(false);
   const [error,     setError]     = useState('');
-  const [info,      setInfo]      = useState('');
   const [loading,   setLoading]   = useState(false);
+  /**
+   * The address a confirmation mail was actually sent to, or ''.
+   *
+   * ⚠️ This replaced an inline banner reading "Almost there! Check your email
+   * to confirm, then sign back in." — copy that pointed a GUEST at a screen
+   * guests cannot reach. Settings hides Sign Out for guests on purpose
+   * (`signOut()` wipes the local save), so the only way to act on that
+   * sentence was the one button that would destroy the empire they had just
+   * asked to protect. The real mechanism is the confirmation deep link, which
+   * signs them in on this device with the save untouched, and that is what
+   * CheckEmailModal says.
+   */
+  const [confirmSentTo, setConfirmSentTo] = useState('');
   const shakeAnim = useRef(new Animated.Value(0)).current;
   const setSession = useAuthStore(s => s.setSession);
 
@@ -35,15 +49,19 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
 
   const reset = () => {
     setUsername(''); setEmail(''); setPassword('');
-    setError(''); setInfo(''); setShowPass(false);
+    setError(''); setShowPass(false); setConfirmSentTo('');
   };
 
   const handleClose = () => { reset(); onClose(); };
 
   const handleSubmit = async () => {
-    setError(''); setInfo('');
+    setError('');
     if (!username.trim()) { setError('Choose a username.'); shake(); return; }
     if (!email.trim())    { setError('Enter your email.'); shake(); return; }
+    // A typo here is unrecoverable in a way it is not on the sign-in form:
+    // the confirmation link is the ONLY route back to this account, and a
+    // guest cannot simply sign in again to correct it.
+    if (!looksLikeEmail(email)) { setError('That does not look like an email address.'); shake(); return; }
     if (!password.trim() || password.length < 6) { setError('Password must be at least 6 characters.'); shake(); return; }
 
     setLoading(true);
@@ -68,7 +86,7 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
         reset();
         onClose();
       } else {
-        setInfo('Almost there! Check your email to confirm, then sign back in.');
+        setConfirmSentTo(email.trim());
       }
     } catch { setError('Something went wrong. Check your connection.'); shake(); }
     finally { setLoading(false); }
@@ -76,7 +94,9 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      {/* See the native-window rule in ui/Toast.tsx. */}
+      <ToastPortal />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="height">
         <View style={s.root}>
           
           <View style={s.card}>
@@ -149,7 +169,6 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
 
               <Animated.View style={{ transform: [{ translateX: shakeAnim }], marginTop: 16 }}>
                 {!!error && <InlineBanner severity="negative" icon="warning" title={error} style={{ marginBottom: 16 }} />}
-                {!!info  && <InlineBanner severity="positive" icon="success" title={info}  style={{ marginBottom: 16 }} />}
 
                 <View style={loading ? { opacity: 0.5, pointerEvents: 'none' } : undefined}>
                   <GameButton
@@ -168,6 +187,17 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
           </View>
         </View>
       </KeyboardAvoidingView>
+
+      {/* Dismissing it closes this sheet too: the form behind it is spent —
+          the account exists and the next step is in their inbox, so leaving a
+          live CREATE ACCOUNT button under the dialog only invites a second
+          sign-up against an address that already has one. */}
+      <CheckEmailModal
+        visible={confirmSentTo !== ''}
+        kind="confirm"
+        email={confirmSentTo}
+        onClose={handleClose}
+      />
     </Modal>
   );
 }

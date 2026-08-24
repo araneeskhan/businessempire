@@ -1,11 +1,124 @@
-import { useEffect, useState, useRef } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
-import { useGameStore } from '../store/gameStore';
-import { EmojiIcon } from './ui';
+/**
+ * MarketEventBanner — the timed empire-wide income modifier on the Dashboard.
+ *
+ * ── What the rebuild fixed ────────────────────────────────────────────────
+ *
+ * This was the last card on the Dashboard still built from the pre-skin kit:
+ * raw hex (`#FFF5E4`, `#16A34A`, `#1E293B`), raw `<Text>` on hard-coded
+ * `Nunito_900Black`, a hand-rolled progress bar and an `EmojiIcon` — so it
+ * ignored the theme entirely and sat as a cream rectangle among lit panels.
+ *
+ * **It owned a private `setInterval`.** CLAUDE.md's clock rule exists for
+ * exactly this: one global clock, subscribed to by the SMALLEST component that
+ * shows a changing value. Its timer also kept running while the Dashboard was
+ * off-screen. `EventTimer` now takes `useScreenNow(1000)`, so the per-second
+ * re-render is one label plus one bar and stops dead when the tab is not
+ * focused.
+ *
+ * **The multiplier — the only number that decides what you DO — was prose.**
+ * It lived inside `description` ("Apartments earn 2x") in a 11px grey caption,
+ * while the largest element on the card was a decorative emoji. A boom is a
+ * cue to spend down and collect; a recession is a cue to wait. That verdict is
+ * now the hero figure, and the polarity is carried by the material (green /
+ * red) so it reads before any word does.
+ *
+ * **The emoji is a glyph now.** `EmojiIcon` renders whatever the device's
+ * emoji font shipped, at whatever weight and colour it chose — the one thing
+ * the kit exists to stop. `TIER_GLYPH` keys off `targetTier`, so a new event
+ * in an existing tier inherits the right mark for free and a new PROPERTY tier
+ * is a compile error rather than a silent fallback (same rule `SECTOR_GLYPH`
+ * and `CONTRABAND_GLYPH` follow).
+ *
+ * The slide-in stays: it is a `translateY` transform on the wrapper, never an
+ * animated layout property.
+ */
+import { memo, useEffect, useRef } from 'react';
+import { Animated, StyleSheet, View } from 'react-native';
 
-export function MarketEventBanner() {
+import { useGameStore } from '../store/gameStore';
+import { useScreenNow } from '../context/ClockContext';
+import type { PropertyTier } from '../data/properties';
+import { TIER_GLYPH } from './glyphs';
+import {
+  Panel, Bar3D, Slot3D, Icon3D,
+  Value, ValueSm, BodyBold, Caption, Label,
+  resolveMaterial,
+  type MaterialName, type GlyphName,
+} from './ui3d';
+
+/**
+ * The CATEGORY the event hits, never the event itself. Exhaustive over
+ * `PropertyTier`, so adding a tier fails the build instead of silently
+ * falling back to a generic mark.
+ */
+// `TIER_GLYPH` moved to `components/glyphs.ts` once the property list and the
+// detail sheet needed the same marks — see the note there.
+
+/**
+ * What the event actually touches. This replaced `def.description` on the
+ * card: those strings ("All income −70%", "Apartments earn 2x") restate the
+ * multiplier, which is already the hero figure two inches to the right — so
+ * the subtitle was printing the same fact twice and the SCOPE was nowhere.
+ */
+const TIER_LABEL: Record<PropertyTier | 'all', string> = {
+  apartment:      'Affects apartments',
+  office:         'Affects offices',
+  mall:           'Affects malls',
+  skyscraper:     'Affects skyscrapers',
+  hotel:          'Affects hotels',
+  casino:         'Affects casinos',
+  airport:        'Affects airports',
+  space_station:  'Affects space stations',
+  megayacht:      'Affects megayachts',
+  private_island: 'Affects private islands',
+  oil_empire:     'Affects oil empires',
+  tech_megacorp:  'Affects tech megacorps',
+  all:            'Affects every property you own',
+};
+
+/** "×2.5" or "−70%" — the verdict, in the shape the player thinks in. */
+function effectLabel(multiplier: number): string {
+  if (multiplier >= 1) return `×${multiplier % 1 === 0 ? multiplier.toFixed(0) : multiplier.toFixed(1)}`;
+  return `−${Math.round((1 - multiplier) * 100)}%`;
+}
+
+function clock(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+}
+
+/**
+ * The only part of the card that changes every second, so it is the only part
+ * subscribed to the clock — and `useScreenNow` unsubscribes it entirely while
+ * the Dashboard is off-screen.
+ */
+function EventTimer({ expiresAt, durationMs, material }: {
+  expiresAt: number; durationMs: number; material: MaterialName;
+}) {
+  const now = useScreenNow(1000);
+  const left = Math.max(0, expiresAt - now);
+  return (
+    <>
+      <View style={s.timerRow}>
+        <Label size={8}>TIME LEFT</Label>
+        <ValueSm size={13} ink={left < 10_000 ? 'bad' : 'warn'}>{clock(left)}</ValueSm>
+      </View>
+      <Bar3D
+        value={durationMs > 0 ? left / durationMs : 0}
+        material={material}
+        height={14}
+        style={s.mt4}
+      />
+    </>
+  );
+}
+
+function MarketEventBannerImpl() {
   const marketEvent = useGameStore(s => s.marketEvent);
-  const [timeLeft, setTimeLeft] = useState(0);
   const slideAnim = useRef(new Animated.Value(-100)).current;
   const prevEventId = useRef<string | null>(null);
 
@@ -21,112 +134,70 @@ export function MarketEventBanner() {
     }
   }, [marketEvent?.def.id]);
 
-  useEffect(() => {
-    if (!marketEvent) return;
-    const interval = setInterval(() => {
-      setTimeLeft(Math.max(0, marketEvent.expiresAt - Date.now()));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [marketEvent]);
-
   if (!marketEvent) return null;
 
   const { def } = marketEvent;
-  const isPositive = def.isPositive;
-  const tint = isPositive ? '#16A34A' : '#DC2626';
-  const headerColor = isPositive ? '#4ADE80' : '#F87171';
-  const progress = timeLeft / def.durationMs;
-
-  const mm = Math.floor(timeLeft / 60_000);
-  const ss = Math.floor((timeLeft % 60_000) / 1000);
-  const hh = Math.floor(mm / 60);
-  const timeStr = hh > 0
-    ? `${String(hh).padStart(2,'0')}:${String(mm % 60).padStart(2,'0')}:${String(ss).padStart(2,'0')}`
-    : `${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+  // Polarity is the whole read: green means spend down and collect, red means
+  // wait it out. It carries the header band, the medallion and the timer bar.
+  const accent: MaterialName = def.isPositive ? 'green' : 'red';
+  const glyphInk: MaterialName =
+    resolveMaterial(accent).tone === 'light' ? 'steel' : 'paper';
 
   return (
     <Animated.View style={{ transform: [{ translateY: slideAnim }] }}>
-      <View style={styles.card}>
-        <View style={[styles.headerBar, { backgroundColor: headerColor }]}>
-          <Text style={styles.headerTitle}>MARKET EVENT</Text>
-        </View>
-        <View style={styles.row}>
-          <View style={[styles.iconWrap, { backgroundColor: tint + '18' }]}>
-            <EmojiIcon emoji={def.emoji} size={24} color={tint} fallback="income" />
+      <Panel
+        title="Market Event"
+        headerTone={accent}
+        titleIcon={<Icon3D name={def.isPositive ? 'trending' : 'warning'} size={18} material={glyphInk} flat />}
+        padding={12}
+      >
+        <View style={s.row}>
+          <Slot3D
+            size={46}
+            material={accent}
+            icon={<Icon3D name={TIER_GLYPH[def.targetTier]} size={24} material={glyphInk} />}
+          />
+          <View style={s.info}>
+            <BodyBold size={15} numberOfLines={1}>{def.name}</BodyBold>
+            <Caption size={11} numberOfLines={2}>{TIER_LABEL[def.targetTier]}</Caption>
           </View>
-          <View style={styles.info}>
-            <Text style={[styles.eventName, { color: tint }]}>{def.name}</Text>
-            <Text style={styles.eventDesc}>{def.description}</Text>
-          </View>
-          <View style={styles.timerWrap}>
-            <Text style={styles.timerLabel}>TIME LEFT</Text>
-            <Text style={[styles.timer, { color: tint }]}>{timeStr}</Text>
+          <View style={s.effect}>
+            <Value size={22} ink={def.isPositive ? 'good' : 'bad'} numberOfLines={1}>
+              {effectLabel(def.multiplier)}
+            </Value>
+            <Label size={8} align="center">INCOME</Label>
           </View>
         </View>
-        <View style={styles.progressBg}>
-          <Animated.View style={[styles.progressFill, { width: `${progress * 100}%`, backgroundColor: headerColor }]} />
-        </View>
-      </View>
+
+        <EventTimer expiresAt={marketEvent.expiresAt} durationMs={def.durationMs} material={accent} />
+      </Panel>
     </Animated.View>
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: '#FFF5E4',
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: '#1E293B',
-    borderBottomWidth: 4,
-    borderBottomColor: '#1E293B',
-    overflow: 'hidden',
-  },
-  headerBar: {
-    paddingVertical: 6,
-    alignItems: 'center',
-    borderBottomWidth: 3,
-    borderBottomColor: 'rgba(0,0,0,0.15)',
-  },
-  headerTitle: {
-    fontFamily: 'Nunito_900Black',
-    fontSize: 10,
-    color: '#FFFFFF',
-    letterSpacing: 2,
-    textShadowColor: 'rgba(0,0,0,0.2)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    paddingBottom: 12,
-    gap: 12,
-  },
-  iconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  info: { flex: 1 },
-  eventName: { fontFamily: 'Nunito_900Black', fontSize: 14 },
-  eventDesc: { fontFamily: 'Nunito_600SemiBold', fontSize: 11, color: '#64748B', marginTop: 2 },
-  timerWrap: { alignItems: 'flex-end', backgroundColor: '#FFFFFF', padding: 8, borderRadius: 8, borderWidth: 1.5, borderColor: '#E2E8F0', borderBottomWidth: 3, borderBottomColor: '#CBD5E1' },
-  timerLabel: { fontFamily: 'Nunito_800ExtraBold', fontSize: 9, color: '#94A3B8', letterSpacing: 1 },
-  timer: { fontFamily: 'Nunito_900Black', fontSize: 14, fontVariant: ['tabular-nums'], marginTop: 2 },
-  progressBg: { 
-    height: 12, 
-    marginHorizontal: 16, 
-    marginBottom: 16, 
-    borderRadius: 6, 
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: 'transparent',
-    borderTopColor: '#1E293B',
-    borderLeftColor: '#1E293B',
-    backgroundColor: '#F1F5F9',
-  },
-  progressFill: { height: '100%', borderRadius: 6 },
+const s = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
+  info: { flex: 1, minWidth: 0, gap: 2 },
+  effect: { alignItems: 'center', maxWidth: 88 },
+  timerRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  mt4: { marginTop: 4 },
 });
+
+
+/**
+ * ⚠️ MEMOISED BECAUSE THE DASHBOARD RE-RENDERS EVERY SECOND, ALWAYS.
+ *
+ * `metaSlice.tick()` runs on a 1s interval and writes
+ * `money: s.money.add(earned)` unconditionally — `.add()` returns a NEW Decimal
+ * even when `earned` is 0 — and DashboardScreen selects `s.money` at its top
+ * level. So the whole screen re-renders once a second for every player, from a
+ * brand-new account with no income to a maxed empire.
+ *
+ * This component takes NO PROPS and reads everything it needs from the store
+ * itself, so `memo` here can only ever skip a re-render caused by the parent;
+ * its own subscriptions, clock ticks and state are untouched. Without it, the
+ * careful scoping inside this file is defeated from the outside — the inner
+ * timer split exists precisely so the per-second cost is one label, and the
+ * parent was re-rendering the entire card around it anyway.
+ */
+export const MarketEventBanner = memo(MarketEventBannerImpl);

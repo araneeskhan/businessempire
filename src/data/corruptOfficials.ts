@@ -3,6 +3,7 @@ export interface CorruptOfficialDef {
   name: string;
   title: string;
   emoji: string;
+  image?: any;
   description: string;
   flavour: string;
   bribeCost: number;
@@ -17,12 +18,21 @@ export interface CorruptOfficialDef {
   incomeFromDirty: number;    // passive dirty money income per minute
 }
 
+export const OFFICIAL_IMAGES: Record<string, any> = {
+  beat_cop:     require('../../assets/images/officials/official_beat_cop.jpeg'),
+  detective:    require('../../assets/images/officials/official_detective.jpeg'),
+  judge:        require('../../assets/images/officials/official_judge.jpeg'),
+  police_chief: require('../../assets/images/officials/official_police_chief.jpeg'),
+  city_mayor:   require('../../assets/images/officials/official_city_mayor.jpeg'),
+};
+
 export const CORRUPT_OFFICIALS: CorruptOfficialDef[] = [
   {
     id: 'beat_cop',
     name: 'Officer Ray "Dollar" Briggs',
     title: 'Beat Cop',
     emoji: '👮',
+    image: OFFICIAL_IMAGES.beat_cop,
     description: 'The cop on your block. Looks the other way for a weekly envelope.',
     flavour: '"I didn\'t see anything. I never see anything on this street."',
     bribeCost: 10_000,
@@ -40,6 +50,7 @@ export const CORRUPT_OFFICIALS: CorruptOfficialDef[] = [
     name: 'Detective Sandra "Clean Hands" Morse',
     title: 'City Detective',
     emoji: '🔍',
+    image: OFFICIAL_IMAGES.detective,
     description: 'She\'s building a case on you. Better to have her building it for you.',
     flavour: '"Evidence has a way of going missing around here. Very tragic."',
     bribeCost: 75_000,
@@ -57,6 +68,7 @@ export const CORRUPT_OFFICIALS: CorruptOfficialDef[] = [
     name: 'Judge Clarence "The Hammer" Webb',
     title: 'Circuit Court Judge',
     emoji: '⚖️',
+    image: OFFICIAL_IMAGES.judge,
     description: 'Controls bail, sentences, and what evidence gets admitted. All negotiable.',
     flavour: '"The law is a living document, son. And living things need to eat."',
     bribeCost: 350_000,
@@ -74,6 +86,7 @@ export const CORRUPT_OFFICIALS: CorruptOfficialDef[] = [
     name: 'Chief Lorenzo "The Wolf" Santana',
     title: 'Chief of Police',
     emoji: '🐺',
+    image: OFFICIAL_IMAGES.police_chief,
     description: 'He runs the department. Everything below him is manageable.',
     flavour: '"I run a results-oriented department. Define \'results\' however you like."',
     bribeCost: 2_000_000,
@@ -91,6 +104,7 @@ export const CORRUPT_OFFICIALS: CorruptOfficialDef[] = [
     name: 'Mayor Victor "The Don" Hale',
     title: 'City Mayor',
     emoji: '🏛️',
+    image: OFFICIAL_IMAGES.city_mayor,
     description: 'The city is his. For the right price, a little of it is yours.',
     flavour: '"Progress requires investment. I\'m very pro-investment."',
     bribeCost: 15_000_000,

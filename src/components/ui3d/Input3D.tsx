@@ -18,7 +18,7 @@
  * defaults to `steel`, i.e. the dark canvas.
  */
 import React from 'react';
-import { TextInput, type TextInputProps } from 'react-native';
+import { TextInput, Platform, type TextInputProps } from 'react-native';
 import { useInk } from './SurfaceContext';
 import type { InkRole } from '../../theme/skin';
 
@@ -33,7 +33,11 @@ export function Input3D({ ink = 'primary', style, ...rest }: Input3DProps) {
     <TextInput
       placeholderTextColor={palette.muted}
       {...rest}
-      style={[style, { color: palette[ink] }]}
+      style={[
+        Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0, borderWidth: 0 } as any) : undefined,
+        style,
+        { color: palette[ink] },
+      ]}
     />
   );
 }

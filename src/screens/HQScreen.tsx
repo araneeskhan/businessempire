@@ -8,13 +8,16 @@ import {
   useGameStore, ADVISOR_CATALOG, RESEARCH_CATALOG, ECONOMIC_PHASES,
   PRESTIGE_UPGRADES, GLOBAL_UPGRADES,
 } from '../store/gameStore';
-import { ResearchDef } from '../data/research';
+import { AdRescueButton } from '../components/AdRescueButton';
+import { RESEARCH_RUSH_MS } from '../data/adBoosts';
+import { ResearchDef, type EconomicPhase } from '../data/research';
 import { PrestigeUpgradeDef } from '../data/prestigeUpgrades';
-import { useToast, EmojiIcon } from '../components/ui';
+import { useToast } from '../components/ui';
 import {
-  Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D,
+  Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Icon3D,
   T3D, Value, ValueSm, Caption, Label,
-  materialForColor, inkOnDark, type MaterialName, type InkRole,
+  materialForColor, inkOnDark, glyphOn,
+  type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
 import { Icons, type IconName } from '../theme/icons';
 import { fmt, fmtMult } from '../theme/tokens';
@@ -26,6 +29,48 @@ const BOOST_DURATION_MS: Record<number, number> = {
   1: 3 * 3_600_000,
   2: 5 * 3_600_000,
   3: 8 * 3_600_000,
+};
+
+/**
+ * Short names for the five business-cycle pips.
+ *
+ * ⚠️ Two defects in one line. The row printed `phase.label.split(' ')[0]`, so
+ * "Market Peak" rendered as **"Market"** — the word carrying the meaning was
+ * the one thrown away — and "Contraction" still overflowed its cell anyway
+ * (measured 65px of text in a 62px cell at 360dp). Keying the table on
+ * `EconomicPhase` makes a new phase a compile error rather than a silent clip.
+ * Every value is ≤ 9 characters.
+ */
+const CYCLE_SHORT: Record<EconomicPhase, string> = {
+  expansion:   'Growth',
+  peak:        'Peak',
+  contraction: 'Slowdown',
+  trough:      'Recession',
+  recovery:    'Recovery',
+};
+
+/**
+ * ⚠️ The five cycle pips were `EmojiIcon` BITMAPS — the compare-them-in-a-row
+ * case the nav-icon note in CLAUDE.md documents, in its purest form.
+ *
+ * The row is five phases of ONE cycle, read side by side, and the single fact
+ * a player takes from it is which way the economy is pointing. What shipped
+ * was a green bar-chart PNG, a detective, a warning triangle, a boxed "1" and
+ * a second bar chart — five unrelated pictures at five different effective
+ * sizes (each PNG's own aspect ratio under `resizeMode: contain`), one of them
+ * repeated, and none of them carrying direction.
+ *
+ * These read as a sequence now: rise → top → fall → bottom → rise again, with
+ * `trendingDown` authored for the pair. Keyed on `EconomicPhase` so a new
+ * phase is a compile error rather than a silent fallback, exactly like
+ * `CYCLE_SHORT` above.
+ */
+export const CYCLE_GLYPH: Record<EconomicPhase, GlyphName> = {
+  expansion:   'trending',
+  peak:        'crown',
+  contraction: 'trendingDown',
+  trough:      'warning',
+  recovery:    'sparkle',
 };
 
 const TIER_MATERIAL: Record<number, MaterialName> = { 1: 'blue', 2: 'purple', 3: 'gold' };
@@ -78,6 +123,37 @@ function Chip({ label, material = 'slate' }: { label: string; material?: Materia
   );
 }
 
+/**
+ * A summary pod — the accent tile that heads the C-Suite and R&D tabs.
+ *
+ * ⚠️ All five of these were hand-rolled: a bare `<View>` carrying a raw-hex
+ * `backgroundColor` / `borderColor` / `borderBottomColor` triple picked by a
+ * manual `isDark ? {…} : {…}` branch, fourteen of them across the two tabs.
+ * That is the one thing skin v1 exists to stop — a flat tinted rectangle with
+ * a fake bottom border is not the five-layer sandwich every other raised
+ * element in the app is made of, so the pods read as stickers pasted onto a
+ * lit screen, and a material retune moved every button in the tab while
+ * leaving them behind.
+ *
+ * Each pod also carried a status `Chip` that repeated its own value word for
+ * word — "IDLE" over "Ready for Tech", "3 ACTIVE" over "3 Boosted", "ACTIVE"
+ * over "-25% Cost". Dropping it is what makes three pods fit across 360dp:
+ * eyebrow plus chip measured 118px into a 92px content box.
+ */
+function StatPod({
+  material, glyph, label, value,
+}: { material: MaterialName; glyph: GlyphName; label: string; value: string }) {
+  return (
+    <Surface3D material={material} radius={12} depth={3} stroke={1.5} style={s.flex1} contentStyle={s.podBox}>
+      <View style={s.podHead}>
+        <Icon3D name={glyph} size={13} material={glyphOn(material)} flat />
+        <T3D variant="label" size={8} stroke={0} numberOfLines={1} containerStyle={s.shrink}>{label}</T3D>
+      </View>
+      <ValueSm size={15} numberOfLines={1} adjustsFontSizeToFit>{value}</ValueSm>
+    </Surface3D>
+  );
+}
+
 /** Icon + copy notice, used for the various inline states. */
 function Notice({
   icon, material, title, subtitle,
@@ -123,7 +199,10 @@ function HQHero() {
     <View style={s.heroWrap}>
       <Panel padding={10}>
         <View style={s.heroRow}>
-          <Cell value={phaseDef.label.split(' ')[0]}   label={phaseMult} />
+          {/* Same table as the Business Cycle row: `.split(' ')[0]` turned
+              "Market Peak" into "Market", and "Expansion" still clipped to
+              "Expans…" in this four-across tile row at 360dp. */}
+          <Cell value={CYCLE_SHORT[economicPhase]}     label={phaseMult} />
           <Cell value={`${fmt(ips)}/s`}                label="Income"     ink="good" />
           <Cell value={String(Math.round(reputation))} label="Reputation" ink={repInk} />
           <Cell value={String(prestigeTokens)}         label="Tokens"     ink="money" />
@@ -133,26 +212,74 @@ function HQHero() {
   );
 }
 
-// ── ADVISORS ──────────────────────────────────────────────────────────────────
+// ── ADVISORS (C-SUITE) ────────────────────────────────────────────────────────
+/**
+ * Department + accent for each seat.
+ *
+ * ⚠️ This table used to carry a `renderIcon: (isDark) => <Icons.crown size={22}
+ * color="#FFFFFF" />` per advisor — ten `createImageGameIcon` BITMAPS in a
+ * scrolling list of cards read side by side, which is exactly the case the
+ * nav-icon note in CLAUDE.md documents: `resizeMode: contain` makes the
+ * on-screen glyph size a function of each PNG's own aspect ratio and baked-in
+ * transparent margin, and the `color` prop is ignored outright. `AdvisorDef`
+ * has carried a `glyph: AdvisorGlyph` field the whole time and this table
+ * simply bypassed it, so the data said one thing and the screen drew another.
+ * The `isDark` parameter every signature took was never read by a single
+ * implementation.
+ */
+const ADVISOR_META: Record<string, { material: MaterialName; department: string }> = {
+  ceo:          { material: 'gold',   department: 'EXECUTIVE LEADERSHIP' },
+  cfo:          { material: 'green',  department: 'CORPORATE FINANCE' },
+  cmo:          { material: 'purple', department: 'BRAND & GROWTH' },
+  cto:          { material: 'blue',   department: 'TECH & R&D' },
+  risk:         { material: 'teal',   department: 'RISK & COMPLIANCE' },
+  acquisitions: { material: 'orange', department: 'M&A & VENTURES' },
+  economist:    { material: 'purple', department: 'MACRO STRATEGY' },
+  cdo:          { material: 'gold',   department: 'ENTERPRISE DATA' },
+  clo:          { material: 'teal',   department: 'GLOBAL LOGISTICS' },
+  vp_transport: { material: 'blue',   department: 'FLEET OPERATIONS' },
+};
+
+const ADVISOR_FALLBACK = { material: 'purple' as MaterialName, department: 'CORPORATE MANAGEMENT' };
+
 function AdvisorsTab() {
   const money         = useGameStore(st => st.money);
   const hiredAdvisors = useGameStore(st => st.hiredAdvisors);
   const hireAdvisor   = useGameStore(st => st.hireAdvisor);
+  const toast         = useToast();
 
   const totalSalary = ADVISOR_CATALOG
     .filter(a => hiredAdvisors.includes(a.id))
     .reduce((sum, a) => sum + a.monthlySalary, 0);
 
+  const isFullBoard = hiredAdvisors.length === ADVISOR_CATALOG.length;
+
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-      <View style={s.tileRow}>
-        <Cell value={`${hiredAdvisors.length}/${ADVISOR_CATALOG.length}`} label="Hired" />
-        <Cell
-          value={totalSalary > 0 ? `-${fmt(totalSalary)}/min` : 'None'}
-          label="Salaries"
-          ink={totalSalary > 0 ? 'bad' : 'muted'}
+      <View style={s.podRow}>
+        <StatPod
+          material={isFullBoard ? 'gold' : 'blue'}
+          glyph="user"
+          label="Board seats"
+          value={`${hiredAdvisors.length} / ${ADVISOR_CATALOG.length}`}
+        />
+        <StatPod
+          material={totalSalary > 0 ? 'red' : 'slate'}
+          glyph="money"
+          label="Payroll / min"
+          value={totalSalary > 0 ? `-${fmt(totalSalary)}` : '$0'}
         />
       </View>
+
+      {isFullBoard && (
+        <Surface3D material="gold" radius={10} depth={3} stroke={1.5} contentStyle={s.bannerBox}>
+          <Icon3D name="crown" size={20} material={glyphOn('gold')} />
+          <View style={s.shrink}>
+            <ValueSm size={12}>FULL C-SUITE ASSEMBLED</ValueSm>
+            <Caption size={10}>Every seat is filled — the board is running at maximum synergy.</Caption>
+          </View>
+        </Surface3D>
+      )}
 
       {ADVISOR_CATALOG.map(advisor => {
         const hired = hiredAdvisors.includes(advisor.id);
@@ -160,36 +287,62 @@ function AdvisorsTab() {
           ? money >= advisor.cost
           : (money as any).gte?.(advisor.cost) ?? false;
 
+        const meta = ADVISOR_META[advisor.id] ?? ADVISOR_FALLBACK;
+
         return (
-          <Panel key={advisor.id} padding={12}>
-            <View style={s.row}>
-              <Slot3D
-                size={46}
-                material={hired ? 'purple' : 'dim'}
-                icon={<EmojiIcon emoji={advisor.emoji} size={22} color="#FFFFFF" fallback="user" />}
-              />
-              <View style={s.shrink}>
-                <View style={s.titleRow}>
-                  <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{advisor.name}</Value>
-                  {hired && <Chip label="Hired" material="purple" />}
-                </View>
-                <Caption size={11}>{advisor.title}</Caption>
-                <ValueSm size={12} ink="good">{advisor.bonus}</ValueSm>
-                <Caption size={11} ink="bad">Salary {fmt(advisor.monthlySalary)}/min</Caption>
-              </View>
+          <Panel
+            key={advisor.id}
+            padding={12}
+            bodyStyle={s.cardBody}
+            headerTone={meta.material}
+            title={advisor.name}
+            titleIcon={<Icon3D name={advisor.glyph} size={20} material={glyphOn(meta.material)} />}
+            titleRight={hired ? <Chip label="HIRED" material="green" /> : undefined}
+          >
+            <View style={s.eyebrowRow}>
+              <Label size={8} ink="muted" numberOfLines={1} containerStyle={s.shrink}>{meta.department}</Label>
+              <Caption size={11} numberOfLines={1}>{advisor.title}</Caption>
             </View>
 
-            {!hired && (
+            <Well contentStyle={s.insetBox}>
+              <View style={s.insetRow}>
+                <Icon3D name="sparkle" size={13} material="green" flat />
+                <ValueSm size={12} ink="good" containerStyle={s.shrink} numberOfLines={2}>
+                  {advisor.bonus}
+                </ValueSm>
+              </View>
+              <View style={s.insetSplit}>
+                <View style={s.insetRow}>
+                  <Icon3D name="clock" size={12} material="red" flat />
+                  <Label size={8} ink="bad">Salary</Label>
+                </View>
+                <ValueSm size={12} ink="bad">{fmt(advisor.monthlySalary)} / min</ValueSm>
+              </View>
+            </Well>
+
+            {hired ? (
+              <Well contentStyle={s.statusRow}>
+                <Icon3D name="crown" size={14} material="gold" flat />
+                <T3D variant="label" size={9} ink="good" stroke={0}>On the board · buffs active</T3D>
+              </Well>
+            ) : (
               <Btn3D
-                label="Hire"
-                sublabel={fmt(advisor.cost)}
-                material="blue"
-                size="sm"
+                label={`Hire ${advisor.name.split(' ').slice(-1)[0]}`}
+                sublabel={canAfford ? fmt(advisor.cost) : `Need ${fmt(advisor.cost)}`}
+                material={canAfford ? meta.material : 'dim'}
+                size="md"
                 fullWidth
-                muted={!canAfford}
+                disabled={!canAfford}
                 haptic="success"
-                onPress={() => hireAdvisor(advisor.id)}
-                style={s.mt10}
+                onPress={() => {
+                  if (hireAdvisor(advisor.id)) {
+                    toast.show({
+                      variant: 'success',
+                      title: `${advisor.name} Hired!`,
+                      subtitle: `${advisor.title} joined your executive board.`,
+                    });
+                  }
+                }}
               />
             )}
           </Panel>
@@ -200,7 +353,39 @@ function AdvisorsTab() {
   );
 }
 
-// ── RESEARCH ──────────────────────────────────────────────────────────────────
+// ── RESEARCH (R&D) ───────────────────────────────────────────────────────────
+/**
+ * The department line under each node's name.
+ *
+ * ⚠️ This table used to carry a `renderIcon` per node — sixteen
+ * `createImageGameIcon` BITMAPS in three tier lists read side by side, which is
+ * the compare-them-in-a-row case the nav-icon note in CLAUDE.md documents. Two
+ * pairs of them were also literally the same picture: `autonomous_fleet` and
+ * `fleet_telematics` both drew `Icons.truck`, `quantum_computing` and
+ * `automation` both drew `Icons.cpu`. `ResearchDef` has carried a
+ * `glyph: ResearchGlyph` field the whole time, which separates all four
+ * (`wheel`/`truck`, `brain`/`terminal`) — this table simply bypassed it, so the
+ * data said one thing and the screen drew another.
+ */
+const RESEARCH_CATEGORY: Record<string, string> = {
+  accounting:         'FINANCIAL OPS',
+  market_research:    'MARKET INTEL',
+  hr_training:        'WORKFORCE',
+  lean_ops:           'PROCESS OPT',
+  ai_analytics:       'ARTIFICIAL INTEL',
+  automation:         'ROBOTICS & AUTO',
+  market_algorithms:  'QUANT TRADING',
+  supply_chain:       'SUPPLY CHAIN',
+  fleet_telematics:   'FLEET TELEMETRY',
+  route_optimization: 'DISPATCH AI',
+  autonomous_fleet:   'AUTONOMOUS TRANSIT',
+  hyperlogistics:     'HYPERLOOP & AIR',
+  quantum_computing:  'QUANTUM TECH',
+  global_network:     'GLOBAL SYNERGY',
+  dark_pool:          'INSTITUTIONAL',
+  singularity:        'SINGULARITY TITAN',
+};
+
 function ResearchTab() {
   const money             = useGameStore(st => st.money);
   const completedResearch = useGameStore(st => st.completedResearch);
@@ -232,8 +417,33 @@ function ResearchTab() {
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      <View style={s.podRow}>
+        {/* An IDLE lab is unspent throughput, so it wears the attention accent
+            and the busy one wears the neutral "in progress" blue — the rule the
+            Command board states ("`idle` is not a synonym for `ok`"). What
+            shipped had it backwards: idle was GREEN, which reads as "all fine,
+            nothing to do here". */}
+        <StatPod
+          material={activeResearch ? 'blue' : 'gold'}
+          glyph="research"
+          label="Lab status"
+          value={activeResearch ? fmtDuration(researchRemaining) : 'Idle'}
+        />
+        <StatPod
+          material={totalDiscount > 0 ? 'green' : 'slate'}
+          glyph="ledger"
+          label="R&D discount"
+          value={totalDiscount > 0 ? `-${Math.round(totalDiscount * 100)}%` : 'None'}
+        />
+        <StatPod
+          material={boostedIds.length > 0 ? 'purple' : 'slate'}
+          glyph="bolt"
+          label="Running buffs"
+          value={`${boostedIds.length} / ${RESEARCH_CATALOG.length}`}
+        />
+      </View>
 
-      {/* ── In progress ── */}
+      {/* ── Active Lab Chamber ── */}
       {activeResearch && (() => {
         const def = RESEARCH_CATALOG.find(r => r.id === activeResearch.id);
         if (!def) return null;
@@ -244,52 +454,65 @@ function ResearchTab() {
 
         return (
           <Panel
-            title={isComplete ? 'Research Complete' : 'Researching'}
-            titleIcon={<Icons.research size={18} color="#FFFFFF" />}
+            title={isComplete ? 'Breakthrough ready' : 'In the lab'}
+            titleIcon={<Icon3D name="research" size={20} material={glyphOn(material)} />}
+            titleRight={<Chip label={isComplete ? 'DONE' : fmtDuration(researchRemaining)} material={material} />}
             headerTone={material}
             padding={12}
+            bodyStyle={s.cardBody}
           >
-            <View style={s.row}>
-              <Slot3D
-                size={44}
-                material={material}
-                icon={<EmojiIcon emoji={def.emoji} size={21} color="#FFFFFF" fallback="research" />}
-              />
-              <View style={s.shrink}>
-                <Value size={15} numberOfLines={1}>{def.name}</Value>
-                <Caption size={11} numberOfLines={2}>{def.description}</Caption>
-              </View>
-              {!isComplete && <ValueSm size={13} ink="money">{fmtDuration(researchRemaining)}</ValueSm>}
+            <View style={s.eyebrowRow}>
+              <Label size={8} ink="muted" numberOfLines={1} containerStyle={s.shrink}>
+                {RESEARCH_CATEGORY[def.id] ?? 'RESEARCH LAB'}
+              </Label>
+              <Chip label={`TIER ${def.tier}`} material={TIER_MATERIAL[def.tier]} />
             </View>
 
-            <Bar3D value={pct} material={material} height={18} style={s.mt10} />
+            <Value size={17} numberOfLines={2}>{def.name}</Value>
+            <Bar3D value={pct} material={material} height={16} />
 
             {isComplete ? (
-              <Caption size={11} align="center" ink="good" style={s.mt8}>
-                Applying on next tick — boost lasts {fmtDuration(BOOST_DURATION_MS[def.tier] ?? 0)}
+              <Caption size={11} align="center" ink="good">
+                Applying on the next tick — boost lasts {fmtDuration(BOOST_DURATION_MS[def.tier] ?? 0)}
               </Caption>
             ) : (
+              <>
+              {/* Buys back up to 30 minutes of a wait that ends on its own.
+                  Never below a second from now: a project pulled into the past
+                  would complete with no completion path having run. */}
+              <AdRescueButton
+                boost="researchRush"
+                material="blue"
+                size="sm"
+                label={researchRemaining > RESEARCH_RUSH_MS
+                  ? "Rush the lab — skip 30 minutes"
+                  : "Rush the lab — finish it now"}
+                sublabel="Cuts the wait, keeps the result"
+                successTitle="Lab rushed"
+                successSubtitle="Overtime paid. The project moved forward 30 minutes."
+              />
               <Btn3D
-                label="Cancel"
+                label="Abort research"
                 sublabel="No refund"
                 material="red"
                 size="sm"
                 fullWidth
-                style={s.mt10}
+                style={s.mt8}
                 onPress={() => {
                   cancelResearch();
                   toast.show({ variant: 'warning', title: 'Research cancelled', subtitle: `${def.name} — cost forfeited` });
                 }}
               />
+              </>
             )}
           </Panel>
         );
       })()}
 
-      {/* ── Active boosts ── */}
+      {/* ── Active Boosts ── */}
       {boostedIds.length > 0 && (
         <>
-          <SectionTitle title="Active Boosts" action={`${boostedIds.length} running`} />
+          <SectionTitle title="Active R&D Boosts" action={`${boostedIds.length} running`} />
           {boostedIds.map(id => {
             const def = RESEARCH_CATALOG.find(r => r.id === id);
             if (!def) return null;
@@ -300,23 +523,17 @@ function ResearchTab() {
               remaining < totalMs * 0.25 ? 'red' : remaining < totalMs * 0.5 ? 'gold' : 'green';
 
             return (
-              <Panel key={id} padding={12}>
-                <View style={s.row}>
-                  <Slot3D
-                    size={40}
-                    material="green"
-                    icon={<EmojiIcon emoji={def.emoji} size={19} color="#FFFFFF" fallback="research" />}
-                  />
-                  <View style={s.shrink}>
-                    <View style={s.titleRow}>
-                      <ValueSm size={14} ink="good" numberOfLines={1} containerStyle={s.shrink}>{def.name}</ValueSm>
-                      <Chip label={`T${def.tier}`} material={TIER_MATERIAL[def.tier]} />
-                    </View>
-                    <Caption size={11} numberOfLines={2}>{def.description}</Caption>
-                  </View>
-                  <ValueSm size={13} ink="money">{fmtDuration(remaining)}</ValueSm>
-                </View>
-                <Bar3D value={pct} material={barMat} height={14} style={s.mt8} />
+              <Panel
+                key={id}
+                padding={12}
+                bodyStyle={s.cardBody}
+                headerTone="green"
+                title={def.name}
+                titleIcon={<Icon3D name={def.glyph} size={20} material={glyphOn('green')} />}
+                titleRight={<Chip label={fmtDuration(remaining)} material={barMat} />}
+              >
+                <Caption size={11} numberOfLines={2}>{def.description}</Caption>
+                <Bar3D value={pct} material={barMat} height={12} />
               </Panel>
             );
           })}
@@ -360,7 +577,7 @@ function ResearchTab() {
           <View key={tier} style={s.tierBlock}>
             <SectionTitle
               title={TIER_LABEL[tier]}
-              action={activeCount > 0 ? `${activeCount} active` : `${unlocked}/${tierNodes.length} unlocked`}
+              action={activeCount > 0 ? `${activeCount} active · ${unlocked}/${tierNodes.length} unlocked` : `${unlocked}/${tierNodes.length} unlocked`}
             />
 
             {tierNodes.map(node => {
@@ -381,75 +598,107 @@ function ResearchTab() {
               const material: MaterialName = locked ? 'dim'
                 : boosted ? 'green'
                 : expired ? 'red'
+                : isRunning ? 'blue'
                 : TIER_MATERIAL[node.tier];
 
-              let btnLabel = 'Start';
-              if (locked)         btnLabel = 'Locked';
-              else if (slotBusy)  btnLabel = 'Lab busy';
-              else if (!canStart) btnLabel = 'No funds';
-              else if (boosted)   btnLabel = 'Refresh';
-              else if (expired)   btnLabel = 'Restart';
+              let btnLabel = 'Start research';
+              if (locked)         btnLabel = 'Prerequisites needed';
+              else if (slotBusy)  btnLabel = 'Lab occupied';
+              else if (!canStart) btnLabel = 'Insufficient funds';
+              else if (boosted)   btnLabel = 'Refresh boost';
+              else if (expired)   btnLabel = 'Re-research';
 
               return (
-                <Panel key={node.id} padding={12} style={locked ? s.dim : undefined}>
-                  <View style={s.row}>
-                    <Slot3D
-                      size={42}
-                      material={material}
-                      locked={locked}
-                      icon={<EmojiIcon emoji={node.emoji} size={20} color="#FFFFFF" fallback="research" />}
-                    />
-                    <View style={s.shrink}>
-                      <View style={s.titleRow}>
-                        <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{node.name}</Value>
-                        {boosted   && <Chip label="Active"  material="green" />}
-                        {expired   && <Chip label="Expired" material="red" />}
-                        {isRunning && <Chip label="In lab"  material="blue" />}
-                      </View>
-                      <Caption size={11} numberOfLines={2}>{node.description}</Caption>
-
-                      {!boosted && !expired && !isRunning && node.requires.length > 0 && (
-                        <Caption size={11} numberOfLines={2}>
-                          Requires:{node.requires.map(req => {
-                            const r = RESEARCH_CATALOG.find(x => x.id === req);
-                            return ` ${completedResearch.includes(req) ? '✓' : '○'} ${r?.name ?? req}`;
-                          }).join('')}
-                        </Caption>
-                      )}
-
-                      {!locked && !isRunning && (
-                        <Caption size={11}>
-                          {fmt(cost)} · {fmtDuration(node.durationSec * 1000)} · boost {fmtDuration(BOOST_DURATION_MS[node.tier])}
-                        </Caption>
-                      )}
+                <Panel
+                  key={node.id}
+                  padding={12}
+                  bodyStyle={s.cardBody}
+                  headerTone={material}
+                  titleIcon={
+                    <View style={s.band}>
+                      <Icon3D
+                        name={locked ? 'locked' : node.glyph}
+                        size={18}
+                        material={glyphOn(material)}
+                      />
+                      <T3D variant="label" size={9} stroke={0} numberOfLines={1} containerStyle={s.shrink}>
+                        {RESEARCH_CATEGORY[node.id] ?? 'RESEARCH LAB'}
+                      </T3D>
                     </View>
-                  </View>
-
-                  {boosted && (
+                  }
+                  titleRight={
                     <>
-                      <Bar3D value={boostPct} material="green" height={14} style={s.mt8} />
-                      <Caption size={11} ink="good" style={s.mt4}>Expires in {fmtDuration(remaining)}</Caption>
+                      {boosted   && <Chip label="BOOSTED" material="green" />}
+                      {expired   && <Chip label="EXPIRED" material="red" />}
+                      {isRunning && <Chip label="IN LAB" material="blue" />}
+                      <Chip label={`T${node.tier}`} material={TIER_MATERIAL[node.tier]} />
                     </>
+                  }
+                >
+                  <Value size={16} numberOfLines={2}>{node.name}</Value>
+
+                  <Well contentStyle={s.insetBox}>
+                    <View style={s.insetRow}>
+                      <Icon3D name="sparkle" size={13} material="green" flat />
+                      <ValueSm size={12} ink="good" containerStyle={s.shrink} numberOfLines={2}>
+                        {node.description}
+                      </ValueSm>
+                    </View>
+                    <View style={s.insetSplit}>
+                      <View style={s.insetRow}>
+                        <Icon3D name="clock" size={12} material="slate" flat />
+                        <Caption size={10}>{fmtDuration(node.durationSec * 1000)} to research</Caption>
+                      </View>
+                      <View style={s.insetRow}>
+                        <Icon3D name="bolt" size={12} material="orange" flat />
+                        <Caption size={10} ink="warn">{fmtDuration(BOOST_DURATION_MS[node.tier])} boost</Caption>
+                      </View>
+                    </View>
+                  </Well>
+
+                  {/* Prerequisites */}
+                  {!boosted && !expired && !isRunning && node.requires.length > 0 && (
+                    <View style={s.reqRow}>
+                      <Caption size={10}>Requires:</Caption>
+                      {node.requires.map(req => {
+                        const r = RESEARCH_CATALOG.find(x => x.id === req);
+                        const isMet = completedResearch.includes(req);
+                        return (
+                          <Chip
+                            key={req}
+                            label={r?.name ?? req}
+                            material={isMet ? 'green' : 'slate'}
+                          />
+                        );
+                      })}
+                    </View>
                   )}
 
+                  {/* Boost Countdown */}
+                  {boosted && (
+                    <View>
+                      <Bar3D value={boostPct} material="green" height={12} />
+                      <Caption size={10} ink="good" style={s.mt4}>Boost active · expires in {fmtDuration(remaining)}</Caption>
+                    </View>
+                  )}
+
+                  {/* Start Action */}
                   {!isRunning && (
                     <Btn3D
                       label={btnLabel}
-                      sublabel={canStart ? fmt(cost) : undefined}
-                      material={boosted ? 'green' : expired ? 'gold' : TIER_MATERIAL[node.tier]}
-                      size="sm"
+                      sublabel={canStart ? fmt(cost) : locked || slotBusy ? undefined : `Need ${fmt(cost)}`}
+                      material={canStart ? (boosted ? 'green' : expired ? 'gold' : TIER_MATERIAL[node.tier]) : 'dim'}
+                      size="md"
                       fullWidth
-                      muted={!canStart}
-                      disabled={locked || slotBusy}
+                      disabled={!canStart}
                       haptic="success"
-                      style={s.mt10}
                       onPress={() => {
                         if (!canStart) return;
                         const ok = startResearch(node.id);
                         if (ok) {
                           toast.show({
                             variant: 'success',
-                            title: `Researching: ${node.name}`,
+                            title: `Research Started: ${node.name}`,
                             subtitle: `Completes in ${fmtDuration(node.durationSec * 1000)} · boost lasts ${fmtDuration(BOOST_DURATION_MS[node.tier])}`,
                           });
                         }
@@ -551,6 +800,7 @@ function EconomyTab() {
     ECONOMIC_PHASES.expansion, ECONOMIC_PHASES.peak,
     ECONOMIC_PHASES.contraction, ECONOMIC_PHASES.trough, ECONOMIC_PHASES.recovery,
   ];
+
   const currentIdx = CYCLE.findIndex(p => p.id === economicPhase);
 
   const advisorIncomeMult = hiredAdvisors.reduce((acc: number, id: string) => {
@@ -576,7 +826,7 @@ function EconomyTab() {
       {/* Phase */}
       <Panel
         title={phaseDef.label}
-        titleIcon={<EmojiIcon emoji={phaseDef.emoji} size={20} color="#FFFFFF" fallback="income" />}
+        titleIcon={<Icon3D name={CYCLE_GLYPH[economicPhase]} size={20} material="paper" flat />}
         headerTone={phaseMaterial}
         padding={12}
       >
@@ -603,7 +853,8 @@ function EconomyTab() {
 
         <View style={s.nextRow}>
           <Caption size={11}>Next:</Caption>
-          <EmojiIcon emoji={nextPhaseDef.emoji} size={13} color={inkOnDark.soft} fallback="income" />
+          <Icon3D name={CYCLE_GLYPH[nextPhaseDef.id]} size={13}
+            material={materialForColor(nextPhaseDef.color, 'blue')} flat />
           <Caption size={11}>{nextPhaseDef.label}</Caption>
         </View>
       </Panel>
@@ -617,14 +868,21 @@ function EconomyTab() {
             const isPast    = i < currentIdx;
             return (
               <View key={phase.id} style={s.cycleCell}>
+                {/*
+                  A phase you have not reached yet is not LOCKED — the cycle
+                  rotates on its own and every pip is guaranteed. `dim` means
+                  "locked / unaffordable" in skin.ts, so the upcoming half of
+                  the cycle read as unearnable. `slate` is "not now".
+                */}
                 <Slot3D
                   size={isCurrent ? 40 : 32}
-                  material={isCurrent || isPast ? materialForColor(phase.color, 'blue') : 'dim'}
+                  material={isCurrent || isPast ? materialForColor(phase.color, 'blue') : 'slate'}
                   selected={isCurrent}
-                  icon={<EmojiIcon emoji={phase.emoji} size={isCurrent ? 18 : 14} color="#FFFFFF" fallback="income" />}
+                  icon={<Icon3D name={CYCLE_GLYPH[phase.id]} size={isCurrent ? 20 : 16}
+                    material={isCurrent || isPast ? materialForColor(phase.color, 'blue') : 'slate'} flat />}
                 />
                 <Label size={8} align="center" ink={isCurrent ? 'primary' : 'muted'} numberOfLines={1}>
-                  {phase.label.split(' ')[0]}
+                  {CYCLE_SHORT[phase.id]}
                 </Label>
                 <ValueSm size={11} ink={phase.incomeMult >= 1 ? 'good' : 'bad'}>
                   {phase.incomeMult >= 1 ? '+' : ''}{Math.round((phase.incomeMult - 1) * 100)}%
@@ -641,7 +899,7 @@ function EconomyTab() {
         {getTips(economicPhase).map((tip, i) => (
           <Panel.Row key={tip.text} first={i === 0}>
             <View style={s.tipRow}>
-              <EmojiIcon emoji={tip.emoji} size={17} color={inkOnDark.soft} fallback="info" />
+              <Icon3D name={tip.glyph} size={18} material={tip.material} />
               <Caption size={12} containerStyle={s.shrink} style={s.shrink}>{tip.text}</Caption>
             </View>
           </Panel.Row>
@@ -683,58 +941,85 @@ function MultRow({ label, value, active = true, first }: {
   );
 }
 
-function getTips(phase: string) {
-  const tips: Record<string, { emoji: string; text: string }[]> = {
+interface Tip { glyph: GlyphName; material: MaterialName; text: string }
+
+/**
+ * ⚠️ Glyph + material, not an emoji string.
+ *
+ * These were `EmojiIcon` bitmaps, and a three-row advice list is compared top
+ * to bottom: 💰 rendered as a full-colour PNG at its own aspect ratio while
+ * ⚠️ and 🛡️ fell back to pale grey vectors, so the row a player should read
+ * FIRST (the warning) looked like the least important one on the panel. The
+ * material now carries the tip's tone — gold for "spend", orange/red for
+ * "careful", blue/green for "prepare" — so the list ranks itself.
+ *
+ * Keyed on `EconomicPhase`: a new phase is a compile error rather than a
+ * silently empty strategy panel, matching `CYCLE_SHORT` and `CYCLE_GLYPH`.
+ */
+function getTips(phase: EconomicPhase): Tip[] {
+  const tips: Record<EconomicPhase, Tip[]> = {
     expansion: [
-      { emoji: '🏢', text: 'Growth is steady — invest in properties now to maximise milestone bonuses.' },
-      { emoji: '📈', text: 'Buy stocks aggressively; rising markets amplify gains.' },
-      { emoji: '🔬', text: 'Good time to start long research projects before the peak.' },
+      { glyph: 'property',     material: 'indigo', text: 'Growth is steady — invest in properties now to maximise milestone bonuses.' },
+      { glyph: 'trending',     material: 'green',  text: 'Buy stocks aggressively; rising markets amplify gains.' },
+      { glyph: 'research',     material: 'purple', text: 'Good time to start long research projects before the peak.' },
     ],
     peak: [
-      { emoji: '💰', text: 'Income is at maximum. Prioritise expensive upgrades and research right now.' },
-      { emoji: '⚠️', text: 'Peak is brief — contraction is next. Sell overvalued stocks soon.' },
-      { emoji: '🛡️', text: 'Consider hiring the Chief Risk Officer before the downturn hits.' },
+      { glyph: 'money',        material: 'gold',   text: 'Income is at maximum. Prioritise expensive upgrades and research right now.' },
+      { glyph: 'warning',      material: 'orange', text: 'Peak is brief — contraction is next. Sell overvalued stocks soon.' },
+      { glyph: 'shield',       material: 'blue',   text: 'Consider hiring the Chief Risk Officer before the downturn hits.' },
     ],
     contraction: [
-      { emoji: '⚠️', text: 'Slow down property purchases — prices stay fixed but income is shrinking.' },
-      { emoji: '🔬', text: "Use this time to complete research so you're ready for recovery." },
-      { emoji: '📉', text: 'Sell stocks or hold — avoid buying into a falling market.' },
+      { glyph: 'warning',      material: 'orange', text: 'Slow down property purchases — prices stay fixed but income is shrinking.' },
+      { glyph: 'research',     material: 'purple', text: "Use this time to complete research so you're ready for recovery." },
+      { glyph: 'trendingDown', material: 'red',    text: 'Sell stocks or hold — avoid buying into a falling market.' },
     ],
     trough: [
-      { emoji: '🛒', text: 'Recession = best time to buy properties cheaply and prepare for the boom.' },
-      { emoji: '🎯', text: 'Focus on milestone goals — even small income matters at low multipliers.' },
-      { emoji: '💡', text: 'Hire advisors now — their bonuses will amplify the upcoming recovery.' },
+      { glyph: 'store',        material: 'teal',   text: 'Recession = best time to buy properties cheaply and prepare for the boom.' },
+      { glyph: 'target',       material: 'blue',   text: 'Focus on milestone goals — even small income matters at low multipliers.' },
+      { glyph: 'brain',        material: 'purple', text: 'Hire advisors now — their bonuses will amplify the upcoming recovery.' },
     ],
     recovery: [
-      { emoji: '🌱', text: 'Markets stabilising — begin buying properties to maximise expansion gains.' },
-      { emoji: '📊', text: 'Good entry point for stocks before expansion lifts prices.' },
-      { emoji: '🔬', text: 'Start Tier-2 research now — results will land during the next expansion.' },
+      { glyph: 'sparkle',      material: 'green',  text: 'Markets stabilising — begin buying properties to maximise expansion gains.' },
+      { glyph: 'trending',     material: 'teal',   text: 'Good entry point for stocks before expansion lifts prices.' },
+      { glyph: 'research',     material: 'purple', text: 'Start Tier-2 research now — results will land during the next expansion.' },
     ],
   };
   return tips[phase] ?? [];
 }
 
 // ── UPGRADES ──────────────────────────────────────────────────────────────────
+const UPGRADE_CATEGORY: Record<string, string> = {
+  better_contracts:   'COMMERCIAL CONTRACTS',
+  efficient_ops:      'OPERATIONAL EFFICIENCY',
+  advanced_analytics: 'BUSINESS ANALYTICS',
+  ai_management:      'AI MANAGEMENT',
+  monopoly_power:     'MARKET MONOPOLY',
+  quantum_finance:    'QUANTUM SYSTEMS',
+};
+
 function UpgradesTab() {
   const money     = useGameStore(st => st.money);
   const purchased = useGameStore(st => st.purchasedUpgrades);
   const buy       = useGameStore(st => st.buyGlobalUpgrade);
   const toast     = useToast();
   const totalDone = purchased.length;
+  const maxed     = totalDone === GLOBAL_UPGRADES.length;
+
+  const totalMultiplier = GLOBAL_UPGRADES
+    .filter(u => purchased.includes(u.id))
+    .reduce((acc, u) => acc * u.multiplier, 1);
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-
-      <Panel padding={12}>
-        <View style={s.rowBetween}>
-          <View style={s.shrink}>
-            <Value size={15}>Global Upgrades</Value>
-            <Caption size={11}>Each multiplies ALL income permanently</Caption>
-          </View>
-          <Chip label={`${totalDone}/${GLOBAL_UPGRADES.length}`} material="blue" />
-        </View>
-        <Bar3D value={totalDone / GLOBAL_UPGRADES.length} material="blue" height={18} style={s.mt10} />
-      </Panel>
+      <View style={s.podRow}>
+        <StatPod material="blue" glyph="trending" label="Global multiplier" value={fmtMult(totalMultiplier)} />
+        <StatPod
+          material={maxed ? 'gold' : 'slate'}
+          glyph="upgrade"
+          label="Steps owned"
+          value={`${totalDone} / ${GLOBAL_UPGRADES.length}`}
+        />
+      </View>
 
       {GLOBAL_UPGRADES.map((u: typeof GLOBAL_UPGRADES[0], i: number) => {
         const done   = purchased.includes(u.id);
@@ -743,38 +1028,53 @@ function UpgradesTab() {
         );
         const canBuy = isNext && (typeof money === 'number' ? money >= u.cost : (money as any).gte?.(u.cost) ?? false);
         const material: MaterialName = done ? 'green' : isNext ? 'blue' : 'dim';
-        const StatusIcon = done ? Icons.success : isNext ? Icons.research : Icons.locked;
 
         return (
-          <Panel key={u.id} padding={12} style={!isNext && !done ? s.dim : undefined}>
-            <View style={s.row}>
-              <Slot3D
-                size={44}
-                material={material}
-                locked={!done && !isNext}
-                icon={<StatusIcon size={20} color="#FFFFFF" />}
-              />
-              <View style={s.shrink}>
-                <View style={s.titleRow}>
-                  <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{u.name}</Value>
-                  {done && <Chip label="Owned" material="green" />}
-                </View>
-                <Caption size={11} numberOfLines={2}>{u.description}</Caption>
-                <ValueSm size={12} ink="money" style={s.mt4}>{fmtMult(u.multiplier)} all income</ValueSm>
-              </View>
+          <Panel
+            key={u.id}
+            padding={12}
+            bodyStyle={s.cardBody}
+            headerTone={material}
+            title={u.name}
+            titleIcon={<Icon3D name={u.glyph} size={20} material={glyphOn(material)} />}
+            titleRight={
+              done ? <Chip label="OWNED" material="green" />
+                : isNext ? <Chip label="NEXT" material="blue" />
+                : <Chip label="LOCKED" material="dim" />
+            }
+          >
+            <View style={s.eyebrowRow}>
+              <Label size={8} ink="muted" numberOfLines={1} containerStyle={s.shrink}>
+                {UPGRADE_CATEGORY[u.id] ?? 'ENTERPRISE TECH'}
+              </Label>
+              <Caption size={11}>Step {i + 1} of {GLOBAL_UPGRADES.length}</Caption>
             </View>
 
-            {!done && (
+            <Well contentStyle={s.insetBox}>
+              <View style={s.insetRow}>
+                <Icon3D name="sparkle" size={13} material="green" flat />
+                <ValueSm size={12} ink="good" containerStyle={s.shrink} numberOfLines={2}>
+                  {fmtMult(u.multiplier)} to all income, permanently
+                </ValueSm>
+              </View>
+            </Well>
+
+            {done ? (
+              <Well contentStyle={s.statusRow}>
+                <Icon3D name="star" size={14} material="gold" flat />
+                <T3D variant="label" size={9} ink="good" stroke={0}>
+                  Active permanently · {fmtMult(u.multiplier)} to all assets
+                </T3D>
+              </Well>
+            ) : (
               <Btn3D
-                label={isNext ? 'Buy' : 'Locked'}
-                sublabel={isNext ? fmt(u.cost) : undefined}
-                material="blue"
-                size="sm"
+                label={isNext ? 'Acquire upgrade' : 'Finish the previous step'}
+                sublabel={isNext ? (canBuy ? fmt(u.cost) : `Need ${fmt(u.cost)}`) : undefined}
+                material={canBuy ? 'blue' : 'dim'}
+                size="md"
                 fullWidth
-                muted={!canBuy}
-                disabled={!isNext}
+                disabled={!canBuy}
                 haptic="success"
-                style={s.mt10}
                 onPress={() => {
                   if (!canBuy) return;
                   const ok = buy(u.id);
@@ -791,7 +1091,21 @@ function UpgradesTab() {
   );
 }
 
-// ── LEGACY ────────────────────────────────────────────────────────────────────
+// ── LEGACY (PRESTIGE) ─────────────────────────────────────────────────────────
+const PRESTIGE_CATEGORY: Record<string, string> = {
+  golden_touch:       'INCOME ESSENCE',
+  scientific_legacy:  'R&D VELOCITY',
+  bulk_buyer:         'ACQUISITION POWER',
+  respected_name:     'REPUTATION',
+  milestone_mastery:  'MILESTONE SPEED',
+  dynasty_seed:       'STARTING CAPITAL',
+  diplomatic_network: 'WORLD DIPLOMACY',
+  dynasty_legacy:     'DYNASTY OVERDRIVE',
+  quantum_mastery:    'QUANTUM SINGULARITY',
+  empire_eternal:     'EMPIRE PINNACLE',
+  endless_legacy:     'ENDLESS TRANSCENDENCE',
+};
+
 function LegacyTab() {
   const prestigeTokens = useGameStore(st => st.prestigeTokens);
   const purchased      = useGameStore(st => st.purchasedPrestigeUpgrades);
@@ -803,12 +1117,28 @@ function LegacyTab() {
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-      <View style={s.tileRow}>
-        <Cell value={String(prestigeTokens)} label="Tokens" ink="money" />
-        <Cell value={`${uniqueOwned}/${PRESTIGE_UPGRADES.length}`} label="Owned" />
-        <Cell value={`${prestigeCount}×`} label="Prestiges" />
+      <View style={s.podRow}>
+        <StatPod
+          material={prestigeTokens > 0 ? 'gold' : 'slate'}
+          glyph="gem"
+          label="Tokens"
+          value={String(prestigeTokens)}
+        />
+        <StatPod
+          material={uniqueOwned > 0 ? 'purple' : 'slate'}
+          glyph="trophy"
+          label="Legacy tree"
+          value={`${uniqueOwned} / ${PRESTIGE_UPGRADES.length}`}
+        />
+        <StatPod
+          material={prestigeCount > 0 ? 'blue' : 'slate'}
+          glyph="upgrade"
+          label="Resets"
+          value={`${prestigeCount}×`}
+        />
       </View>
 
+      {/* Prestige Notice */}
       {prestigeCount === 0 ? (
         <Notice
           icon="info"
@@ -831,7 +1161,10 @@ function LegacyTab() {
 
         return (
           <View key={tier} style={s.tierBlock}>
-            <SectionTitle title={PRESTIGE_TIER_LABEL[tier]} action={`${unlocked}/${tierNodes.length} unlocked`} />
+            <SectionTitle
+              title={PRESTIGE_TIER_LABEL[tier]}
+              action={`${unlocked}/${tierNodes.length} unlocked`}
+            />
 
             {tierNodes.map((node: PrestigeUpgradeDef) => {
               const level      = purchased.filter(id => id === node.id).length;
@@ -848,50 +1181,73 @@ function LegacyTab() {
                 : PRESTIGE_TIER_MATERIAL[node.tier];
 
               return (
-                <Panel key={node.id} padding={12} style={locked ? s.dim : undefined}>
-                  <View style={s.row}>
-                    <Slot3D
-                      size={44}
-                      material={material}
-                      locked={locked}
-                      icon={<EmojiIcon emoji={node.emoji} size={21} color="#FFFFFF" fallback="star" />}
-                    />
-                    <View style={s.shrink}>
-                      <View style={s.titleRow}>
-                        <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{node.name}</Value>
-                        {node.repeatable
-                          ? (level > 0 && <Chip label={`Lv ${level}`} material="gold" />)
-                          : (owned && <Chip label="Owned" material="gold" />)}
-                      </View>
-                      <Caption size={11} numberOfLines={2}>{node.description}</Caption>
-
-                      {locked && node.requires.length > 0 && (
-                        <Caption size={11} numberOfLines={2}>
-                          Requires:{node.requires.map(req => {
-                            const r = PRESTIGE_UPGRADES.find(x => x.id === req);
-                            return ` ${purchased.includes(req) ? '✓' : '○'} ${r?.name ?? req}`;
-                          }).join('')}
-                        </Caption>
-                      )}
-
-                      {!locked && (!owned || node.repeatable) && (
-                        <ValueSm size={12} ink="money" style={s.mt4}>
-                          {cost} token{cost !== 1 ? 's' : ''}
-                        </ValueSm>
-                      )}
+                <Panel
+                  key={node.id}
+                  padding={12}
+                  bodyStyle={s.cardBody}
+                  headerTone={material}
+                  titleIcon={
+                    <View style={s.band}>
+                      <Icon3D
+                        name={locked ? 'locked' : node.glyph}
+                        size={18}
+                        material={glyphOn(material)}
+                      />
+                      <T3D variant="label" size={9} stroke={0} numberOfLines={1} containerStyle={s.shrink}>
+                        {PRESTIGE_CATEGORY[node.id] ?? 'LEGACY POWER'}
+                      </T3D>
                     </View>
-                  </View>
+                  }
+                  titleRight={
+                    node.repeatable && level > 0 ? <Chip label={`LV ${level} · ∞`} material="gold" />
+                      : owned ? <Chip label="OWNED" material="gold" />
+                      : locked ? <Chip label="LOCKED" material="dim" />
+                      : <Chip label={`T${node.tier}`} material={PRESTIGE_TIER_MATERIAL[node.tier]} />
+                  }
+                >
+                  <Value size={16} numberOfLines={2}>{node.name}</Value>
 
+                  <Well contentStyle={s.insetBox}>
+                    <View style={s.insetRow}>
+                      <Icon3D name="sparkle" size={13} material="gold" flat />
+                      <ValueSm size={12} ink="money" containerStyle={s.shrink} numberOfLines={2}>
+                        {node.description}
+                      </ValueSm>
+                    </View>
+                  </Well>
+
+                  {/* Prerequisites */}
+                  {locked && node.requires.length > 0 && (
+                    <View style={s.reqRow}>
+                      <Caption size={10}>Requires:</Caption>
+                      {node.requires.map(req => {
+                        const r = PRESTIGE_UPGRADES.find(x => x.id === req);
+                        const isMet = purchased.includes(req);
+                        return (
+                          <Chip
+                            key={req}
+                            label={r?.name ?? req}
+                            material={isMet ? 'green' : 'slate'}
+                          />
+                        );
+                      })}
+                    </View>
+                  )}
+
+                  {/* Action Button */}
                   {!locked && (!owned || node.repeatable) && (
                     <Btn3D
-                      label={node.repeatable && level > 0 ? 'Upgrade' : 'Buy'}
-                      sublabel={`${cost} token${cost !== 1 ? 's' : ''}`}
-                      material="gold"
-                      size="sm"
+                      label={node.repeatable && level > 0 ? `Ascend to Lv ${level + 1}` : `Claim ${node.name}`}
+                      sublabel={
+                        canAfford
+                          ? `${cost} token${cost !== 1 ? 's' : ''}`
+                          : `Need ${cost} token${cost !== 1 ? 's' : ''}`
+                      }
+                      material={canAfford ? 'gold' : 'dim'}
+                      size="md"
                       fullWidth
-                      muted={!canAfford}
+                      disabled={!canAfford}
                       haptic="success"
-                      style={s.mt10}
                       onPress={() => {
                         if (!canAfford) return;
                         const ok = buy(node.id);
@@ -982,21 +1338,18 @@ const s = StyleSheet.create({
   tabsWrap: { paddingHorizontal: 12, paddingBottom: 4 },
 
   cell:    { alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4, gap: 2 },
-  tileRow: { flexDirection: 'row', gap: 8 },
 
   row:        { flexDirection: 'row', alignItems: 'center', gap: 12 },
   actionRow:  { flexDirection: 'row', gap: 8, marginTop: 10 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  titleRow:   { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  reqRow:     { flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap', marginTop: 3 },
 
   sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, marginLeft: 4 },
   tierBlock:  { gap: 10 },
 
   chip: { paddingHorizontal: 7, paddingVertical: 2 },
-  dim:  { opacity: 0.5 },
 
   mt4:  { marginTop: 4 },
-  mt8:  { marginTop: 8 },
   mt10: { marginTop: 10 },
 
   nextRow:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 8 },
@@ -1006,6 +1359,29 @@ const s = StyleSheet.create({
   tipRow:    { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   multLabel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   multDot:   { width: 8, height: 8, borderRadius: 4 },
+
+  // ── C-Suite / R&D ──
+  // Every surface below is a kit primitive; these carry LAYOUT only. The
+  // versions they replaced carried colour too, which is what pinned both tabs
+  // to a hand-picked palette that ignored the theme.
+  podRow:  { flexDirection: 'row', gap: 8 },
+  podBox:  { paddingVertical: 9, paddingHorizontal: 9, gap: 3 },
+  podHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+
+  bannerBox: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 9 },
+
+  // A header band with no `title` string needs its icon slot to take the row,
+  // or Panel's `titleRight` collapses against it instead of pinning right.
+  band: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1, minWidth: 0 },
+
+  cardBody:   { gap: 10 },
+  mt8:        { marginTop: 8 },
+  eyebrowRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+
+  insetBox:   { padding: 9, gap: 7 },
+  insetRow:   { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  insetSplit: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  statusRow:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingVertical: 9 },
 
   bottomPad: { height: 24 },
 });

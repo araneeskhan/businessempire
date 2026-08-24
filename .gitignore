@@ -43,3 +43,12 @@ google-service-account.json
 # generated native folders
 /ios
 /android
+
+# Claude Code agent worktrees — scratch checkouts, never part of a build
+.claude/worktrees/
+
+# Design sources. EAS archives everything git tracks, so a 22MB .psd is 22MB
+# added to every cloud build upload for a file no bundler ever reads.
+*.psd
+*.ai
+*.sketch

@@ -1,7 +1,8 @@
 {
   "cli": {
     "version": ">= 10.0.0",
-    "requireCommit": true
+    "requireCommit": true,
+    "appVersionSource": "local"
   },
   "build": {
     "development": {
@@ -19,17 +20,12 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
-      },
-      "env": {
-        "BUILD_NUMBER": "1"
       }
     },
     "production": {
       "android": {
         "buildType": "app-bundle"
-      },
-      "autoIncrement": false,
-      "env": {}
+      }
     }
   },
   "submit": {

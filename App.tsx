@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, ActivityIndicator, AppState } from 'react-native';
+import { View, StyleSheet, AppState } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { enableFreeze, enableScreens } from 'react-native-screens';
@@ -21,18 +21,22 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
+import * as SplashScreen from 'expo-splash-screen';
 import { FloatingNumbersProvider } from './src/context/FloatingNumbersContext';
 import { ClockProvider }           from './src/context/ClockContext';
 import { CoachmarkProvider }       from './src/context/CoachmarkContext';
 import { CoachmarkOverlay }        from './src/components/ui/CoachmarkOverlay';
 import { ToastProvider }           from './src/components/ui/Toast';
+import { LoadingScreen }            from './src/components/LoadingScreen';
 import { AchievementToast }      from './src/components/AchievementToast';
 import { OfflineEarningsModal }  from './src/components/OfflineEarningsModal';
 import { DailyBonusModal }       from './src/components/DailyBonusModal';
 import { DailySpinModal }        from './src/components/DailySpinModal';
 import { GuestUpgradeModal }     from './src/components/GuestUpgradeModal';
+import { LevelUpModal }          from './src/components/LevelUpModal';
 import TabNavigator              from './src/navigation/TabNavigator';
 import AuthScreen                from './src/screens/AuthScreen';
+import { handleAuthDeepLink }    from './src/lib/authLink';
 import OnboardingScreen          from './src/screens/OnboardingScreen';
 import { useGameLoop }           from './src/hooks/useGameLoop';
 import { useOfflineEarnings }    from './src/hooks/useOfflineEarnings';
@@ -40,10 +44,10 @@ import { useCloudSync }          from './src/hooks/useCloudSync';
 import { useGameStore }          from './src/store/gameStore';
 import { useAuthStore }          from './src/store/authStore';
 import { supabase }              from './src/lib/supabase';
-import { colors }                from './src/theme';
-import { surface, brand, semantic, border as tokenBorder, fontFamily } from './src/theme/tokens';
-import { hydrateSkinTheme } from './src/theme/skinTheme';
+import { surface, semantic, border as tokenBorder, fontFamily } from './src/theme/tokens';
+import { hydrateSkinTheme, useSkinThemeName } from './src/theme/skinTheme';
 import { initSentry, SentryWrap, addBreadcrumb } from './src/lib/sentry';
+import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { initAnalytics, trackAppOpen, track }    from './src/lib/analytics';
 import { initAudio, playMusic, pauseMusic }      from './src/lib/audio';
 import {
@@ -90,40 +94,33 @@ hydrateSkinTheme();
 // Required for OAuth web sessions to complete properly
 WebBrowser.maybeCompleteAuthSession();
 
+/**
+ * Hold the native splash until the app can actually draw itself.
+ *
+ * The splash tears down on its own the moment the root view mounts, which is
+ * long before `useFonts` has nine Google fonts, before AsyncStorage has
+ * answered with the onboarding flag, and before Supabase has restored the
+ * session. Every one of those gaps used to be spent on a bare spinner. Held,
+ * the launch is: splash → the game. Fire-and-forget: a rejection here only ever
+ * means the splash was already gone, which is the state we wanted anyway.
+ */
+SplashScreen.preventAutoHideAsync().catch(() => {});
+// Cross-fade rather than cut — the splash and <LoadingScreen/> share one
+// background colour, so the seam is invisible either way, but a hard cut into
+// the first painted frame of the game is not.
+SplashScreen.setOptions?.({ duration: 320, fade: true });
+
 const ONBOARDING_KEY = 'onboarding_done';
 const CLOUD_PROMPT_KEY = 'cloud_prompt_shown';
 
-// Parse Supabase auth tokens from a deep link URL fragment
-// Handles: businessempire://auth/callback#access_token=...&type=signup|recovery
-async function handleAuthDeepLink(url: string) {
-  const fragment = url.split('#')[1] ?? '';
-  if (!fragment) return;
-  const params = new URLSearchParams(fragment);
-  const accessToken  = params.get('access_token');
-  const refreshToken = params.get('refresh_token');
-  const type         = params.get('type');
-
-  if (!accessToken) return;
-
-  if (type === 'recovery') {
-    // Password reset link — set the session so the user can update their password,
-    // then flip passwordResetMode so AuthScreen shows the "Set new password" form.
-    if (refreshToken) {
-      await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
-    }
-    useAuthStore.getState().setPasswordResetMode(true);
-    return;
-  }
-
-  // Email confirmation or OAuth callback — establish the session
-  if (refreshToken) {
-    const { data } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
-    if (data.session) {
-      useAuthStore.getState().setSession(data.session);
-    }
-  }
-}
-
+// Supabase auth deep links (email confirmation, password reset, OAuth) are
+// handled by `lib/authLink.ts`.
+//
+// ⚠️ It does NOT live here any more. `WebBrowser.openAuthSessionAsync` captures
+// the OAuth redirect on iOS and returns it as `result.url` WITHOUT emitting a
+// `Linking` 'url' event, so AuthScreen has to be able to feed the same parser.
+// A private copy in this file meant the listener below was the only caller and
+// that platform had no code path at all.
 function GameRoot() {
   useGameLoop();
   useOfflineEarnings();
@@ -199,6 +196,7 @@ function GameRoot() {
   const [cloudPromptPending, setCloudPromptPending] = useState(false);
   const isGuest = useAuthStore(s => s.isGuest);
   const offlineEarnings = useGameStore(s => s.offlineEarnings);
+  const pendingLevelUp  = useGameStore(s => s.pendingLevelUp);
 
   useEffect(() => {
     if (!isGuest || !hasHydrated) return;
@@ -218,8 +216,14 @@ function GameRoot() {
   //
   // The spin sits BELOW the bonus deliberately: the bonus is a streak, and
   // breaking one is permanent, so it gets the player's first attention.
-  const showSpinPrompt  = spinPending && !showDaily && offlineEarnings === null;
-  const showCloudPrompt = cloudPromptPending && !showDaily && !showSpinPrompt && offlineEarnings === null;
+  // A level-up is the only popup CAUSED by something the player just did, so it
+  // outranks the whole welcome-back queue: firing a "here is your streak" modal
+  // over the top of a celebration for the purchase that triggered it reads as a
+  // bug. It owns its visibility off `pendingLevelUp` in the STORE rather than
+  // local state, so an app killed mid-celebration still owes the bonus.
+  const levelUpPending  = pendingLevelUp > 0;
+  const showSpinPrompt  = spinPending && !showDaily && !levelUpPending && offlineEarnings === null;
+  const showCloudPrompt = cloudPromptPending && !showDaily && !showSpinPrompt && !levelUpPending && offlineEarnings === null;
 
   // Marked when the wheel actually reaches the screen, not when it is queued —
   // an app killed during the offline-earnings summary would otherwise burn the
@@ -232,7 +236,7 @@ function GameRoot() {
   // while one is up highlights a target the player cannot reach. Hold it until
   // the screen is clear; `tutorialStep` lives in the store, so unmounting the
   // overlay pauses the tour rather than losing its place.
-  const modalOccupyingScreen = showDaily || showSpinPrompt || showCloudPrompt || offlineEarnings !== null;
+  const modalOccupyingScreen = showDaily || showSpinPrompt || showCloudPrompt || levelUpPending || offlineEarnings !== null;
 
   const dismissCloudPrompt = () => {
     setCloudPromptPending(false);
@@ -241,11 +245,11 @@ function GameRoot() {
 
   return (
     <>
-      <StatusBar style="light" backgroundColor="transparent" translucent />
       <TabNavigator />
       <AchievementToast />
+      <LevelUpModal />
       <OfflineEarningsModal />
-      <DailyBonusModal visible={showDaily} onClose={() => setShowDaily(false)} />
+      <DailyBonusModal visible={showDaily && !levelUpPending} onClose={() => setShowDaily(false)} />
       {showSpinPrompt && <DailySpinModal visible onClose={() => setSpinPending(false)} />}
       {showCloudPrompt && <GuestUpgradeModal visible onClose={dismissCloudPrompt} />}
       {!modalOccupyingScreen && <CoachmarkOverlay />}
@@ -271,6 +275,7 @@ function App() {
   const loading             = useAuthStore(s => s.loading);
   const passwordResetMode   = useAuthStore(s => s.passwordResetMode);
   const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null);
+  const skinName = useSkinThemeName();
 
   useEffect(() => {
     // Restore onboarding flag + existing Supabase session
@@ -324,13 +329,40 @@ function App() {
   const isAuthed = (!!session || isGuest) && !passwordResetMode;
   const appReady = onboardingDone !== null && !loading && fontsLoaded;
 
+  useEffect(() => {
+    if (appReady) SplashScreen.hideAsync().catch(() => {});
+  }, [appReady]);
+
+  /**
+   * ⚠️ A held splash with no floor is a black screen with no exit.
+   *
+   * `appReady` depends on a font fetch, a disk read and a network call; if any
+   * of them never resolves — offline cold start, a wedged Supabase request —
+   * the splash stays up forever and the app looks hung with nothing on screen
+   * to say otherwise. Dropping it after 6s hands the wait to <LoadingScreen/>,
+   * which at least names itself and shows motion.
+   */
+  useEffect(() => {
+    const t = setTimeout(() => { SplashScreen.hideAsync().catch(() => {}); }, 6000);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Light content on the launch navy and on the dark skin; dark content on the
+  // light skin, whose canvas tops out at #C6DEF6 — white glyphs on that pairing
+  // are the least legible thing the app can put on screen, and it was hard-coded
+  // to "light" for every theme.
+  const statusStyle = !appReady ? 'light' : (skinName === 'light' ? 'dark' : 'light');
+
   return (
     <SafeAreaProvider>
+      {/* Hoisted out of GameRoot: onboarding, the auth screen and the loading
+          screen all render OUTSIDE it, so for three of the app's surfaces —
+          including the two a new install sees first — there was no StatusBar
+          element at all and the bar kept whatever the OS last set. */}
+      <StatusBar style={statusStyle} backgroundColor="transparent" translucent />
       <View style={styles.root}>
         {!appReady ? (
-          <View style={styles.splash}>
-            <ActivityIndicator size="large" color={colors.primary} />
-          </View>
+          <LoadingScreen />
         ) : !onboardingDone ? (
           <OnboardingScreen onDone={handleOnboardingDone} />
         ) : !isAuthed ? (
@@ -376,8 +408,27 @@ function App() {
 }
 
 const styles = StyleSheet.create({
-  root:   { flex: 1, backgroundColor: surface.bg0 },
-  splash: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: surface.bg0 },
+  root: { flex: 1, backgroundColor: surface.bg0 },
 });
 
-export default SentryWrap(App);
+/**
+ * The root net, OUTSIDE every provider.
+ *
+ * `SentryWrap` REPORTS a crash; it renders no fallback, so on its own a render
+ * throw unmounts the tree to a blank screen with no way back. This boundary is
+ * what turns that into a screen the player can read and retry from.
+ *
+ * It sits outside SafeAreaProvider, ClockProvider and the rest deliberately —
+ * a provider that throws during render is exactly the case an inner boundary
+ * could not catch. That is also why the fallback must never call
+ * `useSafeAreaInsets`; see ErrorBoundary.tsx.
+ */
+function Root() {
+  return (
+    <ErrorBoundary scope="app">
+      <App />
+    </ErrorBoundary>
+  );
+}
+
+export default SentryWrap(Root);

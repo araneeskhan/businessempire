@@ -11,7 +11,7 @@ export { AmountText }            from './AmountText';
 export { Badge }                 from './Badge';
 
 // ─── Interaction & navigation (v3.1) ─────────────────────────────────────────
-export { ToastProvider, useToast, showToastImperative } from './Toast';
+export { ToastProvider, ToastPortal, useToast, showToastImperative } from './Toast';
 export type { ToastVariant, ToastPayload } from './Toast';
 
 export { Button }                         from './Button';

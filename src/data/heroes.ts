@@ -24,6 +24,7 @@ export interface HeroDef {
   name: string;
   title: string;
   icon: IconName;
+  image?: any;
   rarity: HeroRarity;
   description: string;
   /** Stats at Level 1, Star 0 — see heroStatsAt() for how they grow. */
@@ -31,6 +32,17 @@ export interface HeroDef {
   baseDefense: number;
   baseHealth: number;
 }
+
+export const HERO_IMAGES: Record<string, any> = {
+  twotime:   require('../../assets/images/heroes/hero_twotime.jpg'),
+  okafor:    require('../../assets/images/heroes/hero_okafor.jpg'),
+  volkov:    require('../../assets/images/heroes/hero_volkov.jpg'),
+  wraith:    require('../../assets/images/heroes/hero_wraith.jpg'),
+  ironmarta: require('../../assets/images/heroes/hero_ironmarta.jpg'),
+  vega:      require('../../assets/images/heroes/hero_vega.jpg'),
+  colossus:  require('../../assets/images/heroes/hero_colossus.jpg'),
+  whisper:   require('../../assets/images/heroes/hero_whisper.jpg'),
+};
 
 export const RARITY_MATERIAL: Record<HeroRarity, MaterialName> = {
   rare: 'slate', epic: 'purple', legendary: 'gold',
@@ -44,51 +56,51 @@ export const HERO_CATALOG: HeroDef[] = [
   // ── Rare ─────────────────────────────────────────────────────────────────
   {
     id: 'twotime', name: "Nico “Two-Time” Ruiz", title: 'Street Boss',
-    icon: 'troopEnforcer', rarity: 'rare',
+    icon: 'troopEnforcer', image: HERO_IMAGES.twotime, rarity: 'rare',
     description: 'Started as muscle, now the guy every crew wants running point.',
     baseAttack: 16, baseDefense: 12, baseHealth: 130,
   },
   {
     id: 'okafor', name: 'Ren Okafor', title: 'Quartermaster',
-    icon: 'box', rarity: 'rare',
+    icon: 'box', image: HERO_IMAGES.okafor, rarity: 'rare',
     description: 'Nobody asks where the kit comes from. Nobody wants to know.',
     baseAttack: 11, baseDefense: 17, baseHealth: 150,
   },
   {
     id: 'volkov', name: 'Dana Volkov', title: 'Field Medic',
-    icon: 'pill', rarity: 'rare',
+    icon: 'pill', image: HERO_IMAGES.volkov, rarity: 'rare',
     description: 'Patched up more bullet wounds than most hospitals see in a year.',
     baseAttack: 10, baseDefense: 13, baseHealth: 180,
   },
   // ── Epic ─────────────────────────────────────────────────────────────────
   {
     id: 'wraith', name: 'The Wraith', title: 'Ghost Operative',
-    icon: 'stealth', rarity: 'epic',
+    icon: 'stealth', image: HERO_IMAGES.wraith, rarity: 'epic',
     description: "Nobody's seen her face. Everybody's seen her work.",
     baseAttack: 30, baseDefense: 16, baseHealth: 190,
   },
   {
     id: 'ironmarta', name: 'Iron Marta Kessler', title: 'Convoy Commander',
-    icon: 'resilience', rarity: 'epic',
+    icon: 'resilience', image: HERO_IMAGES.ironmarta, rarity: 'epic',
     description: 'Never lost a shipment. Never lost a fight, either.',
     baseAttack: 18, baseDefense: 30, baseHealth: 260,
   },
   {
     id: 'vega', name: 'Vega Castellano', title: 'Cartel Fixer',
-    icon: 'crosshair', rarity: 'epic',
+    icon: 'crosshair', image: HERO_IMAGES.vega, rarity: 'epic',
     description: 'One phone call and the problem stops being a problem.',
     baseAttack: 24, baseDefense: 22, baseHealth: 230,
   },
   // ── Legendary ────────────────────────────────────────────────────────────
   {
     id: 'colossus', name: 'Colossus', title: 'The Wall',
-    icon: 'swords', rarity: 'legendary',
+    icon: 'swords', image: HERO_IMAGES.colossus, rarity: 'legendary',
     description: "Real name's classified. What he does to the opposition isn't.",
     baseAttack: 32, baseDefense: 46, baseHealth: 460,
   },
   {
     id: 'whisper', name: 'Whisper', title: "The Don's Strategist",
-    icon: 'crown', rarity: 'legendary',
+    icon: 'crown', image: HERO_IMAGES.whisper, rarity: 'legendary',
     description: 'Every empire needs someone who sees six moves ahead. This is her.',
     baseAttack: 48, baseDefense: 30, baseHealth: 360,
   },
@@ -154,11 +166,36 @@ export function heroPowerOf(stats: HeroStats): number {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // LEVELLING ECONOMY — money only. The shard grind is the real gate.
+//
+// ⚠️ PRICED AGAINST THE PROPERTY LADDER, not against nothing.
+//
+// These shipped at 80K / 350K / 1.5M with 1.30 growth, which put the total cost
+// of maxing a LEGENDARY hero 1→20 at ~$726M. For scale, on the same economy a
+// Casino manager is $2B, an Airport is $250M and the ladder tops out at a $30T
+// Tech Megacorp — so the game's single largest combat multiplier (up to +75%
+// attack AND defense AND health, army-wide, at home and marching) cost less
+// than one mid-tier property manager. Player report: "leveling up heros level
+// is cheap … it should be expensive".
+//
+// Re-anchored so maxing one hero is a genuine late-game project, in the band the
+// top property tiers occupy rather than three tiers below them:
+//
+//   rare      1→20  ~$7.5B    (a couple of Space Stations)
+//   epic      1→20  ~$44.7B   (a Megayacht Fleet)
+//   legendary 1→20  ~$223.7B  (most of a Private Island)
+//
+// Growth went 1.30 → 1.40 as well as the base, deliberately. Raising only the
+// base shifts the whole curve up and leaves the LAST levels — the ones that
+// actually reach the +75% cap — as cheap relative to the first as they were.
+// The exponent is what makes level 19 feel different from level 2.
+//
+// The free pull is what keeps this from gating the system shut early: a new
+// Army player collects for free on a cooldown, and cash only ever ACCELERATES.
 // ─────────────────────────────────────────────────────────────────────────────
 export const HERO_LEVEL_BASE_COST: Record<HeroRarity, number> = {
-  rare: 80_000, epic: 350_000, legendary: 1_500_000,
+  rare: 5_000_000, epic: 30_000_000, legendary: 150_000_000,
 };
-export const HERO_LEVEL_COST_GROWTH = 1.30;
+export const HERO_LEVEL_COST_GROWTH = 1.40;
 
 /** Cash for the single next level, given levels already completed. */
 export function heroLevelUpCost(rarity: HeroRarity, fromLevel: number): number {
@@ -233,8 +270,29 @@ export const POOL_LABEL: Record<RecruitPool, string> = {
 
 export const SHARDS_PER_PULL = 3;
 
+/**
+ * ⚠️ Priced off the SHARD MATH, not off one pull.
+ *
+ * A pull is 3 shards of ONE rolled hero and it takes 10 shards of a SPECIFIC
+ * hero to recruit them, so the number that matters is the expected cash to land
+ * a given hero — not the sticker price. At the old 1.5M/6M that was:
+ *
+ *   standard → a specific rare        ~$26M
+ *   premium  → a specific legendary   ~$160M
+ *
+ * i.e. an entire legendary chase cost two thirds of a single Airport. Now:
+ *
+ *   standard → a specific rare        ~$857M
+ *   premium  → a specific legendary   ~$10.7B
+ *
+ * ⚠️ Premium is NOT the cheap way to farm rares, and that is intentional, not a
+ * misprice: its 15% rare weight splits across three rares (5% each) while its
+ * 30% legendary weight splits across two (15% each), so a specific rare is
+ * genuinely rarer in premium than a specific legendary is. Standard is the pool
+ * for rares. `poolOdds` publishes the weights, so this is visible before paying.
+ */
 export const RECRUIT_COST: Record<RecruitPool, number> = {
-  standard: 1_500_000, premium: 6_000_000,
+  standard: 50_000_000, premium: 400_000_000,
 };
 
 export const RECRUIT_FREE_INTERVAL_SEC: Record<RecruitPool, number> = {
@@ -245,6 +303,26 @@ const POOL_WEIGHTS: Record<RecruitPool, Record<HeroRarity, number>> = {
   standard: { rare: 70, epic: 27, legendary: 3 },
   premium:  { rare: 15, epic: 55, legendary: 30 },
 };
+
+/**
+ * Published odds, as fractions summing to 1.
+ *
+ * The pools were described on screen as "weighted toward Epic & Legendary",
+ * which is a vibe, not a number — and it is the single number that decides
+ * whether a 6M pull is worth making. Derived from POOL_WEIGHTS rather than
+ * authored beside it, so a balance change can never leave the displayed odds
+ * behind (the identical failure mode `STAT_MAX` exists to prevent on the
+ * Barracks recruit cards).
+ */
+export function poolOdds(pool: RecruitPool): Record<HeroRarity, number> {
+  const w = POOL_WEIGHTS[pool];
+  const total = w.rare + w.epic + w.legendary;
+  return {
+    rare: w.rare / total,
+    epic: w.epic / total,
+    legendary: w.legendary / total,
+  };
+}
 
 /**
  * Rolls one hero id from a pool. Weight is spread evenly across every hero of

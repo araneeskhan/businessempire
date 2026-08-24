@@ -16,7 +16,7 @@ export type SkinThemeName = 'dark' | 'light';
 
 const STORAGE_KEY = 'skin_theme';
 
-let current: SkinThemeName = 'dark';
+let current: SkinThemeName = 'light';
 const listeners = new Set<() => void>();
 
 function emit() {

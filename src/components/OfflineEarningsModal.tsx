@@ -4,9 +4,10 @@ import { haptics } from '../theme/haptics';
 import { playSfx } from '../lib/audio';
 import { useGameStore } from '../store/gameStore';
 import { fmt } from '../theme/tokens';
+import { AdRescueButton } from './AdRescueButton';
 import { Icons } from '../theme/icons';
 import {
-  Modal3D, Well, Btn3D, Slot3D,
+  Modal3D, Well, Btn3D, Slot3D, Icon3D,
   T3D, Value, Body, Caption, Label,
 } from './ui3d';
 
@@ -25,6 +26,10 @@ export function OfflineEarningsModal() {
   const dismiss         = useGameStore(s => s.dismissOfflineEarnings);
 
   const [visible, setVisible] = useState(false);
+  // One double per welcome-back, regardless of what the daily allowance says:
+  // the grant rewrites  in place, so a second press would
+  // compound off the already-doubled figure.
+  const [doubled, setDoubled] = useState(false);
 
   // The coin bob is the only bespoke animation left — Modal3D owns the
   // entrance, so this just idles the medallion once the sheet has landed.
@@ -50,6 +55,7 @@ export function OfflineEarningsModal() {
   const floatY = coinFloat.interpolate({ inputRange: [0, 1], outputRange: [0, -8] });
 
   const handleCollect = () => {
+    setDoubled(false);
     setVisible(false);
     dismiss();
   };
@@ -59,7 +65,7 @@ export function OfflineEarningsModal() {
       visible={visible}
       onClose={handleCollect}
       title="Welcome Back"
-      titleIcon={<T3D variant="title" size={20} stroke={0}>👋</T3D>}
+      titleIcon={<Icon3D name="clock" size={20} material="paper" flat />}
       headerTone="green"
       dismissible={false}
       backdropDismiss={false}
@@ -100,7 +106,19 @@ export function OfflineEarningsModal() {
         </View>
       </Well>
 
-      <Caption align="center">Capped at 1 hour · earn more by staying active</Caption>
+      <AdRescueButton
+        boost="offlineDouble"
+        material="gold"
+        label={doubled ? "Already doubled" : "Double these earnings"}
+        sublabel={doubled ? undefined : `Take ${fmt(offlineEarnings * 2)} instead`}
+        canRun={!doubled}
+        blockedLabel="Already doubled"
+        successTitle="Earnings doubled"
+        successSubtitle="The second half is already in your balance."
+        onGranted={() => setDoubled(true)}
+      />
+
+      <Caption align="center" style={s.foot}>Capped at 1 hour · earn more by staying active</Caption>
     </Modal3D>
   );
 }
@@ -119,4 +137,5 @@ const s = StyleSheet.create({
     paddingVertical: 12,
   },
   rate: { alignItems: 'center', gap: 1 },
+  foot: { marginTop: 10 },
 });

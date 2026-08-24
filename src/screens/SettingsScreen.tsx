@@ -15,6 +15,7 @@
  * Erase Local Progress flow (guest):
  *   Tap → single ConfirmDialog (danger) → authStore.eraseLocalData()
  */
+import { getPlayerLevel } from '../data/properties';
 import React, { useState, useCallback } from 'react';
 import {
   ScrollView, StyleSheet, View, ActivityIndicator, Linking, Text
@@ -34,6 +35,9 @@ import { SettingsSection } from '../components/ui/SettingsSection';
 import { Header3D, Panel, Slot3D, Chip3D, Btn3D, Value, Caption } from '../components/ui3d';
 import LegalDocumentScreen, { type LegalDocKind } from './LegalDocumentScreen';
 import { SUPPORT_EMAIL } from '../data/legalDocs';
+import { GoldCoinsModal } from '../components/GoldCoinsModal';
+import { DAILY_AD_CAP, adsRemaining, canClaimFree } from '../data/goldCoins';
+import { adsAvailable, adProviderName } from '../lib/rewardedAds';
 import { Icons } from '../theme/icons';
 import { space, semantic, accent, gold, text as T } from '../theme/tokens';
 import { haptics } from '../theme/haptics';
@@ -89,7 +93,7 @@ export default function SettingsScreen({ onBack }: Props) {
   // ── game state ──
   const xp = useGameStore(s => s.xp);
   const dailyStreak = useGameStore(s => s.dailyStreak);
-  const lvl = Math.floor(xp / 500) + 1;
+  const lvl = getPlayerLevel(xp);
 
   // ── preferences ──
   const musicEnabled     = useGameStore(s => s.musicEnabled);
@@ -135,6 +139,7 @@ export default function SettingsScreen({ onBack }: Props) {
 
   // ── dialog / loading state ──
   const [signOutDialog,   setSignOutDialog]   = useState(false);
+  const [signOutUnsafe,   setSignOutUnsafe]   = useState(false);
   const [resetDialog,     setResetDialog]     = useState(false);
   // Two-step deletion for authenticated users
   const [deleteStep1,     setDeleteStep1]     = useState(false);  // "Are you sure?"
@@ -144,6 +149,18 @@ export default function SettingsScreen({ onBack }: Props) {
   const [deleting,        setDeleting]        = useState(false);
   const [restoring,       setRestoring]       = useState(false);
   const [legalDoc,        setLegalDoc]        = useState<LegalDocKind | null>(null);
+  const [walletOpen,      setWalletOpen]      = useState(false);
+
+  // ── gold coins ──
+  // Primitives only, then derived here rather than in the JSX, so the two rows
+  // and the modal all read the same daily state.
+  const goldCoins       = useGameStore(s => s.goldCoins);
+  const adsWatchedToday = useGameStore(s => s.adsWatchedToday);
+  const adDayStamp      = useGameStore(s => s.adDayStamp);
+  const lastFreeClaimAt = useGameStore(s => s.lastFreeClaimAt);
+  const adState  = { adsWatchedToday, adDayStamp, lastFreeClaimAt };
+  const adsLeft  = adsRemaining(adState, Date.now());
+  const freeReady = canClaimFree(adState, Date.now());
 
   // ── handlers ──
 
@@ -196,6 +213,7 @@ export default function SettingsScreen({ onBack }: Props) {
       // is listed below, matching createLegalTaxSlice's own initial state.
       govTrust: 50, taxBillAmount: 0, taxStreak: 0, totalTaxPaid: 0,
       taxDueAt: Date.now() + 60 * 60 * 1000,
+      taxArrears: 0, lastTaxGarnishAt: Date.now(),
       auditActive: false, auditEndsAt: 0, suspicionPoints: 0,
       authorityInvestigationEndsAt: 0,
       nextAuthorityInvestigationAt: Date.now() + 60 * 60 * 1000,
@@ -219,9 +237,18 @@ export default function SettingsScreen({ onBack }: Props) {
     if (v) haptics.success(); // one confirmation pulse when turning ON
   }, [setHapticsEnabled]);
 
-  const handleSignOut = useCallback(async () => {
+  /**
+   * Signing out wipes this device, so it goes through a final cloud save.
+   *
+   * `signOut()` resolves false when that save failed and it therefore did
+   * NOTHING — no wipe, no sign-out. That case gets its own dialog naming the
+   * real last-synced time, because "sign out anyway" is a decision only the
+   * player can make and they cannot make it without that number.
+   */
+  const handleSignOut = useCallback(async (force = false) => {
     haptics.tap();
-    await signOut();
+    const ok = await signOut(force ? { force: true } : undefined);
+    if (!ok) setSignOutUnsafe(true);
   }, [signOut]);
 
   // Authenticated delete: called after the user confirms the second dialog.
@@ -345,7 +372,7 @@ export default function SettingsScreen({ onBack }: Props) {
         {/* ── Profile Header ── */}
         <Panel padding={14} elevation="lg" style={s.profileCard}>
           <View style={s.profileTop}>
-            <Slot3D size={52} material="blue" icon={<Icons.user size={25} color="#FFFFFF" />} />
+            <Slot3D size={52} material="blue" image={require('../../assets/icons/guest-pic.png')} />
             <View style={s.profileInfo}>
               <Value size={17} numberOfLines={1}>
                 {isGuest ? 'Guest Player' : (user?.email ?? 'Unknown Player')}
@@ -425,42 +452,47 @@ export default function SettingsScreen({ onBack }: Props) {
           />
         </SettingsSection>
 
-        {/* ── 3. Account ── */}
-        <SettingsSection title="Account">
+        {/*
+          ── 2b. Gold Coins ──
+          Settings is the SECOND door to the wallet, never the only one. The
+          first is the locked card on the Dashboard, which is where the need
+          actually arises — a currency reachable only through a settings menu is
+          a currency nobody spends. What Settings adds is the ability to top up
+          deliberately, and a place to see the daily state without being sold
+          anything.
+
+          `adProviderName()` is printed on purpose: a build with no ad SDK says
+          so here rather than leaving a permanently dead button as the only
+          evidence. See lib/rewardedAds.ts.
+        */}
+        <SettingsSection title="Gold Coins">
           <SettingsRow
             isFirst
-            label={deleteRowLabel}
-            subtitle={deleteRowSubtitle}
-            labelColor={semantic.danger}
-            icon="warning"
-            iconColor={semantic.danger}
+            label="Your wallet"
+            subtitle="Earn coins and see what they unlock"
+            icon="coins"
+            iconColor={gold.base}
+            rightSlot={{ type: 'value', text: String(goldCoins) }}
+            onPress={() => { haptics.tap(); setWalletOpen(true); }}
+          />
+          <SettingsRow
+            label="Free daily coins"
+            subtitle={freeReady ? 'Ready to claim now' : 'Claimed — back tomorrow'}
+            icon="gift"
+            iconColor={freeReady ? semantic.success : T.secondary}
             rightSlot={{ type: 'chevron' }}
-            disabled={deleting}
-            onPress={() => {
-              haptics.tap();
-              if (isGuest) {
-                setEraseDialog(true);
-              } else {
-                setDeleteStep1(true);
-              }
-            }}
+            onPress={() => { haptics.tap(); setWalletOpen(true); }}
+          />
+          <SettingsRow
+            label="Rewarded videos"
+            subtitle={adsAvailable() ? `Provider: ${adProviderName()}` : 'Not available in this build'}
+            icon="tv"
+            iconColor={semantic.info}
+            rightSlot={{ type: 'value', text: `${adsLeft}/${DAILY_AD_CAP}` }}
           />
         </SettingsSection>
 
-        {/* ── Sign Out button (auth users only) ── */}
-        {!isGuest && (
-          <View style={{ marginBottom: space.xl, paddingHorizontal: space.base }}>
-            <Btn3D
-              label="Sign Out"
-              material="red"
-              size="md"
-              fullWidth
-              onPress={() => setSignOutDialog(true)}
-            />
-          </View>
-        )}
-
-        {/* ── 4. Data ── */}
+        {/* ── 3. Data ── */}
         <SettingsSection title="Data">
           <SettingsRow
             isFirst
@@ -496,7 +528,7 @@ export default function SettingsScreen({ onBack }: Props) {
           />
         </SettingsSection>
 
-        {/* ── 5. About ── */}
+        {/* ── 4. About ── */}
         <SettingsSection title="About">
           <SettingsRow
             isFirst
@@ -541,10 +573,9 @@ export default function SettingsScreen({ onBack }: Props) {
           />
         </SettingsSection>
 
-        {/* ── 6. Danger Zone ── */}
+        {/* ── 5. Danger Zone ── */}
         <SettingsSection 
           title="Danger Zone" 
-          style={{ marginBottom: space.xxl }}
           cardStyle={{ 
             backgroundColor: semantic.negative + '18', 
             borderColor: semantic.negative + '50',
@@ -564,8 +595,46 @@ export default function SettingsScreen({ onBack }: Props) {
           />
         </SettingsSection>
 
+        {/* ── 6. Account ── */}
+        <SettingsSection title="Account">
+          <SettingsRow
+            isFirst
+            label={deleteRowLabel}
+            subtitle={deleteRowSubtitle}
+            labelColor={semantic.danger}
+            icon="warning"
+            iconColor={semantic.danger}
+            rightSlot={{ type: 'chevron' }}
+            disabled={deleting}
+            onPress={() => {
+              haptics.tap();
+              if (isGuest) {
+                setEraseDialog(true);
+              } else {
+                setDeleteStep1(true);
+              }
+            }}
+          />
+        </SettingsSection>
+
+        {/* ── Sign Out button (auth users only) ── */}
+        {!isGuest && (
+          <View style={{ marginBottom: space.base, paddingHorizontal: space.base }}>
+            <Btn3D
+              label="Sign Out"
+              material="red"
+              size="md"
+              fullWidth
+              onPress={() => setSignOutDialog(true)}
+            />
+          </View>
+        )}
+
         <View style={{ height: space.xxl }} />
       </ScrollView>
+
+      {/* ── Gold Coins wallet ── */}
+      <GoldCoinsModal visible={walletOpen} onClose={() => setWalletOpen(false)} />
 
       {/* ── Reset Progress dialog ── */}
       <ConfirmDialog
@@ -578,15 +647,35 @@ export default function SettingsScreen({ onBack }: Props) {
         onCancel={() => setResetDialog(false)}
       />
 
-      {/* ── Sign Out dialog ── */}
+      {/* ── Sign Out dialog ──
+          ⚠️ The description no longer ASSERTS the cloud save exists. It said
+          "Your progress is saved to the cloud" unconditionally, while sign-out
+          wipes the device — so on a failed sync that sentence was the app
+          reassuring a player as it deleted their only copy. It states what it
+          is about to do instead, and the sync line under it prints the real
+          last-synced time. */}
       <ConfirmDialog
         visible={signOutDialog}
         variant="warning"
         title="Sign Out?"
-        description="Your progress is saved to the cloud. You can sign back in anytime."
-        confirmLabel="Sign Out"
+        description={`This device will be cleared and your empire reloaded from the cloud next time you sign in. Last cloud save: ${formatLastSynced(lastSaved).toLowerCase()}. We will upload once more before signing out.`}
+        confirmLabel="Save & Sign Out"
         onConfirm={() => { setSignOutDialog(false); handleSignOut(); }}
         onCancel={() => setSignOutDialog(false)}
+      />
+
+      {/* ── Sign Out blocked: the final upload failed ──
+          Nothing has been wiped at this point. This is the only place in the
+          app that offers a knowingly lossy action, so it names the loss. */}
+      <ConfirmDialog
+        visible={signOutUnsafe}
+        variant="danger"
+        title="Could not save to the cloud"
+        description={`Nothing has been signed out and nothing was deleted. Last successful cloud save: ${formatLastSynced(lastSaved).toLowerCase()}. Signing out now clears this device, so everything since then would be gone. Check your connection and try again.`}
+        confirmLabel="Sign Out Anyway"
+        cancelLabel="Stay Signed In"
+        onConfirm={() => { setSignOutUnsafe(false); handleSignOut(true); }}
+        onCancel={() => setSignOutUnsafe(false)}
       />
 
       {/* ── Delete Account — step 1: initial warning ── */}

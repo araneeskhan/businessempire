@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, type ViewStyle } from 'react-native';
-import { Panel, Slot3D, Btn3D, IconBtn3D, Value, Caption, T3D } from '../ui3d';
+import { Panel, Slot3D, Btn3D, IconBtn3D, Icon3D, Value, Caption, T3D } from '../ui3d';
 import { Icons, type IconName } from '../../theme/icons';
 import { useScreenNow } from '../../context/ClockContext';
 import { fmtTime } from '../../theme/tokens';
@@ -54,7 +54,7 @@ export function InlineBanner({
 
         {onDismiss && (
           <IconBtn3D
-            icon={<T3D variant="buttonSm" size={12}>✕</T3D>}
+            icon={<Icon3D name="close" size={11} material="slate" />}
             material="slate"
             size={26}
             depth={3}

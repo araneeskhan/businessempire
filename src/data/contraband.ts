@@ -5,6 +5,7 @@ export interface ContrabandDef {
   id: string;
   name: string;
   emoji: string;
+  image?: any;
   category: ContrabandCategory;
   description: string;
   unit: string;           // "crates", "barrels", etc.
@@ -17,11 +18,22 @@ export interface ContrabandDef {
   color: string;
 }
 
+export const CONTRABAND_IMAGES: Record<string, any> = {
+  cigarettes:  require('../../assets/images/contraband/contra_cigarettes.jpeg'),
+  alcohol:     require('../../assets/images/contraband/contra_alcohol.jpeg'),
+  fuel:        require('../../assets/images/contraband/contra_fuel.jpeg'),
+  counterfeit: require('../../assets/images/contraband/contra_counterfeit.jpeg'),
+  pharma:      require('../../assets/images/contraband/contra_pharma.jpeg'),
+  weapons:     require('../../assets/images/contraband/contra_weapons.jpeg'),
+  narcotics:   require('../../assets/images/contraband/contra_narcotics.jpeg'),
+};
+
 export const CONTRABAND_CATALOG: ContrabandDef[] = [
   {
     id: 'cigarettes',
     name: 'Cigarette Crates',
     emoji: '🚬',
+    image: CONTRABAND_IMAGES.cigarettes,
     category: 'smokes',
     description: 'Untaxed smokes smuggled across borders. Low risk, steady demand.',
     unit: 'crates',
@@ -37,6 +49,7 @@ export const CONTRABAND_CATALOG: ContrabandDef[] = [
     id: 'alcohol',
     name: 'Black Label Spirits',
     emoji: '🥃',
+    image: CONTRABAND_IMAGES.alcohol,
     category: 'alcohol',
     description: 'Premium liquor bypassing import duties. Popular with clubs.',
     unit: 'cases',
@@ -52,6 +65,7 @@ export const CONTRABAND_CATALOG: ContrabandDef[] = [
     id: 'fuel',
     name: 'Stolen Fuel',
     emoji: '⛽',
+    image: CONTRABAND_IMAGES.fuel,
     category: 'fuel',
     description: 'Siphoned industrial fuel. High demand from factories and transport.',
     unit: 'barrels',
@@ -67,6 +81,7 @@ export const CONTRABAND_CATALOG: ContrabandDef[] = [
     id: 'counterfeit',
     name: 'Counterfeit Cash',
     emoji: '💵',
+    image: CONTRABAND_IMAGES.counterfeit,
     category: 'counterfeit',
     description: 'Near-perfect fakes. Risky to move but the margins are obscene.',
     unit: 'bundles',
@@ -82,6 +97,7 @@ export const CONTRABAND_CATALOG: ContrabandDef[] = [
     id: 'pharma',
     name: 'Black Market Meds',
     emoji: '💊',
+    image: CONTRABAND_IMAGES.pharma,
     category: 'pharma',
     description: 'Unregulated pharmaceuticals. Hospitals and dealers both buy.',
     unit: 'units',
@@ -97,6 +113,7 @@ export const CONTRABAND_CATALOG: ContrabandDef[] = [
     id: 'weapons',
     name: 'Weapons Cache',
     emoji: '🔫',
+    image: CONTRABAND_IMAGES.weapons,
     category: 'weapons',
     description: 'Military-grade hardware. Extremely dangerous, extremely profitable.',
     unit: 'caches',
@@ -112,6 +129,7 @@ export const CONTRABAND_CATALOG: ContrabandDef[] = [
     id: 'narcotics',
     name: 'Narcotics Shipment',
     emoji: '💎',
+    image: CONTRABAND_IMAGES.narcotics,
     category: 'narcotics',
     description: 'Premium product. One shipment can change your life — or end it.',
     unit: 'shipments',

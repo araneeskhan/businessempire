@@ -17,6 +17,7 @@ import { T3D } from './T3D';
 import { press as PRESS, type Material, type MaterialName } from '../../theme/skin';
 import { useSkinTheme } from '../../theme/skinTheme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { ToastPortal } from '../ui/Toast';
 
 /** Exit animation duration; the mount gate waits this out before unmounting. */
 const EXIT_MS = 140;
@@ -142,6 +143,11 @@ export function Modal3D({
             {!!footer && <View style={s.footer}>{footer}</View>}
           </Panel>
         </Animated.View>
+
+        {/* A toast fired from inside a dialog has to appear in the DIALOG's
+            native window — the root layer is in the window underneath and can
+            never paint above it. See the native-window rule in ui/Toast.tsx. */}
+        <ToastPortal />
       </View>
     </Modal>
   );

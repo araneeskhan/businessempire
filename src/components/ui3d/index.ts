@@ -45,6 +45,15 @@ export type { Badge3DProps } from './Badge3D';
 export { Icon3D, GLYPHS } from './Icon3D';
 export type { Icon3DProps, GlyphName } from './Icon3D';
 
+export { HeroPortrait, PORTRAITS } from './HeroPortrait';
+export type { HeroPortraitProps, PortraitName, PortraitFlourish } from './HeroPortrait';
+export { AvatarEmblem, EMBLEMS } from './AvatarEmblem';
+export type { AvatarEmblemProps, EmblemName } from './AvatarEmblem';
+export { TroopPortrait, TROOP_BUSTS } from './TroopPortrait';
+export type { TroopPortraitProps, TroopBustName, TroopFlourish } from './TroopPortrait';
+export { FleetVehicleArt, FLEET_SVGS } from './FleetVehicleArt';
+export type { FleetVehicleArtProps } from './FleetVehicleArt';
+
 export { Modal3D } from './Modal3D';
 export type { Modal3DProps } from './Modal3D';
 
@@ -63,5 +72,6 @@ export { SurfaceProvider, useSurface, useTone, useInk } from './SurfaceContext';
 export {
   skin, materials, canvas, depth, strokeWidth, round, controlHeight,
   type3d, ink, inkOnDark, inkOnLight, inkFor, cast, press, glowOf, resolveMaterial, materialForColor,
+  glyphOn, INK_MATERIAL,
 } from '../../theme/skin';
 export type { Material, MaterialName, Tone, InkRole } from '../../theme/skin';

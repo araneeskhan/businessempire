@@ -1,5 +1,7 @@
+import { getPlayerLevel, xpLevelPct, xpToNextLevel, xpIntoLevel, xpLevelSpan } from '../data/properties';
 import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, Pressable, Modal, type ViewStyle } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   useGameStore, ACHIEVEMENT_DEFS, STOCK_CATALOG, LOAN_TIERS,
@@ -9,14 +11,14 @@ import { pushSave } from '../hooks/useCloudSync';
 import { PrestigeModal } from './PrestigeModal';
 import { DailyBonusModal } from './DailyBonusModal';
 import { GuestUpgradeModal } from './GuestUpgradeModal';
-import { ConfirmDialog, useToast } from './ui';
+import { ConfirmDialog, useToast, ToastPortal } from './ui';
 import {
   CanvasBackdrop, Header3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D,
-  Icon3D, T3D, Value, ValueSm, Caption, Label, Input3D,
+  Icon3D, AvatarEmblem, T3D, Value, ValueSm, Caption, Label, Input3D, SurfaceProvider,
   inkOnDark, materialForColor, resolveMaterial, useInk,
   type MaterialName, type InkRole, type GlyphName,
 } from './ui3d';
-import { useSkinTheme } from '../theme/skinTheme';
+import { useSkinTheme, useSkinThemeName } from '../theme/skinTheme';
 import { haptics } from '../theme/haptics';
 import { Icons, type IconName } from '../theme/icons';
 import { fmt, fmtIPS, fmtMult } from '../theme/tokens';
@@ -87,83 +89,112 @@ function fmtPlayTime(ms: number): string {
 // ─────────────────────────────────────────────────────────────────────────────
 export function AvatarCircle({ avatarId, size = 72 }: { avatarId: string; size?: number }) {
   const av = getAvatar(avatarId);
-  return (
-    <Surface3D
-      material={av.material}
-      radius={size / 2}
-      depth={3}
-      stroke={2}
-      grow={false}
-      contentStyle={[avc.content, { width: size, height: size }]}
-    >
-      {/* `paper` — light, so the glyph reads against whichever saturated
-          material the identity wears. Painting it in the disc's OWN material
-          would make it vanish into the face it sits on. */}
-      <Icon3D name={av.glyph as GlyphName} size={Math.round(size * 0.46)} material="paper" />
-    </Surface3D>
-  );
+  // AvatarEmblem draws its own frame/well/gloss sandwich — it IS the surface,
+  // same rule as HeroPortrait. Wrapping it in another Surface3D would double
+  // the extrusion.
+  return <AvatarEmblem avatar={av.id} size={size} material={av.material} />;
 }
 
-const avc = StyleSheet.create({
-  content: { alignItems: 'center', justifyContent: 'center' },
-});
+// ─────────────────────────────────────────────────────────────────────────────
+// AVATAR PICKER & DOSSIER
+// ─────────────────────────────────────────────────────────────────────────────
+const IDENTITY_PERKS: Record<string, string> = {
+  don:       'Respect & Syndicate Authority',
+  wolf:      'Street Agility & Rapid Execution',
+  mogul:     'Dealmaker Instinct & Capital Leverage',
+  phantom:   'Ghost Protocol & Shadow Infiltration',
+  fixer:     'Underworld Contacts & Clean Operations',
+  commander: 'Tactical Command & Iron Discipline',
+};
 
-// ─────────────────────────────────────────────────────────────────────────────
-// AVATAR PICKER
-// ─────────────────────────────────────────────────────────────────────────────
 function AvatarPicker({ selected, onSelect }: { selected: string; onSelect: (id: string) => void }) {
   const current = getAvatar(selected);
+  const currentMat = resolveMaterial(current.material);
+  const currentPerk = IDENTITY_PERKS[current.id] ?? 'High Society Influence';
+
   return (
     <View style={s.pickerWrap}>
-      <Label>Choose your identity</Label>
+      <View style={s.pickerHeaderRow}>
+        <View style={s.pickerHeaderLeft}>
+          <Icon3D name="user" size={13} material="gold" flat />
+          <Label size={11}>Choose Character Identity</Label>
+        </View>
+        <View style={s.pickerCountPill}>
+          <Caption size={10} ink="primary">{AVATAR_DEFS.length} Archetypes</Caption>
+        </View>
+      </View>
+
+      {/* 3x2 Symmetrical Grid */}
       <View style={s.pickerGrid}>
         {AVATAR_DEFS.map(av => {
           const active = selected === av.id;
+          const avMat = resolveMaterial(av.material);
           return (
             <Pressable
               key={av.id}
-              onPress={() => onSelect(av.id)}
-              style={s.pickerCell}
+              onPress={() => {
+                haptics.tap();
+                onSelect(av.id);
+              }}
+              style={[
+                s.pickerCard,
+                active
+                  ? [s.pickerCardActive, { borderColor: avMat.rim, backgroundColor: avMat.face[1] + '26', borderBottomColor: avMat.stroke }]
+                  : s.pickerCardInactive
+              ]}
               accessibilityRole="button"
               accessibilityLabel={`${av.label} — ${av.title}`}
               accessibilityState={{ selected: active }}
             >
-              {/*
-                Unpicked slots were `dim`, which skin.ts defines as "locked /
-                unaffordable" — so five of the six identities read as things
-                the player had not earned yet, when all six are free and always
-                have been. `slate` is the neutral the tab bars use for exactly
-                this job: plainly pressable, plainly not the current choice.
-                Selection is then carried by saturation + the ring, the same
-                way it is everywhere else in the app.
-              */}
-              <Slot3D
-                size={54}
-                material={active ? av.material : 'slate'}
-                selected={active}
-                icon={<Icon3D name={av.glyph as GlyphName} size={26} material="paper" />}
-              />
-              <ValueSm size={10} align="center" ink={active ? 'primary' : 'muted'} numberOfLines={1}>
-                {av.label}
-              </ValueSm>
+              {/* Active Badge indicator */}
+              {active && (
+                <View style={[s.pickerActivePill, { backgroundColor: avMat.face[0], borderColor: avMat.stroke }]}>
+                  <T3D variant="label" size={7} stroke={0}>ACTIVE</T3D>
+                </View>
+              )}
+
+              {/* Medallion Portrait */}
+              <View style={s.pickerSlot}>
+                <AvatarEmblem avatar={av.id} size={50} material={active ? av.material : 'slate'} />
+              </View>
+
+              {/* Archetype Label & Role */}
+              <View style={s.pickerTextCol}>
+                <ValueSm size={11} align="center" ink={active ? 'primary' : 'muted'} numberOfLines={1}>
+                  {av.label}
+                </ValueSm>
+                <Caption size={9} align="center" ink={active ? 'soft' : 'muted'} numberOfLines={1}>
+                  {av.title.split(' ')[0]}
+                </Caption>
+              </View>
             </Pressable>
           );
         })}
       </View>
 
-      {/*
-        `title` and `flavor` have been authored for all six identities since the
-        catalogue was written and were rendered nowhere — the picker showed six
-        names and no reason to prefer any of them. One shared line under the
-        grid costs no cell width and gives the choice its content back.
-      */}
-      <Well contentStyle={s.flavorWell}>
-        <Icon3D name={current.glyph as GlyphName} size={20} material={current.material} flat />
-        <View style={s.shrink}>
-          <ValueSm size={12}>{current.title}</ValueSm>
-          <Caption size={11}>{current.flavor}</Caption>
+      {/* High-Tech Syndicate Dossier Card */}
+      <Surface3D material={current.material} radius={16} depth={3} stroke={2} contentStyle={s.dossierBody}>
+        <View style={s.dossierRow}>
+          <AvatarEmblem avatar={current.id} size={48} material={current.material} />
+          <View style={s.shrink}>
+            <View style={s.dossierTitleRow}>
+              <T3D variant="title" size={15} stroke={1.5}>{current.title}</T3D>
+              <View style={s.dossierTag}>
+                <T3D variant="label" size={8} stroke={0}>{current.label.toUpperCase()}</T3D>
+              </View>
+            </View>
+            <Caption size={11} ink="primary" numberOfLines={2} style={s.dossierFlavor}>
+              "{current.flavor}"
+            </Caption>
+            <View style={s.dossierPerkRow}>
+              <Icon3D name="sparkle" size={11} material={current.material} flat />
+              <Caption size={10} ink="primary" style={s.dossierPerkText} numberOfLines={1}>
+                {currentPerk}
+              </Caption>
+            </View>
+          </View>
         </View>
-      </Well>
+      </Surface3D>
     </View>
   );
 }
@@ -210,6 +241,52 @@ function Chip({ label, glyph, material }: { label: string; glyph?: GlyphName; ma
       <T3D variant="label" size={9} stroke={0}>{label}</T3D>
     </Surface3D>
   );
+}
+
+function trophyTierFor(reward: number, isDark = false): { material: MaterialName; border: string; bg: string; bottomBorder: string; tierLabel: string } {
+  if (reward >= 1_000_000_000) {
+    return {
+      material: 'purple',
+      border: isDark ? 'rgba(168, 85, 247, 0.38)' : '#D8B4FE',
+      bg: isDark ? 'rgba(168, 85, 247, 0.16)' : '#FAF5FF',
+      bottomBorder: isDark ? '#7E22CE' : '#A855F7',
+      tierLabel: 'MYTHIC',
+    };
+  }
+  if (reward >= 10_000_000) {
+    return {
+      material: 'teal',
+      border: isDark ? 'rgba(20, 184, 166, 0.38)' : '#99F6E4',
+      bg: isDark ? 'rgba(20, 184, 166, 0.16)' : '#F0FDFA',
+      bottomBorder: isDark ? '#0F766E' : '#14B8A6',
+      tierLabel: 'LEGEND',
+    };
+  }
+  if (reward >= 25_000) {
+    return {
+      material: 'gold',
+      border: isDark ? 'rgba(234, 179, 8, 0.38)' : '#FDE047',
+      bg: isDark ? 'rgba(234, 179, 8, 0.16)' : '#FEFCE8',
+      bottomBorder: isDark ? '#A16207' : '#EAB308',
+      tierLabel: 'GOLD',
+    };
+  }
+  if (reward >= 2_000) {
+    return {
+      material: 'steel',
+      border: isDark ? 'rgba(255, 255, 255, 0.18)' : '#CBD5E1',
+      bg: isDark ? 'rgba(255, 255, 255, 0.07)' : '#F8FAFC',
+      bottomBorder: isDark ? '#334155' : '#94A3B8',
+      tierLabel: 'SILVER',
+    };
+  }
+  return {
+    material: 'orange',
+    border: isDark ? 'rgba(249, 115, 22, 0.38)' : '#FED7AA',
+    bg: isDark ? 'rgba(249, 115, 22, 0.16)' : '#FFF7ED',
+    bottomBorder: isDark ? '#C2410C' : '#F97316',
+    tierLabel: 'BRONZE',
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -285,9 +362,9 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
   const dailyReady       = isDailyReady();
   const nw               = netWorth();
   const totalDebt        = loans.reduce((sum, l) => sum + l.totalDue, 0);
-  const level            = Math.floor(xp / 500) + 1;
-  const xpPct            = (xp % 500) / 500;
-  const xpToNext         = 500 - (xp % 500);
+  const level            = getPlayerLevel(xp);
+  const xpPct            = xpLevelPct(xp);
+  const xpToNext         = xpToNextLevel(xp);
   const nextPrestigeMult = prestigeMultiplier * 2;
 
   const currentTitle = [...TITLES].reverse().find(t => level >= t.minLevel) ?? TITLES[0];
@@ -321,7 +398,8 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
   const shownEmpireName = empireName(empireNamee);
   const playerName      = accountName(user);
 
-  const av = getAvatar(avatarId);
+  const av    = getAvatar(avatarId);
+  const avMat = resolveMaterial(av.material);
 
   const openEdit = () => {
     setDraftName(empireNamee);
@@ -404,6 +482,7 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
       // with low trust / high suspicion) left a "new" account still flagged.
       govTrust: 50, taxBillAmount: 0, taxStreak: 0, totalTaxPaid: 0,
       taxDueAt: Date.now() + 60 * 60 * 1000,
+      taxArrears: 0, lastTaxGarnishAt: Date.now(),
       auditActive: false, auditEndsAt: 0, suspicionPoints: 0,
       authorityInvestigationEndsAt: 0,
       nextAuthorityInvestigationAt: Date.now() + 60 * 60 * 1000,
@@ -425,6 +504,9 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
   return (
     <>
       <Modal visible={visible} animationType="slide" statusBarTranslucent onRequestClose={onClose}>
+        {/* "Save to Cloud" lives in this sheet; without a portal its result
+            toast lands in the window underneath. See ui/Toast.tsx. */}
+        <ToastPortal />
         <View style={[s.root, { backgroundColor: canvas.gradient[1] }]}>
           <CanvasBackdrop canvas={canvas} />
 
@@ -434,7 +516,7 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
               eyebrow="Your Empire"
               actions={
                 <IconBtn3D
-                  icon={<T3D variant="button" size={16}>✕</T3D>}
+                  icon={<Icon3D name="close" size={15} material="steel" />}
                   material="steel"
                   size={40}
                   shape="squircle"
@@ -447,49 +529,100 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.content}>
 
               {/* ══ ID CARD ═══════════════════════════════════════════════════ */}
-              <Panel padding={16} elevation="lg">
-                <View style={s.idTop}>
-                  {/* No accessibilityRole: the "+" badge below is an IconBtn3D,
-                      which always renders a real <button> on RN-Web, and a
-                      <button> cannot nest another. Same rule as PropertyCard. */}
-                  <Pressable onPress={openEdit} accessibilityLabel="Edit profile">
-                    <AvatarCircle avatarId={avatarId} size={72} />
-                    <View style={s.editBadge}>
-                      <IconBtn3D
-                        icon={<Icons.plus size={11} color="#FFFFFF" />}
-                        material="green"
-                        size={24}
-                        depth={2}
-                        accessibilityLabel="Edit"
-                        onPress={openEdit}
-                      />
+              {/*
+                A player card, not a stat row with a picture beside it. The
+                banner takes the AVATAR'S OWN material, so choosing an identity
+                re-skins the card instead of only swapping a 72px disc — which
+                is the whole reason the picker has six of them. `flush` because
+                the banner has to run edge-to-edge; Panel's face already clips
+                to the radius, which is what lets the avatar hang over the seam.
+              */}
+              <Panel flush elevation="lg">
+                <View style={[s.idBanner, { borderBottomColor: avMat.stroke }]}>
+                  <LinearGradient
+                    colors={avMat.face}
+                    start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                  <LinearGradient
+                    colors={[`rgba(255,255,255,${avMat.gloss})`, 'rgba(255,255,255,0)']}
+                    start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
+                    style={[StyleSheet.absoluteFill, { bottom: '45%' }]}
+                    pointerEvents="none"
+                  />
+                  <View pointerEvents="none" style={[s.bannerRim, { borderTopColor: avMat.rim }]} />
+                  {/* The band is its own material, so its label has to ink
+                      against the band and not against the panel below it. */}
+                  <SurfaceProvider material={avMat}>
+                    <View style={s.bannerRow}>
+                      {/* `paper` is a near-white glyph — correct on a purple or
+                          blue band, invisible on the gold one. T3D already
+                          flips its ink off the surface; the icon has to make
+                          the same flip by hand. */}
+                      <Icon3D name="crown" size={13} material={avMat.tone === 'light' ? 'steel' : 'paper'} flat />
+                      <T3D variant="label" size={10} stroke={0} numberOfLines={1}>
+                        {currentTitle.title}
+                      </T3D>
                     </View>
-                  </Pressable>
+                  </SurfaceProvider>
+                </View>
 
-                  <View style={s.idInfo}>
-                    <Value size={18} numberOfLines={1}>{shownEmpireName}</Value>
-                    {/* Account identity, shown under the empire name whenever
-                        it adds information. `!!` is load-bearing on any string
-                        guard here: React renders '' as a real TEXT NODE, which
-                        inside a <View> is the "text node cannot be a child of
-                        a <View>" error. `false` renders nothing; '' does not. */}
-                    {!!playerName && playerName !== shownEmpireName && (
-                      <Caption size={12} numberOfLines={1}>{playerName}</Caption>
-                    )}
-                    {!!playerBio && <Caption size={12} numberOfLines={2}>{playerBio}</Caption>}
+                <View style={s.idBody}>
+                  <View style={s.idTop}>
+                    {/* No accessibilityRole: the "+" badge below is an IconBtn3D,
+                        which always renders a real <button> on RN-Web, and a
+                        <button> cannot nest another. Same rule as PropertyCard. */}
+                    <Pressable onPress={openEdit} accessibilityLabel="Edit profile" style={s.avatarWrap}>
+                      <AvatarCircle avatarId={avatarId} size={84} />
+                      {/* Level rides ON the portrait, the way every character
+                          screen this was modelled on does it — it was a 9px
+                          label buried in the XP row, which is the one number a
+                          player quotes about themselves. */}
+                      <View style={s.lvBadge}>
+                        <Surface3D material="gold" radius={10} depth={2} stroke={2} grow={false}
+                          contentStyle={s.lvBadgeBody}>
+                          <T3D variant="badge" size={10} stroke={0}>LV {level}</T3D>
+                        </Surface3D>
+                      </View>
+                      <View style={s.editBadge}>
+                        <IconBtn3D
+                          icon={<Icons.plus size={11} color="#FFFFFF" />}
+                          material="green"
+                          size={24}
+                          depth={2}
+                          accessibilityLabel="Edit"
+                          onPress={openEdit}
+                        />
+                      </View>
+                    </Pressable>
 
-                    <View style={s.badgeRow}>
-                      <Chip label={av.label} glyph={av.glyph as GlyphName} material={av.material} />
-                      <Chip label={currentTitle.title} glyph="crown" material="gold" />
+                    <View style={s.idInfo}>
+                      <Value size={18} numberOfLines={1}>{shownEmpireName}</Value>
+                      {/* Account identity, shown under the empire name whenever
+                          it adds information. `!!` is load-bearing on any string
+                          guard here: React renders '' as a real TEXT NODE, which
+                          inside a <View> is the "text node cannot be a child of
+                          a <View>" error. `false` renders nothing; '' does not. */}
+                      {!!playerName && playerName !== shownEmpireName && (
+                        <Caption size={12} numberOfLines={1}>{playerName}</Caption>
+                      )}
+                      {!!playerBio && <Caption size={12} numberOfLines={2}>{playerBio}</Caption>}
+
+                      <View style={s.badgeRow}>
+                        <Chip label={av.label} glyph={av.glyph as GlyphName} material={av.material} />
+                        {prestigeCount > 0 && (
+                          <Chip label={`Prestige ${prestigeCount}`} glyph="sparkle" material="purple" />
+                        )}
+                      </View>
                     </View>
                   </View>
-                </View>
 
-                <View style={s.xpLabels}>
-                  <Label size={9}>LV {level} · XP {xp % 500}</Label>
-                  <Label size={9}>{xpToNext} to Lv {level + 1}</Label>
+                  <View style={s.xpLabels}>
+                    <Label size={9}>XP {xp % 500}</Label>
+                    <Label size={9}>{xpToNext} to Lv {level + 1}</Label>
+                  </View>
+                  <Bar3D value={xpPct} material="gold" height={18} label={`${xpIntoLevel(xp)} / ${xpLevelSpan(level)}`} />
                 </View>
-                <Bar3D value={xpPct} material="gold" height={18} label={`${xp % 500} / 500`} />
               </Panel>
 
               {/* ══ QUICK ACTIONS ═════════════════════════════════════════════ */}
@@ -541,39 +674,78 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
 
               {/* ══ EDIT IDENTITY ═════════════════════════════════════════════ */}
               {editingProfile && (
-                <Panel title="Edit Identity" titleIcon={<Icons.user size={18} color="#FFFFFF" />} padding={14}>
-                  <Label>Empire Name</Label>
-                  <Well contentStyle={s.inputWell} style={s.inputSpacing}>
-                    <WellIcon icon="crown" />
-                    <Input3D
-                      style={s.input}
-                      value={draftName}
-                      onChangeText={setDraftName}
-                      placeholder="Your empire's name"
-                      maxLength={24}
-                    />
-                  </Well>
+                <Panel
+                  title="Syndicate Identity"
+                  titleIcon={<Icon3D name="crown" size={18} material="gold" />}
+                  titleRight={<Caption size={11} ink="soft">Profile Customizer</Caption>}
+                  padding={16}
+                  style={s.editPanelGlow}
+                >
+                  {/* Empire Name Field */}
+                  <View style={s.fieldGroup}>
+                    <View style={s.fieldLabelRow}>
+                      <View style={s.fieldLabelLeft}>
+                        <Icon3D name="crown" size={12} material="gold" flat />
+                        <Label size={11}>Empire Designation</Label>
+                      </View>
+                      <Caption size={10} ink="muted">{draftName.length}/24</Caption>
+                    </View>
+                    <Well contentStyle={s.inputWell} style={s.inputSpacing}>
+                      <Slot3D size={28} material="gold" icon={<Icon3D name="crown" size={14} material="gold" />} />
+                      <Input3D
+                        style={s.input}
+                        value={draftName}
+                        onChangeText={setDraftName}
+                        placeholder="Name your criminal empire…"
+                        maxLength={24}
+                      />
+                    </Well>
+                  </View>
 
-                  <Label>Bio</Label>
-                  <Well contentStyle={[s.inputWell, s.inputWellTall]} style={s.inputSpacing}>
-                    <WellIcon icon="user" style={s.inputIconTop} />
-                    <Input3D
-                      style={[s.input, s.inputMultiline]}
-                      value={draftBio}
-                      onChangeText={setDraftBio}
-                      placeholder="Tell the streets who you are…"
-                      multiline
-                      maxLength={80}
-                    />
-                  </Well>
+                  {/* Bio Field */}
+                  <View style={s.fieldGroup}>
+                    <View style={s.fieldLabelRow}>
+                      <View style={s.fieldLabelLeft}>
+                        <Icon3D name="portfolio" size={12} material="blue" flat />
+                        <Label size={11}>Underworld Creed / Bio</Label>
+                      </View>
+                      <Caption size={10} ink="muted">{draftBio.length}/80</Caption>
+                    </View>
+                    <Well contentStyle={[s.inputWell, s.inputWellTall]} style={s.inputSpacing}>
+                      <Slot3D size={28} material="blue" icon={<Icon3D name="user" size={14} material="blue" />} style={s.inputIconTop} />
+                      <Input3D
+                        style={[s.input, s.inputMultiline]}
+                        value={draftBio}
+                        onChangeText={setDraftBio}
+                        placeholder="Tell the streets who you are…"
+                        multiline
+                        maxLength={80}
+                      />
+                    </Well>
+                  </View>
 
+                  {/* 3x2 Character Identity Selector & Dossier */}
                   <AvatarPicker selected={draftAvatar} onSelect={setDraftAvatar} />
 
+                  {/* Action Buttons */}
                   <View style={s.editActions}>
-                    <Btn3D label="Cancel" material="slate" size="md" style={s.flex1}
-                      onPress={() => setEditingProfile(false)} />
-                    <Btn3D label="Save Identity" material="green" size="md" style={s.flex2}
-                      haptic="success" onPress={saveEdit} />
+                    <Btn3D
+                      label="Cancel"
+                      material="slate"
+                      size="md"
+                      style={s.flex1}
+                      icon={<Icon3D name="close" size={14} material="slate" />}
+                      onPress={() => setEditingProfile(false)}
+                    />
+                    <Btn3D
+                      label="Save Identity"
+                      material="green"
+                      size="md"
+                      style={s.flex2}
+                      haptic="success"
+                      icon={<Icons.success size={16} color="#FFFFFF" />}
+                      onPress={saveEdit}
+                    />
                   </View>
                 </Panel>
               )}
@@ -655,7 +827,9 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
                     <Value size={15} ink={dailyReady ? 'money' : 'primary'}>
                       {dailyReady ? 'Daily Bonus Ready' : 'Daily Bonus'}
                     </Value>
-                    <Caption size={12}>{dailyStreak}-day streak · log in daily for rewards</Caption>
+                    {/* `ink="primary"` on a `steel` face — same 1.6:1 defect
+                        EmpireScreen's SectorCard documents at length. */}
+                    <Caption size={12} ink="primary">{dailyStreak}-day streak · log in daily for rewards</Caption>
                   </View>
                   {dailyReady && <Chip label="Claim" material="gold" />}
                 </View>
@@ -670,7 +844,7 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
                     icon={<Icon3D name="crown" size={23} material={canPrestige ? 'gold' : 'dim'} />} />
                   <View style={s.shrink}>
                     <Value size={15}>Prestige Reset</Value>
-                    <Caption size={12} numberOfLines={2}>
+                    <Caption size={12} ink="primary" numberOfLines={2}>
                       {canPrestige
                         ? `Ready — resets for ${fmtMult(nextPrestigeMult)} permanent income`
                         : `Needs ${fmt(1_000_000_000)} lifetime · ${fmt(Math.max(0, 1_000_000_000 - totalEarned.toNumber()))} away`}
@@ -691,25 +865,6 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
                 )}
               </Btn3D>
 
-              {/* ══ SETTINGS & DATA ═══════════════════════════════════════════ */}
-              <T3D variant="heading" size={15} style={s.sectionHead}>Settings & Data</T3D>
-              <View style={s.rowGap}>
-                {/* Was a "Coming soon" toast — a dead button sitting next to
-                    two live ones, even though SettingsScreen has existed and
-                    shipped all along (reachable from the Dashboard gear). */}
-                <Btn3D label="Settings" material="blue" size="sm" style={s.flex1}
-                  onPress={() => onOpenSettings?.()} />
-                {user ? (
-                  <Btn3D label="Log Out" material="slate" size="sm" style={s.flex1}
-                    onPress={() => setSignOutDialog(true)} />
-                ) : (
-                  <Btn3D label="Save Progress" material="green" size="sm" style={s.flex1}
-                    onPress={() => setUpgradeOpen(true)} />
-                )}
-                <Btn3D label="Reset" material="red" size="sm" style={s.flex1}
-                  haptic="heavy" onPress={() => setConfirmResetOpen(true)} />
-              </View>
-
               {/* ══ WEALTH MILESTONES ═════════════════════════════════════════ */}
               <Panel flush title="Wealth Milestones" titleIcon={<Icon3D name="coins" size={20} material="gold" />}
                 headerTone="gold" style={s.sectionHead}>
@@ -719,8 +874,13 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
                   return (
                     <Panel.Row key={m.label} first={i === 0}>
                       <View style={s.rowGap}>
-                        <Slot3D size={36} material={reached ? 'gold' : 'dim'}
-                          icon={<Icon3D name="coins" size={19} material={reached ? 'gold' : 'dim'} />} />
+                        {/* An unreached milestone is `slate`, not `dim` — the
+                            row literally prints a progress bar underneath it,
+                            so it is the definition of "in progress", and a
+                            `dim` glyph inside a `dim` slot has almost no tonal
+                            separation from its own container. */}
+                        <Slot3D size={36} material={reached ? 'gold' : 'slate'}
+                          icon={<Icon3D name="coins" size={19} material={reached ? 'gold' : 'slate'} />} />
                         <View style={s.shrink}>
                           <View style={s.rowBetween}>
                             <ValueSm size={14} ink={reached ? 'money' : 'primary'}>{m.label}</ValueSm>
@@ -740,24 +900,64 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
               {unlockedAchs.length > 0 && (
                 <>
                   <View style={s.sectionRow}>
-                    <T3D variant="heading" size={15} containerStyle={s.shrink}>Trophies</T3D>
-                    <Caption size={12}>{unlocked.length}/{ACHIEVEMENT_DEFS.length}</Caption>
+                    <View style={s.trophyHeadTitleRow}>
+                      <Icon3D name="trophy" size={18} material="gold" flat />
+                      <T3D variant="heading" size={15} containerStyle={s.shrink}>Trophies & Milestones</T3D>
+                    </View>
+                    <Chip
+                      label={`${unlocked.length} / ${ACHIEVEMENT_DEFS.length} EARNED`}
+                      material="gold"
+                    />
                   </View>
 
-                  <View style={s.grid}>
-                    {displayAchs.map(def => (
-                      <Well key={def.id} style={s.cellWrap} contentStyle={s.trophyCell}>
-                        <Slot3D size={40} material="gold" icon={<Icon3D name="trophy" size={21} material="gold" />} />
-                        <ValueSm size={11} align="center" numberOfLines={2}>{def.name}</ValueSm>
-                        <ValueSm size={12} ink="money">+{fmt(def.reward)}</ValueSm>
-                      </Well>
-                    ))}
+                  <View style={s.trophyGrid}>
+                    {displayAchs.map(def => {
+                      const isDark = useSkinThemeName() === 'dark';
+                      const tier = trophyTierFor(def.reward, isDark);
+                      return (
+                        <View
+                          key={def.id}
+                          style={[
+                            s.trophyCard3D,
+                            {
+                              backgroundColor: tier.bg,
+                              borderColor: tier.border,
+                              borderBottomColor: tier.bottomBorder,
+                            },
+                          ]}
+                        >
+                          <View style={s.trophySlotWrap}>
+                            <Slot3D
+                              size={42}
+                              material={tier.material}
+                              icon={<Icon3D name={def.glyph as any} size={22} material={tier.material} />}
+                            />
+                            <View style={[s.trophyTierBadge, { backgroundColor: tier.border }]}>
+                              <T3D variant="label" size={6} ink="primary" stroke={0}>
+                                {tier.tierLabel}
+                              </T3D>
+                            </View>
+                          </View>
+                          <ValueSm size={11} align="center" numberOfLines={2} style={s.trophyName}>
+                            {def.name}
+                          </ValueSm>
+                          <View style={s.trophyRewardPill}>
+                            <ValueSm size={10} ink="money" numberOfLines={1} adjustsFontSizeToFit>
+                              {def.reward > 0 ? `+${fmt(def.reward)}` : 'COMPLETED'}
+                            </ValueSm>
+                          </View>
+                        </View>
+                      );
+                    })}
                   </View>
 
                   {unlockedAchs.length > 4 && (
                     <Btn3D
-                      label={showAllAchs ? 'Show Less' : `View All ${unlockedAchs.length}`}
-                      material="slate" size="sm" fullWidth
+                      label={showAllAchs ? '▲ Show Less' : `▼ View All (${unlockedAchs.length} Trophies)`}
+                      material="slate"
+                      size="sm"
+                      fullWidth
+                      style={s.mt4}
                       onPress={() => setShowAllAchs(v => !v)}
                     />
                   )}
@@ -848,6 +1048,22 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
                 })}
               </Panel>
 
+              {/* ══ SETTINGS & DATA ═══════════════════════════════════════════ */}
+              <T3D variant="heading" size={15} style={s.sectionHead}>Settings & Data</T3D>
+              <View style={s.rowGap}>
+                <Btn3D label="Settings" material="blue" size="sm" style={s.flex1}
+                  onPress={() => onOpenSettings?.()} />
+                {user ? (
+                  <Btn3D label="Log Out" material="slate" size="sm" style={s.flex1}
+                    onPress={() => setSignOutDialog(true)} />
+                ) : (
+                  <Btn3D label="Save Progress" material="green" size="sm" style={s.flex1}
+                    onPress={() => setUpgradeOpen(true)} />
+                )}
+                <Btn3D label="Reset" material="red" size="sm" style={s.flex1}
+                  haptic="heavy" onPress={() => setConfirmResetOpen(true)} />
+              </View>
+
               <View style={s.bottomPad} />
             </ScrollView>
           </SafeAreaView>
@@ -894,9 +1110,18 @@ const s = StyleSheet.create({
   alignEnd: { alignItems: 'flex-end', gap: 2 },
 
   // ID card
+  idBanner:  { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderBottomWidth: 2 },
+  bannerRim: { ...StyleSheet.absoluteFillObject, borderTopWidth: 1.5 },
+  bannerRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  idBody:    { paddingHorizontal: 16, paddingBottom: 16 },
   idTop:     { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  idInfo:    { flex: 1, minWidth: 0, gap: 3 },
-  editBadge: { position: 'absolute', bottom: -4, right: -6 },
+  // Hangs the portrait over the banner seam. The 8px of banner it still covers
+  // is what stops the disc reading as a separate row below the band.
+  avatarWrap: { marginTop: -30 },
+  idInfo:    { flex: 1, minWidth: 0, gap: 3, paddingTop: 10 },
+  editBadge: { position: 'absolute', bottom: -2, right: -6 },
+  lvBadge:   { position: 'absolute', bottom: -4, left: -4 },
+  lvBadgeBody: { paddingHorizontal: 7, paddingVertical: 2 },
   badgeRow:  { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   xpLabels:  { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14, marginBottom: 6 },
 
@@ -916,6 +1141,63 @@ const s = StyleSheet.create({
   cell:       { alignItems: 'center', paddingVertical: 11, paddingHorizontal: 5, gap: 3 },
   trophyCell: { alignItems: 'center', paddingVertical: 12, paddingHorizontal: 6, gap: 5, minHeight: 106, justifyContent: 'center' },
 
+  // 3D Trophy Showcase Styles
+  trophyGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 4,
+  },
+  trophyCard3D: {
+    flexBasis: '22%',
+    flexGrow: 1,
+    minWidth: 76,
+    minHeight: 114,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+  },
+  trophySlotWrap: {
+    alignItems: 'center',
+    position: 'relative',
+  },
+  trophyTierBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -6,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 4,
+  },
+  trophyName: {
+    fontSize: 11,
+    lineHeight: 13,
+    fontWeight: '800',
+    paddingHorizontal: 2,
+  },
+  trophyRewardPill: {
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 5,
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.25)',
+  },
+  trophyHeadTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  mt4: {
+    marginTop: 4,
+  },
+
   // Chips
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 3 },
 
@@ -924,10 +1206,32 @@ const s = StyleSheet.create({
   sectionRow:  { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
 
   // Edit form
-  inputSpacing:  { marginTop: 6, marginBottom: 10 },
-  inputWell:     { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
-  inputWellTall: { alignItems: 'flex-start', paddingTop: 12 },
-  inputIconTop:  { marginTop: 3 },
+  editPanelGlow: {
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 215, 113, 0.45)',
+    shadowColor: '#F0A81F',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+  },
+  fieldGroup: {
+    marginBottom: 10,
+  },
+  fieldLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  fieldLabelLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  inputSpacing:  { marginTop: 2, marginBottom: 2 },
+  inputWell:     { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8 },
+  inputWellTall: { alignItems: 'flex-start', paddingTop: 10 },
+  inputIconTop:  { marginTop: 2 },
   // No `color` here on purpose — Input3D resolves it from the surface.
   input: {
     flex: 1,
@@ -935,14 +1239,118 @@ const s = StyleSheet.create({
     fontSize: 14,
     padding: 0,
   },
-  inputMultiline: { height: 58, textAlignVertical: 'top' },
+  inputMultiline: { height: 50, textAlignVertical: 'top' },
   editActions:    { flexDirection: 'row', gap: 10, marginTop: 14 },
 
   // Picker
-  pickerWrap: { gap: 10, marginTop: 4 },
-  pickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  pickerCell: { alignItems: 'center', gap: 5, width: 58 },
-  flavorWell: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  pickerWrap: { gap: 8, marginTop: 6 },
+  pickerHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+  },
+  pickerHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pickerCountPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  pickerGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 8,
+  },
+  pickerCard: {
+    width: '31.5%',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    position: 'relative',
+  },
+  pickerCardInactive: {
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    backgroundColor: 'rgba(0, 0, 0, 0.18)',
+    borderBottomWidth: 3,
+    borderBottomColor: 'rgba(0, 0, 0, 0.4)',
+  },
+  pickerCardActive: {
+    borderBottomWidth: 3.5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+  },
+  pickerActivePill: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 5,
+    borderWidth: 1,
+    zIndex: 10,
+  },
+  pickerSlot: {
+    width: 50,
+    height: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  pickerTextCol: {
+    alignItems: 'center',
+    gap: 1,
+  },
+  dossierBody: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  dossierRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  dossierTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    marginBottom: 2,
+  },
+  dossierTag: {
+    backgroundColor: 'rgba(0, 0, 0, 0.32)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  dossierFlavor: {
+    fontStyle: 'italic',
+    lineHeight: 15,
+    marginBottom: 6,
+  },
+  dossierPerkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(0, 0, 0, 0.22)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    alignSelf: 'flex-start',
+  },
+  dossierPerkText: {
+    fontFamily: 'Fredoka_600SemiBold',
+    fontSize: 10,
+  },
 
   bottomPad: { height: 24 },
 });

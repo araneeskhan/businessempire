@@ -57,7 +57,14 @@ interface AuthState {
   /** Re-applies persisted guest mode on cold start. See GUEST_KEY. */
   restoreGuest:         () => Promise<void>;
   setPasswordResetMode: (v: boolean) => void;
-  signOut:              () => Promise<void>;
+  /**
+   * Signs out and wipes this device.
+   *
+   * Resolves FALSE when the final cloud save failed and nothing was done, so
+   * the caller can offer the choice rather than silently destroying progress.
+   * Pass `force` once the player has been told and said yes anyway.
+   */
+  signOut:              (opts?: { force?: boolean }) => Promise<boolean>;
   /**
    * Authenticated path — calls the `delete-account` Edge Function (which uses
    * the service-role key), then clears local state and signs out.
@@ -90,7 +97,19 @@ export const useAuthStore = create<AuthState>((set) => ({
       user:              session?.user ?? null,
       loading:           false,
       isGuest:           session ? false : state.isGuest,
-      passwordResetMode: session ? false : state.passwordResetMode,
+      /**
+       * ⚠️ A SESSION DOES NOT CLEAR RESET MODE.
+       *
+       * This used to read `session ? false : state.passwordResetMode`, and a
+       * recovery link IS a real session — so `setSession` on the recovery
+       * token, and then the `onAuthStateChange` callback it triggers, both
+       * raced to switch the reset form back off. The player was dropped into
+       * the game holding a recovery session and the "set a new password"
+       * form frequently never appeared. Only an explicit
+       * `setPasswordResetMode(false)` (the update succeeded, or the player
+       * backed out) and a sign-out end reset mode now.
+       */
+      passwordResetMode: session ? state.passwordResetMode : false,
     };
   }),
 
@@ -111,14 +130,35 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   setPasswordResetMode: (v) => set({ passwordResetMode: v }),
 
-  signOut: async () => {
-    // Wipe local progress first — whatever plays next on this device (guest
-    // mode, or a different account signing up) must never inherit this
-    // session's save. Mirrors deleteAccount/eraseLocalData's ordering: clear
-    // before signOut so the sign-out doesn't race with the rehydrate.
+  /**
+   * ⚠️ THE FINAL SAVE HAPPENS BEFORE THE WIPE, AND THE WIPE IS CONDITIONAL.
+   *
+   * Signing out clears local progress — it has to, or the next player on this
+   * device inherits this account's empire. That makes the last upload the only
+   * copy, and the Settings dialog asserted it existed ("Your progress is saved
+   * to the cloud") without ever checking. It does not always exist: the cloud
+   * table can 403 on a project whose RLS policies were never applied, and a
+   * player on a bad connection can be hours behind. In both cases the old code
+   * deleted the only remaining copy of the save while telling them it was safe.
+   *
+   * So: push first, and if the push fails, do nothing at all and say so. The
+   * player can retry, or force it having been told exactly what they lose.
+   * Nothing here is guesswork — `pushSave` already returns a boolean precisely
+   * because it never throws.
+   */
+  signOut: async (opts) => {
+    const uid = useAuthStore.getState().user?.id;
+    if (uid && !opts?.force) {
+      const { pushSave } = await import('../hooks/useCloudSync');
+      const ok = await pushSave(uid).catch(() => false);
+      if (!ok) return false;
+    }
+    // Clear before signOut so the sign-out does not race with the rehydrate —
+    // the ordering deleteAccount and eraseLocalData already use.
     await clearLocalData();
     await supabase.auth.signOut();
     set({ session: null, user: null, isGuest: false, loading: false, passwordResetMode: false });
+    return true;
   },
 
   deleteAccount: async () => {

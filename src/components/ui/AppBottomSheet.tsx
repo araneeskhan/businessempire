@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icons } from '../../theme/icons';
+import { ToastPortal } from './Toast';
 import {
   bg, border, text, typography, radius, space, surface,
 } from '../../theme/tokens';
@@ -159,6 +160,9 @@ export function AppBottomSheet({
           </>
         )}
       </Animated.View>
+
+      {/* Toasts render in THIS native window while the sheet is up. */}
+      <ToastPortal />
     </Modal>
   );
 }

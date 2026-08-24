@@ -1,8 +1,28 @@
+/**
+ * The glyphs this catalogue is allowed to name — a local literal union rather
+ * than importing `GlyphName`, so the data layer never points at a component
+ * (same shape as `AvatarGlyph`).
+ */
+export type ResearchGlyph =
+  | 'ledger' | 'eye' | 'user' | 'gear' | 'brain'
+  | 'factory' | 'trending' | 'store' | 'pin' | 'target'
+  | 'wheel' | 'truck' | 'terminal' | 'globe' | 'mask'
+  | 'sparkle';
+
+/**
+ * ⚠️ `glyph`, not `emoji` — see the note on `GoalDef` in `data/goals.ts` for the
+ * `createImageGameIcon` defect that removed the old field: a bitmap fitted at 2.4×
+ * the requested size inside an unclipped box, ignoring the `color` prop, with
+ * unmapped emoji collapsing onto one shared fallback.
+ *
+ * Per-ITEM: the research tree draws every node of a tier side by side, so a
+ * shared tier mark would make a whole row identical. No two may share a glyph.
+ */
 export interface ResearchDef {
   id: string;
   name: string;
   description: string;
-  emoji: string;
+  glyph: ResearchGlyph;
   cost: number;
   durationSec: number;    // real-time seconds to complete after paying
   tier: 1 | 2 | 3;
@@ -27,189 +47,189 @@ export const RESEARCH_CATALOG: ResearchDef[] = [
   {
     id: 'accounting',
     name: 'Advanced Accounting',
-    description: 'Streamline financial reporting for +10% all income',
-    emoji: '📒',
+    description: 'Streamline financial reporting for +6% all income',
+    glyph: 'ledger',
     cost: 500_000,
     durationSec: 20 * 60,       // 20 min
     tier: 1,
     requires: [],
-    incomeMult: 1.10,
+    incomeMult: 1.06,
   },
   {
     id: 'market_research',
     name: 'Market Research',
-    description: 'Identify demand gaps, -15% property buy costs',
-    emoji: '🔍',
+    description: 'Identify demand gaps, -8% property buy costs',
+    glyph: 'eye',
     cost: 800_000,
     durationSec: 22 * 60,       // 22 min
     tier: 1,
     requires: [],
-    costDiscount: 0.15,
+    costDiscount: 0.08,
   },
   {
     id: 'hr_training',
     name: 'Staff Training Program',
-    description: 'Skilled teams generate +20% sub-business income',
-    emoji: '🎓',
+    description: 'Skilled teams generate +10% sub-business income',
+    glyph: 'user',
     cost: 1_200_000,
     durationSec: 25 * 60,       // 25 min
     tier: 1,
     requires: [],
-    subIncomeMult: 1.20,
+    subIncomeMult: 1.10,
   },
   {
     id: 'lean_ops',
     name: 'Lean Operations',
-    description: 'Cut wasteful processes, -15% upgrade costs',
-    emoji: '⚙️',
+    description: 'Cut wasteful processes, -8% upgrade costs',
+    glyph: 'gear',
     cost: 1_800_000,
     durationSec: 28 * 60,       // 28 min
     tier: 1,
     requires: [],
-    upgradeDiscount: 0.15,
+    upgradeDiscount: 0.08,
   },
 
   // ── Tier 2 — 35–45 min, mid-game investment ───────────────────────────────
   {
     id: 'ai_analytics',
     name: 'AI-Driven Analytics',
-    description: 'Machine learning finds hidden revenue, +25% all income',
-    emoji: '🤖',
+    description: 'Machine learning finds hidden revenue, +12% all income',
+    glyph: 'brain',
     cost: 15_000_000,
     durationSec: 35 * 60,       // 35 min
     tier: 2,
     requires: ['accounting', 'market_research'],
-    incomeMult: 1.25,
+    incomeMult: 1.12,
   },
   {
     id: 'automation',
     name: 'Process Automation',
-    description: 'Robotic workflows boost every property, +15% income & -20% buy costs',
-    emoji: '🦾',
+    description: 'Robotic workflows boost every property, +8% income & -10% buy costs',
+    glyph: 'factory',
     cost: 35_000_000,
     durationSec: 40 * 60,       // 40 min
     tier: 2,
     requires: ['lean_ops', 'hr_training'],
-    incomeMult: 1.15,
-    costDiscount: 0.20,
+    incomeMult: 1.08,
+    costDiscount: 0.10,
   },
   {
     id: 'market_algorithms',
     name: 'Algorithmic Trading',
-    description: 'Automated stock strategies, +50% stock portfolio returns',
-    emoji: '📊',
+    description: 'Automated stock strategies, +20% stock portfolio returns',
+    glyph: 'trending',
     cost: 60_000_000,
     durationSec: 42 * 60,       // 42 min
     tier: 2,
     requires: ['ai_analytics'],
-    stockMult: 1.50,
+    stockMult: 1.20,
   },
   {
     id: 'supply_chain',
     name: 'Supply Chain Mastery',
-    description: 'Optimized logistics unlocks hidden milestone bonus +50%',
-    emoji: '🚢',
+    description: 'Optimized logistics unlocks hidden milestone bonus +25%',
+    glyph: 'store',
     cost: 45_000_000,
     durationSec: 38 * 60,       // 38 min
     tier: 2,
     requires: ['lean_ops', 'market_research'],
-    milestoneBoost: 0.50,
+    milestoneBoost: 0.25,
   },
 
   // ── Transport research — parallel track, unlocks from lean_ops / supply_chain ──
   {
     id: 'fleet_telematics',
     name: 'Fleet Telematics',
-    description: 'GPS tracking and real-time diagnostics boost fleet efficiency +25%',
-    emoji: '📡',
+    description: 'GPS tracking and real-time diagnostics boost fleet efficiency +12%',
+    glyph: 'pin',
     cost: 2_500_000,
     durationSec: 26 * 60,
     tier: 1,
     requires: [],
-    fleetIncomeMult: 1.25,
+    fleetIncomeMult: 1.12,
   },
   {
     id: 'route_optimization',
     name: 'Route Optimization AI',
-    description: 'Machine-learning dispatch cuts deadhead miles — +40% fleet income',
-    emoji: '🗺️',
+    description: 'Machine-learning dispatch cuts deadhead miles — +18% fleet income',
+    glyph: 'target',
     cost: 20_000_000,
     durationSec: 36 * 60,
     tier: 2,
     requires: ['fleet_telematics', 'lean_ops'],
-    fleetIncomeMult: 1.40,
+    fleetIncomeMult: 1.18,
   },
   {
     id: 'autonomous_fleet',
     name: 'Autonomous Fleet Program',
-    description: 'Self-driving vehicles eliminate driver overhead — +25% fleet income, -20% fleet buy costs',
-    emoji: '🤖',
+    description: 'Self-driving vehicles eliminate driver overhead — +12% fleet income, -10% fleet buy costs',
+    glyph: 'wheel',
     cost: 80_000_000,
     durationSec: 44 * 60,
     tier: 2,
     requires: ['route_optimization', 'automation'],
-    fleetIncomeMult: 1.25,
-    fleetCostDiscount: 0.20,
+    fleetIncomeMult: 1.12,
+    fleetCostDiscount: 0.10,
   },
   {
     id: 'hyperlogistics',
     name: 'Hyperlogistics',
-    description: 'Hyperloop + drone networks redefine transport. +100% all fleet income, -30% fleet costs',
-    emoji: '⚡',
+    description: 'Hyperloop + drone networks redefine transport. +40% all fleet income, -15% fleet costs',
+    glyph: 'truck',
     cost: 2_000_000_000,
     durationSec: 56 * 60,
     tier: 3,
     requires: ['autonomous_fleet', 'supply_chain'],
-    fleetIncomeMult: 2.00,
-    fleetCostDiscount: 0.30,
+    fleetIncomeMult: 1.40,
+    fleetCostDiscount: 0.15,
   },
 
   // ── Tier 3 — 50–60 min, endgame money sinks ──────────────────────────────
   {
     id: 'quantum_computing',
     name: 'Quantum Computing',
-    description: 'Parallel processing of financial models, +100% all income',
-    emoji: '⚛️',
+    description: 'Parallel processing of financial models, +30% all income',
+    glyph: 'terminal',
     cost: 500_000_000,
     durationSec: 50 * 60,       // 50 min
     tier: 3,
     requires: ['ai_analytics', 'automation'],
-    incomeMult: 2.00,
+    incomeMult: 1.30,
   },
   {
     id: 'global_network',
     name: 'Global Synergy Network',
-    description: 'Cross-border synergies and deals, +60% sub-business income & -30% all costs',
-    emoji: '🌐',
+    description: 'Cross-border synergies and deals, +25% sub-business income & -12% all costs',
+    glyph: 'globe',
     cost: 1_200_000_000,
     durationSec: 55 * 60,       // 55 min
     tier: 3,
     requires: ['supply_chain', 'automation'],
-    subIncomeMult: 1.60,
-    costDiscount: 0.30,
+    subIncomeMult: 1.25,
+    costDiscount: 0.12,
   },
   {
     id: 'dark_pool',
     name: 'Dark Pool Access',
-    description: 'Institutional-grade trading infrastructure, +200% stock returns',
-    emoji: '🌑',
+    description: 'Institutional-grade trading infrastructure, +60% stock returns',
+    glyph: 'mask',
     cost: 3_000_000_000,
     durationSec: 58 * 60,       // 58 min
     tier: 3,
     requires: ['market_algorithms', 'quantum_computing'],
-    stockMult: 3.00,
+    stockMult: 1.60,
   },
   {
     id: 'singularity',
     name: 'Economic Singularity',
-    description: 'Beyond human financial understanding. +150% all income, -50% all costs',
-    emoji: '🔮',
+    description: 'Beyond human financial understanding. +50% all income, -20% all costs',
+    glyph: 'sparkle',
     cost: 10_000_000_000,
     durationSec: 60 * 60,       // 60 min
     tier: 3,
     requires: ['quantum_computing', 'global_network'],
-    incomeMult: 2.50,
-    costDiscount: 0.50,
+    incomeMult: 1.50,
+    costDiscount: 0.20,
   },
 ];
 

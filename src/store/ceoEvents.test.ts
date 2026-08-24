@@ -2,6 +2,7 @@ import { applyCeoEffects } from './slices/ceoEventsSlice';
 import {
   CEO_EVENTS, CEO_EFFECT_BOUNDS, CEO_EVENT_RECENT_MEMORY,
   describeCeoEffect, summarizeCeoOutcome, drawCeoEvent,
+  CEO_EVENT_MIN_INTERVAL_SEC, CEO_EVENT_FIRE_CHANCE,
   type CeoEffect,
 } from '../data/ceoEvents';
 import { D } from '../lib/num';
@@ -224,5 +225,76 @@ describe('drawCeoEvent', () => {
 
   it('keeps the recent window smaller than the catalogue so the pool can never empty', () => {
     expect(CEO_EVENT_RECENT_MEMORY).toBeLessThan(CEO_EVENTS.length);
+  });
+});
+
+/**
+ * ⚠️ THE PAYOUT BUDGET.
+ *
+ * `cashMinutes` pays `ips × 60 × minutes` — N minutes of the player's CURRENT
+ * income, instantly, at any empire size. Events fire roughly every 12 minutes,
+ * so the catalogue's original 18–45 minute grants paid about 250% of baseline
+ * income as free cash and made every other earner in the game irrelevant.
+ *
+ * These assert the CEILING, not the exact numbers, so the catalogue stays
+ * tunable while the ceiling can only be raised deliberately.
+ */
+describe('catalogue payout budget', () => {
+  const effectsOf = (pick: (e: typeof CEO_EVENTS[number]) => CeoEffect[]) =>
+    CEO_EVENTS.flatMap(pick);
+  const allEffects: CeoEffect[] = effectsOf(e => [...e.accept.effects, ...e.decline.effects]);
+
+  it('never grants more than 6 minutes of income from one effect', () => {
+    for (const e of allEffects) {
+      if (e.kind === 'cashMinutes' || e.kind === 'dirtyMinutes') {
+        expect(e.minutes).toBeLessThanOrEqual(6);
+      }
+    }
+  });
+
+  it('keeps every surge shorter than the MINIMUM gap between events', () => {
+    // Bounded by the minimum, not the mean: a surge outlasting the cooldown can
+    // be re-upped before it lapses, and addSurge stacks by MAX — so the player
+    // would simply never be un-surged. That is a permanent multiplier spelled
+    // as a temporary one. (Caught the 1.1x/60min and 1.06x/20min entries.)
+    const minGapMin = CEO_EVENT_MIN_INTERVAL_SEC / 60;
+    for (const e of allEffects) {
+      if (e.kind === 'incomeSurge') expect(e.minutes).toBeLessThanOrEqual(minGapMin);
+    }
+  });
+
+  it('caps a surge at 1.1x and at 0.8 minutes of income in total', () => {
+    for (const e of allEffects) {
+      if (e.kind === 'incomeSurge') {
+        expect(e.mult).toBeLessThanOrEqual(1.1);
+        expect((e.mult - 1) * e.minutes).toBeLessThanOrEqual(0.8 + 1e-9);
+      }
+    }
+  });
+
+  it('never grants more than 400 XP — 500 XP is a whole level', () => {
+    for (const e of allEffects) {
+      if (e.kind === 'xp') expect(e.amount).toBeLessThanOrEqual(400);
+    }
+  });
+
+  /**
+   * The whole system, valued at its BEST branch per event, must stay a bonus
+   * rather than the main faucet. Measured against the cadence: mean grant per
+   * event ÷ mean minutes between events.
+   */
+  it('contributes well under half of baseline income overall', () => {
+    const bestMinutes = CEO_EVENTS.map(ev => {
+      const value = (fx: CeoEffect[]) => fx.reduce((sum, e) => {
+        if (e.kind === 'cashMinutes' || e.kind === 'dirtyMinutes') return sum + e.minutes;
+        if (e.kind === 'incomeSurge') return sum + (e.mult - 1) * e.minutes;
+        return sum;
+      }, 0);
+      return Math.max(value(ev.accept.effects), value(ev.decline.effects), 0);
+    });
+    const meanGrant = bestMinutes.reduce((a, b) => a + b, 0) / bestMinutes.length;
+    // Cooldown plus the expected wait at CEO_EVENT_FIRE_CHANCE (checked every 10s).
+    const meanGapMin = (CEO_EVENT_MIN_INTERVAL_SEC + 10 / CEO_EVENT_FIRE_CHANCE) / 60;
+    expect(meanGrant / meanGapMin).toBeLessThan(0.5);
   });
 });

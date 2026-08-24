@@ -5,6 +5,7 @@ export interface CrimeDef {
   id: string;
   name: string;
   emoji: string;
+  image?: any;
   tier: CrimeTier;
   primaryStat: CrimeStatType;
   description: string;
@@ -29,6 +30,14 @@ export interface CrimeDef {
   minPlayerLevel: number;      // player level requirement
   bestCrew: string[];          // crew role ids that give bonus
 }
+
+export const HEIST_IMAGES: Record<string, any> = {
+  bank_heist:    require('../../assets/images/heists/heist_bank_vault.jpeg'),
+  casino_heist:  require('../../assets/images/heists/heist_casino.jpeg'),
+  armed_robbery: require('../../assets/images/heists/heist_armored_car.jpeg'),
+  cyber_attack:  require('../../assets/images/heists/heist_cyber_bank.jpeg'),
+  heist_train:   require('../../assets/images/heists/heist_train.jpeg'),
+};
 
 export const CRIME_CATALOG: CrimeDef[] = [
   // ── PETTY ───────────────────────────────────────────────────────────────────
@@ -190,6 +199,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     id: 'armed_robbery',
     name: 'Armed Robbery',
     emoji: '🔫',
+    image: HEIST_IMAGES.armed_robbery,
     tier: 'organized',
     primaryStat: 'strength',
     description: 'Hold up a high-end jewelry store. Fast, brutal, and extremely lucrative.',
@@ -216,6 +226,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     id: 'casino_heist',
     name: 'Casino Heist',
     emoji: '🎰',
+    image: HEIST_IMAGES.casino_heist,
     tier: 'organized',
     primaryStat: 'iq',
     description: 'Infiltrate a casino\'s counting room and walk out with the night\'s take.',
@@ -269,6 +280,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     id: 'bank_heist',
     name: 'Bank Heist',
     emoji: '🏦',
+    image: HEIST_IMAGES.bank_heist,
     tier: 'elite',
     primaryStat: 'mixed',
     description: 'Crack the vault of the city\'s biggest bank. Every minute costs a fortune.',
@@ -296,6 +308,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     id: 'cyber_attack',
     name: 'Corporate Cyber Attack',
     emoji: '💻',
+    image: HEIST_IMAGES.cyber_attack,
     tier: 'elite',
     primaryStat: 'iq',
     description: 'Breach a Fortune 500 company\'s financial systems and drain their accounts.',

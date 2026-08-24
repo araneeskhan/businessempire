@@ -7,7 +7,7 @@
  */
 
 import React from 'react';
-import { View, StyleSheet, Pressable, type StyleProp, type ViewStyle } from 'react-native';
+import { View, Image, StyleSheet, Pressable, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Polygon } from 'react-native-svg';
 import { T3D } from './T3D';
@@ -28,6 +28,8 @@ export const RARITY_MATERIAL: Record<Rarity, MaterialName> = {
 export interface Slot3DProps {
   /** Icon element — emoji <T3D>, lucide icon, or <Image>. */
   icon?: React.ReactNode;
+  /** Image source to render directly inside the slot well. */
+  image?: any;
   /** Quantity badge text. Omit to hide the badge. */
   qty?: string | number;
   rarity?: Rarity;
@@ -45,6 +47,7 @@ export interface Slot3DProps {
 
 function Slot3DBase({
   icon,
+  image,
   qty,
   rarity = 'common',
   material,
@@ -62,8 +65,21 @@ function Slot3DBase({
   const inner = (
     <View style={[{ width: size }, style]}>
       {/* Outer frame stays overflow-visible so the hex badge can hang past the
-          bottom edge; the inner face clips the gradients to the radius. */}
-      <View style={[s.frame, { width: size, height: size }, cast.sm]}>
+          bottom edge; the inner face clips the gradients to the radius.
+          ⚠️ THE FRAME NEEDS THE RADIUS TOO, EVEN THOUGH IT PAINTS NOTHING.
+          It is the view carrying `cast.sm`, and a shadow is clipped to its own
+          BORDER-BOX. With `borderRadius: 0` that box is square while the face
+          on top is round, so the four corner wedges between the curve and the
+          square are the only pixels around the slot receiving NO shadow — they
+          read as bright square tabs poking out past the rounded border, which
+          is precisely the "white square behind a rounded icon" artefact. Every
+          other primitive already gets this right by construction: Surface3D
+          sets `borderRadius` on the same view that receives `style`, so Btn3D,
+          IconBtn3D and Chip3D are fine, and Badge3D rounds its own shadow view.
+          Slot3D was the one that hand-rolled its frame. This also fixes Android,
+          where `elevation` derives its outline from `borderRadius` the same way.
+          `overflow: 'visible'` is unaffected — a radius alone never clips. */}
+      <View style={[s.frame, { width: size, height: size, borderRadius: radius }, cast.sm]}>
         <View
           style={[
             s.faceClip,
@@ -94,7 +110,21 @@ function Slot3DBase({
           />
 
           <SurfaceProvider material={m}>
-            <View style={s.iconBox}>{icon}</View>
+            <View style={s.iconBox}>
+              {image ? (
+                <Image
+                  source={image}
+                  style={{
+                    width: size * 0.76,
+                    height: size * 0.76,
+                    borderRadius: Math.max(4, Math.round(radius * 0.6)),
+                  }}
+                  resizeMode="cover"
+                />
+              ) : (
+                icon
+              )}
+            </View>
           </SurfaceProvider>
 
           {locked && (

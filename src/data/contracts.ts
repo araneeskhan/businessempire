@@ -143,16 +143,21 @@ export const METRIC_INFO: Record<ContractMetric, {
   nounOne: string;
   /** Imperative used in the requirement line. */
   verb: string;
-  /** Icon key the screen maps to `theme/icons`. */
-  icon: string;
 }> = {
-  earn:          { unit: 'money', noun: 'earned',     nounOne: 'earned',   verb: 'Earn',       icon: 'money'    },
-  transportEarn: { unit: 'money', noun: 'hauled',     nounOne: 'hauled',   verb: 'Haul',       icon: 'truck'    },
-  incomeGrowth:  { unit: 'rate',  noun: 'added',      nounOne: 'added',    verb: 'Add',        icon: 'income'   },
-  buyProperties: { unit: 'count', noun: 'properties', nounOne: 'property', verb: 'Acquire',    icon: 'property' },
-  buyFleet:      { unit: 'count', noun: 'units',      nounOne: 'unit',     verb: 'Commission', icon: 'truck'    },
-  openRoutes:    { unit: 'count', noun: 'routes',     nounOne: 'route',    verb: 'Open',       icon: 'map'      },
-  stockProfit:   { unit: 'money', noun: 'profit',     nounOne: 'profit',   verb: 'Realise',    icon: 'chart'    },
+  // ⚠️ No `icon` field. It was a loose `string` looked up in `theme/icons` by the
+  // screen, which meant (a) a typo fell through to a silent fallback and (b) two
+  // of the seven resolved to BITMAPS while the rest were vectors — the row of
+  // requirement lines rendered at two different sizes with two different palettes.
+  // The mark now lives in FinanceScreen's `METRIC_GLYPH`, an exhaustive
+  // `Record<ContractMetric, GlyphName>`, so a new metric is a compile error.
+  // Same rule `SECTOR_GLYPH` and `CONTRABAND_GLYPH` already follow.
+  earn:          { unit: 'money', noun: 'earned',     nounOne: 'earned',   verb: 'Earn'       },
+  transportEarn: { unit: 'money', noun: 'hauled',     nounOne: 'hauled',   verb: 'Haul'       },
+  incomeGrowth:  { unit: 'rate',  noun: 'added',      nounOne: 'added',    verb: 'Add'        },
+  buyProperties: { unit: 'count', noun: 'properties', nounOne: 'property', verb: 'Acquire'    },
+  buyFleet:      { unit: 'count', noun: 'units',      nounOne: 'unit',     verb: 'Commission' },
+  openRoutes:    { unit: 'count', noun: 'routes',     nounOne: 'route',    verb: 'Open'       },
+  stockProfit:   { unit: 'money', noun: 'profit',     nounOne: 'profit',   verb: 'Realise'    },
 };
 
 /** Formats a contract amount in ITS OWN unit — never blindly as money. */
@@ -203,7 +208,6 @@ export interface ContractOffer {
   templateId: string;
   tier: ContractTier;
   clientName: string;
-  clientEmoji: string;
   title: string;
   brief: string;
   metric: ContractMetric;
@@ -233,7 +237,6 @@ export interface ContractResult {
   id: string;
   title: string;
   clientName: string;
-  clientEmoji: string;
   tier: ContractTier;
   outcome: 'completed' | 'failed' | 'abandoned';
   /** Cash actually paid out, streak bonus included. 0 for a failure. */
@@ -246,7 +249,6 @@ export interface ContractResult {
 export interface ContractTemplate {
   id: string;
   clientName: string;
-  clientEmoji: string;
   title: string;
   brief: string;
   metric: ContractMetric;
@@ -267,21 +269,21 @@ export const CONTRACT_TEMPLATES: ContractTemplate[] = [
   // ── Revenue ────────────────────────────────────────────────────────────────
   {
     id: 'revenue_audit',
-    clientName: 'Halcyon Audit Group', clientEmoji: '📋',
+    clientName: 'Halcyon Audit Group',
     title: 'Revenue Verification',
     brief: 'Our underwriters need to watch real money move through your books before they will sign off on your credit rating.',
     metric: 'earn', tiers: ALL_TIERS,
   },
   {
     id: 'growth_proof',
-    clientName: 'Meridian Ventures', clientEmoji: '💼',
+    clientName: 'Meridian Ventures',
     title: 'Growth Covenant',
     brief: 'Hit the revenue covenant inside the window and the fund releases its tranche. Miss it and the term sheet dies.',
     metric: 'earn', tiers: ['silver', 'gold', 'platinum'], upfrontMinutes: 4,
   },
   {
     id: 'sovereign_tranche',
-    clientName: 'Elysium Sovereign Fund', clientEmoji: '👑',
+    clientName: 'Elysium Sovereign Fund',
     title: 'Sovereign Tranche',
     brief: 'A sovereign allocator does not do small. Post the numbers and the mandate is yours.',
     metric: 'earn', tiers: ['gold', 'platinum'], upfrontMinutes: 12,
@@ -290,14 +292,14 @@ export const CONTRACT_TEMPLATES: ContractTemplate[] = [
   // ── Income rate ────────────────────────────────────────────────────────────
   {
     id: 'yield_mandate',
-    clientName: 'Northwind Capital', clientEmoji: '📈',
+    clientName: 'Northwind Capital',
     title: 'Yield Mandate',
     brief: 'We are not paying for what you already make. Grow the run-rate while the clock is on.',
     metric: 'incomeGrowth', tiers: ALL_TIERS,
   },
   {
     id: 'scale_up',
-    clientName: 'Apex Partners', clientEmoji: '🚀',
+    clientName: 'Apex Partners',
     title: 'Scale-Up Agreement',
     brief: 'Apex backs operators who compound. Show us a step change in your income rate, not a plateau.',
     metric: 'incomeGrowth', tiers: ['gold', 'platinum'], upfrontMinutes: 8,
@@ -306,14 +308,14 @@ export const CONTRACT_TEMPLATES: ContractTemplate[] = [
   // ── Property ───────────────────────────────────────────────────────────────
   {
     id: 'development_grant',
-    clientName: 'Civic Development Board', clientEmoji: '🏛️',
+    clientName: 'Civic Development Board',
     title: 'Development Grant',
     brief: 'The board releases grant money against new door count. Buy real estate, not promises.',
     metric: 'buyProperties', tiers: ALL_TIERS,
   },
   {
     id: 'district_buyout',
-    clientName: 'Kestrel Realty Trust', clientEmoji: '🏢',
+    clientName: 'Kestrel Realty Trust',
     title: 'District Buyout',
     brief: 'Kestrel wants a block, not a building. Acquire aggressively and we cover the spread.',
     metric: 'buyProperties', tiers: ['silver', 'gold', 'platinum'], upfrontMinutes: 5,
@@ -322,42 +324,42 @@ export const CONTRACT_TEMPLATES: ContractTemplate[] = [
   // ── Fleet ──────────────────────────────────────────────────────────────────
   {
     id: 'capacity_pledge',
-    clientName: 'CityShop Retail', clientEmoji: '🏪',
+    clientName: 'CityShop Retail',
     title: 'Capacity Pledge',
     brief: 'Our peak season is coming and your current fleet will not cover it. Commission more capacity.',
     metric: 'buyFleet', tiers: ['bronze', 'silver', 'gold'],
   },
   {
     id: 'tier_one_carrier',
-    clientName: 'Intl. Freight Consortium', clientEmoji: '🏭',
+    clientName: 'Intl. Freight Consortium',
     title: 'Tier-1 Carrier Certification',
     brief: 'Certification is a hardware question. Put the units on the road and the badge follows.',
     metric: 'buyFleet', tiers: ['gold', 'platinum'], upfrontMinutes: 6,
   },
   {
     id: 'haulage_volume',
-    clientName: 'National Express', clientEmoji: '🚛',
+    clientName: 'National Express',
     title: 'Haulage Volume Deal',
     brief: 'Move our freight. We pay on tonnage delivered, and we are watching the meter.',
     metric: 'transportEarn', tiers: ALL_TIERS, requires: HAS_FLEET,
   },
   {
     id: 'port_throughput',
-    clientName: 'Pacific Trade Alliance', clientEmoji: '⚓',
+    clientName: 'Pacific Trade Alliance',
     title: 'Port Throughput Quota',
     brief: 'PTA allocates berths by throughput. Book the revenue and we allocate you the deep-water slots.',
     metric: 'transportEarn', tiers: ['silver', 'gold', 'platinum'], requires: HAS_FLEET, upfrontMinutes: 5,
   },
   {
     id: 'network_expansion',
-    clientName: 'Metro Transit Co.', clientEmoji: '🚌',
+    clientName: 'Metro Transit Co.',
     title: 'Network Expansion',
     brief: 'Coverage is the product. Bring new lanes online and the city extends your operating licence.',
     metric: 'openRoutes', tiers: ['bronze', 'silver', 'gold'], requires: HAS_ROUTES,
   },
   {
     id: 'relief_corridor',
-    clientName: 'Dept. of Commerce', clientEmoji: '📜',
+    clientName: 'Dept. of Commerce',
     title: 'Relief Corridor Mandate',
     brief: 'Federal disaster planning needs redundant lanes standing by. Open them, and the contract is public record.',
     metric: 'openRoutes', tiers: ['gold', 'platinum'], requires: HAS_ROUTES, upfrontMinutes: 10,
@@ -366,14 +368,14 @@ export const CONTRACT_TEMPLATES: ContractTemplate[] = [
   // ── Markets ────────────────────────────────────────────────────────────────
   {
     id: 'trading_desk',
-    clientName: 'BancFirst Commercial', clientEmoji: '🏦',
+    clientName: 'BancFirst Commercial',
     title: 'Trading Desk Review',
     brief: 'Anyone can hold a position. Close them at a profit and we will extend you a prop desk.',
     metric: 'stockProfit', tiers: ['bronze', 'silver', 'gold'], requires: HAS_STOCKS,
   },
   {
     id: 'alpha_proof',
-    clientName: 'Blackline Asset Mgmt', clientEmoji: '💎',
+    clientName: 'Blackline Asset Mgmt',
     title: 'Alpha Proof',
     brief: 'Blackline seeds managers who print realised gains, not paper marks. Take profit and show us the ticket.',
     metric: 'stockProfit', tiers: ['gold', 'platinum'], requires: HAS_STOCKS, upfrontMinutes: 7,
@@ -481,7 +483,6 @@ export function buildOffer(
     templateId: template.id,
     tier,
     clientName: template.clientName,
-    clientEmoji: template.clientEmoji,
     title: template.title,
     brief: template.brief,
     metric: template.metric,

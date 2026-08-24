@@ -6,6 +6,7 @@ import { CRIME_CATALOG } from '../data/crimes';
 import { CRIME_ITEMS, CRAFTED_ITEMS } from '../data/crimeItems';
 import { playSfx } from '../lib/audio';
 import { haptics } from '../theme/haptics';
+import { AdRescueButton } from './AdRescueButton';
 import {
   Modal3D, Well, Btn3D, Slot3D,
   Value, ValueSm, Caption, Label,
@@ -187,6 +188,17 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
             material="red"
             title={`In custody for ${result.cooldownMin} min`}
             sub="Post bail or hire a lawyer from Overview."
+          />
+          {/* The sentence runs out on its own — this only buys back the wait,
+              and never the fine, which was taken when the job resolved. */}
+          <AdRescueButton
+            boost="bailout"
+            material="blue"
+            label="Emergency lawyer — walk out now"
+            sublabel="Clears the lockout"
+            successTitle="Released"
+            successSubtitle="Your lawyer got the hold dropped. Back on the street."
+            onGranted={onDismiss}
           />
 
           <Label>Stats</Label>

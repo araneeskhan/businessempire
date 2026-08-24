@@ -18,6 +18,7 @@ import {
   bg, border, text, typography, radius, space, surface, semantic,
 } from '../../theme/tokens';
 import { duration, spring } from '../../theme/motion';
+import { ToastPortal } from './Toast';
 import { haptics } from '../../theme/haptics';
 import { GameButton } from './GameButton';
 import type { ButtonVariant } from './Button';
@@ -145,6 +146,9 @@ export function EventModal({
           </View>
         </Animated.View>
       </View>
+
+      {/* Toasts render in THIS native window while the dialog is up. */}
+      <ToastPortal />
     </Modal>
   );
 }

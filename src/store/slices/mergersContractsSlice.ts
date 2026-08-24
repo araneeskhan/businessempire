@@ -152,7 +152,7 @@ export const createMergersContractsSlice: StateCreator<GameState, [], [], Merger
       contractsFailed: s.contractsFailed + 1,
       contractResults: [{
         id: target.id, title: target.title, clientName: target.clientName,
-        clientEmoji: target.clientEmoji, tier: target.tier,
+        tier: target.tier,
         outcome: 'abandoned' as const, payout: 0, at: Date.now(),
       }, ...s.contractResults].slice(0, RESULT_LOG_CAP),
     }));
@@ -193,7 +193,7 @@ export const createMergersContractsSlice: StateCreator<GameState, [], [], Merger
         streak    += 1;
         results.push({
           id: ac.id, title: ac.title, clientName: ac.clientName,
-          clientEmoji: ac.clientEmoji, tier: ac.tier,
+          tier: ac.tier,
           outcome: 'completed', payout, at: now,
         });
       } else if (now - ac.acceptedAt > ac.durationMs) {
@@ -201,7 +201,7 @@ export const createMergersContractsSlice: StateCreator<GameState, [], [], Merger
         streak = 0;
         results.push({
           id: ac.id, title: ac.title, clientName: ac.clientName,
-          clientEmoji: ac.clientEmoji, tier: ac.tier,
+          tier: ac.tier,
           outcome: 'failed', payout: 0, at: now,
         });
       } else {

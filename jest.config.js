@@ -15,6 +15,11 @@ module.exports = {
     // city layout planner is the first. Component `.tsx` render tests are
     // deliberately still out of scope; nothing here mounts a tree.
     '<rootDir>/src/components/**/*.test.ts',
+    // ⚠️ The ONE exception to the line above: ErrorBoundary.test.tsx mounts a
+    //    real tree, because "does a render crash actually get caught" is not a
+    //    claim you can make about a pure function. It uses react-test-renderer,
+    //    which was already installed — no new dependency.
+    '<rootDir>/src/components/ErrorBoundary.test.tsx',
   ],
   setupFiles: ['<rootDir>/jest.setup.js'],
   // .claude/worktrees/* are scratch checkouts from background agent sessions

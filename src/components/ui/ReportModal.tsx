@@ -28,6 +28,7 @@ import { duration, spring } from '../../theme/motion';
 import { haptics } from '../../theme/haptics';
 import { AmountText } from './AmountText';
 import { GameButton } from './GameButton';
+import { ToastPortal } from './Toast';
 
 const BACKDROP_OPACITY = 0.72;
 
@@ -184,6 +185,9 @@ export function ReportModal({
           />
         </View>
       </Animated.View>
+
+      {/* Toasts render in THIS native window while the report is up. */}
+      <ToastPortal />
     </Modal>
   );
 }

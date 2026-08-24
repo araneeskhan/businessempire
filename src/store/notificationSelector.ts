@@ -117,6 +117,7 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
     auditEndsAt: s.auditEndsAt,
     taxBillAmount: s.taxBillAmount,
     taxDueAt: s.taxDueAt,
+    taxArrears: s.taxArrears,
     suspicionPoints: s.suspicionPoints,
     govTrust: s.govTrust,
     unreadLegalAlert: latestLegal

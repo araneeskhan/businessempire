@@ -4,11 +4,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { useGameStore } from '../store/gameStore';
+import { AdRescueButton } from '../components/AdRescueButton';
 import { useToast } from '../components/ui';
+import { resolveMaterial } from '../theme/skin';
 import {
   Header3D, Tabs3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Modal3D, Badge3D,
-  Icon3D, T3D, Value, ValueSm, Caption, Label,
-  type MaterialName, type InkRole, type GlyphName,
+  Icon3D, HeroPortrait, TroopPortrait, T3D, Value, ValueSm, Caption, Label, glyphOn,
+  type MaterialName, type InkRole, type GlyphName, type PortraitFlourish,
 } from '../components/ui3d';
 import { Icons, type IconName } from '../theme/icons';
 import { fmt } from '../theme/tokens';
@@ -33,18 +35,25 @@ import {
   researchTargetTotal, REDUCING_TARGETS,
   type MilitaryResearchDef, type ResearchBranch,
 } from '../data/militaryResearch';
-import { WARLORD_CATALOG, warlordLootPool, deriveGhostArmy, type GhostSource } from '../data/warlords';
+import { WARLORD_CATALOG, WARLORD_BY_ID, warlordLootPool, deriveGhostArmy, type GhostSource } from '../data/warlords';
+import {
+  threatFromRatio, bestCounter, haulFraction, haulShortfall, suggestForce,
+  THREAT_LABEL, THREAT_BLURB, type ThreatLevel,
+  espionageForecast, spiesForTier, INTEL_TIER_FOR_VERDICT,
+  SPY_VERDICT_LABEL, INTEL_TIER_UNLOCK, type SpyVerdict,
+} from '../data/warRoom';
 import {
   healingCost, healingDurationSec, marchSupplyCost,
-  SPY_INFLUENCE_PER_UNIT, type BattleReport, type TrainingBatch,
+  SPY_INFLUENCE_PER_UNIT, type BattleReport, type TrainingBatch, type IntelDossier,
 } from '../store/slices/armySlice';
 import {
   HERO_CATALOG, HERO_BY_ID, RARITY_MATERIAL, RARITY_LABEL,
   MAX_STAR, LEVEL_CAP_BY_STAR, RECRUIT_SHARD_COST, EVOLVE_SHARD_COST, MAX_ACTIVE_HEROES,
-  heroStatsAt, heroPowerOf, heroLevelUpCost, heroLevelUpCostRange,
+  HERO_BONUS_CAP, heroStatsAt, heroPowerOf, heroLevelUpCost, heroLevelUpCostRange, poolOdds,
   RECRUIT_COST, RECRUIT_FREE_INTERVAL_SEC, POOL_LABEL, SHARDS_PER_PULL,
-  type HeroRarity, type RecruitPool,
+  type HeroDef, type HeroRarity, type RecruitPool,
 } from '../data/heroes';
+import { rosterContributions, activeBays, suggestSwap } from '../data/heroRoster';
 import { DESERTION_RATE_PER_MIN } from '../data/armyTick';
 import { isShieldedUntil } from '../data/shield';
 import { fetchLeaderboard, type LeaderboardRow } from '../hooks/useCloudSync';
@@ -63,6 +72,9 @@ const fmtN = (n: number) => {
   const v = Math.round(n);
   return Math.abs(v) < 1000 ? v.toLocaleString() : fmt(v, { noPrefix: true });
 };
+
+/** The `green` accent's own rim/edge, for the keyline on an equipped card. */
+const GREEN = resolveMaterial('green');
 
 /** Renders a data-driven IconName field. Every catalog icon goes through this. */
 function DataIcon({ icon, size = 20, color = '#FFFFFF' }: { icon: IconName; size?: number; color?: string }) {
@@ -93,6 +105,137 @@ function TroopIcon3D({ id, size = 20, material }: {
   id: TroopClassId; size?: number; material?: MaterialName;
 }) {
   return <Icon3D name={TROOP_GLYPH[id]} size={size} material={material ?? TROOP_BY_ID[id].material} />;
+}
+
+/**
+ * Warlord glyphs by TIER, not by warlord.
+ *
+ * The eight NPC targets are read as a ranked ladder — you pick one by how
+ * dangerous it is, not by which one has an anchor in its logo — so the glyph
+ * escalates with the threat tier the material already colours. Deliberately
+ * avoids every troop glyph: this list also shows enemy COMPOSITIONS, and a
+ * target marked with a helmet next to a row of helmets is unreadable.
+ */
+const WARLORD_TIER_GLYPH: Record<number, GlyphName> = {
+  1: 'store',    // street crew — a corner operation
+  2: 'truck',    // dockside / border — they move things
+  3: 'factory',  // industrial scale
+  4: 'globe',    // regional power
+  5: 'crown',    // kingpin
+};
+
+/**
+ * Research glyphs by TARGET — the stat the node moves.
+ *
+ * Nodes in a branch all do "make numbers bigger", so the useful grouping is
+ * WHICH number: three attack nodes across three branches should read alike.
+ */
+const RESEARCH_GLYPH: Record<string, GlyphName> = {
+  attack: 'dagger', health: 'medal', defense: 'shield', range: 'crosshair',
+  trainSpeed: 'dumbbell', trainCapacity: 'helmet',
+  reviveSpeed: 'clock', reviveCapacity: 'user', survival: 'shield', evacChance: 'truck',
+  supplies: 'store', upkeep: 'money', marchSpeed: 'bolt', tradecraft: 'spy',
+};
+
+/**
+ * What each research target actually DOES in a battle, in one line.
+ *
+ * The cards printed "+3% → +5%" against a name like "Entrenchment" and left
+ * the player to guess what 5% of what was being changed, and whether it
+ * mattered before or after the volley. This is the missing half of the card.
+ */
+const RESEARCH_EFFECT_BLURB: Record<string, string> = {
+  attack:        'Raises the damage every unit deals, in both the volley and melee.',
+  health:        'Raises every unit\'s hit points, so fewer die per round.',
+  defense:       'Mitigates incoming damage before it reaches health.',
+  range:         'More units qualify for the opening volley, firing before melee starts.',
+  marchSpeed:    'Shortens the round trip to a target and back.',
+  trainSpeed:    'Cuts the time a recruitment batch takes in the barracks.',
+  trainCapacity: 'Raises the maximum size of a single training batch.',
+  supplies:      'Raises the stockpile ceiling your empire can hold.',
+  upkeep:        'Lowers the supplies your standing army eats every minute.',
+  tradecraft:    'Improves Operative success and the intel tier they bring home.',
+  survival:      'More of the fallen arrive at the hospital instead of being lost.',
+  reviveSpeed:   'Cuts the time wounded troops spend in a hospital bed.',
+  reviveCapacity:'Raises how many wounded can be treated at once.',
+  evacChance:    'Improves the odds a wounded unit is evacuated at all.',
+};
+
+/**
+ * Hero glyphs — one per commander, because a roster IS a set of individuals.
+ *
+ * This is the one place in the app where a per-row glyph is right rather than
+ * a per-category one: there are eight heroes, they never grow into hundreds,
+ * and their whole appeal is that they are named characters you collect.
+ */
+/**
+ * The five hub cards. Section identity, not category — these five are read
+ * side by side on the landing page and are the app's map of the Army tab.
+ */
+const SECTION_GLYPH: Record<string, GlyphName> = {
+  barracks: 'helmet',
+  hospital: 'medal',
+  war:      'army',
+  research: 'research',
+  heroes:   'crown',
+};
+
+/** Share-of-available presets in the attack planner. */
+const FORCE_PRESETS = [0.25, 0.5, 0.75, 1] as const;
+
+/** ±10% of what you hold, so a big roster isn't a hundred taps. */
+const stepFor = (have: number) => Math.max(1, Math.floor(have / 10));
+
+/** `+18%` / `—` — a combat multiplier as the bonus it represents. */
+const pctMod = (m: number) => (m > 1 ? `+${Math.round((m - 1) * 100)}%` : '—');
+
+/** Threat verdict → the skin's own risk ramp. See data/warRoom.ts. */
+const THREAT_MATERIAL: Record<ThreatLevel, MaterialName> = {
+  walkover: 'green', favoured: 'teal', even: 'gold',
+  hard: 'orange', suicide: 'red', unknown: 'slate',
+};
+const THREAT_INK: Record<ThreatLevel, InkRole> = {
+  walkover: 'good', favoured: 'good', even: 'warn',
+  hard: 'warn', suicide: 'bad', unknown: 'soft',
+};
+const THREAT_GLYPH: Record<ThreatLevel, GlyphName> = {
+  walkover: 'crown', favoured: 'shield', even: 'crosshair',
+  hard: 'warning', suicide: 'warning', unknown: 'eye',
+};
+
+/** Warlord id → tier, so the card can pick its escalation glyph. */
+const TIER_OF: Record<string, number> = Object.fromEntries(
+  WARLORD_CATALOG.map(w => [w.id, w.tier]),
+);
+
+/**
+ * Heroes get PORTRAITS, not glyphs — see `ui3d/HeroPortrait.tsx`.
+ *
+ * They used to borrow one `Icon3D` mark each: the Quartermaster wore the
+ * transport fleet's `truck`, the Field Medic wore the season ladder's `medal`,
+ * the Street Boss wore the crew screen's `wheel`. Every one of those is
+ * authored to say a CATEGORY, which is right on a tab bar and wrong on a named
+ * character with a biography and a level curve — and two of them were doing
+ * double duty in the avatar picker at the same time.
+ *
+ * Rarity still picks the frame's ceremony, so the portrait carries the tier as
+ * a second signal on top of the material.
+ */
+const RARITY_FLOURISH: Record<HeroRarity, PortraitFlourish> = {
+  rare: 'none', epic: 'spokes', legendary: 'burst',
+};
+
+/**
+ * The handle a hero is known by, for places too narrow for the full name —
+ * the 3 equip bays, the swap button, the results strip. Quoted nickname if
+ * they have one ("Two-Time"), otherwise the surname, which is what actually
+ * distinguishes "Iron Marta Kessler" from "Dana Volkov" in 90px.
+ */
+function shortName(def: HeroDef): string {
+  const quoted = def.name.match(/[“"]([^”"]+)[”"]/);
+  if (quoted) return quoted[1];
+  const parts = def.name.split(' ');
+  return parts[parts.length - 1];
 }
 
 /**
@@ -135,30 +278,42 @@ interface SectionDef {
   material: MaterialName;
 }
 
+/**
+ * ⚠️ A `desc` has a HARD BUDGET of ~95 characters.
+ *
+ * The card gives it a ~185px column and `numberOfLines={3}` at 12px, which is
+ * about 32 characters a line at 360dp. Every string here ran 105–140, so all
+ * five cards ended in an ellipsis and two of them cut mid-word ("and a
+ * bette…", "for more …") — the tail of each sentence, which is where the
+ * second half of the pitch lived, was never readable on a phone at all.
+ * Raising `numberOfLines` is not the fix: the card is one row of a five-card
+ * hub and every extra line pushes the next section further off-screen.
+ * Say the whole thing in one sentence; the drill-down explains the rest.
+ */
 const SECTIONS: SectionDef[] = [
   {
     id: 'barracks', icon: 'barracks', title: 'Barracks', badge: 'Recruitment',
-    desc: 'Train Enforcers, Raiders, Sharpshooters and Wardens. Upgrade the barracks for more capacity, more queues and faster drilling.',
+    desc: 'Train Enforcers, Raiders, Sharpshooters and Wardens. Upgrade for capacity and queues.',
     material: 'blue',
   },
   {
     id: 'hospital', icon: 'hospital', title: 'Field Hospital', badge: 'Recovery',
-    desc: 'Treat the wounded and return them to duty. Upgrade for more beds, faster recovery and a better survival rate.',
+    desc: 'Treat the wounded and return them to duty. Upgrade for beds and faster recovery.',
     material: 'green',
   },
   {
     id: 'war', icon: 'battle', title: 'War Room', badge: 'Combat',
-    desc: 'Scout rivals, plan a raid, and read the after-action reports. Everything about attacking lives here.',
+    desc: 'Scout rivals, plan a raid, and read the after-action reports.',
     material: 'red',
   },
   {
     id: 'research', icon: 'researchLab', title: 'Military Research', badge: 'Doctrine',
-    desc: 'Permanent multipliers on attack, health, defense, speed, range, training and recovery. Costs money and real time.',
+    desc: 'Permanent multipliers on every combat stat. Costs money and real time.',
     material: 'purple',
   },
   {
     id: 'heroes', icon: 'crown', title: 'Heroes', badge: 'Command',
-    desc: `Recruit commanders from shards and level them up. Equip up to ${MAX_ACTIVE_HEROES} to buff your whole army's Attack, Defense and Health.`,
+    desc: `Recruit commanders from shards. Equip up to ${MAX_ACTIVE_HEROES} to buff the whole army.`,
     material: 'gold',
   },
 ];
@@ -656,7 +811,7 @@ function ArmyIntroModal() {
       visible
       onClose={dismiss}
       title="Welcome to the Army"
-      titleIcon={<Icons.swords size={20} color="#FFFFFF" />}
+      titleIcon={<Icon3D name="army" size={20} material="paper" flat />}
       headerTone="orange"
       tone="steel"
       scrollable
@@ -668,7 +823,8 @@ function ArmyIntroModal() {
       </Caption>
       {SECTIONS.map(def => (
         <View key={def.id} style={[s.row, s.mt10]}>
-          <Slot3D size={38} material={def.material} icon={<DataIcon icon={def.icon} size={18} />} />
+          <Slot3D size={38} material={def.material}
+            icon={<Icon3D name={SECTION_GLYPH[def.id] ?? 'army'} size={19} material={def.material} />} />
           <View style={s.shrink}>
             <ValueSm size={13}>{def.title}</ValueSm>
             <Caption size={11} numberOfLines={2}>{def.desc}</Caption>
@@ -768,7 +924,6 @@ function TrainTroopsTab() {
   const trainingQueue    = useGameStore(st => st.trainingQueue);
   const money            = useGameStore(st => st.money);
   const supplies         = useGameStore(st => st.supplies);
-  const barracksLevel    = useGameStore(st => st.barracksLevel);
   const trainTroops      = useGameStore(st => st.trainTroops);
   const cancelTraining   = useGameStore(st => st.cancelTraining);
   const maxBatchSize     = useGameStore(st => st.maxBatchSize);
@@ -906,9 +1061,23 @@ function TrainTroopsTab() {
             titleIcon={<TroopIcon3D id={def.id} size={18} material="paper" />}
             titleRight={<Chip label={`${held.toLocaleString()} HELD`} material={held > 0 ? 'green' : 'slate'} />}>
 
-            <Caption size={11} numberOfLines={2}>{def.flavour}</Caption>
+            {/*
+              The card LEADS with the character now.
 
-            <CounterHintRow id={def.id} />
+              It used to open on a two-line flavour caption, with the only art
+              an 18px glyph in the header band — so five cards the player picks
+              between by feel opened identically, as a wall of text. The recruit
+              list is a character select: the portrait is the thing being
+              chosen, so it gets the size that says so, with the pitch and the
+              counter matchup reading beside it instead of above the stats.
+            */}
+            <View style={s.recruitHero}>
+              <TroopPortrait troop={def.id} size={74} material={def.material} flourish="spokes" />
+              <View style={s.recruitPitch}>
+                <Caption size={11} numberOfLines={3}>{def.flavour}</Caption>
+                <CounterHintRow id={def.id} />
+              </View>
+            </View>
 
             <View style={s.statStrip}>
               <StatPip label="ATK"  value={def.attack}        max={STAT_MAX.attack}        material={def.material} />
@@ -1076,8 +1245,14 @@ function BarracksUpgradeTab() {
         return (
           <Panel key={def.id} padding={12} style={have ? undefined : s.dim}>
             <View style={s.row}>
-              <Slot3D size={38} material={have ? def.material : 'dim'} locked={!have}
-                icon={<DataIcon icon={def.icon} size={18} />} />
+              {/* A portrait draws its own surface — never nest it in a Slot3D,
+                  same rule HeroPortrait and AvatarEmblem carry. A class you
+                  cannot recruit yet gets `silhouette` rather than a padlock:
+                  the tier chip on the right already says it is locked, and a
+                  flattened bust reads "not met yet" where a lock reads
+                  "disabled". */}
+              <TroopPortrait troop={def.id} size={42} silhouette={!have}
+                material={have ? def.material : 'slate'} />
               <View style={s.shrink}>
                 <ValueSm size={13}>{def.name}</ValueSm>
                 <Caption size={11}>
@@ -1112,7 +1287,8 @@ function StatPip({ label, value, max, material, money = false }: {
 }) {
   return (
     <Well style={s.flex1} contentStyle={s.pip}>
-      <Label size={8} align="center">{label}</Label>
+      {/* `primary` — see HeroStatPip: `soft` at 8px is 3.08:1 on a light well. */}
+      <Label size={8} align="center" ink="primary">{label}</Label>
       <ValueSm size={11} align="center" numberOfLines={1} adjustsFontSizeToFit>
         {money ? fmt(value) : String(value)}
       </ValueSm>
@@ -1135,7 +1311,7 @@ function LockedTroopRow({ id, reqLevel }: { id: TroopClassId; reqLevel: number }
   return (
     <Panel padding={10}>
       <View style={s.row}>
-        <Slot3D size={34} material="dim" locked icon={<TroopIcon3D id={id} size={16} material="dim" />} />
+        <TroopPortrait troop={id} size={38} material="slate" silhouette />
         <View style={s.shrink}>
           <ValueSm size={13} ink="muted" numberOfLines={1}>{def.name}</ValueSm>
           {/* No flavour line. At 360dp this row has ~172px of text column and
@@ -1258,7 +1434,7 @@ function TreatWoundedTab() {
               <Panel key={`${batch.classId}-${batch.readyAt}-${i}`} padding={12}>
                 <View style={s.row}>
                   <Slot3D size={38} material="green"
-                    icon={<DataIcon icon={def.icon} size={18} />} />
+                    icon={<TroopIcon3D id={batch.classId} size={19} material="green" />} />
                   <View style={s.shrink}>
                     <ValueSm size={13}>{batch.count.toLocaleString()}× {def.name}</ValueSm>
                     <Countdown target={batch.readyAt} prefix="Back on duty in " />
@@ -1296,7 +1472,7 @@ function TreatWoundedTab() {
             <Panel key={id} padding={12}>
               <View style={s.row}>
                 <Slot3D size={40} material={def.material}
-                  icon={<DataIcon icon={def.icon} size={18} />} />
+                  icon={<TroopIcon3D id={id} size={19} material={def.material} />} />
                 <View style={s.shrink}>
                   <View style={s.titleRow}>
                     <ValueSm size={13} numberOfLines={1} containerStyle={s.shrink}>{def.name}</ValueSm>
@@ -1430,6 +1606,8 @@ interface TargetVM {
   lootPool: number;
   army: ArmyComposition;
   defSpies: number;
+  /** One-way march seconds; the round trip is twice this. */
+  marchSec: number;
   ghost?: GhostSource;
 }
 
@@ -1471,14 +1649,14 @@ function WarSection() {
       id: w.id, kind: 'npc', name: w.name, subtitle: w.title, icon: w.icon,
       material: TIER_MATERIAL[w.tier], power: compositionPower(w.army),
       lootPool: warlordLootPool(w, toNumberSafe(totalEarned)), army: w.army,
-      defSpies: w.spies,
+      defSpies: w.spies, marchSec: w.marchSec,
     }));
     const ghost: TargetVM[] = ghosts.map(row => {
       const g = deriveGhostArmy(row);
       return {
         id: g.id, kind: 'ghost', name: row.username, subtitle: 'Rival empire', icon: 'user',
         material: 'teal', power: g.power, lootPool: g.lootPool, army: g.army,
-        defSpies: g.spies,
+        defSpies: g.spies, marchSec: g.marchSec,
         ghost: { username: row.username, net_worth: row.net_worth, prestige_count: row.prestige_count },
       };
     });
@@ -1509,6 +1687,51 @@ function WarSection() {
   );
 }
 
+/**
+ * The threat verdict, as a real material.
+ *
+ * ⚠️ This replaced a `<View>` whose background and border were chosen by a
+ * SIX-BRANCH ternary chain — written out twice, once for each theme — mapping
+ * a `MaterialName` back to a hardcoded pastel. Twelve literals restating what
+ * `resolveMaterial()` already publishes, and the chain covered only five of
+ * `THREAT_MATERIAL`'s six values: `slate` (unknown) fell through to a neutral
+ * default, so the ramp happened to look right while being one retune away from
+ * silently mis-colouring a verdict.
+ *
+ * It is drawn at full saturation deliberately. The verdict is the answer to the
+ * only question this card exists to ask, so it should be the most saturated
+ * thing on it — the pods below are recessed and neutral for the same reason.
+ */
+function VerdictPill({ threat }: { threat: ThreatLevel }) {
+  const mat = THREAT_MATERIAL[threat];
+  return (
+    <Surface3D material={mat} radius={8} depth={2} stroke={1.5} grow={false}
+      contentStyle={s.verdictPill}>
+      {/* `Icon3D` does not flip itself off SurfaceContext the way `T3D` does. */}
+      <Icon3D name={THREAT_GLYPH[threat]} size={11} material={glyphOn(mat)} flat />
+      <T3D variant="label" size={9} stroke={0} numberOfLines={1}>
+        {THREAT_LABEL[threat].toUpperCase()}
+      </T3D>
+    </Surface3D>
+  );
+}
+
+/** One recessed figure on a target card. See the pod comment in `renderTarget`. */
+function StatPod({ glyph, glyphMaterial, label, value, ink }: {
+  glyph: GlyphName; glyphMaterial: MaterialName; label: string; value: string; ink: InkRole;
+}) {
+  return (
+    <Well style={s.flex1} contentStyle={s.targetStatPod}>
+      <View style={s.targetStatEyebrow}>
+        <Icon3D name={glyph} size={11} material={glyphMaterial} flat />
+        {/* `primary` — see HeroStatPip: `soft` at 8px is 3.08:1 on a light well. */}
+        <Label size={8} ink="primary" numberOfLines={1}>{label}</Label>
+      </View>
+      <ValueSm size={14} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</ValueSm>
+    </Well>
+  );
+}
+
 function TargetsTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoading: boolean }) {
   const toast = useToast();
   const troops       = useGameStore(st => st.troops);
@@ -1526,7 +1749,7 @@ function TargetsTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoa
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <Panel padding={14} title="Army in the field" headerTone="orange">
           <View style={s.row}>
-            <Slot3D size={44} material="orange" icon={<Icons.swords size={20} color="#FFFFFF" />} />
+            <Slot3D size={44} material="orange" icon={<Icon3D name="army" size={21} material="orange" />} />
             <View style={s.shrink}>
               <Value size={15}>Marching on {activeMarch.targetName}</Value>
               <Countdown target={activeMarch.returnsAt} prefix="Returns in " ink="warn" />
@@ -1548,67 +1771,163 @@ function TargetsTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoa
   const npcTargets = targets.filter(t => t.kind === 'npc');
   const ghostTargets = targets.filter(t => t.kind === 'ghost');
 
+  // Your whole standing army, as the yardstick every card is measured against.
+  const myPower = compositionPower(troops as ArmyComposition);
+
   const renderTarget = (t: TargetVM) => {
     const cd = (cooldowns[t.id] ?? 0) - Date.now();
     const intel = dossiers[t.id];
     const hasIntel = !!intel && intel.expiresAt > Date.now() && intel.tier >= 2;
+    const threat = threatFromRatio(myPower, t.power, hasIntel);
+    const counter = hasIntel ? bestCounter(t.army) : null;
+    const isNpc = t.kind === 'npc';
+    const wDef = isNpc ? WARLORD_BY_ID[t.id] : null;
+    const tierNum = TIER_OF[t.id] ?? 1;
+    const tierMat = TIER_MATERIAL[tierNum] ?? 'slate';
+    const headerTone: MaterialName = isNpc
+      ? (threat === 'unknown' ? tierMat : THREAT_MATERIAL[threat])
+      : 'teal';
 
     return (
-      <Panel key={t.id} padding={12}>
-        <View style={s.row}>
-          <Slot3D size={44} material={t.material}
-            icon={<DataIcon icon={t.icon} size={20} />} />
+      <Panel
+        key={t.id}
+        padding={14}
+        headerTone={headerTone}
+        title={t.name}
+        titleIcon={
+          <Icon3D
+            name={isNpc ? (WARLORD_TIER_GLYPH[tierNum] ?? 'crosshair') : 'user'}
+            size={18}
+            material="paper"
+            flat
+          />
+        }
+        titleRight={
+          isNpc ? (
+            <Chip label={`TIER ${tierNum}`} material={tierMat} compact />
+          ) : (
+            <Chip label="PLAYER" material="teal" compact />
+          )
+        }
+      >
+        {/* Top Dossier Header */}
+        <View style={s.targetDossierRow}>
+          <Slot3D
+            size={48}
+            material={threat === 'unknown' ? tierMat : THREAT_MATERIAL[threat]}
+            icon={
+              <Icon3D
+                name={isNpc ? ((wDef?.icon as any) ?? THREAT_GLYPH[threat]) : 'user'}
+                size={24}
+                material={threat === 'unknown' ? tierMat : THREAT_MATERIAL[threat]}
+              />
+            }
+          />
           <View style={s.shrink}>
-            <View style={s.titleRow}>
-              <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{t.name}</Value>
-              {/* The warlord's rank ("Street Crew" … "Border Warlord") carries
-                  its tier material, so the list can be ranked by threat at a
-                  glance. It used to be a grey caption, which made eight very
-                  differently-dangerous targets look interchangeable. */}
+            {/* Verdict FIRST. The flavour tag used to lead and the answer to
+                "can I win this" trailed it. */}
+            <View style={s.targetTagRow}>
+              <VerdictPill threat={threat} />
               <Chip
-                label={t.kind === 'ghost' ? 'Player' : t.subtitle}
-                material={t.kind === 'ghost' ? 'teal' : t.material}
+                label={isNpc ? t.subtitle.toUpperCase() : 'RIVAL EMPIRE'}
+                material={isNpc ? 'slate' : 'teal'}
+                compact
               />
             </View>
+            <Caption size={11} numberOfLines={2} style={s.mt4}>
+              {isNpc && wDef?.backstory ? wDef.backstory : THREAT_BLURB[threat]}
+            </Caption>
           </View>
         </View>
 
-        {/* Loot and strength are the two numbers you actually choose a target
-            on — give them the same stat treatment every other card on this
-            screen uses instead of burying them in a run-on caption. */}
-        <Well style={s.statsWell} contentStyle={s.statsRow}>
-          <View style={s.stat}>
-            <ValueSm size={14} ink="money" numberOfLines={1} adjustsFontSizeToFit>{fmt(t.lootPool)}</ValueSm>
-            <Label size={9} align="center">Est. loot</Label>
-          </View>
-          <View style={s.statDivider} />
-          <View style={s.stat}>
-            <ValueSm size={14} ink={hasIntel ? 'warn' : 'muted'} numberOfLines={1} adjustsFontSizeToFit>
-              {hasIntel ? fmtN(t.power) : '???'}
-            </ValueSm>
-            <Label size={9} align="center">Strength</Label>
-          </View>
-        </Well>
+        {/*
+          ⚠️ These three pods carried SIX hand-written palettes — three light
+          ones in the stylesheet and three dark ones inline behind `isDark` —
+          i.e. eighteen literal colours re-deriving what a `Material` already
+          publishes. A `Well` is the kit's recessed pod and follows the theme by
+          itself; meaning is carried by the glyph and by semantic ink, which is
+          the rule the kit states ("say what text MEANS, never what colour it
+          is"). The verdict pill above is then the only saturated thing on the
+          card, which is correct — it is the answer.
 
+          Two of the three marks were BITMAPS. `Icons.money` and `Icons.swords`
+          are `createImageGameIcon` overrides, so `size={11}` drew a 26px
+          picture in an unclipped 11px box and the `color` prop was discarded
+          outright — which meant the swords' `hasIntel ? gold : grey`, the only
+          thing distinguishing a real enemy-force reading from a guess, never
+          rendered at all.
+        */}
+        <View style={s.targetStatGrid}>
+          <StatPod
+            glyph="money" glyphMaterial="gold" label="EST. LOOT"
+            value={fmt(t.lootPool)} ink="money"
+          />
+          <StatPod
+            glyph="crosshair" glyphMaterial={hasIntel ? 'red' : 'slate'} label="THEIR FORCE"
+            value={hasIntel ? fmtN(t.power) : '???'} ink={hasIntel ? 'warn' : 'muted'}
+          />
+          {/* The ratio, not your power. `threatFromRatio` branches on exactly
+              this number, so printing it makes the verdict above checkable and
+              shows how far off the next band you are — the bands are 0.6 /
+              1.15 / 1.6 / 2.5, and `even` starts at 1.15 rather than parity
+              because the defender holds DEFENDER_HOME_DEFENSE. */}
+          <StatPod
+            glyph="target" glyphMaterial={hasIntel ? THREAT_MATERIAL[threat] : 'slate'} label="VS YOU"
+            value={!hasIntel ? '???' : t.power <= 0 ? '∞' : `${(myPower / t.power).toFixed(2)}×`}
+            ink={hasIntel ? THREAT_INK[threat] : 'muted'}
+          />
+        </View>
+
+        {/* Intel / Composition Counter */}
         {hasIntel ? (
           <Well contentStyle={s.wellPad} style={s.mt8}>
-            <Label size={9}>Defending force</Label>
+            <View style={s.rowBetween}>
+              <Label size={9}>DEFENDING GARRISON</Label>
+              <Chip label="INTEL ACTIVE" material="teal" compact />
+            </View>
             <CompositionRow army={t.army} />
+            {/* ⚠️ Deliberately NOT its own saturated surface. This replaced a
+                mint `#ECFDF5` box (plus a hand-written dark twin), and the
+                obvious swap — a `green` Surface3D — measured 1.5:1 on its own
+                caption: `green`'s face is a light one, so the `soft` ink a
+                Caption takes on a dark-tone material lands mid-grey on top of
+                it. Two lines of advice do not need a background to be found
+                inside a well that holds nothing else; the glyph and the inked
+                class name carry it, which is what the recon callout below and
+                the rest of this screen already do. */}
+            {counter && (
+              <View style={[s.counterRow, s.mt6]}>
+                <TroopIcon3D id={counter} size={18} />
+                <Caption size={11} containerStyle={s.shrink} numberOfLines={2}>
+                  Bring <Caption size={11} ink="good">{TROOP_BY_ID[counter].name}</Caption>{' '}
+                  — they counter this garrison.
+                </Caption>
+              </View>
+            )}
           </Well>
         ) : (
-          // One quiet line, not a full labelled Well repeating "???" on every
-          // card — the "Strength: ???" stat above already says it's unknown.
-          <Caption size={11} style={s.mt8}>Send Operatives to reveal their force.</Caption>
+          <Well contentStyle={s.reconCallout} style={s.mt8}>
+            <Icon3D name="spy" size={20} material="purple" flat />
+            <Caption size={11} containerStyle={s.shrink} numberOfLines={2}>
+              Unscouted. Send Operatives from the <Caption size={11} ink="good">Espionage</Caption>{' '}
+              tab to reveal their garrison and unlock the win estimate.
+            </Caption>
+          </Well>
         )}
 
+        {/* Action Button */}
         {cd > 0 ? (
           <CooldownButton readyAt={cooldowns[t.id]} />
         ) : (
-          // No `glow`: the skin reserves it for "ready to claim" moments, and
-          // eight permanently-glowing red buttons made the whole list shout.
-          <Btn3D label="Plan attack" material="red" fullWidth style={s.mt8}
+          <Btn3D
+            label="Plan attack"
+            material="red"
+            size="md"
+            fullWidth
+            style={s.mt10}
             accessibilityLabel={`Plan attack on ${t.name}`}
-            onPress={() => setPicked(t)} />
+            onPress={() => setPicked(t)}
+          />
         )}
       </Panel>
     );
@@ -1616,11 +1935,43 @@ function TargetsTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoa
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-      <Panel padding={12}>
-        <Caption size={11}>
-          Raids on rival empires are simulated from public leaderboard standings — their
-          progress is never affected. Money in your Legal vault can never be looted. Accounts
-          still under new-player shield never appear here.
+      {/*
+        The tab opens on YOUR side of every fight.
+
+        ⚠️ "Your power" used to be the third stat pod on EVERY target card —
+        the same number reprinted 28 times down a scrolling list, because a
+        standing army does not vary by who you point it at. It belongs here,
+        once, as the yardstick the cards below are measured against; the pod it
+        vacated now carries the RATIO, which is the per-target figure
+        `threatFromRatio` actually branches on. Troops and supplies join it
+        because those are the other two things that can stop a march, and both
+        used to be discoverable only from inside the planner modal.
+
+        This also replaced a hand-rolled cream card (`#FFFDF9` on `#CBD5E1`,
+        with its own `isDark &&` colour branch and a 6px dot named "pulse" that
+        never pulsed) whose entire content was the fair-play notice — a
+        boilerplate disclaimer rendered as the largest, brightest element on the
+        screen, sitting above the targets it was a footnote to.
+      */}
+      <Panel padding={12} title="Your standing army" headerTone="blue"
+        titleIcon={<Icon3D name="army" size={18} material="paper" flat />}>
+        <View style={s.heroRow}>
+          <Cell value={fmtN(myPower)} label="Power" ink={myPower > 0 ? 'good' : 'bad'} />
+          <Cell value={fmtN(compositionTotal(troops as ArmyComposition))} label="Troops" />
+          <Cell value={fmtN(Math.floor(supplies))} label="Supplies" ink="warn" />
+        </View>
+        {myPower === 0 && (
+          <Caption size={11} ink="warn" style={s.mt8} numberOfLines={2}>
+            Nothing to send. Recruit a force in the Barracks before picking a target.
+          </Caption>
+        )}
+        {/* The ghost-PvP guarantee. `deriveGhostArmy` builds a rival's force
+            from their public leaderboard row and their save is never read or
+            written — that promise has to keep being made on screen. */}
+        <Caption size={11} style={s.mt8}>
+          Rival raids are simulated from public standings — their save is never read or
+          written. Your <Caption size={11} ink="good">Legal Vault</Caption> is never
+          lootable, and shielded accounts never appear here.
         </Caption>
       </Panel>
 
@@ -1678,6 +2029,15 @@ function AttackPlanner({
   const supplyCost = marchSupplyCost(force);
   const canLaunch = total > 0 && supplies >= supplyCost;
 
+  // The force the player has PICKED, not their whole army — the briefing has
+  // to describe the march they are about to launch, not the one they could.
+  const myPower = compositionPower(force);
+  const threat = threatFromRatio(myPower, target.power, hasIntel);
+  const capacity = COMBAT_CLASSES.reduce((sum, id) => sum + force[id] * TROOP_BY_ID[id].carryCapacity, 0);
+  const shortfall = haulShortfall(capacity, target.lootPool);
+  const anyTroops = COMBAT_CLASSES.some(id => (troops[id] ?? 0) > 0);
+  const noBonuses = mods.attackMult <= 1 && mods.defenseMult <= 1 && mods.healthMult <= 1;
+
   /**
    * 200 Monte Carlo trials, seeded off the exact force + target — so nudging
    * the stepper by one unit and back gives back the SAME win%, rather than a
@@ -1697,31 +2057,19 @@ function AttackPlanner({
     return Math.round((wins / TRIALS) * 100);
   }, [force, hasIntel, mods, target.army, target.id, total]);
 
-  /**
-   * Which single class scores best against the KNOWN enemy composition,
-   * weighted by how much of each enemy class there is — the whole point of
-   * paying for tier-2 intel is that it should change what you bring, not
-   * just what number appears in the prediction line.
-   */
-  const suggestedCounter = useMemo(() => {
-    if (!hasIntel) return null;
-    let best: CombatClassId | null = null;
-    let bestScore = -Infinity;
-    for (const c of COMBAT_CLASSES) {
-      const score = COMBAT_CLASSES.reduce(
-        (sum, t) => sum + (target.army[t] ?? 0) * COUNTER_MATRIX[c][t], 0,
-      );
-      if (score > bestScore) { bestScore = score; best = c; }
-    }
-    return best;
-  }, [hasIntel, target.army]);
+  // The "which class should I bring" answer now lives in data/warRoom.ts as
+  // `bestCounter`, so the TARGET CARD can show it too — advice that only
+  // existed one modal deep gave the list a number and no reason to act on it.
 
   return (
     <Modal3D
       visible
       onClose={onClose}
-      title={`Attack ${target.name}`}
-      titleIcon={<Icons.swords size={20} color="#FFFFFF" />}
+      // Just the name. "Attack The Scrapyard Kings" is 26 characters and the
+      // header has room for about 20 at 360dp — measured, it ellipsised. The
+      // red band and the crossed-swords glyph already say "attack".
+      title={target.name}
+      titleIcon={<Icon3D name="army" size={20} material="paper" flat />}
       headerTone="red"
       tone="steel"
       scrollable
@@ -1739,85 +2087,194 @@ function AttackPlanner({
         />
       }
     >
+      {/*
+        The briefing, ABOVE the pickers.
+        The modal used to open straight onto four steppers with no statement of
+        what the player was walking into — the win estimate was below the fold,
+        under the fold's own fold. You decide whether to fight, then how.
+      */}
+      <Panel padding={12} headerTone={THREAT_MATERIAL[threat]}
+        title={THREAT_LABEL[threat]}
+        titleIcon={<Icon3D name={THREAT_GLYPH[threat]} size={18} material="paper" flat />}>
+        <Caption size={11}>{THREAT_BLURB[threat]}</Caption>
+        <View style={[s.heroRow, s.mt8]}>
+          <Cell value={fmtN(myPower)} label="Your force" ink={myPower > 0 ? 'good' : 'muted'} />
+          <Cell value={hasIntel ? fmtN(target.power) : '???'} label="Their force" ink={hasIntel ? 'warn' : 'muted'} />
+          <Cell
+            value={!hasIntel ? '—' : total === 0 ? '—' : `${prediction}%`}
+            label="Win chance"
+            ink={!hasIntel || total === 0 ? 'muted' : prediction! >= 60 ? 'good' : prediction! >= 35 ? 'warn' : 'bad'}
+          />
+        </View>
+      </Panel>
+
+      {/*
+        Your multipliers, ATTRIBUTED.
+        `ownSideMods()` folds Military Research and equipped Heroes into one
+        set of numbers that silently decide every battle — so a player who had
+        spent hours on both had no way to see either of them working, and no
+        reason to believe the investment mattered. Naming the two sources also
+        makes this modal the place that points at the other two sections.
+      */}
+      <Well contentStyle={s.wellPad} style={s.mt10}>
+        <View style={s.rowBetween}>
+          <Label size={9}>Your combat bonuses</Label>
+          <Caption size={10} ink="soft">Research + Heroes</Caption>
+        </View>
+        <View style={[s.heroRow, s.mt6]}>
+          <Cell value={pctMod(mods.attackMult)}  label="Attack"  ink={mods.attackMult  > 1 ? 'good' : 'muted'} />
+          <Cell value={pctMod(mods.defenseMult)} label="Defense" ink={mods.defenseMult > 1 ? 'good' : 'muted'} />
+          <Cell value={pctMod(mods.healthMult)}  label="Health"  ink={mods.healthMult  > 1 ? 'good' : 'muted'} />
+        </View>
+        {noBonuses && (
+          <Caption size={10} ink="soft" style={s.mt6} numberOfLines={2}>
+            No bonuses yet — Military Research and equipping Heroes both raise these,
+            and they stack.
+          </Caption>
+        )}
+      </Well>
+
+      <SectionTitle title="Choose your force" action={`${total.toLocaleString()} marching`} />
+
+      {/*
+        One tap instead of four steppers.
+        Weighted toward whatever counters their composition, and it always
+        leaves a fifth of each class at home — an empty barracks is what turns
+        a counter-raid from annoying into catastrophic. See suggestForce().
+      */}
+      <View style={s.presetRow}>
+        <Btn3D
+          label={hasIntel ? 'Suggest force' : 'Suggest (no intel)'}
+          size="sm" material={anyTroops ? 'blue' : 'dim'}
+          muted={!anyTroops} disabled={!anyTroops}
+          style={s.flex1}
+          onPress={() => setForce(suggestForce(troops, target.army, compositionPower, Infinity))}
+        />
+        <Btn3D
+          label="Clear" size="sm" material="slate" style={s.flex1}
+          onPress={() => setForce(emptyComposition())}
+        />
+      </View>
+
       {COMBAT_CLASSES.map(id => {
         const def = TROOP_BY_ID[id];
         const have = troops[id] ?? 0;
+        const picked = force[id];
+        // Counter score against THIS enemy, so the row can say whether the
+        // class is a good idea here rather than just how many you own.
+        const matchup = !hasIntel ? null
+          : COMBAT_CLASSES.reduce((sum, t) => sum + (target.army[t] ?? 0) * COUNTER_MATRIX[id][t], 0)
+            / Math.max(1, COMBAT_CLASSES.reduce((n, t) => n + (target.army[t] ?? 0), 0));
+
         return (
-          <View key={id} style={s.plannerRow}>
-            <Slot3D size={34} material={def.material}
-              icon={<DataIcon icon={def.icon} size={16} />} />
-            <View style={s.shrink}>
-              <ValueSm size={12} numberOfLines={1}>{def.name}</ValueSm>
-              <Caption size={10}>{have.toLocaleString()} available</Caption>
+          <Panel key={id} padding={10} style={have === 0 ? s.dim : undefined}>
+            <View style={s.row}>
+              <Slot3D size={34} material={have > 0 ? def.material : 'dim'}
+                icon={<TroopIcon3D id={id} size={17} material={have > 0 ? def.material : 'dim'} />} />
+              <View style={s.shrink}>
+                <View style={s.titleRow}>
+                  <ValueSm size={13} numberOfLines={1} containerStyle={s.shrink}>{def.name}</ValueSm>
+                  {matchup !== null && matchup > 1.02 && <Chip label="STRONG HERE" material="green" compact />}
+                  {matchup !== null && matchup < 0.98 && <Chip label="COUNTERED" material="red" compact />}
+                </View>
+                <Caption size={10}>
+                  {have === 0 ? 'None in the barracks' : `${have.toLocaleString()} available`}
+                </Caption>
+              </View>
+              <Value size={16} ink={picked > 0 ? 'primary' : 'muted'}>{picked.toLocaleString()}</Value>
             </View>
-            <Stepper
-              value={force[id]} max={have} step={Math.max(1, Math.floor(have / 10))}
-              onChange={v => setForce(f => ({ ...f, [id]: Math.min(have, v) }))}
-            />
-          </View>
+
+            {have > 0 && (
+              // Full-width controls on their OWN line.
+              // The shared Stepper sat in the third column of this row, roughly
+              // 90px wide — its preset labels clipped to bare slivers and the
+              // "+" was pushed off the card entirely. Nothing in a modal this
+              // narrow may assume it has room beside a medallion and a label.
+              <>
+                <View style={[s.presetRow, s.mt8]}>
+                  {FORCE_PRESETS.map(pc => (
+                    <Btn3D
+                      key={pc}
+                      label={pc === 1 ? 'ALL' : `${Math.round(pc * 100)}%`}
+                      size="sm" style={s.flex1}
+                      material={picked === Math.floor(have * pc) && picked > 0 ? 'green' : 'slate'}
+                      onPress={() => setForce(f => ({ ...f, [id]: Math.floor(have * pc) }))}
+                    />
+                  ))}
+                </View>
+                <View style={[s.stepper, s.mt6]}>
+                  <IconBtn3D icon={<Icons.minus size={14} color="#FFFFFF" />} size={30} material="slate"
+                    accessibilityLabel={`Fewer ${def.name}`}
+                    onPress={() => setForce(f => ({ ...f, [id]: Math.max(0, f[id] - stepFor(have)) }))} />
+                  <Bar3D value={have > 0 ? picked / have : 0} material={def.material} height={16}
+                    style={s.flex1} label={`${picked.toLocaleString()} / ${have.toLocaleString()}`} />
+                  <IconBtn3D icon={<Icons.plus size={14} color="#FFFFFF" />} size={30} material="blue"
+                    accessibilityLabel={`More ${def.name}`}
+                    onPress={() => setForce(f => ({ ...f, [id]: Math.min(have, f[id] + stepFor(have)) }))} />
+                </View>
+              </>
+            )}
+          </Panel>
         );
       })}
 
-      <Well contentStyle={s.wellPad} style={s.mt10}>
+      <SectionTitle title="The march" />
+      <Well contentStyle={s.wellPad}>
         <View style={s.rowBetween}>
-          <Caption size={11}>Supply cost</Caption>
+          <Caption size={11}>Supplies needed</Caption>
           <ValueSm size={12} ink={supplies >= supplyCost ? 'primary' : 'bad'}>
-            {supplyCost.toLocaleString()}
+            {supplyCost.toLocaleString()} / {Math.floor(supplies).toLocaleString()}
           </ValueSm>
         </View>
-        <View style={s.rowBetween}>
-          <Caption size={11}>Loot capacity</Caption>
-          <ValueSm size={12} ink="money">
-            {fmt(COMBAT_CLASSES.reduce((sum, id) => sum + force[id] * TROOP_BY_ID[id].carryCapacity, 0))}
+        <View style={[s.rowBetween, s.mt4]}>
+          <Caption size={11}>Round trip</Caption>
+          <ValueSm size={12} ink="warn">{fmtDuration(target.marchSec * 2 * 1000)}</ValueSm>
+        </View>
+        {/*
+          Haul capacity vs the pool. `carryCapacity` is per unit and the loot
+          pool is fixed, so it is entirely possible to WIN and leave most of
+          the money on the floor — a rule the planner never mentioned, which
+          made the payout on a won raid look like a bug.
+        */}
+        <View style={[s.rowBetween, s.mt4]}>
+          <Caption size={11}>Can carry home</Caption>
+          <ValueSm size={12} ink={shortfall > 0 ? 'warn' : 'money'}>
+            {fmt(capacity)} of {fmt(target.lootPool)}
           </ValueSm>
         </View>
-        <View style={s.rowBetween}>
-          <Caption size={11}>Estimated outcome</Caption>
-          {/* Three distinct states — "no intel" and "no force picked" are
-              different problems and must not read as the same message. */}
-          {!hasIntel
-            ? <ValueSm size={12} ink="soft">unknown — no intel</ValueSm>
-            : total === 0
-              ? <ValueSm size={12} ink="soft">pick a force</ValueSm>
-              : <ValueSm size={12} ink={prediction! >= 60 ? 'good' : prediction! >= 35 ? 'warn' : 'bad'}>
-                  ~{prediction}% win
-                </ValueSm>}
-        </View>
+        <Bar3D value={haulFraction(capacity, target.lootPool)}
+          material={shortfall > 0 ? 'orange' : 'gold'} height={12} style={s.mt6}
+          label={`${Math.round(haulFraction(capacity, target.lootPool) * 100)}% of the pool`} />
+        {shortfall > 0 && total > 0 && (
+          <Caption size={10} ink="warn" style={s.mt6} numberOfLines={2}>
+            {fmt(shortfall)} would be left behind — Raiders haul the most per unit.
+          </Caption>
+        )}
       </Well>
 
-      {hasIntel && suggestedCounter ? (
-        <Well contentStyle={s.wellPad} style={s.mt10}>
-          <View style={s.row}>
-            <Slot3D size={30} material={TROOP_BY_ID[suggestedCounter].material}
-              icon={<DataIcon icon={TROOP_BY_ID[suggestedCounter].icon} size={15} />} />
-            <View style={s.shrink}>
-              <Caption size={11}>Best matchup against this composition:</Caption>
-              <ValueSm size={12} ink="good">{TROOP_BY_ID[suggestedCounter].name}</ValueSm>
-            </View>
-          </View>
-        </Well>
-      ) : !hasIntel && (
-        <Caption size={11} style={s.mt8}>
-          Without tier-2 intel you're marching blind. Send Operatives from the Espionage
-          tab to reveal their composition and unlock the outcome estimate.
-        </Caption>
+      {!hasIntel && (
+        <View style={[s.row, s.mt10]}>
+          <Icon3D name="spy" size={18} material="slate" flat />
+          <Caption size={11} containerStyle={s.shrink} numberOfLines={3}>
+            Marching blind. Operatives from the Espionage tab reveal their composition,
+            which unlocks the win estimate and the matchup tags above.
+          </Caption>
+        </View>
       )}
 
-      {/* Icon-led, not a wall of grey sentences — every other row in this
-          modal carries a coloured Slot3D medallion, so a plain-text legend
-          here read as the one broken/unfinished part of the screen. Derived
-          from COUNTER_MATRIX via counterHint(), never hand-authored, so it
-          can't drift out of sync with a balance change. Wardens correctly
-          contribute no row — they have no hard counter, and a legend must
-          not imply one that doesn't exist. */}
+      {/* The counter ring, so the matchup tags above are explainable without
+          leaving the modal. Derived from COUNTER_MATRIX via counterHint(),
+          never hand-authored, so it cannot drift from a balance change.
+          Wardens correctly contribute no row — they have no hard counter, and
+          a legend must not imply one that does not exist. */}
       <Well contentStyle={s.wellPad} style={s.mt10}>
-        <Label size={9}>Counters</Label>
+        <Label size={9}>Counter ring</Label>
         {COMBAT_CLASSES.filter(id => counterHint(id).beats.length > 0).map((id, i) => {
           const atk = TROOP_BY_ID[id];
           const beats = counterHint(id).beats.map(b => TROOP_BY_ID[b].name);
           return (
             <View key={id} style={[s.row, i > 0 && s.mt6]}>
-              <Slot3D size={28} material={atk.material} icon={<DataIcon icon={atk.icon} size={14} />} />
+              <Slot3D size={26} material={atk.material} icon={<TroopIcon3D id={id} size={13} material="paper" />} />
               <View style={s.shrink}>
                 <ValueSm size={12}>{atk.name}</ValueSm>
                 <Caption size={11}>beats {beats.join(' & ')}</Caption>
@@ -1830,7 +2287,8 @@ function AttackPlanner({
   );
 }
 
-function EspionageTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoading: boolean }) {
+function EspionageTab(
+{ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoading: boolean }) {
   const toast = useToast();
   const troops           = useGameStore(st => st.troops);
   const influence        = useGameStore(st => st.influence);
@@ -1849,7 +2307,13 @@ function EspionageTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsL
       <ScrollView contentContainerStyle={s.content}>
         <Panel padding={14}>
           <View style={s.row}>
-            <Slot3D size={44} material="dim" locked icon={<Icons.eye size={20} color="#FFFFFF" />} />
+            {/* `Icons.eye` was a `createImageGameIcon` BITMAP: it fits its PNG
+                at 2.4× the requested size inside an unclipped box and ignores
+                `color` entirely, so a `size={20} color="#FFFFFF"` request drew
+                a 48px picture in its own palette, spilling out of the 44px
+                slot meant to contain it. */}
+            <Slot3D size={44} material="dim" locked
+              icon={<Icon3D name="spy" size={20} material={glyphOn('dim')} />} />
             <View style={s.shrink}>
               <Value size={15}>Espionage locked</Value>
               <Caption size={11}>
@@ -1884,7 +2348,8 @@ function EspionageTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsL
           {spyMissions.map(m => (
             <Panel key={m.targetId} padding={12}>
               <View style={s.row}>
-                <Slot3D size={38} material="purple" icon={<Icons.eye size={18} color="#FFFFFF" />} />
+                <Slot3D size={38} material="purple"
+                  icon={<Icon3D name="spy" size={18} material="purple" />} />
                 <View style={s.shrink}>
                   <ValueSm size={13}>{m.targetName}</ValueSm>
                   <Caption size={11}>{m.spies} operative{m.spies > 1 ? 's' : ''} in the field</Caption>
@@ -1897,80 +2362,268 @@ function EspionageTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsL
       )}
 
       <SectionTitle title="Run a mission" action={`${SPY_INFLUENCE_PER_UNIT} influence each`} />
-      {targets.map(t => {
-        const n = send[t.id] ?? 0;
-        const cost = n * SPY_INFLUENCE_PER_UNIT;
-        const busy = spyMissions.some(m => m.targetId === t.id);
-        const intel = dossiers[t.id];
-        const live = intel && intel.expiresAt > Date.now();
-        const maxByInfluence = Math.floor(influence / SPY_INFLUENCE_PER_UNIT);
-        const maxN = Math.max(0, Math.min(spies, maxByInfluence));
-        const canSend = !busy && n > 0 && n <= spies && influence >= cost;
 
+      {/* The rule the whole tab hinged on and never printed. It is stated ONCE
+          here rather than repeated on every card — 28 copies of a paragraph is
+          the wall of grey the Targets tab's fair-play notice was demoted for. */}
+      <Well contentStyle={s.wellPad}>
+        <View style={s.row}>
+          <Icon3D name="target" size={16} material="blue" flat />
+          <Caption size={10} containerStyle={s.shrink} numberOfLines={3}>
+            Team size is judged against their counter-intelligence, not your barracks.
+            Tier {INTEL_TIER_FOR_VERDICT} is what unlocks the win estimate on Targets — a smaller
+            team can succeed and still leave the card unscouted.
+          </Caption>
+        </View>
+      </Well>
+
+      {(['npc', 'ghost'] as const).map(kind => {
+        const group = targets.filter(t => t.kind === kind);
+        if (kind === 'ghost' && group.length === 0) return null;
         return (
-          <Panel key={t.id} padding={12}>
-            <View style={s.row}>
-              <Slot3D size={40} material={t.material}
-                icon={<DataIcon icon={t.icon} size={18} />} />
-              <View style={s.shrink}>
-                <View style={s.titleRow}>
-                  <ValueSm size={13} numberOfLines={1} containerStyle={s.shrink}>{t.name}</ValueSm>
-                  {t.kind === 'ghost' && <Chip label="Player" material="teal" />}
-                  {live && <Chip label={`Tier ${intel.tier} intel`} material="green" />}
-                </View>
-                <Caption size={11}>Counter-intelligence: {t.defSpies} operatives</Caption>
-              </View>
-            </View>
-
-            {live && (
-              <Well contentStyle={s.wellPad} style={s.mt8}>
-                {intel.tier >= 1 && (
-                  <View style={s.rowBetween}>
-                    <Caption size={11}>Unprotected cash</Caption>
-                    <ValueSm size={12} ink="money">{fmt(intel.cash ?? 0)}</ValueSm>
-                  </View>
-                )}
-                {intel.tier >= 2 && intel.army && (
-                  <>
-                    <Label size={9} style={s.mt4}>Composition</Label>
-                    <CompositionRow army={intel.army} />
-                  </>
-                )}
-                <Countdown target={intel.expiresAt} prefix="Intel expires in " />
-              </Well>
-            )}
-
-            {busy ? (
-              <Caption size={11} style={s.mt8}>A team is already inside.</Caption>
-            ) : (
-              <>
-                <View style={s.mt8}>
-                  <Stepper value={n} max={maxN} step={Math.max(1, Math.floor(spies / 5) || 1)}
-                    onChange={v => setSend(c => ({ ...c, [t.id]: v }))} />
-                </View>
-                <Btn3D
-                  label={n === 0 ? 'Choose a team size'
-                    : influence < cost ? `Need ${cost} influence`
-                    : `Infiltrate — ${cost} influence`}
-                  material={actionMaterial(canSend, 'purple')}
-                  muted={!canSend} disabled={!canSend} glow={canSend} fullWidth style={s.mt8}
-                  onPress={() => {
-                    if (launchSpyMission(t.id, n, t.kind, t.ghost)) {
-                      toast.show({ variant: 'success', title: 'Operatives deployed', subtitle: `${n} sent to ${t.name}` });
-                      setSend(c => ({ ...c, [t.id]: 0 }));
-                    }
-                  }}
-                />
-              </>
-            )}
-          </Panel>
+          <View key={kind}>
+            {/* Sectioned to match the Targets tab. One flat list of 8 warlords
+                followed by up to 20 ghosts read as an undifferentiated stack of
+                28 identical panels. */}
+            <SectionTitle
+              title={kind === 'npc' ? 'Warlords' : 'Rival Empires'}
+              action={`${group.length} ${kind === 'npc' ? 'known' : 'on the board'}`}
+            />
+            {group.map(t => (
+              <SpyTargetCard
+                key={t.id}
+                t={t}
+                n={send[t.id] ?? 0}
+                onPick={v => setSend(c => ({ ...c, [t.id]: v }))}
+                spies={spies}
+                influence={influence}
+                tradecraft={researchLevels.spy_tradecraft ?? 0}
+                busy={spyMissions.some(m => m.targetId === t.id)}
+                intel={dossiers[t.id]}
+                onSend={n => {
+                  if (launchSpyMission(t.id, n, t.kind, t.ghost)) {
+                    toast.show({ variant: 'success', title: 'Operatives deployed', subtitle: `${n} sent to ${t.name}` });
+                    setSend(c => ({ ...c, [t.id]: 0 }));
+                  }
+                }}
+              />
+            ))}
+          </View>
         );
       })}
+
       {ghostsLoading && (
         <Caption size={11} align="center" style={s.mt4}>Loading rival empires…</Caption>
       )}
       <View style={s.bottomPad} />
     </ScrollView>
+  );
+}
+
+/** Spy verdict → the same risk ramp the threat verdict uses, for the same reason. */
+const SPY_MATERIAL: Record<SpyVerdict, MaterialName> = {
+  none: 'slate', blown: 'red', risky: 'orange',
+  even: 'gold', likely: 'teal', certain: 'green',
+};
+const SPY_INK: Record<SpyVerdict, InkRole> = {
+  none: 'soft', blown: 'bad', risky: 'warn',
+  even: 'warn', likely: 'good', certain: 'good',
+};
+
+/**
+ * One espionage target.
+ *
+ * ⚠️ This replaced a bare `Stepper` from 0 to N with an "Infiltrate" button
+ * under it. That control asked the player to commit operatives AND influence
+ * with no odds, no expected losses, and — worst — no hint that the intel tier
+ * they would come back with is decided by the RATIO against this target's
+ * counter-intelligence rather than by how many operatives they own.
+ *
+ * The consequence was the ugliest failure state in the War Room: send a small
+ * team, get a report saying the run SUCCEEDED, and find the target card still
+ * reading "Unscouted" — because `TargetsTab` gates its verdict on tier 2 and a
+ * thin team returns tier 1. Nothing on any screen explained that.
+ *
+ * So the presets are generated from `spiesForTier`, not from a fraction of the
+ * barracks: each button is a named OUTCOME ("Full sweep — unlocks the win
+ * estimate") priced at the exact team that reaches it against THIS target. The
+ * briefing above them re-forecasts live off whatever is currently picked.
+ */
+function SpyTargetCard({
+  t, n, onPick, spies, influence, tradecraft, busy, intel, onSend,
+}: {
+  t: TargetVM;
+  n: number;
+  onPick: (v: number) => void;
+  spies: number;
+  influence: number;
+  tradecraft: number;
+  busy: boolean;
+  intel?: IntelDossier;
+  onSend: (n: number) => void;
+}) {
+  const live = !!intel && intel.expiresAt > Date.now();
+  const cost = n * SPY_INFLUENCE_PER_UNIT;
+  const affordable = Math.floor(influence / SPY_INFLUENCE_PER_UNIT);
+  const maxN = Math.max(0, Math.min(spies, affordable));
+  const canSend = !busy && n > 0 && n <= maxN;
+
+  const forecast = espionageForecast(n, tradecraft, t.defSpies);
+
+  /**
+   * The three rungs, priced against THIS target. A rung the player cannot
+   * currently field is still SHOWN — with the number it would take — because
+   * "you need 40 operatives for a full sweep" is the actionable fact, and
+   * hiding the button hides the goal. It is `dim` only when genuinely
+   * unreachable, which is what `dim` means.
+   */
+  const rungs = useMemo(() => {
+    const t2 = spiesForTier(2, tradecraft, t.defSpies);
+    const t3 = spiesForTier(3, tradecraft, t.defSpies);
+    return [
+      { key: 'probe', label: 'Probe',      sub: 'Cash only',        need: 1 },
+      { key: 'sweep', label: 'Full sweep', sub: 'Unlocks estimate', need: t2 },
+      { key: 'deep',  label: 'Deep run',   sub: 'Everything',       need: t3 },
+    ].filter((r, i, all) => i === 0 || r.need > all[i - 1].need);
+  }, [tradecraft, t.defSpies]);
+
+  return (
+    <Panel padding={12}
+      title={t.name}
+      headerTone={n > 0 ? SPY_MATERIAL[forecast.verdict] : 'purple'}
+      titleIcon={
+        <Icon3D
+          name={t.kind === 'ghost' ? 'user' : (WARLORD_TIER_GLYPH[TIER_OF[t.id] ?? 1] ?? 'store')}
+          size={18} material="paper" flat
+        />
+      }
+      titleRight={t.kind === 'ghost' ? <Chip label="PLAYER" material="teal" compact /> : undefined}>
+
+      {/* Their defence is the denominator of every number below it, so it
+          leads — it used to be an 11px caption under the name. */}
+      <View style={s.row}>
+        <Slot3D size={38} material="purple" icon={<Icon3D name="spy" size={19} material="purple" />} />
+        <View style={s.shrink}>
+          <Label size={9}>COUNTER-INTELLIGENCE</Label>
+          <ValueSm size={13} ink={t.defSpies > 0 ? 'warn' : 'good'}>
+            {t.defSpies > 0 ? `${t.defSpies} operatives on watch` : 'Undefended'}
+          </ValueSm>
+        </View>
+        {live && <Chip label={`TIER ${intel!.tier}`} material="green" compact />}
+      </View>
+
+      {live && (
+        <Well contentStyle={s.wellPad} style={s.mt8}>
+          {intel!.tier >= 1 && (
+            <View style={s.rowBetween}>
+              <Caption size={11}>Unprotected cash</Caption>
+              <ValueSm size={12} ink="money">{fmt(intel!.cash ?? 0)}</ValueSm>
+            </View>
+          )}
+          {intel!.tier >= 2 && intel!.army && (
+            <>
+              <Label size={9} style={s.mt4}>Composition</Label>
+              <CompositionRow army={intel!.army} />
+            </>
+          )}
+          {/* Tier 1 is a SUCCESS that leaves Targets unscouted. Saying so on
+              the dossier is the only place the player can connect the two. */}
+          {intel!.tier < INTEL_TIER_FOR_VERDICT && (
+            <Caption size={10} ink="warn" style={s.mt4} numberOfLines={2}>
+              Tier {intel!.tier} — not enough for a win estimate. Run tier {INTEL_TIER_FOR_VERDICT} to unlock it.
+            </Caption>
+          )}
+          <Countdown target={intel!.expiresAt} prefix="Intel expires in " />
+        </Well>
+      )}
+
+      {busy ? (
+        <View style={[s.row, s.mt8]}>
+          <Icon3D name="clock" size={16} material="slate" flat />
+          <Caption size={11} containerStyle={s.shrink}>A team is already inside.</Caption>
+        </View>
+      ) : (
+        <>
+          <View style={s.presetRow2}>
+            {rungs.map(r => {
+              const reachable = r.need <= maxN;
+              const picked = n === r.need;
+              return (
+                <Btn3D
+                  key={r.key}
+                  // `block`, not `size="sm"`: a small button keeps the kit's
+                  // fixed control height, which clips a three-line stack.
+                  block
+                  material={picked ? 'purple' : reachable ? 'slate' : 'dim'}
+                  muted={!reachable && !picked}
+                  style={s.presetBtn}
+                  contentStyle={s.presetBtnContent}
+                  onPress={() => onPick(Math.min(r.need, maxN) || r.need)}
+                  disabled={!reachable}
+                  accessibilityLabel={`${r.label}: send ${r.need} operatives`}>
+                  <T3D variant="label" size={9} stroke={0} numberOfLines={1} align="center">{r.label}</T3D>
+                  <T3D variant="valueSm" size={12} numberOfLines={1} align="center">{r.need}</T3D>
+                  <T3D variant="label" size={8} stroke={0} numberOfLines={1} align="center">{r.sub}</T3D>
+                </Btn3D>
+              );
+            })}
+          </View>
+
+          <View style={s.mt8}>
+            <Stepper value={n} max={maxN} step={Math.max(1, Math.floor(spies / 5) || 1)} onChange={onPick} />
+          </View>
+
+          {/* ── The briefing ────────────────────────────────────────────────
+              Everything the player was previously asked to guess. It appears
+              only once a team is picked, so an untouched card stays quiet. */}
+          {n > 0 && (
+            <Well contentStyle={s.wellPad} style={s.mt8}>
+              <View style={s.statsRow}>
+                <View style={s.stat}>
+                  <ValueSm size={14} ink={SPY_INK[forecast.verdict]} numberOfLines={1} adjustsFontSizeToFit>
+                    {Math.round(forecast.successChance * 100)}%
+                  </ValueSm>
+                  <Label size={9} align="center">Get in</Label>
+                </View>
+                <View style={s.statDivider} />
+                <View style={s.stat}>
+                  <ValueSm size={14} ink={forecast.unlocksVerdict ? 'good' : 'warn'} numberOfLines={1} adjustsFontSizeToFit>
+                    Tier {forecast.tier}
+                  </ValueSm>
+                  <Label size={9} align="center">If it lands</Label>
+                </View>
+                <View style={s.statDivider} />
+                <View style={s.stat}>
+                  <ValueSm size={14} ink="bad" numberOfLines={1} adjustsFontSizeToFit>
+                    ~{forecast.expectedLosses}
+                  </ValueSm>
+                  <Label size={9} align="center">Losses</Label>
+                </View>
+              </View>
+              <Caption size={11} style={s.mt6} numberOfLines={2}>
+                <Caption size={11} ink={SPY_INK[forecast.verdict]}>{SPY_VERDICT_LABEL[forecast.verdict]}</Caption>
+                {' — '}{INTEL_TIER_UNLOCK[forecast.tier]}.
+              </Caption>
+              {!forecast.unlocksVerdict && (
+                <Caption size={10} ink="warn" style={s.mt4} numberOfLines={2}>
+                  Not enough for a win estimate — {spiesForTier(2, tradecraft, t.defSpies)} operatives would be.
+                </Caption>
+              )}
+            </Well>
+          )}
+
+          <Btn3D
+            label={n === 0 ? 'Choose a team size'
+              : n > spies ? `Only ${spies} operatives available`
+              : influence < cost ? `Need ${cost} influence`
+              : `Infiltrate — ${cost} influence`}
+            material={actionMaterial(canSend, 'purple')}
+            muted={!canSend} disabled={!canSend} glow={canSend} fullWidth style={s.mt8}
+            onPress={() => onSend(n)}
+          />
+        </>
+      )}
+    </Panel>
   );
 }
 
@@ -1995,6 +2648,22 @@ function ReportsTab() {
   const [open, setOpen] = useState<BattleReport | null>(null);
   const [filter, setFilter] = useState<ReportFilter>('all');
 
+  /**
+   * ⚠️ Which reports were NEW has to be captured before they are marked read.
+   *
+   * The tab clears the unread flag on mount — correct, since arriving here IS
+   * reading them — but that also erased the only signal saying which of twenty
+   * rows had just arrived. You'd get a badge reading "3" on the tab, open it,
+   * and be handed an undifferentiated list with nothing marked. The ids are
+   * snapshotted into a ref (never state, so re-renders can't refill it and the
+   * marker can't come back after being cleared) and drive a NEW chip that lasts
+   * exactly as long as this visit.
+   */
+  const wasUnread = React.useRef<Set<string> | null>(null);
+  if (wasUnread.current === null) {
+    wasUnread.current = new Set(reports.filter(r => !r.read).map(r => r.id));
+  }
+
   useEffect(() => { markReportsRead(); }, [markReportsRead]);
 
   const filtered = filter === 'all' ? reports : reports.filter(r => r.kind === filter);
@@ -2014,6 +2683,19 @@ function ReportsTab() {
           <Cell value={fmt(totalLooted)}         label="Looted" ink="money" />
           <Cell value={fmtN(troopsLostTotal)}    label="Fallen" />
         </View>
+        {/* Won and Lost were printed as two raw counts, so the one figure that
+            says whether you are picking good fights — the rate between them —
+            was left for the player to divide in their head. Hidden until the
+            first battle: "0%" on a fresh account reads as a failure. */}
+        {totalBattlesWon + totalBattlesLost > 0 && (
+          <View style={s.mt8}>
+            <Bar3D
+              value={totalBattlesWon / (totalBattlesWon + totalBattlesLost)}
+              material={totalBattlesWon >= totalBattlesLost ? 'green' : 'orange'}
+              label={`${Math.round((totalBattlesWon / (totalBattlesWon + totalBattlesLost)) * 100)}% win rate`}
+            />
+          </View>
+        )}
       </Panel>
 
       {reports.length > 0 && (
@@ -2040,14 +2722,16 @@ function ReportsTab() {
         </Panel>
       ) : filtered.map(r => {
         const material: MaterialName = r.kind === 'spy' ? 'purple' : r.victory ? 'green' : 'red';
-        const Ic = r.kind === 'spy' ? Icons.eye : r.kind === 'defense' ? Icons.landmark : Icons.swords;
+        // Report kind, as a glyph: watched / held the line / went out.
+        const kindGlyph: GlyphName = r.kind === 'spy' ? 'eye' : r.kind === 'defense' ? 'shield' : 'army';
         return (
           <Panel key={r.id} padding={12}>
             <View style={s.row}>
-              <Slot3D size={40} material={material} icon={<Ic size={18} color="#FFFFFF" />} />
+              <Slot3D size={40} material={material} icon={<Icon3D name={kindGlyph} size={19} material={material} />} />
               <View style={s.shrink}>
                 <View style={s.titleRow}>
                   <ValueSm size={13} numberOfLines={1} containerStyle={s.shrink}>{r.targetName}</ValueSm>
+                  {wasUnread.current!.has(r.id) && <Chip label="NEW" material="blue" compact />}
                   <Chip
                     label={r.kind === 'spy' ? 'Recon' : r.kind === 'defense' ? 'Defense' : 'Raid'}
                     material={r.kind === 'defense' ? 'orange' : 'slate'}
@@ -2071,14 +2755,15 @@ function ReportsTab() {
 /** Best-effort visual for the enemy medallion — an exact catalog match for
  *  NPC warlords, a generic rival-empire look otherwise (ghost usernames
  *  aren't in any catalog to look up). */
-function reportEnemyVisual(targetName: string): { icon: IconName; material: MaterialName } {
+function reportEnemyVisual(targetName: string): { glyph: GlyphName; material: MaterialName } {
   const w = WARLORD_CATALOG.find(x => x.name === targetName);
-  if (w) return { icon: w.icon, material: TIER_MATERIAL[w.tier] };
+  // Same tier escalation the Targets list uses, so a report is recognisably
+  // about the card you attacked from.
+  if (w) return { glyph: WARLORD_TIER_GLYPH[w.tier] ?? 'store', material: TIER_MATERIAL[w.tier] };
   // Ghost players are the common opponent and have no catalog entry. `user`
-  // was the fallback, which is the same glyph family as the `users` icon on
-  // your own side — head-to-head, the two medallions read as twins. A rival
-  // empire gets its own mark instead.
-  return { icon: 'wanted', material: 'teal' };
+  // is your own side's mark, so head-to-head the two medallions would read as
+  // twins — a rival empire gets `crown` and the teal material instead.
+  return { glyph: 'crown', material: 'teal' };
 }
 
 /** Absolute wall-clock stamp for a report. `fmtAgo` answers "how long ago";
@@ -2130,16 +2815,16 @@ function CompareRow({
  * looks for first.
  */
 function VersusBanner({
-  enemyName, enemyIcon, enemyMaterial, victory, ownLost, enemyLost,
+  enemyName, enemyGlyph, enemyMaterial, victory, ownLost, enemyLost,
 }: {
-  enemyName: string; enemyIcon: IconName; enemyMaterial: MaterialName;
+  enemyName: string; enemyGlyph: GlyphName; enemyMaterial: MaterialName;
   victory: boolean; ownLost: number; enemyLost: number;
 }) {
   return (
     <View style={s.vsSplit}>
       <Surface3D material="blue" radius={12} depth={3} stroke={2} grow={false}
         style={s.vsHalf} contentStyle={s.vsHalfInner}>
-        <Slot3D size={48} material="blue" icon={<Icons.users size={22} color="#FFFFFF" />} />
+        <Slot3D size={48} material="blue" icon={<Icon3D name="army" size={23} material="blue" />} />
         <ValueSm size={12} align="center" numberOfLines={1}>You</ValueSm>
         <ValueSm size={11} ink={ownLost > 0 ? 'bad' : 'good'} align="center">
           {ownLost > 0 ? `−${fmtN(ownLost)}` : 'No losses'}
@@ -2148,7 +2833,7 @@ function VersusBanner({
 
       <Surface3D material="red" radius={12} depth={3} stroke={2} grow={false}
         style={s.vsHalf} contentStyle={s.vsHalfInner}>
-        <Slot3D size={48} material={enemyMaterial} icon={<DataIcon icon={enemyIcon} size={22} />} />
+        <Slot3D size={48} material={enemyMaterial} icon={<Icon3D name={enemyGlyph} size={23} material={enemyMaterial} />} />
         <ValueSm size={12} align="center" numberOfLines={1}>{enemyName}</ValueSm>
         <ValueSm size={11} ink={enemyLost > 0 ? 'good' : 'soft'} align="center">
           {enemyLost > 0 ? `−${fmtN(enemyLost)}` : 'No losses'}
@@ -2176,7 +2861,7 @@ function ReportModal({ report, onClose }: { report: BattleReport; onClose: () =>
       visible
       onClose={onClose}
       title="Battle Report"
-      titleIcon={<Icons.scroll size={20} color="#FFFFFF" />}
+      titleIcon={<Icon3D name="ledger" size={20} material="paper" flat />}
       headerTone={report.victory ? 'green' : 'red'}
       tone="steel"
       scrollable
@@ -2200,7 +2885,7 @@ function ReportModal({ report, onClose }: { report: BattleReport; onClose: () =>
         <View style={s.mt10}>
           <VersusBanner
             enemyName={report.targetName}
-            enemyIcon={enemyVisual.icon}
+            enemyGlyph={enemyVisual.glyph}
             enemyMaterial={enemyVisual.material}
             victory={report.victory}
             ownLost={compositionTotal(report.ownLosses)}
@@ -2255,10 +2940,20 @@ function ReportModal({ report, onClose }: { report: BattleReport; onClose: () =>
             <Panel padding={10} title={report.kind === 'defense' ? 'Losses' : 'Spoils'}
               headerTone={report.kind === 'defense' ? 'red' : 'gold'} style={s.mt10}>
               <View style={s.spoilsRow}>
+                {/* `Icons.money` is a `createImageGameIcon` bitmap: it draws at
+                    2.4× the requested size in an unclipped box and discards
+                    `color`, so `size={20}` painted a 48px picture inside the
+                    44px slot meant to frame it — it spilled past its own
+                    medallion, in its own palette, on every spoils panel. */}
                 <Slot3D
                   size={44}
                   material={report.kind === 'defense' ? 'red' : 'gold'}
-                  icon={<Icons.money size={20} color="#FFFFFF" />}
+                  icon={
+                    <Icon3D
+                      name="money" size={21}
+                      material={glyphOn(report.kind === 'defense' ? 'red' : 'gold')}
+                    />
+                  }
                 />
                 <View style={s.shrink}>
                   <Caption size={11}>{report.kind === 'defense' ? 'Stolen from you' : 'Hauled home'}</Caption>
@@ -2353,21 +3048,34 @@ function ResearchSection() {
   const [branch, setBranch] = useState<ResearchBranch>('combat');
 
   const totalLevels = MILITARY_RESEARCH.reduce((sum, d) => sum + (levels[d.id] ?? 0), 0);
+  const researchedNodes = MILITARY_RESEARCH.filter(d => (levels[d.id] ?? 0) > 0).length;
   const nodes = MILITARY_RESEARCH.filter(d => d.branch === branch);
   const branchUnlocked = barracksLevel >= BRANCH_GATE[branch];
 
   return (
     <View style={s.flex1}>
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-        <Panel padding={12}>
-          <Caption size={11}>
-            Military research costs money, supplies AND real time, and only one project
-            runs at a time. There is no level cap — every level is permanent and survives
-            prestige.
+        <Panel padding={12} headerTone="purple" title="The lab"
+          titleIcon={<Icon3D name="research" size={18} material="paper" flat />}>
+          <Caption size={11} numberOfLines={4}>
+            Permanent multipliers on every battle you fight and every troop you train.
+            One project at a time; each level costs money, supplies AND real time, and
+            survives prestige.
           </Caption>
-          <View style={[s.rowBetween, s.mt8]}>
-            <Caption size={11}>Total levels researched</Caption>
-            <ValueSm size={12} ink="warn">{totalLevels}</ValueSm>
+          {/* Where the numbers actually LAND. Research was a wall of percentages
+              with no statement of what they multiplied — this is the line that
+              ties the section to the War Room and the Barracks. */}
+          <View style={[s.row, s.mt8]}>
+            <Icon3D name="target" size={16} material="purple" flat />
+            <Caption size={10} containerStyle={s.shrink} numberOfLines={3}>
+              Combat levels feed the attack planner's win estimate; logistics and medical
+              feed the Barracks and the Field Hospital.
+            </Caption>
+          </View>
+          <View style={[s.heroRow, s.mt8]}>
+            <Cell value={String(totalLevels)} label="Levels held" ink={totalLevels > 0 ? 'warn' : 'muted'} />
+            <Cell value={String(researchedNodes)} label="Nodes opened" ink={researchedNodes > 0 ? 'good' : 'muted'} />
+            <Cell value={active ? 'Busy' : 'Idle'} label="Lab status" ink={active ? 'warn' : 'good'} />
           </View>
         </Panel>
 
@@ -2379,7 +3087,8 @@ function ResearchSection() {
             <Panel padding={12} title="In the lab" headerTone="purple">
               <View style={s.row}>
                 <Slot3D size={42} material={def?.material ?? 'purple'}
-                  icon={<DataIcon icon={def?.icon ?? 'microscope'} size={20} />} />
+                  icon={<Icon3D name={def ? (RESEARCH_GLYPH[def.target] ?? 'research') : 'research'}
+                    size={21} material={def?.material ?? 'purple'} />} />
                 <View style={s.shrink}>
                   <Value size={14}>{def?.name ?? active.id} — Level {active.level}</Value>
                   <Countdown target={active.completesAt} prefix="Completes in " ink="warn" />
@@ -2443,35 +3152,62 @@ function ResearchSection() {
             <Panel key={def.id} padding={12}>
               <View style={s.row}>
                 <Slot3D size={42} material={def.material}
-                  icon={<DataIcon icon={def.icon} size={20} />} />
+                  icon={<Icon3D name={RESEARCH_GLYPH[def.target] ?? 'research'} size={21} material={def.material} />} />
                 <View style={s.shrink}>
                   <View style={s.titleRow}>
                     <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{def.name}</Value>
-                    <Chip label={`Lv ${level}`} material={level > 0 ? 'green' : 'slate'} />
-                    {isRunning && <Chip label="In lab" material="purple" />}
+                    <Chip label={`LV ${level}`} material={level > 0 ? 'green' : 'slate'} compact />
+                    {isRunning && <Chip label="IN LAB" material="purple" compact />}
                   </View>
                   <Caption size={11} numberOfLines={2}>{def.description}</Caption>
-                  <Caption size={11}>
-                    {fmtEffect(def, researchEffect(def, level))}
-                    {' → '}
-                    <Caption size={11} ink="good">{fmtEffect(def, researchEffect(def, level + 1))}</Caption>
-                    {def.curve === 'asymptotic' && delta < (def.display === 'percent' ? 0.001 : 0.5) && (
-                      <Caption size={11} ink="soft"> (diminishing)</Caption>
-                    )}
-                  </Caption>
                 </View>
               </View>
 
-              <View style={s.rowBetween}>
-                <Caption size={11}>
-                  <Caption size={11} ink={money.lt(cost) ? 'bad' : 'soft'}>{fmt(cost)}</Caption>
-                  {' + '}
-                  <Caption size={11} ink={supplies < supplyCost ? 'bad' : 'soft'}>
-                    {supplyCost.toLocaleString()} supplies
-                  </Caption>
+              {/* WHAT IT DOES, in plain words.
+                  The card used to print a name, some flavour and "+3% → +5%",
+                  leaving the player to work out five percent of WHAT, applied
+                  WHEN. This is the sentence that makes the percentage mean
+                  something — and it is keyed on `target`, so three attack
+                  nodes in three branches all explain themselves identically. */}
+              <View style={[s.row, s.mt6]}>
+                <Icon3D name={RESEARCH_GLYPH[def.target] ?? 'research'} size={14} material={def.material} flat />
+                <Caption size={10} ink="soft" containerStyle={s.shrink} numberOfLines={3}>
+                  {RESEARCH_EFFECT_BLURB[def.target] ?? 'Improves your army.'}
                 </Caption>
-                <Caption size={11} ink="soft">{fmtDuration(durSec * 1000)}</Caption>
               </View>
+
+              {/* The upgrade, as a before → after the eye can compare. */}
+              <Well contentStyle={s.wellPad} style={s.mt8}>
+                <View style={s.rowBetween}>
+                  <Caption size={11}>Effect</Caption>
+                  <View style={s.upgradeVal}>
+                    <ValueSm size={13} ink={level > 0 ? 'primary' : 'muted'}>
+                      {fmtEffect(def, researchEffect(def, level))}
+                    </ValueSm>
+                    <Caption size={11} ink="soft">→</Caption>
+                    <ValueSm size={13} ink="good">{fmtEffect(def, researchEffect(def, level + 1))}</ValueSm>
+                  </View>
+                </View>
+                {def.curve === 'asymptotic' && delta < (def.display === 'percent' ? 0.001 : 0.5) && (
+                  <Caption size={10} ink="warn" style={s.mt4} numberOfLines={2}>
+                    Diminishing — this node is near its ceiling. Spend elsewhere first.
+                  </Caption>
+                )}
+                <View style={[s.rowBetween, s.mt6]}>
+                  <Caption size={11}>Cost</Caption>
+                  <Caption size={11}>
+                    <Caption size={11} ink={money.lt(cost) ? 'bad' : 'money'}>{fmt(cost)}</Caption>
+                    {' + '}
+                    <Caption size={11} ink={supplies < supplyCost ? 'bad' : 'soft'}>
+                      {supplyCost.toLocaleString()} kit
+                    </Caption>
+                  </Caption>
+                </View>
+                <View style={[s.rowBetween, s.mt4]}>
+                  <Caption size={11}>Time in the lab</Caption>
+                  <ValueSm size={12} ink="warn">{fmtDuration(durSec * 1000)}</ValueSm>
+                </View>
+              </Well>
 
               <Btn3D
                 label={isRunning ? 'Researching…' : `Research Lv ${level + 1}`}
@@ -2514,24 +3250,181 @@ function ResearchSection() {
 // Attack/Defense/Health stats into army-wide percentage bonuses (heroes.ts),
 // consumed by armySlice.ownSideMods() alongside military research.
 // ═════════════════════════════════════════════════════════════════════════════
-const STAR_LABEL = (star: number) => `Star ${star}`;
+// STAR_LABEL was removed with the "Star 0 cap" line — see StarRow's note on
+// why everything user-facing counts stars from ONE.
 
-function StarRow({ star }: { star: number }) {
+/**
+ * The star row.
+ *
+ * ⚠️ Star 0 is a real, earned rank — a freshly recruited hero HAS one star,
+ * not zero. Rendering `MAX_STAR + 1` pips filled up to `star` is correct, but
+ * pairing it with the label "Star 0" made the card contradict itself: four
+ * gold pips above the words "Star 0 cap". Everything user-facing now counts
+ * from ONE (`starDisplay`), while the stored value keeps counting from zero.
+ */
+function StarRow({ star, size = 12 }: { star: number; size?: number }) {
   return (
-    <View style={s.compRow}>
+    <View style={s.starRow}>
       {Array.from({ length: MAX_STAR + 1 }, (_, i) => (
-        <Icons.star key={i} size={12} color={i <= star ? '#FBBF24' : 'rgba(255,255,255,0.25)'} />
+        // An unearned star is `slate`, never `dim`. `skin.ts` defines `dim` as
+        // "locked / unaffordable", and a star you are actively collecting
+        // shards toward is neither — same rule the Season ladder's pips and
+        // the hero roster's rarity materials both follow.
+        <Icon3D key={i} name="star" size={size} material={i <= star ? 'gold' : 'slate'} flat />
       ))}
     </View>
   );
 }
 
-function HeroStatPip({ label, value, ink = 'primary' }: { label: string; value: number; ink?: InkRole }) {
+/** Stored star (0-based) as the number a player should read (1-based). */
+const starDisplay = (star: number) => star + 1;
+
+/**
+ * A bonus fraction as a percentage.
+ *
+ * One decimal below 10%, none above: a single hero contributes ~0.9% early on,
+ * and rounding that to "+1%" makes three different heroes print the same
+ * number — which is exactly the attribution the contribution row exists to give.
+ */
+const pctOf = (f: number) => `+${(f * 100).toFixed(f < 0.1 ? 1 : 0)}%`;
+
+/**
+ * The four hero stats, as a glyph plus the material that colours it.
+ *
+ * ⚠️ THE GLYPHS ARE THE ONES `RESEARCH_GLYPH` ALREADY USES for the identical
+ * four stats — attack is a dagger, defense a shield, health a medal — because
+ * Military Research sits two sections up the same screen and a player who has
+ * learned "dagger = attack" there must not meet a second mark for it here.
+ * The old row drew `Icons.swords`, which is one of the BITMAP overrides in
+ * `theme/icons.ts`: `createImageGameIcon` renders the image at 2.4x its box
+ * with no clipping and discards `color` outright, so at `size={10}` the ATK
+ * pip painted an uncoloured 24px picture over a 10px slot.
+ */
+const HERO_STAT: Record<'atk' | 'def' | 'hp' | 'pwr', { glyph: GlyphName; material: MaterialName }> = {
+  atk: { glyph: 'dagger',    material: 'red'   },
+  def: { glyph: 'shield',    material: 'blue'  },
+  hp:  { glyph: 'medal',     material: 'green' },
+  pwr: { glyph: 'bolt',      material: 'gold'  },
+};
+
+/**
+ * One stat, with what the NEXT level would add.
+ *
+ * The card asked the player to spend money on "Level up" and then showed them
+ * four numbers that had silently moved. The delta is the actual thing being
+ * bought, so it belongs next to the price.
+ *
+ * ⚠️ It took an `isDark` PROP threaded down from the roster, and picked its
+ * face from an eight-branch ternary of raw Tailwind hexes — four stats times
+ * two themes. All eight are gone: `Well` follows the theme by itself and the
+ * stat's identity is carried by its glyph, which is the same division of
+ * labour the War Room's target pods use. Ink stays neutral on purpose — a
+ * readout is not `bad` because it happens to be the attack number.
+ */
+function HeroStatPip({
+  label,
+  value,
+  delta,
+  type = 'atk',
+}: {
+  label: string;
+  value: number;
+  delta?: number;
+  type?: 'atk' | 'def' | 'hp' | 'pwr';
+}) {
+  const st = HERO_STAT[type];
   return (
-    <Well style={s.flex1} contentStyle={s.pip}>
-      <Label size={8} align="center">{label}</Label>
-      <ValueSm size={11} align="center" ink={ink}>{value.toLocaleString()}</ValueSm>
+    <Well style={s.flex1} contentStyle={s.heroStatPip}>
+      <View style={s.heroStatEyebrow}>
+        {/* `Icon3D` does not flip itself off SurfaceContext the way `T3D`
+            does — but a stat glyph is drawn in its OWN accent here, and every
+            material's layer 1 is `m.stroke`, a near-black of that hue, so it
+            keeps its outline on a light well and on a dark one. */}
+        <Icon3D name={st.glyph} size={10} material={st.material} flat />
+        {/* ⚠️ `primary`, not `Label`'s default `soft`. An 8px eyebrow is a
+            de-emphasised caption on a paragraph and the NAME of the readout in
+            a pod — and `soft` at 8px measures 3.08:1 against a light well,
+            against 5.86:1 for `primary`. Measured in the browser. */}
+        <Label size={8} ink="primary" numberOfLines={1}>{label}</Label>
+      </View>
+      <ValueSm size={12} align="center" ink={type === 'pwr' ? 'money' : 'primary'}
+        numberOfLines={1} adjustsFontSizeToFit>
+        {value.toLocaleString()}
+      </ValueSm>
+      {!!delta && delta > 0 && <Chip label={`+${delta.toLocaleString()}`} material="green" compact />}
     </Well>
+  );
+}
+
+/**
+ * One of the three army-wide percentages an equipped roster produces.
+ *
+ * Same shape and the same `HERO_STAT` row as the per-hero pips directly below
+ * it, which is the point: "ARMY ATTACK +12%" and the hero's own "ATK 840" are
+ * the same stat at two scales, and they used to be drawn by two different
+ * hand-rolled boxes with two different palettes.
+ */
+function HeroBuffPod({ type, label, value, active }: {
+  type: 'atk' | 'def' | 'hp'; label: string; value: string; active: boolean;
+}) {
+  const st = HERO_STAT[type];
+  return (
+    <Well style={s.flex1} contentStyle={s.heroStatPip}>
+      <View style={s.heroStatEyebrow}>
+        <Icon3D name={st.glyph} size={11} material={st.material} flat />
+        <Label size={8} ink="primary" numberOfLines={1}>{label}</Label>
+      </View>
+      <ValueSm size={14} align="center" ink={active ? 'good' : 'muted'} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </ValueSm>
+    </Well>
+  );
+}
+
+/**
+ * One of the three roster bays.
+ *
+ * ⚠️ The empty bay's hole was branched on the THEME, and that was wrong in
+ * both directions: an empty bay's button is always `material="slate"`, and
+ * `slate` is one of the two theme-independent constants this kit keeps (the
+ * tab bar depends on it for exactly the same reason). So the surface behind
+ * the hole is dark in light mode too, and the light branch painted a pale
+ * grey socket — plus a `#475569` plus sign — onto it. The hole is recessed
+ * against its BUTTON, never against the page.
+ */
+function EquipBay({ heroId, canFill, onPress }: {
+  heroId: string | null; canFill: boolean; onPress: () => void;
+}) {
+  const def = heroId ? HERO_BY_ID[heroId] : null;
+  return (
+    <Btn3D
+      material={def ? RARITY_MATERIAL[def.rarity] : 'slate'}
+      size="sm" block style={s.flex1} contentStyle={s.bay}
+      onPress={onPress}
+      accessibilityLabel={def ? `Stand down ${def.name}` : canFill ? 'Fill this bay with your strongest hero' : 'Empty roster bay'}
+    >
+      {def ? (
+        <>
+          <HeroPortrait hero={def.id} size={42} material={RARITY_MATERIAL[def.rarity]}
+            flourish={RARITY_FLOURISH[def.rarity]} />
+          <T3D variant="label" size={8} align="center" numberOfLines={1} stroke={0}
+            containerStyle={s.bayLabel}>
+            {shortName(def)}
+          </T3D>
+          <Chip label="ACTIVE" material="green" compact />
+        </>
+      ) : (
+        <>
+          <View style={s.bayHole}>
+            <Icon3D name="plus" size={18} material="paper" flat />
+          </View>
+          <T3D variant="label" size={8} align="center" numberOfLines={1} stroke={0}
+            containerStyle={s.bayLabel}>
+            {canFill ? 'TAP TO FILL' : 'EMPTY'}
+          </T3D>
+        </>
+      )}
+    </Btn3D>
   );
 }
 
@@ -2587,28 +3480,142 @@ function HeroRosterTab() {
   // still-locked roster with shard progress toward recruiting them.
   const owned = HERO_CATALOG.filter(h => ownedHeroes[h.id])
     .sort((a, b) => RARITY_ORDER[b.rarity] - RARITY_ORDER[a.rarity]);
-  const locked = HERO_CATALOG.filter(h => !ownedHeroes[h.id]);
+  const locked = HERO_CATALOG.filter(h => !ownedHeroes[h.id])
+    .sort((a, b) => (heroShards[b.id] ?? 0) / RECRUIT_SHARD_COST - (heroShards[a.id] ?? 0) / RECRUIT_SHARD_COST);
+
+  // Who is producing the bonus, who should be on the field, and which bays are
+  // sitting empty — all three from `data/heroRoster.ts`, which is pure and
+  // tested. See rosterContributions() for why the shares are scaled.
+  const contributions = rosterContributions(activeHeroIds, ownedHeroes);
+  const contribById = new Map(contributions.map(c => [c.id, c]));
+  const bays = activeBays(activeHeroIds, MAX_ACTIVE_HEROES);
+  const swap = suggestSwap(activeHeroIds, ownedHeroes, MAX_ACTIVE_HEROES);
+  const swapIn = swap ? HERO_BY_ID[swap.inId] : null;
+  const swapOut = swap?.outId ? HERO_BY_ID[swap.outId] : null;
+  const capped = Math.max(heroAttackBonus(), heroDefenseBonus(), heroHealthBonus()) >= HERO_BONUS_CAP - 1e-9;
+
+  /** Bring `inId` on, standing `outId` down first when the roster is full. */
+  const applySwap = () => {
+    if (!swap || !swapIn) return;
+    if (swap.outId) setHeroActive(swap.outId, false);
+    if (setHeroActive(swap.inId, true)) {
+      toast.show({
+        variant: 'success',
+        title: `${shortName(swapIn)} equipped`,
+        subtitle: swapOut ? `${shortName(swapOut)} stood down` : `+${fmtN(swap.gain)} hero power`,
+      });
+    }
+  };
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-      <Panel padding={12} title="Active roster">
-        <View style={s.rowBetween}>
-          <Caption size={11}>Equipped commanders (buff the whole army, home or marching)</Caption>
-          <Chip label={`${activeHeroIds.length}/${MAX_ACTIVE_HEROES}`} material="gold" />
+      {/* Active Roster Command Deck */}
+      <Panel padding={12} headerTone="gold" title="Active roster"
+        titleIcon={<Icon3D name="medal" size={18} material="paper" flat />}
+        titleRight={<Chip label={`${activeHeroIds.length}/${MAX_ACTIVE_HEROES}`} material="gold" compact />}>
+        <Caption size={11} numberOfLines={3}>
+          Commanders never fight themselves — an equipped hero converts their own stats into
+          an army-wide percentage that applies in every battle, attacking or defending.
+        </Caption>
+
+        {/* 3 Command Bays */}
+        <View style={[s.bayRow, s.mt8]}>
+          {bays.map((id, i) => (
+            <EquipBay
+              key={id ?? `empty-${i}`}
+              heroId={id}
+              canFill={!!swap && !swap.outId}
+              onPress={() => {
+                if (id) {
+                  const def = HERO_BY_ID[id];
+                  if (setHeroActive(id, false)) {
+                    toast.show({ variant: 'warning', title: `${def ? shortName(def) : 'Hero'} stood down` });
+                  }
+                } else if (swap && !swap.outId) {
+                  applySwap();
+                } else {
+                  toast.show({ variant: 'warning', title: 'Nobody on the bench', subtitle: 'Recruit or level a hero first' });
+                }
+              }}
+            />
+          ))}
         </View>
-        <View style={[s.statStrip, s.mt8]}>
-          <HeroStatPip label="POWER" value={totalActiveHeroPower()} ink="warn" />
-          <HeroStatPip label="ATK %" value={Math.round(heroAttackBonus() * 100)} ink="good" />
-          <HeroStatPip label="DEF %" value={Math.round(heroDefenseBonus() * 100)} ink="good" />
-          <HeroStatPip label="HP %" value={Math.round(heroHealthBonus() * 100)} ink="good" />
+
+        {/* What an equipped roster is actually paying out, army-wide. */}
+        <View style={s.heroBuffGrid}>
+          <HeroBuffPod type="atk" label="ARMY ATTACK"
+            value={`+${Math.round(heroAttackBonus() * 100)}%`} active={heroAttackBonus() > 0} />
+          <HeroBuffPod type="def" label="ARMY DEFENSE"
+            value={`+${Math.round(heroDefenseBonus() * 100)}%`} active={heroDefenseBonus() > 0} />
+          <HeroBuffPod type="hp" label="ARMY HEALTH"
+            value={`+${Math.round(heroHealthBonus() * 100)}%`} active={heroHealthBonus() > 0} />
         </View>
+
+        <View style={[s.row, s.mt8]}>
+          <Icon3D name="target" size={15} material="gold" flat />
+          <Caption size={10} ink="soft" containerStyle={s.shrink} numberOfLines={2}>
+            {activeHeroIds.length === 0
+              ? 'Nothing equipped — these three are all at zero until you bring someone on.'
+              : capped
+                ? `Roster bonus is at its ${Math.round(HERO_BONUS_CAP * 100)}% ceiling. ${fmtN(totalActiveHeroPower())} hero power on the field.`
+                : `Stacks with Military Research, and the attack planner shows the combined figure. ${fmtN(totalActiveHeroPower())} hero power on the field.`}
+          </Caption>
+        </View>
+
+        {/* Tactical Swap Suggestion */}
+        {swap && swapIn ? (
+          // ⚠️ Not a saturated gold surface, however much an advisory card
+          // wants one. `gold`'s face is a LIGHT one, and the `soft` ink a
+          // `Caption` takes on a dark-tone material lands mid-grey on top of
+          // it — measured at 1.5:1 when the same swap was tried on the War
+          // Room's counter callout. The gold is carried by the medallion, the
+          // "+N PWR" chip and the button, all of which draw their own ground.
+          <Well contentStyle={s.heroSwapAdvisor} style={s.mt10}>
+            <View style={s.heroSwapAdvisorTop}>
+              {/* `glyphOn`, not the slot's own material — a glyph drawn in the
+                  material its container is painted from traces that container's
+                  outline and reads as a blank square. */}
+              <Slot3D size={36} material="gold" icon={<Icon3D name="crown" size={18} material={glyphOn('gold')} />} />
+              <View style={s.shrink}>
+                <View style={s.rowBetween}>
+                  {/* `primary`, not `warn`: amber at 9px on a light well
+                      measures 3.35:1, and the gold is already carried by the
+                      medallion, the PWR chip and the button. */}
+                  <Label size={9} ink="primary">TACTICAL UPGRADE SUGGESTION</Label>
+                  <Chip label={`+${fmtN(swap.gain)} PWR`} material="gold" compact />
+                </View>
+                <Caption size={11} style={s.mt4}>
+                  {swapOut
+                    ? `Deploy ${shortName(swapIn)} to replace ${shortName(swapOut)} for increased army power.`
+                    : `Deploy ${shortName(swapIn)} into your empty command bay.`}
+                </Caption>
+              </View>
+            </View>
+            <Btn3D
+              label={swapOut
+                ? `Swap in ${shortName(swapIn)} (+${fmtN(swap.gain)} power)`
+                : `Deploy ${shortName(swapIn)} (+${fmtN(swap.gain)} power)`}
+              material="gold" size="sm" fullWidth style={s.mt8}
+              accessibilityLabel={`Equip ${swapIn.name}`}
+              onPress={applySwap}
+            />
+          </Well>
+        ) : owned.length > MAX_ACTIVE_HEROES ? (
+          <Caption size={10} ink="good" style={s.mt8} numberOfLines={2}>
+            This is the strongest {MAX_ACTIVE_HEROES} you own — level or evolve someone to move the needle.
+          </Caption>
+        ) : null}
       </Panel>
 
       {owned.length === 0 && (
         <Panel padding={16}>
-          <Caption size={11} align="center">
-            No heroes recruited yet — collect 10 shards of the same hero on the Recruit tab to bring them on.
-          </Caption>
+          <View style={s.emptyRoster}>
+            <HeroPortrait hero="_unknown" size={54} material="slate" silhouette />
+            <Caption size={11} align="center" numberOfLines={3}>
+              No heroes recruited yet — collect {RECRUIT_SHARD_COST} shards of the same hero on the
+              Recruit tab to bring them on.
+            </Caption>
+          </View>
         </Panel>
       )}
 
@@ -2628,38 +3635,92 @@ function HeroRosterTab() {
         const maxLevelCost = atCap ? 0 : heroLevelUpCostRange(def.rarity, o.level, cap);
         const canLevelMax = !atCap && !money.lt(maxLevelCost);
 
+        // What the next level actually buys, so the delta sits beside the price.
+        const nextStats = atCap ? null : heroStatsAt(def, o.level + 1, o.star);
+        const contrib = contribById.get(def.id);
+
         return (
-          <Panel key={def.id} padding={12}>
-            <View style={s.row}>
-              <Slot3D size={46} material={RARITY_MATERIAL[def.rarity]}
-                icon={<DataIcon icon={def.icon} size={22} />} />
+          <Panel
+            key={def.id}
+            padding={12}
+            headerTone={RARITY_MATERIAL[def.rarity]}
+            // The equipped card wears a green keyline. Both colours come off
+            // the `green` material itself rather than a pair of hand-picked
+            // Tailwind hexes per theme — `green` is a theme-independent accent,
+            // so there was never a second version of it to pick.
+            style={isActive ? { borderColor: GREEN.rim, borderBottomColor: GREEN.edge } : undefined}
+          >
+            <View style={s.heroHead}>
+              <HeroPortrait hero={def.id} size={62} material={RARITY_MATERIAL[def.rarity]}
+                flourish={RARITY_FLOURISH[def.rarity]} />
               <View style={s.shrink}>
                 <View style={s.titleRow}>
                   <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{def.name}</Value>
-                  <Chip label={RARITY_LABEL[def.rarity]} material={RARITY_MATERIAL[def.rarity]} />
+                  {isActive && <Chip label="ACTIVE COMMANDER" material="green" compact />}
                 </View>
-                <Caption size={11} numberOfLines={1}>{def.title}</Caption>
+                <View style={s.titleRow}>
+                  <Chip label={RARITY_LABEL[def.rarity].toUpperCase()} material={RARITY_MATERIAL[def.rarity]} compact />
+                  <Caption size={11} numberOfLines={1} containerStyle={s.shrink}>{def.title}</Caption>
+                </View>
                 <StarRow star={o.star} />
               </View>
             </View>
 
+            <Caption size={11} style={s.mt6} numberOfLines={2}>{def.description}</Caption>
+
+            {/* 4-Stat Tactical Matrix */}
             <View style={s.statStrip}>
-              <HeroStatPip label="ATK" value={stats.attack} />
-              <HeroStatPip label="DEF" value={stats.defense} />
-              <HeroStatPip label="HP" value={stats.health} />
-              <HeroStatPip label="PWR" value={power} ink="warn" />
+              <HeroStatPip label="ATK" value={stats.attack} delta={nextStats ? nextStats.attack - stats.attack : undefined} type="atk" />
+              <HeroStatPip label="DEF" value={stats.defense} delta={nextStats ? nextStats.defense - stats.defense : undefined} type="def" />
+              <HeroStatPip label="HP" value={stats.health} delta={nextStats ? nextStats.health - stats.health : undefined} type="hp" />
+              <HeroStatPip label="PWR" value={power} type="pwr" />
             </View>
 
-            <Well contentStyle={s.wellPad} style={s.mt8}>
+            {/* Battle Contribution Hub */}
+            {isActive && contrib && (
+              <Well contentStyle={s.wellPad} style={s.mt8}>
+                <View style={s.rowBetween}>
+                  <Label size={9}>Adding to every battle</Label>
+                  <Caption size={10} ink="soft">their share of the roster</Caption>
+                </View>
+                <View style={[s.contribRow, s.mt4]}>
+                  <ValueSm size={11} ink="good">{pctOf(contrib.attack)} attack</ValueSm>
+                  <ValueSm size={11} ink="good">{pctOf(contrib.defense)} defense</ValueSm>
+                  <ValueSm size={11} ink="good">{pctOf(contrib.health)} health</ValueSm>
+                </View>
+              </Well>
+            )}
+
+            {/* Level (money) and star (shards) are two separate progressions,
+                so they get two separate tracks in one recessed area. */}
+            <Well contentStyle={s.heroDualTrack} style={s.mt8}>
               <View style={s.rowBetween}>
-                <Caption size={11}>Level {o.level} of {cap} ({STAR_LABEL(o.star)} cap)</Caption>
-                <Caption size={11}>{shards.toLocaleString()} shards</Caption>
+                <Caption size={11}>Level Mastery</Caption>
+                <ValueSm size={12} ink={atCap ? 'warn' : 'primary'}>
+                  {o.level} / {cap}{atCap ? ' — at star ceiling' : ''}
+                </ValueSm>
               </View>
               <Bar3D value={cap > 0 ? o.level / cap : 0} material={RARITY_MATERIAL[def.rarity]} height={10} style={s.mt4} />
+
+              <View style={[s.rowBetween, s.mt8]}>
+                <Caption size={11}>Star Ascension ({starDisplay(o.star)} / {starDisplay(MAX_STAR)})</Caption>
+                <ValueSm size={12} ink={!atMaxStar && shards >= evolveCost ? 'good' : 'soft'}>
+                  {atMaxStar ? 'Max Star Reached' : `${shards.toLocaleString()} / ${evolveCost} shards`}
+                </ValueSm>
+              </View>
+              {!atMaxStar && (
+                <>
+                  <Bar3D value={evolveCost > 0 ? Math.min(1, shards / evolveCost) : 0}
+                    material="purple" height={10} style={s.mt4} />
+                  <Caption size={10} ink="soft" style={s.mt4} numberOfLines={2}>
+                    Ascending to Star {starDisplay(o.star + 1)} elevates level cap to {LEVEL_CAP_BY_STAR[o.star + 1]}.
+                  </Caption>
+                </>
+              )}
             </Well>
 
             <Btn3D
-              label={isActive ? 'Unequip' : 'Equip'}
+              label={isActive ? 'Stood Down' : 'Equip in Active Bay'}
               material={isActive ? 'red' : actionMaterial(activeHeroIds.length < MAX_ACTIVE_HEROES || isActive, 'green')}
               muted={!isActive && activeHeroIds.length >= MAX_ACTIVE_HEROES}
               disabled={!isActive && activeHeroIds.length >= MAX_ACTIVE_HEROES}
@@ -2677,7 +3738,7 @@ function HeroRosterTab() {
             {!atCap ? (
               <>
                 <Btn3D
-                  label={canLevelUp ? `Level up — ${fmt(nextLevelCost)}` : `Need ${fmt(nextLevelCost)}`}
+                  label={canLevelUp ? `Level up · ${fmt(nextLevelCost)}` : `Need ${fmt(nextLevelCost)}`}
                   material={actionMaterial(canLevelUp, 'blue')}
                   muted={!canLevelUp} disabled={!canLevelUp} fullWidth style={s.mt8}
                   accessibilityLabel={`Level up ${def.name}`}
@@ -2685,7 +3746,7 @@ function HeroRosterTab() {
                 />
                 {cap - o.level > 1 && (
                   <Btn3D
-                    label={canLevelMax ? `Level to ${cap} — ${fmt(maxLevelCost)}` : `Max — need ${fmt(maxLevelCost)}`}
+                    label={canLevelMax ? `Max to Lv ${cap} · ${fmt(maxLevelCost)}` : `Max · need ${fmt(maxLevelCost)}`}
                     material={actionMaterial(canLevelMax, 'blue')}
                     muted={!canLevelMax} disabled={!canLevelMax} size="sm" fullWidth style={s.mt6}
                     accessibilityLabel={`Level ${def.name} to the cap`}
@@ -2699,7 +3760,7 @@ function HeroRosterTab() {
               </Well>
             ) : (
               <Btn3D
-                label={shards >= evolveCost ? `Evolve — ${evolveCost} shards` : `Need ${evolveCost} shards (have ${shards})`}
+                label={shards >= evolveCost ? `Evolve Star · ${evolveCost} shards` : `Need ${evolveCost} shards (have ${shards})`}
                 material={actionMaterial(shards >= evolveCost, 'purple')}
                 muted={shards < evolveCost} disabled={shards < evolveCost} fullWidth style={s.mt8}
                 accessibilityLabel={`Evolve ${def.name} to Star ${o.star + 1}`}
@@ -2712,30 +3773,38 @@ function HeroRosterTab() {
 
       {locked.length > 0 && (
         <>
-          <SectionTitle title="Not yet recruited" action={`${locked.length} remaining`} />
+          <SectionTitle title="Not yet recruited" action={`closest first · ${locked.length} left`} />
           {locked.map(def => {
             const shards = heroShards[def.id] ?? 0;
             const ready = shards >= RECRUIT_SHARD_COST;
             return (
-              <Panel key={def.id} padding={12} style={ready ? undefined : s.dim}>
-                <View style={s.row}>
-                  <Slot3D size={40} material={ready ? RARITY_MATERIAL[def.rarity] : 'dim'} locked={!ready}
-                    icon={<DataIcon icon={def.icon} size={18} />} />
+              <Panel key={def.id} padding={12} headerTone={ready ? RARITY_MATERIAL[def.rarity] : 'slate'}>
+                <View style={s.heroHead}>
+                  <HeroPortrait hero={def.id} size={50}
+                    material={RARITY_MATERIAL[def.rarity]}
+                    flourish={ready ? RARITY_FLOURISH[def.rarity] : 'none'}
+                    silhouette={!ready} />
                   <View style={s.shrink}>
                     <View style={s.titleRow}>
-                      <ValueSm size={13} numberOfLines={1} containerStyle={s.shrink}>{def.name}</ValueSm>
-                      <Chip label={RARITY_LABEL[def.rarity]} material={RARITY_MATERIAL[def.rarity]} />
+                      <ValueSm size={13} numberOfLines={1} containerStyle={s.shrink}
+                        ink={ready ? 'primary' : 'soft'}>{def.name}</ValueSm>
+                      <Chip label={RARITY_LABEL[def.rarity].toUpperCase()} material={RARITY_MATERIAL[def.rarity]} compact />
+                      {ready && <Chip label="READY" material="green" compact />}
                     </View>
-                    <Caption size={11}>{shards.toLocaleString()} / {RECRUIT_SHARD_COST} shards</Caption>
+                    <Caption size={11} numberOfLines={1}>{def.title}</Caption>
+                    <Caption size={11} ink={ready ? 'good' : 'soft'}>
+                      {shards.toLocaleString()} / {RECRUIT_SHARD_COST} shards collected
+                    </Caption>
                   </View>
                 </View>
-                <Bar3D value={Math.min(1, shards / RECRUIT_SHARD_COST)} material={RARITY_MATERIAL[def.rarity]} height={10} style={s.mt8} />
+                <Bar3D value={Math.min(1, shards / RECRUIT_SHARD_COST)}
+                  material={ready ? RARITY_MATERIAL[def.rarity] : 'slate'} height={10} style={s.mt8} />
                 <Btn3D
-                  label={ready ? 'Recruit' : `Need ${RECRUIT_SHARD_COST - shards} more shards`}
+                  label={ready ? `Recruit ${shortName(def)}` : `Need ${RECRUIT_SHARD_COST - shards} more shards`}
                   material={actionMaterial(ready, 'green')}
                   muted={!ready} disabled={!ready} fullWidth style={s.mt8}
                   accessibilityLabel={`Recruit ${def.name}`}
-                  onPress={() => { if (recruitFromShards(def.id)) toast.show({ variant: 'success', title: `${def.name} recruited!` }); }}
+                  onPress={() => { if (recruitFromShards(def.id)) toast.show({ variant: 'success', title: `${def.name} recruited!`, subtitle: def.title }); }}
                 />
               </Panel>
             );
@@ -2748,34 +3817,91 @@ function HeroRosterTab() {
 }
 
 const RARITY_ORDER: Record<HeroRarity, number> = { legendary: 2, epic: 1, rare: 0 };
-const POOL_ICON: Record<RecruitPool, IconName> = { standard: 'gift', premium: 'gem' };
 const POOL_MATERIAL: Record<RecruitPool, MaterialName> = { standard: 'blue', premium: 'gold' };
+/** Rarest first — the row is read top-down as "what are my chances of the good one". */
+const RARITY_ODDS_ORDER: HeroRarity[] = ['legendary', 'epic', 'rare'];
 
 function HeroRecruitTab() {
   const toast = useToast();
-  const money        = useGameStore(st => st.money);
+  const money         = useGameStore(st => st.money);
   const nextFreeAt    = useGameStore(st => st.nextFreeRecruitAt);
   const recruitDraw   = useGameStore(st => st.recruitDraw);
   const lastResult    = useGameStore(st => st.lastHeroRecruitResult);
   const clearResult   = useGameStore(st => st.clearHeroRecruitResult);
+  const heroShards    = useGameStore(st => st.heroShards);
+  const ownedHeroes   = useGameStore(st => st.ownedHeroes);
+
+  const haul = useMemo(() => {
+    if (!lastResult) return [];
+    const byHero = new Map<string, number>();
+    for (const p of lastResult.pulls) byHero.set(p.heroId, (byHero.get(p.heroId) ?? 0) + p.shards);
+    return [...byHero.entries()]
+      .map(([id, shards]) => ({ def: HERO_BY_ID[id], shards }))
+      .filter(r => !!r.def)
+      .sort((a, b) => RARITY_ORDER[b.def.rarity] - RARITY_ORDER[a.def.rarity]);
+  }, [lastResult]);
+
+  /* The three you are closest to owning — what a pull is actually FOR. */
+  const closest = HERO_CATALOG
+    .filter(h => !ownedHeroes[h.id])
+    .map(def => ({ def, shards: heroShards[def.id] ?? 0 }))
+    .sort((a, b) => b.shards - a.shards)
+    .slice(0, 3)
+    .filter(r => r.shards > 0);
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-      {lastResult && (
-        <Panel padding={12} title="Recruitment results" headerTone={POOL_MATERIAL[lastResult.pool]}>
-          <View style={s.compRow}>
-            {lastResult.pulls.map((p, i) => {
-              const def = HERO_BY_ID[p.heroId];
-              if (!def) return null;
+      {lastResult && haul.length > 0 && (
+        <Panel padding={12} title="Recruitment results" headerTone={POOL_MATERIAL[lastResult.pool]}
+          titleIcon={<Icon3D name={lastResult.pool === 'premium' ? 'gem' : 'gift'} size={18} material="paper" flat />}>
+          <View style={s.haulRow}>
+            {haul.map(({ def, shards }) => {
+              const held = heroShards[def.id] ?? 0;
+              const isOwned = !!ownedHeroes[def.id];
               return (
-                <View key={`${p.heroId}-${i}`} style={s.compItem}>
-                  <Slot3D size={30} material={RARITY_MATERIAL[def.rarity]} icon={<DataIcon icon={def.icon} size={14} />} />
-                  <Caption size={11}>+{p.shards}</Caption>
+                <View key={def.id} style={s.haulItem}>
+                  <HeroPortrait hero={def.id} size={52} material={RARITY_MATERIAL[def.rarity]}
+                    flourish={RARITY_FLOURISH[def.rarity]} silhouette={!isOwned} />
+                  <T3D variant="label" size={8} align="center" numberOfLines={1} stroke={0}>
+                    {shortName(def)}
+                  </T3D>
+                  <ValueSm size={11} align="center" ink="money">+{shards}</ValueSm>
+                  {!isOwned && (
+                    <Caption size={10} align="center" ink={held >= RECRUIT_SHARD_COST ? 'good' : 'soft'}>
+                      {held >= RECRUIT_SHARD_COST ? 'READY' : `${held}/${RECRUIT_SHARD_COST}`}
+                    </Caption>
+                  )}
                 </View>
               );
             })}
           </View>
+          <Caption size={10} ink="soft" style={s.mt6} numberOfLines={2}>
+            Shards stack per hero. Recruit them from the Roster tab once one of them reaches {RECRUIT_SHARD_COST}.
+          </Caption>
           <Btn3D label="Dismiss" material="slate" size="sm" fullWidth style={s.mt8} onPress={clearResult} />
+        </Panel>
+      )}
+
+      {closest.length > 0 && (
+        <Panel padding={12} title="Closest to recruiting" headerTone="purple"
+          titleIcon={<Icon3D name="target" size={18} material="paper" flat />}>
+          {closest.map(({ def, shards }, i) => (
+            <View key={def.id} style={i > 0 ? s.mt8 : undefined}>
+              <View style={s.row}>
+                <HeroPortrait hero={def.id} size={34} material={RARITY_MATERIAL[def.rarity]}
+                  silhouette={shards < RECRUIT_SHARD_COST} />
+                <View style={s.shrink}>
+                  <ValueSm size={12} numberOfLines={1}>{def.name}</ValueSm>
+                  <Caption size={11}>{def.title}</Caption>
+                </View>
+                <ValueSm size={12} ink={shards >= RECRUIT_SHARD_COST ? 'good' : 'soft'}>
+                  {shards}/{RECRUIT_SHARD_COST}
+                </ValueSm>
+              </View>
+              <Bar3D value={Math.min(1, shards / RECRUIT_SHARD_COST)}
+                material={RARITY_MATERIAL[def.rarity]} height={8} style={s.mt4} />
+            </View>
+          ))}
         </Panel>
       )}
 
@@ -2784,15 +3910,39 @@ function HeroRecruitTab() {
         const cost = RECRUIT_COST[pool];
         const canAfford1 = !money.lt(cost);
         const canAfford10 = !money.lt(cost * 10);
+        const odds = poolOdds(pool);
         return (
-          <Panel key={pool} padding={12} title={POOL_LABEL[pool]} headerTone={POOL_MATERIAL[pool]}>
+          <Panel key={pool} padding={12} title={POOL_LABEL[pool]} headerTone={POOL_MATERIAL[pool]}
+            titleIcon={<Icon3D name={pool === 'premium' ? 'gem' : 'gift'} size={18} material="paper" flat />}>
             <View style={s.row}>
-              <Slot3D size={44} material={POOL_MATERIAL[pool]} icon={<DataIcon icon={POOL_ICON[pool]} size={20} />} />
+              <Slot3D size={44} material={POOL_MATERIAL[pool]}
+                icon={<Icon3D name={pool === 'premium' ? 'gem' : 'gift'} size={21} material={POOL_MATERIAL[pool]} />} />
               <View style={s.shrink}>
-                <Caption size={11} numberOfLines={2}>
-                  {SHARDS_PER_PULL} shards per pull, weighted {pool === 'premium' ? 'toward Epic & Legendary' : 'toward Rare'} heroes.
+                <Caption size={11} numberOfLines={3}>
+                  {SHARDS_PER_PULL} shards per pull, spread across the catalogue.
+                  {RECRUIT_SHARD_COST} of one hero recruits them; {EVOLVE_SHARD_COST[0]} more raises their star.
                 </Caption>
               </View>
+            </View>
+
+            {/* The published odds. Each pod carries its RARITY material rather
+                than one shared grey — the three are read across as a ladder,
+                and `poolOdds` is the thing that makes the ladder checkable. */}
+            <View style={s.heroOddsGrid}>
+              {RARITY_ODDS_ORDER.map(r => (
+                <Well key={r} style={s.flex1} contentStyle={s.heroStatPip}>
+                  {/* The same rarity chip the hero cards wear, not a glyph:
+                      the label is already one word, so a mark beside it would
+                      buy an <Svg> to repeat what the word said — while the
+                      chip's material is the rarity colour these pods were
+                      missing entirely. */}
+                  <Chip label={RARITY_LABEL[r].toUpperCase()} material={RARITY_MATERIAL[r]} compact />
+                  <ValueSm size={12} align="center" numberOfLines={1} adjustsFontSizeToFit
+                    ink={r === 'legendary' ? 'money' : r === 'epic' ? 'warn' : 'soft'}>
+                    {(odds[r] * 100).toFixed(odds[r] < 0.1 ? 1 : 0)}%
+                  </ValueSm>
+                </Well>
+              ))}
             </View>
 
             {freeReady ? (
@@ -2804,6 +3954,23 @@ function HeroRecruitTab() {
               />
             ) : (
               <CooldownButton readyAt={nextFreeAt[pool] ?? 0} />
+            )}
+
+            {/* One extra STANDARD pull a day, on the same free path the
+                cooldown recruit uses — so the odds, the shard maths and the
+                result modal are the published ones and not a second
+                implementation. Premium is deliberately not offered: it is the
+                priced pool, and a daily free premium draw would undo the
+                re-anchor that made a chased legendary cost ~0.7B. */}
+            {pool === 'standard' && (
+              <AdRescueButton
+                boost="heroShard"
+                material="purple"
+                label="One more standard draw"
+                sublabel="Same odds as the free recruit"
+                successTitle="Draw claimed"
+                successSubtitle="Shards added to your roster."
+              />
             )}
 
             <View style={[s.row, s.mt8]}>
@@ -2904,7 +4071,7 @@ function SectionCard({ def, stats, badge, nextUp, onPress }: {
       <View style={s.cardTop}>
         <View>
           <Slot3D size={50} material={def.material}
-            icon={<DataIcon icon={def.icon} size={26} />} />
+            icon={<Icon3D name={SECTION_GLYPH[def.id] ?? 'army'} size={27} material={def.material} />} />
           {!!badge && badge > 0 && <Badge3D value={badge} style={s.cardBadge} />}
         </View>
         <View style={s.cardBody}>
@@ -2917,7 +4084,10 @@ function SectionCard({ def, stats, badge, nextUp, onPress }: {
           </View>
           {nextUp
             ? <NextUp at={nextUp.at} verb={nextUp.verb} />
-            : <Caption size={12} numberOfLines={3}>{def.desc}</Caption>}
+            : /* `ink="primary"` — `muted` on a `steel` face measures 1.6–3.1:1;
+                 see the long note on EmpireScreen's SectorCard, which is the
+                 same card at the same size on the same material. */
+              <Caption size={12} ink="primary" numberOfLines={3}>{def.desc}</Caption>}
         </View>
         {/* A plain chevron, not an IconBtn3D: the whole card is already the
             press target, so a nested button adds no affordance and puts a
@@ -3138,6 +4308,12 @@ const s = StyleSheet.create({
   tierBlock:  { gap: 10 },
 
   statStrip: { flexDirection: 'row', gap: 4, marginTop: 10 },
+
+  // The recruit card's character shot. `alignItems: 'center'` rather than
+  // 'flex-start' so a one-line flavour still centres against a 74px portrait
+  // instead of hanging off its top edge.
+  recruitHero:  { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  recruitPitch: { flex: 1, minWidth: 0, gap: 6 },
   // Wraps: six matchup pills never occur, but two plus a caption can exceed
   // 360dp, and a clipped "Weak vs" is worse than a second line.
   matchRow:  { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
@@ -3145,10 +4321,49 @@ const s = StyleSheet.create({
   upgradeVal: { flexDirection: 'row', alignItems: 'center', gap: 5 },
 
   compRow:  { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 2 },
+  // Tighter than compRow: four star pips read as one rank, not four icons.
+  starRow:  { flexDirection: 'row', gap: 3, marginTop: 3 },
   compItem: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+
+  // Heroes. `heroHead` is `row` with a tighter gap and top alignment — a 62px
+  // portrait beside three stacked lines centres badly, and the name must sit
+  // level with the top of the frame.
+  heroHead:  { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  bayRow:    { flexDirection: 'row', gap: 6 },
+  // ⚠️ Btn3D's content wrapper is a ROW. Without `flexDirection: column` the
+  // portrait and its label sit side by side, which leaves the label 43px of a
+  // 95px bay and ellipsises "TAP TO FILL" — measured at 360dp. `alignSelf:
+  // stretch` on both the content box and the label is what makes the column
+  // take the button's full width rather than shrink-wrapping the 40px disc.
+  bay: {
+    alignSelf: 'stretch', flexDirection: 'column', alignItems: 'center',
+    paddingVertical: 8, paddingHorizontal: 4, gap: 4,
+  },
+  bayLabel: { alignSelf: 'stretch' },
+  // A recessed hole, so an empty bay reads as a socket rather than a blank
+  // button. Circular to match the portrait it is waiting for.
+  bayHole: {
+    width: 40, height: 40, borderRadius: 20,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.28)',
+    borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.16)',
+  },
+  // Wraps at 360dp: "+2.4% attack +1.8% defense +3.1% health" is ~34 characters
+  // and a clipped percentage is worse than a second line.
+  contribRow:  { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  emptyRoster: { alignItems: 'center', gap: 10 },
+  haulRow:     { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 2 },
+  haulItem:    { alignItems: 'center', gap: 2, width: 60 },
 
   stepperWrap: { gap: 6 },
   presetRow:   { flexDirection: 'row', gap: 6 },
+  // The espionage rung row. `flex: 1` on three buttons rather than fixed
+  // widths: the longest sub-label ("Unlocks estimate") has to survive 360dp,
+  // and `Btn3D`'s content wrapper is a ROW, so the column direction is
+  // explicit — the same trap the hero equip bays document.
+  presetRow2:       { flexDirection: 'row', gap: 6, marginTop: 10 },
+  presetBtn:        { flex: 1, minWidth: 0 },
+  presetBtnContent: { flexDirection: 'column', alignSelf: 'stretch', alignItems: 'center', gap: 1, paddingVertical: 5, paddingHorizontal: 2 },
   stepper:     { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepperVal:  { flex: 1, minWidth: 54 },
 
@@ -3203,4 +4418,79 @@ const s = StyleSheet.create({
   chevron:      { alignItems: 'center', justifyContent: 'center', width: 30, height: 30 },
 
   bottomPad: { height: 24 },
+
+  // ── War Room · Targets ─────────────────────────────────────────────────────
+  // GEOMETRY ONLY. Every colour these rules used to carry — a cream briefing
+  // card, three pastel stat pods with three hand-written dark twins, a mint
+  // counter box and a lilac recon callout, ~30 literals in all — now comes from
+  // a `Material` via `Well` / `Surface3D`, so the whole tab follows the theme
+  // without a single `isDark` branch.
+  targetDossierRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 10,
+  },
+  targetTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  verdictPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+
+  targetStatGrid: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 2,
+    marginBottom: 4,
+  },
+  targetStatPod: {
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    gap: 2,
+  },
+  targetStatEyebrow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+
+  reconCallout: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  counterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+
+  // Heroes. GEOMETRY ONLY — every face, border and extrusion in this section
+  // used to be a pair of literal palettes chosen by `isDark`: four stat pips,
+  // three buff pods, three odds pods, the swap advisory, the dual-track well
+  // and the empty bay hole, all hand-painted twice. They are `Well`s now, so
+  // the theme is followed by construction and these rules only decide spacing.
+  heroBuffGrid: { flexDirection: 'row', gap: 6, marginTop: 8, marginBottom: 4 },
+  // Shared by the stat pips, the buff pods and the odds pods — three rows that
+  // are read as the same kind of readout and were three different boxes.
+  heroStatPip:     { paddingVertical: 6, paddingHorizontal: 4, alignItems: 'center', gap: 3 },
+  heroStatEyebrow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+
+  heroSwapAdvisor:    { padding: 10 },
+  heroSwapAdvisorTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+
+  heroDualTrack: { paddingVertical: 8, paddingHorizontal: 10, gap: 4 },
+
+  heroOddsGrid: { flexDirection: 'row', gap: 6, marginTop: 8 },
 });

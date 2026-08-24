@@ -20,8 +20,13 @@ import type { ActiveLoan } from '../data/loans';
 import type { ActiveContract, ContractOffer, ContractResult } from '../data/contracts';
 import type { SpinRewardDef } from '../data/dailySpin';
 import type { EconomicPhase } from '../data/research';
+import type { Affinity as AnalystAffinity, MoveCategory as AnalystCategory } from '../data/analyst';
+import type { CoinSinkId } from '../data/goldCoins';
+import type { BoostId, BoostUseState } from '../data/adBoosts';
 import type { ActiveVenture } from '../data/ventures';
 import type { BlackMarketDeal } from '../data/blackMarket';
+import type { AuctionLot, Listing } from '../data/blackMarketFloor';
+import type { FloorResult } from './slices/blackMarketFloorSlice';
 import type { PowerCardDef } from '../data/powerCards';
 import type { NemesisMessage, GateSnapshot, GateProgress } from '../data/nemesis';
 import type { SeasonTierId, SeasonHistoryEntry } from '../data/season';
@@ -248,6 +253,25 @@ export interface GameState {
   transactions: { id: string; type: string; label: string; amount: number; t: number }[];
   /** Notification id → when it becomes visible again. See data/notifications.ts. */
   notifSnoozes: Record<string, number>;
+  /** The Analyst's learned preference model. See data/analyst.ts. */
+  analystAffinity: AnalystAffinity;
+
+  // ── Gold Coins (premium currency) ─────────────────────────────────────────────
+  /** ⚠️ Buys ACCESS and COSMETICS only, never income. See data/goldCoins.ts. */
+  goldCoins: number;
+  goldCoinsEarnedTotal: number;
+  adsWatchedToday: number;
+  adDayStamp: number;
+  lastFreeClaimAt: number;
+  unlockedSinks: CoinSinkId[];
+
+  // ── Ad boosts (rewarded video → temporary, capped power) ────────────────────
+  /** ⚠️ A DIFFERENT promise from coins: capped and temporary. data/adBoosts.ts. */
+  turboBoostUntil: number;
+  boostUses: BoostUseState;
+  boostsWatchedTotal: number;
+  lastSeenLevel: number;
+  pendingLevelUp: number;
 
   // ── Legal & Tax System ────────────────────────────────────────────────────────
   govTrust: number;               // 0–100
@@ -255,6 +279,9 @@ export interface GameState {
   taxBillAmount: number;          // current bill amount
   taxStreak: number;              // consecutive on-time payments (bonus trust)
   totalTaxPaid: number;
+  /** Unpaid tax being garnished out of income. See `data/tax.ts`. */
+  taxArrears: number;
+  lastTaxGarnishAt: number;       // paydown clock for the arrears
   auditActive: boolean;
   auditEndsAt: number;
   suspicionPoints: number;
@@ -385,6 +412,8 @@ export interface GameState {
 
   // Legal system actions
   payTax: (amount: number) => boolean;
+  /** Clear some or all of the garnished debt early. Returns what was paid. */
+  payTaxArrears: (amount: number) => number;
   depositToVault: (amount: number) => boolean;
   withdrawFromVault: (amount: number) => boolean;
   buyFront: (id: string) => boolean;
@@ -399,6 +428,19 @@ export interface GameState {
   dismissOfflineEarnings: () => void;
   snoozeNotification: (id: string, until: number) => void;
   setNotifSnoozes: (next: Record<string, number>) => void;
+  recordAnalystOutcome: (taken: AnalystCategory | null, shown: AnalystCategory[]) => void;
+  grantAdReward: () => number;
+  claimFreeCoins: () => number;
+  unlockSink: (id: CoinSinkId) => boolean;
+  hasUnlocked: (id: CoinSinkId) => boolean;
+  adsLeftToday: () => number;
+
+  grantBoost: (id: BoostId) => boolean;
+  boostUsesLeft: (id: BoostId) => number;
+  canUseBoost: (id: BoostId) => boolean;
+  checkLevelUp: () => void;
+  claimLevelUp: () => number;
+  canClaimFreeCoins: () => boolean;
   setHasHydrated: (v: boolean) => void;
   setAnalyticsConsent: (v: boolean) => void;
   setMusicEnabled:    (v: boolean) => void;
@@ -533,6 +575,25 @@ export interface GameState {
   buyTerritory: (id: string) => boolean;
   tickUnderground: () => void;
   dismissRaid: () => void;
+
+  // ── The Floor and the Stash ───────────────────────────────────────────────
+  // The Black Market's buy and sell sides. See slices/blackMarketFloorSlice.ts
+  // for the three rules (bids are escrowed; won goods land in
+  // `contrabandInventory`; listed goods are still raidable).
+  floorLot: AuctionLot | null;
+  floorEscrow: number;
+  floorCooldownUntil: number;
+  floorSeed: number;
+  floorResults: FloorResult[];
+  sellListings: Listing[];
+
+  tickBlackMarketFloor: () => void;
+  placeFloorBid: (amount: number) => boolean;
+  dismissFloorResult: (id: string) => void;
+  listForSale: (goodId: string, qty: number, askPerUnit: number) => boolean;
+  unlistSale: (listingId: string) => boolean;
+  acceptOffer: (listingId: string, offerId: string) => boolean;
+  rejectOffer: (listingId: string, offerId: string) => boolean;
 
   // ── Nemesis (Cassian Vale) ────────────────────────────────────────────────
   // The one antagonist who actually takes from you. See data/nemesis.ts for

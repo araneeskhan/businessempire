@@ -1,3 +1,4 @@
+import { getPlayerLevel } from '../data/properties';
 import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView, ActivityIndicator, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,17 +8,19 @@ import {
 } from '../store/gameStore';
 import { useAuthStore } from '../store/authStore';
 import { fetchLeaderboard, fetchMyRank, type LeaderboardRow } from '../hooks/useCloudSync';
-import { ALL_GOALS, getActiveGoals, getGoalProgress, getSystemGoals } from '../data/goals';
+import { ALL_GOALS, getActiveGoals, getGoalProgress, getSystemGoals, type GoalDef } from '../data/goals';
+import type { ChallengeType } from '../data/challenges';
 import { goalProgressState } from '../store/goalSelector';
 import { useScreenNow } from '../context/ClockContext';
 import { LedgerTab } from '../components/LedgerTab';
 import { useRegisterCoachmark } from '../context/CoachmarkContext';
-import { useToast, EmojiIcon } from '../components/ui';
+import { useToast } from '../components/ui';
+import { TIER_GLYPH } from '../components/glyphs';
 import {
   Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D,
-  Icon3D,
+  Icon3D, glyphOn,
   T3D, Title, Value, ValueSm, Caption, Label,
-  inkOnDark, type MaterialName, type InkRole, type GlyphName,
+  type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
 import { Icons } from '../theme/icons';
 import { fmt, fmtIPS, fmtMult } from '../theme/tokens';
@@ -33,6 +36,56 @@ const DIFF_MATERIAL: Record<string, MaterialName> = {
   medium: 'gold',
   hard: 'red',
   epic: 'purple',
+};
+
+/**
+ * The mark a goal wears — its `targetType`, exhaustive over the union so a new
+ * metric is a compile error rather than a silent fallback.
+ *
+ * ⚠️ This is the "carry the CATEGORY, never the item" rule applied to the longest
+ * catalogue on the screen. The thirty goals each shipped their own emoji, drawn
+ * through `EmojiIcon` → `createImageGameIcon`, which fits its PNG at 2.4× the
+ * requested size inside an unclipped box and ignores `color` — so a 22px request
+ * painted a 53px bitmap out of a 44px `Slot3D` in the file's own palette. Half of
+ * them (♾️ 🌊 🛸 🏗️ 🏰) had no mapping at all and collapsed onto one generic
+ * fallback, so the list drew the same picture several rows running.
+ *
+ * The metric is also the more useful fact: eight cash goals differ only in the
+ * number already printed beside them, while the metric says which screen to go
+ * and play.
+ */
+const GOAL_GLYPH: Record<GoalDef['targetType'], GlyphName> = {
+  totalEarned:        'money',
+  ips:                'trending',
+  propertyCount:      'property',
+  subCount:           'store',
+  upgradeCount:       'upgrade',
+  netWorth:           'ledger',
+  stockProfit:        'coins',
+  stockValue:         'portfolio',
+  contractsCompleted: 'contract',
+  fleetCount:         'wheel',
+  routeCount:         'pin',
+  troopCount:         'helmet',
+  battlesWon:         'army',
+  crimeEarnings:      'mask',
+  infamy:             'crime',
+  territoryCount:     'globe',
+  vaultBalance:       'locked',
+  researchCount:      'research',
+  prestigeCount:      'crown',
+};
+
+/** Same rule as `GOAL_GLYPH`, keyed on the challenge's `type`. */
+const CHALLENGE_GLYPH: Record<ChallengeType, GlyphName> = {
+  earn_cash:        'money',
+  buy_properties:   'property',
+  reach_ips:        'trending',
+  complete_contract:'contract',
+  buy_stocks:       'coins',
+  upgrade_property: 'upgrade',
+  collect_daily:    'gift',
+  reach_networth:   'ledger',
 };
 
 const DIFF_INK: Record<string, InkRole> = {
@@ -94,9 +147,6 @@ function useChallengeSnapshot(): ChallengeSnapshot {
 // ── Badge counter hook ───────────────────────────────────────────────────────
 function usePortfolioBadges(): Partial<Record<Tab, number>> {
   const claimedGoalIds        = useGameStore(s => s.claimedGoalIds);
-  const ownedSubBusinesses    = useGameStore(s => s.ownedSubBusinesses);
-  const stockPortfolioValue   = useGameStore(s => s.stockPortfolioValue);
-  const totalStockProfit      = useGameStore(s => s.totalStockProfit);
   const dailyChallenges       = useGameStore(s => s.dailyChallenges);
   const activeChallenges      = useGameStore(s => s.activeChallenges);
   const completedChallengeIds = useGameStore(s => s.completedChallengeIds);
@@ -125,14 +175,43 @@ function usePortfolioBadges(): Partial<Record<Tab, number>> {
 // SHARED PRESENTATION
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** A recessed KPI cell. Used in every tab's stat strip. */
+/** Which material an icon wears so it agrees with the number under it. */
+const INK_MATERIAL: Record<InkRole, MaterialName> = {
+  primary: 'slate',
+  soft:    'slate',
+  muted:   'slate',
+  good:    'green',
+  bad:     'red',
+  warn:    'orange',
+  money:   'gold',
+};
+
+/**
+ * ⚠️ `Icon3D`, not `theme/icons.ts` — these tiles are a ROW that gets compared.
+ *
+ * Two defects came out of one line (`<Ic size={18} color={inkOnDark.soft} />`):
+ *
+ * 1. `inkOnDark.soft` (#BBD0EA) is hard-coded DARK-theme ink. The Well under it
+ *    is `paperWell` in the shipping light theme, so the Active and Completed
+ *    marks were pale blue on near-white — visible as ghosts, not icons.
+ * 2. `Icons.trophy` is a `createImageGameIcon` BITMAP, so it ignored the tint
+ *    entirely *and* fitted itself with `resizeMode: contain` at its own aspect
+ *    ratio. Beside two 18px vectors it rendered gold and roughly double-height,
+ *    overlapping the value printed beneath it. This is the exact failure the
+ *    nav-icon note in CLAUDE.md documents, in a three-tile row.
+ *
+ * `Icon3D` derives its whole palette from a Material, so the mark now agrees
+ * with its own number's ink and is the same size as its neighbours by
+ * construction.
+ *
+ * A recessed KPI cell. Used in every tab's stat strip.
+ */
 function Cell({
   icon, value, label, ink = 'primary',
-}: { icon?: keyof typeof Icons; value: string; label: string; ink?: InkRole }) {
-  const Ic = icon ? Icons[icon] : null;
+}: { icon?: GlyphName; value: string; label: string; ink?: InkRole }) {
   return (
     <Well style={s.flex1} contentStyle={s.cell}>
-      {Ic && <Ic size={18} color={inkOnDark.soft} />}
+      {icon && <Icon3D name={icon} size={18} material={INK_MATERIAL[ink]} />}
       <Value size={16} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
       <Label size={9} align="center" numberOfLines={1}>{label}</Label>
     </Well>
@@ -257,7 +336,10 @@ function PortfolioHero() {
         <View style={s.heroRow}>
           <Cell value={fmt(nw)}      label="Net Worth"  />
           <Cell value={fmtIPS(ips)}  label="Per Sec"   ink="good"  />
-          <Cell value={String(claimedGoalIds.length)} label="Goals Done" ink="money" />
+          {/* "Goals Done" clipped to "GOALS DO…" in a four-across tile row at
+              360dp — the label is uppercased, so it is wider than it reads in
+              source. One word fits; the tile's number already says "how many". */}
+          <Cell value={String(claimedGoalIds.length)} label="Goals" ink="money" />
           <Cell value={String(unlockedAchs.length)}   label="Trophies"   ink="money" />
         </View>
       </Panel>
@@ -323,14 +405,7 @@ export default function PortfolioScreen() {
 function GoalsTab() {
   const claimed          = useGameStore(st => st.claimedGoalIds);
   const ownedProperties  = useGameStore(st => st.ownedProperties);
-  const ownedSubs        = useGameStore(st => st.ownedSubBusinesses);
-  const totalEarned      = useGameStore(st => st.totalEarned);
-  const totalUpg         = useGameStore(st => st.totalUpgradesDone);
-  const incomePerSecond  = useGameStore(st => st.incomePerSecond);
-  const netWorth         = useGameStore(st => st.netWorth);
   const claimGoal        = useGameStore(st => st.claimGoal);
-  const stockProfit      = useGameStore(st => st.totalStockProfit);
-  const stockValue       = useGameStore(st => st.stockPortfolioValue)();
   const activeSynergies  = useGameStore(st => st.activeSynergies);
   const now              = useScreenNow();
   const toast = useToast();
@@ -343,7 +418,7 @@ function GoalsTab() {
 
       <View style={s.tileRow}>
         <Cell icon="target"  value={String(activeGoals.length)} label="Active" />
-        <Cell icon="success" value={String(claimed.length)}     label="Completed" ink="good" />
+        <Cell icon="star"    value={String(claimed.length)}     label="Completed" ink="good" />
         <Cell icon="trophy"  value={String(ALL_GOALS.length)}   label="Total"     ink="money" />
       </View>
 
@@ -368,14 +443,15 @@ function GoalsTab() {
           // and an unclamped negative pct fed into Bar3D was an unhandled edge case.
           const pct  = Math.max(0, Math.min(cur / goal.targetValue, 1));
           const done = pct >= 1;
+          const goalMat: MaterialName = done ? 'green' : DIFF_MATERIAL[goal.difficulty] ?? 'slate';
 
           return (
             <Panel key={goal.id} padding={12}>
               <View style={s.itemHead}>
                 <Slot3D
                   size={44}
-                  material={done ? 'green' : DIFF_MATERIAL[goal.difficulty] ?? 'slate'}
-                  icon={<EmojiIcon emoji={goal.emoji} size={22} color="#FFFFFF" fallback="target" />}
+                  material={goalMat}
+                  icon={<Icon3D name={GOAL_GLYPH[goal.targetType]} size={22} material={glyphOn(goalMat)} />}
                 />
                 <View style={s.shrink}>
                   <View style={s.rowBetween}>
@@ -431,20 +507,31 @@ function GoalsTab() {
         const remainMs    = Math.max(0, expiresAt - now);
         const remainMin   = Math.floor(remainMs / 60_000);
         const remainSec   = Math.floor((remainMs % 60_000) / 1000);
-        const material: MaterialName = isBoosted ? 'green' : allOwned ? 'gold' : isLocked ? 'dim' : ACCENT;
+        /*
+          ⚠️ A synergy you own none of is a GOAL, not a locked control.
+          It shipped as `dim` inside a panel at `opacity: 0.45` — the doubled
+          fade that the hero roster and the Daily Bonus calendar both document,
+          and the reason the bottom of this list read as inert furniture rather
+          than as the things worth going and buying. The `0/3` chip and the pip
+          row below already say how far off it is.
+        */
+        const material: MaterialName = isBoosted ? 'green' : allOwned ? 'gold' : isLocked ? 'slate' : ACCENT;
 
         return (
-          <Panel key={syn.id} padding={12} style={isLocked ? s.locked : undefined}>
+          <Panel key={syn.id} padding={12}>
             <View style={s.itemHead}>
               <Slot3D
                 size={44}
                 material={material}
-                icon={<EmojiIcon emoji={syn.emoji} size={22} color="#FFFFFF" fallback="sparkles" />}
+                icon={<Icon3D name={syn.glyph} size={22} material={glyphOn(material)} />}
               />
 
               <View style={s.shrink}>
                 <View style={s.rowBetween}>
-                  <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{syn.name}</Value>
+                  {/* Two lines: "Mega Logistics Conglomerate" is 200px of text
+                      in a 187px column at 360dp once the chip beside it has
+                      taken its width. */}
+                  <Value size={15} numberOfLines={2} containerStyle={s.shrink}>{syn.name}</Value>
                   {isBoosted
                     ? <Chip label={`${remainMin}m ${remainSec}s`} ink="good" />
                     : !allOwned
@@ -461,9 +548,12 @@ function GoalsTab() {
                       <Slot3D
                         key={pid}
                         size={26}
-                        material={owned ? 'green' : 'dim'}
+                        // A property you have not bought yet is `slate`: this
+                        // row is a shopping list, and every entry on it is
+                        // purchasable from the Empire tab right now.
+                        material={owned ? 'green' : 'slate'}
                         icon={def
-                          ? <EmojiIcon emoji={def.emoji} size={13} color="#FFFFFF" fallback="property" />
+                          ? <Icon3D name={TIER_GLYPH[def.tier]} size={13} material={glyphOn(owned ? 'green' : 'slate')} />
                           : <T3D variant="caption" size={11} stroke={0}>?</T3D>}
                       />
                     );
@@ -534,7 +624,7 @@ function ChallengesTab() {
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
       <View style={s.tileRow}>
-        <Cell icon="success" value={`${done}/${total}`}   label="Done" />
+        <Cell icon="star"    value={`${done}/${total}`}   label="Done" />
         <Cell icon="clock"   value={`${hh}h ${mm}m`}      label="Resets In" ink="warn" />
         <Cell icon="coins"   value={fmt(claimableNow)}    label="Ready"     ink="money" />
       </View>
@@ -553,14 +643,15 @@ function ChallengesTab() {
           const cur     = getChallengeProgress(def, activeChallenges[i], snap);
           const pct     = Math.min(cur / def.target, 1);
           const ready   = pct >= 1 && !claimed;
+          const chMat: MaterialName = claimed ? 'green' : ready ? 'gold' : DIFF_MATERIAL[def.difficulty] ?? 'slate';
 
           return (
             <Panel key={def.id} padding={12} style={claimed ? s.claimedDim : undefined}>
               <View style={s.itemHead}>
                 <Slot3D
                   size={44}
-                  material={claimed ? 'green' : ready ? 'gold' : DIFF_MATERIAL[def.difficulty] ?? 'slate'}
-                  icon={<EmojiIcon emoji={def.emoji} size={22} color="#FFFFFF" fallback="trophy" />}
+                  material={chMat}
+                  icon={<Icon3D name={CHALLENGE_GLYPH[def.type]} size={22} material={glyphOn(chMat)} />}
                 />
                 <View style={s.shrink}>
                   <View style={s.rowBetween}>
@@ -716,7 +807,7 @@ function StatsTab() {
   const prestgReady   = nw >= PRESTIGE_THRESHOLD;
 
   const repInk: InkRole = reputation >= 70 ? 'good' : reputation >= 40 ? 'warn' : 'bad';
-  const lvl = Math.floor(xp / 500) + 1;
+  const lvl = getPlayerLevel(xp);
 
   const statRows: { l: string; v: string; ink: InkRole }[] = [
     { l: 'Cash',            v: fmt(money),                            ink: 'money'   },
@@ -754,7 +845,7 @@ function StatsTab() {
       )}
 
       <View style={s.tileRow}>
-        <Cell icon="income" value={`+${fmt(sessionEarned)}`}         label={`Session · ${sessionMins}m`} ink="good" />
+        <Cell icon="trending" value={`+${fmt(sessionEarned)}`}         label={`Session · ${sessionMins}m`} ink="good" />
         <Cell icon="coins"  value={`+${fmt(stockDivPerSec * 600)}`}  label="Div / 10 min"                ink="money" />
       </View>
 
@@ -843,9 +934,11 @@ function RivalsTab() {
   }, [user?.id]);
 
   const playerUsername = user?.user_metadata?.username ?? 'You';
-  type BoardEntry = { id: string; name: string; emoji: string; title: string; nw: number; prestige: number; isPlayer: boolean };
+  // `glyph` is optional: only the seven simulated rivals have an industry to
+  // draw. The player and every real cloud row fall back to `user`.
+  type BoardEntry = { id: string; name: string; glyph?: GlyphName; title: string; nw: number; prestige: number; isPlayer: boolean };
   const player: BoardEntry = {
-    id: 'player', name: playerUsername, emoji: '',
+    id: 'player', name: playerUsername,
     title: 'Business Tycoon', nw, prestige: prestigeCount, isPlayer: true,
   };
 
@@ -857,7 +950,7 @@ function RivalsTab() {
   let board: BoardEntry[];
   if (isCloudMode) {
     const cloudEntries = cloudBoard.map((e, i) => ({
-      id: `cloud_${i}`, name: e.username ?? 'Anonymous', emoji: '',
+      id: `cloud_${i}`, name: e.username ?? 'Anonymous',
       title: 'Empire Builder', nw: e.net_worth, prestige: e.prestige_count ?? 0,
       isPlayer: e.username === playerUsername,
     }));
@@ -866,7 +959,7 @@ function RivalsTab() {
     board.sort((a, b) => b.nw - a.nw);
   } else {
     const rivals = RIVAL_CATALOG.map(r => ({
-      id: r.id, name: r.name, emoji: r.emoji, title: r.title,
+      id: r.id, name: r.name, glyph: r.glyph as GlyphName, title: r.title,
       nw: getRivalNW(r, lastPrestigeAt), prestige: 0, isPlayer: false,
     }));
     board = [...rivals, player].sort((a, b) => b.nw - a.nw);
@@ -890,9 +983,17 @@ function RivalsTab() {
     }
   }
 
-  /** Medal material for the top three, neutral below. */
+  /**
+   * Medal material for the top three, neutral below.
+   *
+   * ⚠️ "Neutral" was `dim`, which `skin.ts` defines as "locked / unaffordable".
+   * Everyone from 4th place down — including the player, most of the time —
+   * therefore rendered as if their row were disabled. `steel` is the kit's
+   * actual neutral raised surface, and it still reads as clearly not-a-medal
+   * beside gold, slate and orange.
+   */
   const rankMaterial = (rank: number): MaterialName =>
-    rank === 1 ? 'gold' : rank === 2 ? 'slate' : rank === 3 ? 'orange' : 'dim';
+    rank === 1 ? 'gold' : rank === 2 ? 'slate' : rank === 3 ? 'orange' : 'steel';
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
@@ -966,6 +1067,7 @@ function RivalsTab() {
           // A player appended past the fetched window isn't really "#101" —
           // show their looked-up true rank instead of a meaningless local index.
           const displayRank = entry.isPlayer && trueRank !== null ? trueRank : rank;
+          const rowMat: MaterialName = entry.isPlayer ? ACCENT : rankMaterial(rank);
           return (
             <Panel.Row key={entry.id} first={i === 0} style={entry.isPlayer ? s.playerRow : undefined}>
               <View style={s.boardRow}>
@@ -974,10 +1076,8 @@ function RivalsTab() {
                 </ValueSm>
                 <Slot3D
                   size={34}
-                  material={entry.isPlayer ? ACCENT : rankMaterial(rank)}
-                  icon={entry.emoji
-                    ? <EmojiIcon emoji={entry.emoji} size={16} color="#FFFFFF" fallback="user" />
-                    : <Icons.user size={16} color="#FFFFFF" />}
+                  material={rowMat}
+                  icon={<Icon3D name={entry.glyph ?? 'user'} size={16} material={glyphOn(rowMat)} />}
                 />
                 <View style={s.shrink}>
                   <ValueSm size={14} numberOfLines={1}>
@@ -1040,11 +1140,20 @@ function AchievementsTab() {
               style={s.achCell}
               bodyStyle={s.achBody}
             >
+              {/*
+                ⚠️ An unearned achievement is `slate` with NO padlock. It was
+                `dim` + `locked`, which is the exact defect the Daily Bonus
+                calendar documents: `skin.ts` defines `dim` as "locked /
+                unaffordable", so a grid of things you are actively working
+                toward rendered as a wall of grey slabs, and the padlock said
+                "you cannot have this" about the one screen whose whole job is
+                to say "here is what to go and get". `done` is carried by gold
+                plus the ink flip on the name and reward below.
+              */}
               <Slot3D
                 size={48}
-                material={done ? 'gold' : 'dim'}
-                locked={!done}
-                icon={<EmojiIcon emoji={def.emoji} size={24} color="#FFFFFF" fallback="trophy" />}
+                material={done ? 'gold' : 'slate'}
+                icon={<Icon3D name={def.glyph} size={24} material={glyphOn(done ? 'gold' : 'slate')} />}
               />
               <ValueSm size={13} align="center" ink={done ? 'primary' : 'muted'} numberOfLines={2}>
                 {def.name}
@@ -1090,7 +1199,6 @@ const s = StyleSheet.create({
   bar:        { marginTop: 10 },
   rewardRow:  { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8 },
   claimWrap:  { marginTop: 10 },
-  locked:     { opacity: 0.45 },
   claimedDim: { opacity: 0.6 },
   emptyBox:   { alignItems: 'center', gap: 10, paddingVertical: 8 },
   sectionGap: { marginTop: 8, marginLeft: 4 },

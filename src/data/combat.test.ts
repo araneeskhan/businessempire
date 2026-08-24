@@ -332,13 +332,12 @@ describe('troop economy helpers', () => {
   });
 
   it('matches the documented per-troop times exactly', () => {
-    // 30s (Enforcer) up to 120s (Operative) — a clean per-unit anchor for
-    // each class, checked directly rather than just "grows".
-    expect(trainingDurationSec('infantry', 1, 1)).toBe(30);
-    expect(trainingDurationSec('ranged', 1, 1)).toBe(60);
-    expect(trainingDurationSec('raider', 1, 1)).toBe(90);
-    expect(trainingDurationSec('guard', 1, 1)).toBe(105);
-    expect(trainingDurationSec('spy', 1, 1)).toBe(120);
+    // 15s (Enforcer) up to 105s (Operative) — updated training times
+    expect(trainingDurationSec('infantry', 1, 1)).toBe(15);
+    expect(trainingDurationSec('ranged', 1, 1)).toBe(45);
+    expect(trainingDurationSec('raider', 1, 1)).toBe(75);
+    expect(trainingDurationSec('guard', 1, 1)).toBe(90);
+    expect(trainingDurationSec('spy', 1, 1)).toBe(105);
   });
 
   it('scales cost linearly with count — the discount is on time, not money', () => {

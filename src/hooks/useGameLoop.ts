@@ -23,6 +23,11 @@ const INTERVALS = {
   auction:        10,
   challenges:     60,
   underground:    10,
+  // Every tick, deliberately. A 60-second auction with rivals bidding on an
+  // 8–15s cadence is the one system here that a 10s poll would visibly stutter.
+  // `advanceLot` returns the SAME object when no rival was due, so a quiet
+  // second costs one reference compare and no `set()`.
+  floor:          1,
   // The slice rate-limits itself to 15s internally; 5s here just means it
   // never misses a raid deadline by more than five seconds.
   nemesis:        5,
@@ -41,6 +46,7 @@ export function useGameLoop() {
   // Hold action refs so the interval never needs to be torn down when store refs change
   const actionsRef = useRef({
     tick:                 useGameStore.getState().tick,
+    checkLevelUp:         useGameStore.getState().checkLevelUp,
     tryFireMarketEvent:   useGameStore.getState().tryFireMarketEvent,
     checkAchievements:    useGameStore.getState()._checkAchievements,
     tickStocks:           useGameStore.getState().tickStocks,
@@ -58,6 +64,7 @@ export function useGameLoop() {
     checkAuction:         useGameStore.getState().checkAuction,
     checkChallenges:      useGameStore.getState().checkChallenges,
     tickUnderground:      useGameStore.getState().tickUnderground,
+    tickFloor:            useGameStore.getState().tickBlackMarketFloor,
     tickCrime:            useGameStore.getState().tickCrime,
     tickAssignedCrew:     useGameStore.getState().tickAssignedCrew,
     tickTransport:        useGameStore.getState().tickTransport,
@@ -75,6 +82,7 @@ export function useGameLoop() {
     return useGameStore.subscribe(state => {
       actionsRef.current = {
         tick:                 state.tick,
+        checkLevelUp:         state.checkLevelUp,
         tryFireMarketEvent:   state.tryFireMarketEvent,
         checkAchievements:    state._checkAchievements,
         tickStocks:           state.tickStocks,
@@ -92,6 +100,7 @@ export function useGameLoop() {
         checkAuction:         state.checkAuction,
         checkChallenges:      state.checkChallenges,
         tickUnderground:      state.tickUnderground,
+        tickFloor:            state.tickBlackMarketFloor,
         tickCrime:            state.tickCrime,
         tickAssignedCrew:     state.tickAssignedCrew,
         tickTransport:        state.tickTransport,
@@ -116,6 +125,11 @@ export function useGameLoop() {
 
       const a = actionsRef.current;
       a.tick();
+      // Every tick, and deliberately not gated behind an interval: XP arrives
+      // from properties, crimes, contracts, battles and challenges, so hanging
+      // the check off any one of them would miss the rest. It is a compare of
+      // two integers and does nothing at all until a level actually changes.
+      a.checkLevelUp();
       tickCountRef.current++;
       const t = tickCountRef.current;
 
@@ -136,6 +150,7 @@ export function useGameLoop() {
       if (t % INTERVALS.auction        === 0) a.checkAuction();
       if (t % INTERVALS.challenges     === 0) a.checkChallenges();
       if (t % INTERVALS.underground    === 0) a.tickUnderground();
+      if (t % INTERVALS.floor          === 0) a.tickFloor();
       if (t % INTERVALS.crime          === 0) a.tickCrime();
       if (t % INTERVALS.assignedCrew   === 0) a.tickAssignedCrew();
       if (t % INTERVALS.transport      === 0) a.tickTransport();

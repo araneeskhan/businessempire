@@ -32,6 +32,11 @@
  *   `combat.ts`, `ledger.ts` and `command.ts` already follow.
  */
 
+// The only import here, and it is another pure module: the two tax numbers the
+// copy quotes must come from the same constants the collection actually uses,
+// or the bell will keep promising a rate the store stopped charging.
+import { OVERDUE_PENALTY, GARNISH_RATE } from './tax';
+
 /** Ranked, most urgent first. The numeric order lives in `SEVERITY_RANK`. */
 export type NotifSeverity =
   /** Costing money right now, or a forced choice blocking progress. */
@@ -150,6 +155,7 @@ export interface NotifSnapshot {
   auditEndsAt?: number;
   taxBillAmount?: number;
   taxDueAt?: number;
+  taxArrears?: number;
   suspicionPoints?: number;
   govTrust?: number;
   unreadLegalAlert?: { id: string; title: string; body: string } | null;
@@ -216,11 +222,25 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
     });
   }
 
+  // The garnishment is the most expensive ongoing state in the legal system and
+  // it lived only on the Legal screen — a player could watch income fall by a
+  // third with nothing anywhere telling them why. `critical` because it is
+  // actively costing money every second, which is what that level is for.
+  if ((s.taxArrears ?? 0) > 0) {
+    push({
+      id: 'tax_arrears', severity: 'critical', glyph: 'warning', tab: 'Legal',
+      title: 'Income garnished for tax debt',
+      body: `${Math.round(GARNISH_RATE * 100)}% of income is going to a $${Math.round(s.taxArrears ?? 0).toLocaleString()} debt. Settle it to lift the garnishment.`,
+    });
+  }
+
   if ((s.taxBillAmount ?? 0) > 0 && now > (s.taxDueAt ?? 0)) {
     push({
       id: 'tax_overdue', severity: 'critical', glyph: 'warning', tab: 'Legal',
       title: 'Tax overdue',
-      body: 'Penalties are accruing every hour it stays unpaid.',
+      // It says what will actually happen now, not "penalties are accruing" —
+      // collection is automatic and the late fee is a flat 20%, charged once.
+      body: `Being auto-collected with a ${Math.round(OVERDUE_PENALTY * 100)}% late fee. Short cash becomes a garnished debt.`,
     });
   }
 

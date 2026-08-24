@@ -19,7 +19,6 @@ export interface ActiveAuction {
   id: string;
   type: AuctionItemType;
   name: string;
-  emoji: string;
   description: string;
   payload: number;        // type-dependent encoded value
   startBid: number;
@@ -48,7 +47,7 @@ export function generateAuction(
   ];
   const type = types[Math.floor(rng(1) * types.length)];
 
-  let name = '', emoji = '', description = '', payload = 0, trueValue = 0;
+  let name = '', description = '', payload = 0, trueValue = 0;
 
   switch (type) {
     case 'cash_package': {
@@ -56,7 +55,6 @@ export function generateAuction(
       payload = minutes;
       trueValue = ips * 60 * minutes;
       name = `${minutes}-Minute Income Package`;
-      emoji = '💰';
       description = `Instantly receive ${minutes} minutes worth of income.`;
       break;
     }
@@ -66,7 +64,6 @@ export function generateAuction(
       payload = (mult << 16) | (hours * 60);     // pack mult + minutes
       trueValue = ips * 3600 * hours * (mult - 1);
       name = `${mult}× Income Surge — ${hours}h`;
-      emoji = '⚡';
       description = `${mult}× all income for ${hours} hour${hours > 1 ? 's' : ''}.`;
       break;
     }
@@ -75,7 +72,6 @@ export function generateAuction(
       payload = shares;
       trueValue = nw * 0.05;
       name = `Premium Stock Bundle`;
-      emoji = '📦';
       description = `${shares} shares of top-performing stocks at below-market price.`;
       break;
     }
@@ -84,7 +80,6 @@ export function generateAuction(
       payload = count;
       trueValue = ips * 3600 * 24; // 1 day income equivalent
       name = `${count} Prestige Tokens`;
-      emoji = '⭐';
       description = `${count} Prestige Tokens — skip the grind.`;
       break;
     }
@@ -93,7 +88,6 @@ export function generateAuction(
       payload = boost;
       trueValue = ips * 60 * 30;
       name = 'Reputation Masterclass';
-      emoji = '🌟';
       description = `Reputation +${boost} instantly. Dominate the leaderboard.`;
       break;
     }
@@ -101,7 +95,6 @@ export function generateAuction(
       payload = 1;
       trueValue = ips * 60 * 60; // 1 hour income
       name = 'Stolen Research Data';
-      emoji = '🔬';
       description = 'Complete your active research project instantly.';
       break;
     }
@@ -112,7 +105,6 @@ export function generateAuction(
       const hours = 2 + Math.floor(rng(9) * 3);
       trueValue = ips * 3600 * hours * (realMult - 1);
       name = `Global Rush ×${realMult.toFixed(1)}`;
-      emoji = '🌍';
       description = `${realMult.toFixed(1)}× income boost for ${hours} hours across all regions.`;
       break;
     }
@@ -125,7 +117,6 @@ export function generateAuction(
       const assetEmojis = ['🏭', '💻', '📦', '⚓', '🚆'];
       const idx = Math.floor(rng(13) * 5);
       name = assetNames[idx];
-      emoji = assetEmojis[idx];
       description = `Generates +$${ipsBoost}/s passive income for ${hours}h. Paid as cash on claim.`;
       break;
     }
@@ -136,7 +127,7 @@ export function generateAuction(
 
   return {
     id: `auction_${seed}`,
-    type, name, emoji, description, payload,
+    type, name, description, payload,
     startBid: Math.round(startBid),
     currentBid: Math.round(startBid),
     playerBid: 0,

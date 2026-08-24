@@ -4,7 +4,7 @@
  * Replaces app.json so we can:
  *   1. Drive versionCode from an env var (CI auto-increment) with a safe local fallback.
  *   2. Inject build-time values (BUILD_NUMBER, RELEASE_CHANNEL) without touching source files.
- *   3. Keep all Android/iOS config in one auditable place.
+ *   3. Keep all Android config in one auditable place.
  *
  * USAGE:
  *   Local dev / preview:    expo start / eas build   (BUILD_NUMBER defaults to 1)
@@ -27,6 +27,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // ─── Identity ──────────────────────────────────────────────────────────────
   name:         'Business Empire',       // Display name on home screen
   slug:         'BusinessEmpire',        // Expo project slug (must match EAS project)
+  owner:        'aneesurrehman',         // EAS account that owns the project — with a
+                                         // dynamic config this is NOT inferred, and
+                                         // `eas init` asks for it every run until set.
   version:      '1.0.0',                 // Semantic version — bump manually per release
   description:  'Build your empire from street hustler to global tycoon.',
 
@@ -35,17 +38,31 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   userInterfaceStyle: 'light',           // Casual 3D style uses light cards on navy BG
   newArchEnabled:     true,              // React Native new architecture (required for RN 0.81)
 
+  // ⚠️ ANDROID ONLY. `web` stays because the dev server and the bundle checks
+  // run on it (see `lib/adsSdk.web.ts`); iOS is deliberately absent, so Expo
+  // does not generate an iOS project and config plugins skip their iOS half.
+  // Nothing in this file may grow an `ios` key again without that decision
+  // being reversed here first.
+  platforms: ['android', 'web'],
+
   // ─── Deep-link scheme ──────────────────────────────────────────────────────
   scheme: 'businessempire',              // businessempire://auth/callback (OAuth redirect)
 
   // ─── Icons & splash ────────────────────────────────────────────────────────
   icon: './assets/icon.png',             // 1024×1024 PNG, no alpha, no rounded corners (Play does it)
 
-  splash: {
-    image:           './assets/splash-icon.png',
-    resizeMode:      'contain',
-    backgroundColor: '#2D3A5C',          // Match bg.base token — navy splash
-  },
+  // ⚠️ The top-level `splash` key is GONE — it is configured by the
+  // expo-splash-screen plugin below instead. Two reasons, both platform facts:
+  //
+  //   1. On Android 12+ (API 31, i.e. most of the install base) the system
+  //      splash screen is mandatory and draws a CENTRED ICON on a solid colour.
+  //      A full-bleed 1696×2528 painting cannot be shown there at all, so the
+  //      3 MB of key art this slot used to point at was never displayed.
+  //   2. Only the plugin exposes `imageWidth`, which is what stops the mark
+  //      being scaled by whatever the platform felt like.
+  //
+  // The painting now has a real home: it is the background of the in-app
+  // loading screen in App.tsx, which runs on Android AND web.
 
   // ─── Android ───────────────────────────────────────────────────────────────
   android: {
@@ -64,7 +81,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',  // 108dp × 108dp safe zone (432×432px+ recommended)
-      backgroundColor: '#2D3A5C',                     // Match bg.base — visible in squircle/circle masks
+      backgroundColor: '#0F1A2E',                     // Match midnight navy theme
     },
 
     // Permissions audit (see LAUNCH_CHECKLIST.md for full rationale):
@@ -91,6 +108,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.POST_NOTIFICATIONS',
     ],
 
+    // The allowlist above does NOT remove what a library injects — verified with
+    // `npx expo config --type public`, which resolved RECORD_AUDIO and
+    // MODIFY_AUDIO_SETTINGS into the manifest anyway (expo-audio declares them
+    // because the same module can record). A microphone permission on the Play
+    // listing of an idle game is a Data-safety disclosure and an install-time
+    // deterrent for a capability this app never uses, so strip them explicitly.
+    blockedPermissions: [
+      'android.permission.RECORD_AUDIO',
+      'android.permission.MODIFY_AUDIO_SETTINGS',
+    ],
+
     // Edge-to-edge + predictive back (Android 15+)
     edgeToEdgeEnabled:           true,
     predictiveBackGestureEnabled: false,  // Disabled: back-gesture UX not implemented yet
@@ -106,13 +134,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
   },
 
-  // ─── iOS ───────────────────────────────────────────────────────────────────
-  ios: {
-    bundleIdentifier: 'com.businessempire.app',
-    supportsTablet:   true,
-    // infoPlist: {} — add NSUserTrackingUsageDescription here if/when ATT is needed
-  },
-
   // ─── Web (dev/preview only) ────────────────────────────────────────────────
   web: {
     favicon: './assets/favicon.png',
@@ -122,6 +143,22 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     // expo-font — custom Nunito game font
     'expo-font',
+
+    // expo-splash-screen — the launch screen, and the handle App.tsx uses to
+    // HOLD it (`preventAutoHideAsync`) until fonts, the persisted session and
+    // the onboarding flag have all resolved. Without that hold the native
+    // splash tears down the instant the root view mounts, so the first thing a
+    // downloaded app showed was a bare spinner on navy for as long as the nine
+    // Google fonts took to load.
+    [
+      'expo-splash-screen',
+      {
+        image:           './assets/splash-logo.png',
+        imageWidth:      200,
+        resizeMode:      'contain',
+        backgroundColor: '#2D3A5C',   // === surface.bg0, === the loading screen
+      },
+    ],
 
     // expo-web-browser — required for OAuth WebBrowser sessions (no config needed)
     'expo-web-browser',
@@ -142,9 +179,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           // Gradle 8+ required for AGP 8 (default in Expo 54 builds)
           kotlinVersion: '1.9.24',
         },
-        ios: {
-          deploymentTarget: '16.0',   // Covers 97%+ of active iOS devices
-        },
       },
     ],
 
@@ -158,15 +192,46 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
 
+    // react-native-google-mobile-ads — writes the AdMob APPLICATION_ID into the
+    // native manifest. This is NOT the same value as an ad UNIT id: the SDK
+    // crashes on startup if the app id is missing or malformed, which is why it
+    // lives here (a build-time manifest fact) rather than in `extra` beside the
+    // unit ids (a runtime lookup).
+    //
+    // ⚠️ The plugin warns *"No 'iosAppId' was provided. The native Google Mobile
+    // Ads SDK will crash on iOS without it."* on every config resolve. That is
+    // EXPECTED and must not be silenced by inventing an id: this app ships to
+    // Android only (`platforms` above), so no iOS target is ever built and there
+    // is nothing for the SDK to crash. Writing a placeholder there would be a
+    // real crash waiting for whoever turns iOS back on, in exchange for hiding a
+    // line of build output.
+    //
+    // ⚠️ This plugin makes the SDK inject com.google.android.gms.permission.AD_ID.
+    // It is required for rewarded ads to fill and must NOT be added to
+    // `blockedPermissions` above — blocking it does not make the ads work
+    // without tracking, it makes them stop being served. It DOES have to be
+    // declared in the Play Console Data-safety form.
+    [
+      'react-native-google-mobile-ads',
+      {
+        androidAppId: 'ca-app-pub-3573537168206869~5680122498',
+
+        // Ads are only ever requested from a button the player pressed, so there
+        // is nothing to gain from initialising the measurement SDK during app
+        // launch — it is startup cost paid on every cold start for a screen most
+        // sessions never open.
+        delayAppMeasurementInit: true,
+      },
+    ],
     // Sentry — crash reporting config plugin (injects upload-sourcemaps into build)
     // NOTE: app.json had a duplicate "@sentry/react-native" entry — removed here.
     // Only the /expo sub-path is the config plugin; the bare package name is not.
     [
       '@sentry/react-native/expo',
       {
-        // organization and project are read from SENTRY_ORG / SENTRY_PROJECT env vars
-        // during `eas build`. Set them in EAS secrets or .env.local (never commit).
-        url: 'https://sentry.io/',
+        url:          process.env.SENTRY_URL ?? 'https://de.sentry.io/',
+        organization: process.env.SENTRY_ORG ?? 'businessempire',
+        project:      process.env.SENTRY_PROJECT ?? 'android',
       },
     ],
   ],
@@ -174,10 +239,21 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // ─── Extra (runtime-accessible via Constants.expoConfig.extra) ─────────────
   extra: {
     buildNumber: BUILD_NUMBER,
-    // eas.projectId is required for EAS Update and EAS Build cloud features.
-    // Set this after running `eas init` — it writes the UUID here automatically.
+    admobAppId: {
+      android: 'ca-app-pub-3573537168206869~5680122498',
+    },
+    adUnitIds: {
+      android: 'ca-app-pub-3573537168206869/1412061653',
+      androidRewarded: 'ca-app-pub-3573537168206869/1412061653',
+      androidRewardedInterstitial: 'ca-app-pub-3573537168206869/9427795819',
+    },
+    // eas.projectId links this checkout to @aneesurrehman/BusinessEmpire.
+    // ⚠️ `eas init` CANNOT write it here — it only patches a static app.json,
+    // so against a dynamic app.config.ts it prints the UUID and exits non-zero.
+    // That is not a failure to re-run; the project is linked server-side and
+    // this line is the whole of the "setup process" the CLI asks for.
     eas: {
-      projectId: '', // TODO: run `eas init` to populate — required before first EAS build
+      projectId: 'e0fcb871-98e5-4dc6-839e-7c67e33e8f9b',
     },
   },
 });

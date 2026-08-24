@@ -3,6 +3,7 @@ import { Modal, View, Text, StyleSheet, Pressable, Image, ImageSourcePropType } 
 import { LinearGradient } from 'expo-linear-gradient';
 import { Typography } from '../../theme/Typography';
 import { GameButton } from './GameButton';
+import { ToastPortal } from './Toast';
 import { bg, radius, space } from '../../theme/tokens';
 
 export interface RewardItem {
@@ -20,6 +21,8 @@ export interface RewardsModalProps {
 export function RewardsModal({ visible, rewards, onClaim }: RewardsModalProps) {
   return (
     <Modal visible={visible} transparent animationType="fade">
+      {/* See the native-window rule in ./Toast.tsx. */}
+      <ToastPortal />
       <View style={styles.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClaim} />
         

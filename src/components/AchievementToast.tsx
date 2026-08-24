@@ -1,8 +1,31 @@
+/**
+ * The achievement unlock toast.
+ *
+ * ⚠️ This was the last pre-skin card in the app — the same defect
+ * `MarketEventBanner` documents. It painted a `#FFF5E4` cream rectangle with a
+ * `#F59E0B` band, raw `<Text>` on hard-coded `Nunito_900Black`, a hand-rolled
+ * inset/outset border on the reward chip, and hex text colours (`#1E293B`,
+ * `#64748B`, `#16A34A`) — so it ignored the theme completely and slid a flat
+ * card over lit panels. Every surface is a `Material` now, so the toast is lit
+ * from the same key light as everything under it and flips with the theme.
+ *
+ * The medallion is `Icon3D`, not `EmojiIcon`. `EmojiIcon` resolves an emoji to a
+ * `theme/icons` key — mostly `createImageGameIcon` bitmaps, which fit their PNG
+ * at 2.4× the requested size inside an unclipped box and ignore the `color`
+ * prop, so a `size={24} color="#F59E0B"` request drew a 58px picture in its own
+ * palette, straddling the 48px disc that was supposed to contain it.
+ *
+ * Position, timing and the spring/timing animation are unchanged, and all motion
+ * is still a transform (`translateY` + `scale`), never a layout property.
+ */
 import { useEffect, useRef } from 'react';
-import { Animated, StyleSheet, Text, View, Pressable } from 'react-native';
+import { Animated, StyleSheet, View, Pressable } from 'react-native';
 import { useGameStore } from '../store/gameStore';
 import { formatMoney } from '../utils/formatMoney';
-import { EmojiIcon } from './ui';
+import { Surface3D, Slot3D, Icon3D, T3D, Value, Caption, Label, glyphOn } from './ui3d';
+
+/** The toast's identity colour. Gold is the achievements tab's own accent. */
+const MATERIAL = 'gold' as const;
 
 export function AchievementToast() {
   const achievement = useGameStore(s => s.pendingAchievement);
@@ -42,29 +65,32 @@ export function AchievementToast() {
   return (
     <Animated.View style={[styles.container, { transform: [{ translateY }, { scale }], opacity }]}>
       <Pressable onPress={dismiss} accessibilityRole="button" accessibilityLabel="Dismiss achievement">
-        <View style={styles.toast}>
-          <View style={styles.headerBar}>
-            <Text style={styles.headerTitle}>ACHIEVEMENT UNLOCKED</Text>
-          </View>
-          
-          <View style={styles.toastBg}>
-            <View style={styles.emojiWrap}>
-              <EmojiIcon emoji={achievement.emoji} size={24} color="#F59E0B" fallback="trophy" />
-            </View>
+        <Surface3D material={MATERIAL} radius={16} depth={5} stroke={2} grow={false} contentStyle={styles.body}>
+          {/* Steel, so the badge reads as an object sitting ON the gold card
+              rather than dissolving into it — the same reason Toast.tsx gives
+              its medallion a neutral fill. */}
+          <Slot3D
+            size={48}
+            material="steel"
+            icon={<Icon3D name={achievement.glyph} size={24} material={glyphOn('steel')} />}
+          />
 
-            <View style={styles.info}>
-              <Text style={styles.name}>{achievement.name}</Text>
-              <Text style={styles.desc} numberOfLines={1}>{achievement.description}</Text>
-            </View>
-
-            {achievement.reward > 0 && (
-              <View style={styles.rewardWrap}>
-                <Text style={styles.rewardLabel}>BONUS</Text>
-                <Text style={styles.rewardAmount}>+{formatMoney(achievement.reward)}</Text>
-              </View>
-            )}
+          <View style={styles.info}>
+            <Label size={9}>ACHIEVEMENT UNLOCKED</Label>
+            <Value size={16} numberOfLines={1}>{achievement.name}</Value>
+            <Caption size={12} numberOfLines={1}>{achievement.description}</Caption>
           </View>
-        </View>
+
+          {achievement.reward > 0 && (
+            <View style={styles.rewardWrap}>
+              <Label size={9}>BONUS</Label>
+              {/* `money` ink, not a hard-coded green: on the light gold face
+                  `T3D` resolves it to a shade that actually reads, where
+                  `#16A34A` on `#F1F5F9` was tuned for a dark panel. */}
+              <T3D variant="value" size={14} ink="money">+{formatMoney(achievement.reward)}</T3D>
+            </View>
+          )}
+        </Surface3D>
       </Pressable>
     </Animated.View>
   );
@@ -77,82 +103,23 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
     zIndex: 9999,
+    // A toast floats over arbitrary content, so it carries a heavier cast
+    // shadow than a panel does — same reasoning as Toast.tsx's `wrap`.
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 10,
   },
-  toast: {
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: '#1E293B',
-    borderBottomWidth: 4,
-    borderBottomColor: '#1E293B',
-    overflow: 'hidden',
-    backgroundColor: '#FFF5E4',
-  },
-  headerBar: {
-    paddingVertical: 6,
-    alignItems: 'center',
-    backgroundColor: '#F59E0B',
-    borderBottomWidth: 3,
-    borderBottomColor: 'rgba(0,0,0,0.15)',
-  },
-  headerTitle: {
-    fontFamily: 'Nunito_900Black',
-    fontSize: 10,
-    color: '#FFFFFF',
-    letterSpacing: 2,
-    textShadowColor: 'rgba(0,0,0,0.2)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
-  },
-  toastBg: {
+  body: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
     gap: 12,
+    padding: 12,
   },
-  emojiWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#F59E0B18',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  info: { flex: 1 },
-  name: {
-    fontFamily: 'Nunito_900Black',
-    fontSize: 16,
-    color: '#1E293B',
-  },
-  desc: {
-    fontFamily: 'Nunito_600SemiBold',
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  rewardWrap: {
-    alignItems: 'flex-end',
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: 'transparent',
-    borderTopColor: '#1E293B',
-    borderLeftColor: '#1E293B',
-    borderBottomColor: '#FFFFFF',
-    borderRightColor: '#FFFFFF',
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  rewardLabel: {
-    fontFamily: 'Nunito_800ExtraBold',
-    fontSize: 9,
-    color: '#94A3B8',
-    letterSpacing: 1,
-  },
-  rewardAmount: {
-    fontFamily: 'Nunito_900Black',
-    fontSize: 13,
-    color: '#16A34A',
-    marginTop: 1,
-    fontVariant: ['tabular-nums'],
-  },
+  // `minWidth: 0` is what lets `numberOfLines` actually truncate instead of
+  // pushing the reward block off the card: without it the flex child sizes to
+  // its content, and "Real Estate Empire" + a $500.00K bonus overflows 360dp.
+  info: { flex: 1, minWidth: 0, gap: 1 },
+  rewardWrap: { alignItems: 'flex-end', flexShrink: 0 },
 });

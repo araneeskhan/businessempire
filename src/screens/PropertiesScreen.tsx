@@ -11,11 +11,11 @@ import { MarketEventBanner } from '../components/MarketEventBanner';
 import { useRegisterCoachmark } from '../context/CoachmarkContext';
 import { fmt, fmtIPS, fmtTime } from '../theme/tokens';
 import { Icons } from '../theme/icons';
-import { EmojiIcon } from '../components/ui';
+import { TIER_GLYPH } from '../components/glyphs';
 import {
-  Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Tabs3D,
+  Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Tabs3D, Icon3D,
   T3D, Value, ValueSm, Caption, Label,
-  materialForColor, inkOnDark, type MaterialName, type InkRole,
+  materialForColor, inkOnDark, glyphOn, type MaterialName, type InkRole,
 } from '../components/ui3d';
 
 // ×NEXT = buy exactly enough to reach the next milestone
@@ -91,7 +91,7 @@ const PropertyCard = memo(function PropertyCard({
               material={material}
               icon={def.image
                 ? <Image source={def.image} style={s.iconImage} resizeMode="cover" />
-                : <EmojiIcon emoji={def.emoji} size={26} color="#FFFFFF" fallback="property" />}
+                : <Icon3D name={TIER_GLYPH[def.tier]} size={26} material={glyphOn(material)} />}
               qty={isOwned ? count : undefined}
             />
 

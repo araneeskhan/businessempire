@@ -1,7 +1,21 @@
+/**
+ * ⚠️ No `emoji`. It was drawn through `EmojiIcon`, which resolves an emoji to a
+ * `theme/icons` key — mostly `createImageGameIcon` BITMAPS, which fit their source
+ * at 2.4× the requested size inside an unclipped box and ignore the `color` prop,
+ * so a 22px request painted a 53px picture out of a 44px `Slot3D` in the PNG's own
+ * palette. Emoji with no mapping fell through to one generic fallback, so several
+ * rows in the same list drew the identical mark anyway.
+ *
+ * A goal wears its `targetType` (`GOAL_GLYPH` in PortfolioScreen, exhaustive over
+ * the union so a new metric is a compile error rather than a silent fallback). That
+ * is the "carry the CATEGORY, never the item" rule: eight cash goals differ only in
+ * the number printed beside them, so eight different money pictures said nothing the
+ * target did not already say — while the metric is what tells you which screen to go
+ * and play.
+ */
 export interface GoalDef {
   id: string;
   title: string;
-  emoji: string;
   description: string;
   rewardCash: number;
   rewardXP: number;
@@ -32,86 +46,86 @@ export interface GoalDef {
 // 30 goals sorted by difficulty / target value
 export const ALL_GOALS: GoalDef[] = [
   // ── Total Earned ────────────────────────────────────────────────────────────
-  { id: 'earn_5k',    title: 'Getting Started',   emoji: '💵', description: 'Earn $5K total',        rewardCash: 400,           rewardXP: 50,   targetType: 'totalEarned',    targetValue: 5_000,          difficulty: 'easy'   },
-  { id: 'earn_50k',   title: 'Rising Hustler',    emoji: '💰', description: 'Earn $50K total',       rewardCash: 2_000,         rewardXP: 100,  targetType: 'totalEarned',    targetValue: 50_000,         difficulty: 'easy'   },
-  { id: 'earn_500k',  title: 'Half Millionaire',  emoji: '🤑', description: 'Earn $500K total',      rewardCash: 20_000,        rewardXP: 200,  targetType: 'totalEarned',    targetValue: 500_000,        difficulty: 'medium' },
-  { id: 'earn_5m',    title: 'Multi-Millionaire', emoji: '💎', description: 'Earn $5M total',        rewardCash: 200_000,       rewardXP: 400,  targetType: 'totalEarned',    targetValue: 5_000_000,      difficulty: 'medium' },
-  { id: 'earn_50m',   title: 'Big Shot',          emoji: '🏆', description: 'Earn $50M total',       rewardCash: 2_000_000,     rewardXP: 700,  targetType: 'totalEarned',    targetValue: 50_000_000,     difficulty: 'hard'   },
-  { id: 'earn_500m',  title: 'Tycoon',            emoji: '🌟', description: 'Earn $500M total',      rewardCash: 20_000_000,    rewardXP: 1000, targetType: 'totalEarned',    targetValue: 500_000_000,    difficulty: 'hard'   },
-  { id: 'earn_5b',    title: 'Billionaire',       emoji: '👑', description: 'Earn $5B total',        rewardCash: 200_000_000,   rewardXP: 2000, targetType: 'totalEarned',    targetValue: 5_000_000_000,  difficulty: 'epic'   },
-  { id: 'earn_50b',   title: 'Ultra Rich',        emoji: '🌌', description: 'Earn $50B total',       rewardCash: 2_000_000_000, rewardXP: 5000, targetType: 'totalEarned',    targetValue: 50_000_000_000, difficulty: 'epic'   },
+  { id: 'earn_5k',    title: 'Getting Started',   description: 'Earn $5K total',        rewardCash: 400,           rewardXP: 50,   targetType: 'totalEarned',    targetValue: 5_000,          difficulty: 'easy'   },
+  { id: 'earn_50k',   title: 'Rising Hustler',    description: 'Earn $50K total',       rewardCash: 2_000,         rewardXP: 100,  targetType: 'totalEarned',    targetValue: 50_000,         difficulty: 'easy'   },
+  { id: 'earn_500k',  title: 'Half Millionaire',  description: 'Earn $500K total',      rewardCash: 20_000,        rewardXP: 200,  targetType: 'totalEarned',    targetValue: 500_000,        difficulty: 'medium' },
+  { id: 'earn_5m',    title: 'Multi-Millionaire', description: 'Earn $5M total',        rewardCash: 200_000,       rewardXP: 400,  targetType: 'totalEarned',    targetValue: 5_000_000,      difficulty: 'medium' },
+  { id: 'earn_50m',   title: 'Big Shot',          description: 'Earn $50M total',       rewardCash: 2_000_000,     rewardXP: 700,  targetType: 'totalEarned',    targetValue: 50_000_000,     difficulty: 'hard'   },
+  { id: 'earn_500m',  title: 'Tycoon',            description: 'Earn $500M total',      rewardCash: 20_000_000,    rewardXP: 1000, targetType: 'totalEarned',    targetValue: 500_000_000,    difficulty: 'hard'   },
+  { id: 'earn_5b',    title: 'Billionaire',       description: 'Earn $5B total',        rewardCash: 200_000_000,   rewardXP: 2000, targetType: 'totalEarned',    targetValue: 5_000_000_000,  difficulty: 'epic'   },
+  { id: 'earn_50b',   title: 'Ultra Rich',        description: 'Earn $50B total',       rewardCash: 2_000_000_000, rewardXP: 5000, targetType: 'totalEarned',    targetValue: 50_000_000_000, difficulty: 'epic'   },
 
   // ── Net Worth ───────────────────────────────────────────────────────────────
-  { id: 'nw_10k',   title: 'First Fortune',   emoji: '🎯', description: 'Reach $10K net worth',    rewardCash: 800,         rewardXP: 75,  targetType: 'netWorth', targetValue: 10_000,        difficulty: 'easy'   },
-  { id: 'nw_100k',  title: 'Small Empire',    emoji: '🏘️', description: 'Reach $100K net worth',   rewardCash: 6_000,       rewardXP: 150, targetType: 'netWorth', targetValue: 100_000,       difficulty: 'easy'   },
-  { id: 'nw_1m',    title: 'Seven Figures',   emoji: '💸', description: 'Reach $1M net worth',     rewardCash: 60_000,      rewardXP: 300, targetType: 'netWorth', targetValue: 1_000_000,     difficulty: 'medium' },
-  { id: 'nw_100m',  title: 'Magnate',         emoji: '🏙️', description: 'Reach $100M net worth',   rewardCash: 4_000_000,   rewardXP: 600, targetType: 'netWorth', targetValue: 100_000_000,   difficulty: 'hard'   },
-  { id: 'nw_10b',   title: 'Oligarch',        emoji: '🛸', description: 'Reach $10B net worth',    rewardCash: 400_000_000, rewardXP: 2000,targetType: 'netWorth', targetValue: 10_000_000_000,difficulty: 'epic'   },
+  { id: 'nw_10k',   title: 'First Fortune',   description: 'Reach $10K net worth',    rewardCash: 800,         rewardXP: 75,  targetType: 'netWorth', targetValue: 10_000,        difficulty: 'easy'   },
+  { id: 'nw_100k',  title: 'Small Empire',    description: 'Reach $100K net worth',   rewardCash: 6_000,       rewardXP: 150, targetType: 'netWorth', targetValue: 100_000,       difficulty: 'easy'   },
+  { id: 'nw_1m',    title: 'Seven Figures',   description: 'Reach $1M net worth',     rewardCash: 60_000,      rewardXP: 300, targetType: 'netWorth', targetValue: 1_000_000,     difficulty: 'medium' },
+  { id: 'nw_100m',  title: 'Magnate',         description: 'Reach $100M net worth',   rewardCash: 4_000_000,   rewardXP: 600, targetType: 'netWorth', targetValue: 100_000_000,   difficulty: 'hard'   },
+  { id: 'nw_10b',   title: 'Oligarch',        description: 'Reach $10B net worth',    rewardCash: 400_000_000, rewardXP: 2000,targetType: 'netWorth', targetValue: 10_000_000_000,difficulty: 'epic'   },
 
   // ── Income Rate ─────────────────────────────────────────────────────────────
-  { id: 'ips_100',   title: 'Steady Income',     emoji: '📈', description: 'Reach $100/s income',   rewardCash: 4_000,       rewardXP: 100, targetType: 'ips', targetValue: 100,        difficulty: 'easy'   },
-  { id: 'ips_1k',    title: 'Cash Machine',      emoji: '⚙️', description: 'Reach $1K/s income',    rewardCash: 20_000,      rewardXP: 200, targetType: 'ips', targetValue: 1_000,      difficulty: 'medium' },
-  { id: 'ips_100k',  title: 'Money River',       emoji: '🌊', description: 'Reach $100K/s income',  rewardCash: 2_000_000,   rewardXP: 500, targetType: 'ips', targetValue: 100_000,    difficulty: 'hard'   },
-  { id: 'ips_10m',   title: 'Infinite Money',    emoji: '♾️', description: 'Reach $10M/s income',   rewardCash: 200_000_000, rewardXP: 1500,targetType: 'ips', targetValue: 10_000_000, difficulty: 'epic'   },
+  { id: 'ips_100',   title: 'Steady Income',     description: 'Reach $100/s income',   rewardCash: 4_000,       rewardXP: 100, targetType: 'ips', targetValue: 100,        difficulty: 'easy'   },
+  { id: 'ips_1k',    title: 'Cash Machine',      description: 'Reach $1K/s income',    rewardCash: 20_000,      rewardXP: 200, targetType: 'ips', targetValue: 1_000,      difficulty: 'medium' },
+  { id: 'ips_100k',  title: 'Money River',       description: 'Reach $100K/s income',  rewardCash: 2_000_000,   rewardXP: 500, targetType: 'ips', targetValue: 100_000,    difficulty: 'hard'   },
+  { id: 'ips_10m',   title: 'Infinite Money',    description: 'Reach $10M/s income',   rewardCash: 200_000_000, rewardXP: 1500,targetType: 'ips', targetValue: 10_000_000, difficulty: 'epic'   },
 
   // ── Property Count ──────────────────────────────────────────────────────────
-  { id: 'props_5',   title: 'Landlord',        emoji: '🔑', description: 'Own 5 properties',     rewardCash: 400,      rewardXP: 50,  targetType: 'propertyCount', targetValue: 5,   difficulty: 'easy'   },
-  { id: 'props_20',  title: 'Property Baron',  emoji: '🏗️', description: 'Own 20 properties',    rewardCash: 8_000,    rewardXP: 200, targetType: 'propertyCount', targetValue: 20,  difficulty: 'medium' },
-  { id: 'props_50',  title: 'Real Estate King',emoji: '🏰', description: 'Own 50 properties',    rewardCash: 80_000,   rewardXP: 500, targetType: 'propertyCount', targetValue: 50,  difficulty: 'hard'   },
-  { id: 'props_100', title: 'City Developer',  emoji: '🌆', description: 'Own 100 properties',   rewardCash: 800_000,  rewardXP: 1000,targetType: 'propertyCount', targetValue: 100, difficulty: 'epic'   },
+  { id: 'props_5',   title: 'Landlord',        description: 'Own 5 properties',     rewardCash: 400,      rewardXP: 50,  targetType: 'propertyCount', targetValue: 5,   difficulty: 'easy'   },
+  { id: 'props_20',  title: 'Property Baron',  description: 'Own 20 properties',    rewardCash: 8_000,    rewardXP: 200, targetType: 'propertyCount', targetValue: 20,  difficulty: 'medium' },
+  { id: 'props_50',  title: 'Real Estate King',description: 'Own 50 properties',    rewardCash: 80_000,   rewardXP: 500, targetType: 'propertyCount', targetValue: 50,  difficulty: 'hard'   },
+  { id: 'props_100', title: 'City Developer',  description: 'Own 100 properties',   rewardCash: 800_000,  rewardXP: 1000,targetType: 'propertyCount', targetValue: 100, difficulty: 'epic'   },
 
   // ── Sub-businesses ──────────────────────────────────────────────────────────
-  { id: 'subs_5',    title: 'Side Hustle',     emoji: '💼', description: 'Own 5 sub-businesses',   rewardCash: 800,      rewardXP: 75,  targetType: 'subCount', targetValue: 5,  difficulty: 'easy'   },
-  { id: 'subs_15',   title: 'Entrepreneur',    emoji: '🚀', description: 'Own 15 sub-businesses',  rewardCash: 12_000,   rewardXP: 300, targetType: 'subCount', targetValue: 15, difficulty: 'medium' },
-  { id: 'subs_30',   title: 'Business Mogul',  emoji: '🧠', description: 'Own 30 sub-businesses',  rewardCash: 120_000,  rewardXP: 700, targetType: 'subCount', targetValue: 30, difficulty: 'hard'   },
-  { id: 'subs_40',   title: 'Conglomerate',    emoji: '🏛️', description: 'Own all 40 sub-businesses',rewardCash: 2_000_000,rewardXP: 2000,targetType: 'subCount', targetValue: 40, difficulty: 'epic'   },
+  { id: 'subs_5',    title: 'Side Hustle',     description: 'Own 5 sub-businesses',   rewardCash: 800,      rewardXP: 75,  targetType: 'subCount', targetValue: 5,  difficulty: 'easy'   },
+  { id: 'subs_15',   title: 'Entrepreneur',    description: 'Own 15 sub-businesses',  rewardCash: 12_000,   rewardXP: 300, targetType: 'subCount', targetValue: 15, difficulty: 'medium' },
+  { id: 'subs_30',   title: 'Business Mogul',  description: 'Own 30 sub-businesses',  rewardCash: 120_000,  rewardXP: 700, targetType: 'subCount', targetValue: 30, difficulty: 'hard'   },
+  { id: 'subs_40',   title: 'Conglomerate',    description: 'Own all 40 sub-businesses',rewardCash: 2_000_000,rewardXP: 2000,targetType: 'subCount', targetValue: 40, difficulty: 'epic'   },
 
   // ── Upgrades ────────────────────────────────────────────────────────────────
-  { id: 'upg_5',   title: 'Upgrader',       emoji: '⬆️', description: 'Upgrade 5 times',    rewardCash: 2_000,    rewardXP: 100, targetType: 'upgradeCount', targetValue: 5,  difficulty: 'easy'   },
-  { id: 'upg_25',  title: 'Enhancer',       emoji: '🔧', description: 'Upgrade 25 times',   rewardCash: 20_000,   rewardXP: 400, targetType: 'upgradeCount', targetValue: 25, difficulty: 'medium' },
-  { id: 'upg_100', title: 'Perfectionist',  emoji: '💯', description: 'Upgrade 100 times',  rewardCash: 800_000,  rewardXP: 1500,targetType: 'upgradeCount', targetValue: 100,difficulty: 'epic'   },
+  { id: 'upg_5',   title: 'Upgrader',       description: 'Upgrade 5 times',    rewardCash: 2_000,    rewardXP: 100, targetType: 'upgradeCount', targetValue: 5,  difficulty: 'easy'   },
+  { id: 'upg_25',  title: 'Enhancer',       description: 'Upgrade 25 times',   rewardCash: 20_000,   rewardXP: 400, targetType: 'upgradeCount', targetValue: 25, difficulty: 'medium' },
+  { id: 'upg_100', title: 'Perfectionist',  description: 'Upgrade 100 times',  rewardCash: 800_000,  rewardXP: 1500,targetType: 'upgradeCount', targetValue: 100,difficulty: 'epic'   },
 
   // ── Stock Trading ────────────────────────────────────────────────────────────
-  { id: 'stock_profit_10k', title: 'Smart Trader',     emoji: '📊', description: 'Make $10K profit from stocks', rewardCash: 6_000,      rewardXP: 150, targetType: 'stockProfit', targetValue: 10_000,      difficulty: 'easy'   },
-  { id: 'stock_profit_1m',  title: 'Wall Street Wolf', emoji: '🐺', description: 'Make $1M profit from stocks', rewardCash: 400_000,    rewardXP: 500, targetType: 'stockProfit', targetValue: 1_000_000,   difficulty: 'hard'   },
-  { id: 'stock_port_100k',  title: 'Portfolio Pro',    emoji: '💼', description: 'Hold $100K in stocks',        rewardCash: 20_000,     rewardXP: 200, targetType: 'stockValue',  targetValue: 100_000,     difficulty: 'medium' },
-  { id: 'stock_port_10m',   title: 'Market Titan',     emoji: '🦈', description: 'Hold $10M in stocks',         rewardCash: 4_000_000,  rewardXP: 1000,targetType: 'stockValue',  targetValue: 10_000_000,  difficulty: 'epic'   },
+  { id: 'stock_profit_10k', title: 'Smart Trader',     description: 'Make $10K profit from stocks', rewardCash: 6_000,      rewardXP: 150, targetType: 'stockProfit', targetValue: 10_000,      difficulty: 'easy'   },
+  { id: 'stock_profit_1m',  title: 'Wall Street Wolf', description: 'Make $1M profit from stocks', rewardCash: 400_000,    rewardXP: 500, targetType: 'stockProfit', targetValue: 1_000_000,   difficulty: 'hard'   },
+  { id: 'stock_port_100k',  title: 'Portfolio Pro',    description: 'Hold $100K in stocks',        rewardCash: 20_000,     rewardXP: 200, targetType: 'stockValue',  targetValue: 100_000,     difficulty: 'medium' },
+  { id: 'stock_port_10m',   title: 'Market Titan',     description: 'Hold $10M in stocks',         rewardCash: 4_000_000,  rewardXP: 1000,targetType: 'stockValue',  targetValue: 10_000_000,  difficulty: 'epic'   },
 
   // ── Contracts (Loop 3) ──────────────────────────────────────────────────────
-  { id: 'contracts_10',  title: 'Dealmaker',     emoji: '📋', description: 'Complete 10 contracts',  rewardCash: 40_000,      rewardXP: 250,  targetType: 'contractsCompleted', targetValue: 10,  difficulty: 'medium' },
-  { id: 'contracts_50',  title: 'Fixer',         emoji: '🤝', description: 'Complete 50 contracts',  rewardCash: 1_500_000,   rewardXP: 900,  targetType: 'contractsCompleted', targetValue: 50,  difficulty: 'hard'   },
+  { id: 'contracts_10',  title: 'Dealmaker',     description: 'Complete 10 contracts',  rewardCash: 40_000,      rewardXP: 250,  targetType: 'contractsCompleted', targetValue: 10,  difficulty: 'medium' },
+  { id: 'contracts_50',  title: 'Fixer',         description: 'Complete 50 contracts',  rewardCash: 1_500_000,   rewardXP: 900,  targetType: 'contractsCompleted', targetValue: 50,  difficulty: 'hard'   },
 
   // ── Transportation (Loop 4) ─────────────────────────────────────────────────
-  { id: 'fleet_10',   title: 'First Convoy',    emoji: '🚚', description: 'Own 10 vehicles',        rewardCash: 15_000,      rewardXP: 150,  targetType: 'fleetCount', targetValue: 10,  difficulty: 'easy'   },
-  { id: 'fleet_50',   title: 'Logistics Chief', emoji: '🛻', description: 'Own 50 vehicles',        rewardCash: 300_000,     rewardXP: 450,  targetType: 'fleetCount', targetValue: 50,  difficulty: 'medium' },
-  { id: 'fleet_150',  title: 'Freight Emperor', emoji: '🚢', description: 'Own 150 vehicles',       rewardCash: 12_000_000,  rewardXP: 1200, targetType: 'fleetCount', targetValue: 150, difficulty: 'hard'   },
-  { id: 'routes_3',   title: 'Route Planner',   emoji: '🗺️', description: 'Run 3 active routes',    rewardCash: 60_000,      rewardXP: 250,  targetType: 'routeCount', targetValue: 3,   difficulty: 'medium' },
-  { id: 'routes_8',   title: 'Network Master',  emoji: '🌐', description: 'Run 8 active routes',    rewardCash: 4_000_000,   rewardXP: 1000, targetType: 'routeCount', targetValue: 8,   difficulty: 'hard'   },
+  { id: 'fleet_10',   title: 'First Convoy',    description: 'Own 10 vehicles',        rewardCash: 15_000,      rewardXP: 150,  targetType: 'fleetCount', targetValue: 10,  difficulty: 'easy'   },
+  { id: 'fleet_50',   title: 'Logistics Chief', description: 'Own 50 vehicles',        rewardCash: 300_000,     rewardXP: 450,  targetType: 'fleetCount', targetValue: 50,  difficulty: 'medium' },
+  { id: 'fleet_150',  title: 'Freight Emperor', description: 'Own 150 vehicles',       rewardCash: 12_000_000,  rewardXP: 1200, targetType: 'fleetCount', targetValue: 150, difficulty: 'hard'   },
+  { id: 'routes_3',   title: 'Route Planner',   description: 'Run 3 active routes',    rewardCash: 60_000,      rewardXP: 250,  targetType: 'routeCount', targetValue: 3,   difficulty: 'medium' },
+  { id: 'routes_8',   title: 'Network Master',  description: 'Run 8 active routes',    rewardCash: 4_000_000,   rewardXP: 1000, targetType: 'routeCount', targetValue: 8,   difficulty: 'hard'   },
 
   // ── Army & warfare (Loop 5) ─────────────────────────────────────────────────
-  { id: 'troops_100',  title: 'Standing Force',  emoji: '🎖️', description: 'Field 100 troops',      rewardCash: 100_000,     rewardXP: 300,  targetType: 'troopCount',  targetValue: 100,   difficulty: 'medium' },
-  { id: 'troops_1k',   title: 'Private Army',    emoji: '⚔️', description: 'Field 1,000 troops',    rewardCash: 6_000_000,   rewardXP: 900,  targetType: 'troopCount',  targetValue: 1_000, difficulty: 'hard'   },
-  { id: 'troops_5k',   title: 'Warlord',         emoji: '🛡️', description: 'Field 5,000 troops',    rewardCash: 300_000_000, rewardXP: 2500, targetType: 'troopCount',  targetValue: 5_000, difficulty: 'epic'   },
-  { id: 'battles_5',   title: 'Blooded',         emoji: '💥', description: 'Win 5 battles',         rewardCash: 250_000,     rewardXP: 350,  targetType: 'battlesWon',  targetValue: 5,     difficulty: 'medium' },
-  { id: 'battles_50',  title: 'Undefeated',      emoji: '🏵️', description: 'Win 50 battles',        rewardCash: 40_000_000,  rewardXP: 1800, targetType: 'battlesWon',  targetValue: 50,    difficulty: 'epic'   },
+  { id: 'troops_100',  title: 'Standing Force',  description: 'Field 100 troops',      rewardCash: 100_000,     rewardXP: 300,  targetType: 'troopCount',  targetValue: 100,   difficulty: 'medium' },
+  { id: 'troops_1k',   title: 'Private Army',    description: 'Field 1,000 troops',    rewardCash: 6_000_000,   rewardXP: 900,  targetType: 'troopCount',  targetValue: 1_000, difficulty: 'hard'   },
+  { id: 'troops_5k',   title: 'Warlord',         description: 'Field 5,000 troops',    rewardCash: 300_000_000, rewardXP: 2500, targetType: 'troopCount',  targetValue: 5_000, difficulty: 'epic'   },
+  { id: 'battles_5',   title: 'Blooded',         description: 'Win 5 battles',         rewardCash: 250_000,     rewardXP: 350,  targetType: 'battlesWon',  targetValue: 5,     difficulty: 'medium' },
+  { id: 'battles_50',  title: 'Undefeated',      description: 'Win 50 battles',        rewardCash: 40_000_000,  rewardXP: 1800, targetType: 'battlesWon',  targetValue: 50,    difficulty: 'epic'   },
 
   // ── Crime & underground ─────────────────────────────────────────────────────
-  { id: 'crime_100k',  title: 'Street Earner',   emoji: '🔫', description: 'Earn $100K from crime', rewardCash: 30_000,      rewardXP: 200,  targetType: 'crimeEarnings',  targetValue: 100_000,   difficulty: 'easy'   },
-  { id: 'crime_10m',   title: 'Kingpin',         emoji: '🕶️', description: 'Earn $10M from crime',  rewardCash: 2_500_000,   rewardXP: 800,  targetType: 'crimeEarnings',  targetValue: 10_000_000,difficulty: 'hard'   },
-  { id: 'infamy_10',   title: 'Known Face',      emoji: '📰', description: 'Reach 10 infamy',       rewardCash: 80_000,      rewardXP: 250,  targetType: 'infamy',         targetValue: 10,        difficulty: 'medium' },
-  { id: 'infamy_50',   title: 'Most Wanted',     emoji: '☠️', description: 'Reach 50 infamy',       rewardCash: 15_000_000,  rewardXP: 1500, targetType: 'infamy',         targetValue: 50,        difficulty: 'epic'   },
-  { id: 'turf_3',      title: 'Corner Office',   emoji: '📍', description: 'Control 3 territories', rewardCash: 200_000,     rewardXP: 300,  targetType: 'territoryCount', targetValue: 3,         difficulty: 'medium' },
-  { id: 'turf_8',      title: 'The Syndicate',   emoji: '🗝️', description: 'Control 8 territories', rewardCash: 20_000_000,  rewardXP: 1400, targetType: 'territoryCount', targetValue: 8,         difficulty: 'hard'   },
+  { id: 'crime_100k',  title: 'Street Earner',   description: 'Earn $100K from crime', rewardCash: 30_000,      rewardXP: 200,  targetType: 'crimeEarnings',  targetValue: 100_000,   difficulty: 'easy'   },
+  { id: 'crime_10m',   title: 'Kingpin',         description: 'Earn $10M from crime',  rewardCash: 2_500_000,   rewardXP: 800,  targetType: 'crimeEarnings',  targetValue: 10_000_000,difficulty: 'hard'   },
+  { id: 'infamy_10',   title: 'Known Face',      description: 'Reach 10 infamy',       rewardCash: 80_000,      rewardXP: 250,  targetType: 'infamy',         targetValue: 10,        difficulty: 'medium' },
+  { id: 'infamy_50',   title: 'Most Wanted',     description: 'Reach 50 infamy',       rewardCash: 15_000_000,  rewardXP: 1500, targetType: 'infamy',         targetValue: 50,        difficulty: 'epic'   },
+  { id: 'turf_3',      title: 'Corner Office',   description: 'Control 3 territories', rewardCash: 200_000,     rewardXP: 300,  targetType: 'territoryCount', targetValue: 3,         difficulty: 'medium' },
+  { id: 'turf_8',      title: 'The Syndicate',   description: 'Control 8 territories', rewardCash: 20_000_000,  rewardXP: 1400, targetType: 'territoryCount', targetValue: 8,         difficulty: 'hard'   },
 
   // ── Meta — banking, research, prestige ──────────────────────────────────────
   // Banking is the counterplay to every raid in the game, so it deserves a goal
   // that teaches it rather than leaving players to discover it after a loss.
-  { id: 'vault_1m',    title: 'Safe Keeping',    emoji: '🏦', description: 'Bank $1M in the vault',  rewardCash: 100_000,     rewardXP: 300,  targetType: 'vaultBalance',  targetValue: 1_000_000,   difficulty: 'medium' },
-  { id: 'vault_100m',  title: 'Untouchable',     emoji: '🔐', description: 'Bank $100M in the vault',rewardCash: 8_000_000,   rewardXP: 1200, targetType: 'vaultBalance',  targetValue: 100_000_000, difficulty: 'hard'   },
-  { id: 'research_5',  title: 'R&D Division',    emoji: '🔬', description: 'Complete 5 research',    rewardCash: 150_000,     rewardXP: 350,  targetType: 'researchCount', targetValue: 5,           difficulty: 'medium' },
-  { id: 'research_15', title: 'Chief Scientist', emoji: '🧪', description: 'Complete 15 research',   rewardCash: 6_000_000,   rewardXP: 1100, targetType: 'researchCount', targetValue: 15,          difficulty: 'hard'   },
-  { id: 'prestige_1',  title: 'Fresh Start',     emoji: '♻️', description: 'Prestige once',          rewardCash: 500_000,     rewardXP: 500,  targetType: 'prestigeCount', targetValue: 1,           difficulty: 'medium' },
-  { id: 'prestige_5',  title: 'Reborn',          emoji: '🔥', description: 'Prestige 5 times',       rewardCash: 60_000_000,  rewardXP: 2500, targetType: 'prestigeCount', targetValue: 5,           difficulty: 'epic'   },
+  { id: 'vault_1m',    title: 'Safe Keeping',    description: 'Bank $1M in the vault',  rewardCash: 100_000,     rewardXP: 300,  targetType: 'vaultBalance',  targetValue: 1_000_000,   difficulty: 'medium' },
+  { id: 'vault_100m',  title: 'Untouchable',     description: 'Bank $100M in the vault',rewardCash: 8_000_000,   rewardXP: 1200, targetType: 'vaultBalance',  targetValue: 100_000_000, difficulty: 'hard'   },
+  { id: 'research_5',  title: 'R&D Division',    description: 'Complete 5 research',    rewardCash: 150_000,     rewardXP: 350,  targetType: 'researchCount', targetValue: 5,           difficulty: 'medium' },
+  { id: 'research_15', title: 'Chief Scientist', description: 'Complete 15 research',   rewardCash: 6_000_000,   rewardXP: 1100, targetType: 'researchCount', targetValue: 15,          difficulty: 'hard'   },
+  { id: 'prestige_1',  title: 'Fresh Start',     description: 'Prestige once',          rewardCash: 500_000,     rewardXP: 500,  targetType: 'prestigeCount', targetValue: 1,           difficulty: 'medium' },
+  { id: 'prestige_5',  title: 'Reborn',          description: 'Prestige 5 times',       rewardCash: 60_000_000,  rewardXP: 2500, targetType: 'prestigeCount', targetValue: 5,           difficulty: 'epic'   },
 ];
 
 /**
@@ -280,15 +294,17 @@ export function getSystemGoals(
 // uncapped `5^cycle` (the old formula) turns a single Day-7 login into
 // multi-trillion-dollar payouts within a couple months of streak, dwarfing
 // every other reward in the game. Same lesson as the prestige multiplier fix.
-export function getDailyReward(streak: number): { cash: number; emoji: string; label: string } {
+// The reward carries no `emoji`: the calendar draws `DAY_GLYPH` (indexed by the
+// same cycle day as this table, so neither can drift), and nothing read it.
+export function getDailyReward(streak: number): { cash: number; label: string } {
   const base = [
-    { cash: 300,         emoji: '🎁', label: 'Day 1' },
-    { cash: 1_500,       emoji: '💵', label: 'Day 2' },
-    { cash: 5_000,       emoji: '💰', label: 'Day 3' },
-    { cash: 15_000,      emoji: '🤑', label: 'Day 4' },
-    { cash: 50_000,      emoji: '💎', label: 'Day 5' },
-    { cash: 150_000,     emoji: '🏆', label: 'Day 6' },
-    { cash: 500_000,     emoji: '👑', label: 'Day 7' },
+    { cash: 300,         label: 'Day 1' },
+    { cash: 1_500,       label: 'Day 2' },
+    { cash: 5_000,       label: 'Day 3' },
+    { cash: 15_000,      label: 'Day 4' },
+    { cash: 50_000,      label: 'Day 5' },
+    { cash: 150_000,     label: 'Day 6' },
+    { cash: 500_000,     label: 'Day 7' },
   ];
   const cycle = Math.floor((streak - 1) / 7);
   const day   = (streak - 1) % 7;

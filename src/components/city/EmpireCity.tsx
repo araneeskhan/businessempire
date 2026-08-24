@@ -349,7 +349,10 @@ export function EmpireCity({ onPressProperty, title = 'Your Empire' }: EmpireCit
         id,
         xPct: pct(lot.x, CITY_W),
         yPct: pct(lot.baseY - lot.h, CITY_H),
-        label: `${def?.emoji ?? '🏢'} ${def?.name ?? lot.propId} ×${lot.ownedCount}`,
+        // No emoji prefix: the pop is a TEXT node, so the mark would render in
+        // the device's own emoji font at its own size — and the building the
+        // player just tapped is already the picture.
+        label: `${def?.name ?? lot.propId} ×${lot.ownedCount}`,
       },
     ]);
     onPressProperty?.(lot.propId);
@@ -405,7 +408,7 @@ export function EmpireCity({ onPressProperty, title = 'Your Empire' }: EmpireCit
             ? 'Empty lot — buy your first property'
             : `${plan.totalOwned.toLocaleString()} propert${plan.totalOwned === 1 ? 'y' : 'ies'} · ${plan.distinctTiers} district${plan.distinctTiers === 1 ? '' : 's'}`}
         </Caption>
-        <Caption size={11}>{night > 0.55 ? '🌙 Night' : night > 0.3 ? '🌇 Dusk' : '☀️ Day'}</Caption>
+        <Caption size={11}>{night > 0.55 ? 'Night' : night > 0.3 ? 'Dusk' : 'Day'}</Caption>
       </View>
     </Panel>
   );

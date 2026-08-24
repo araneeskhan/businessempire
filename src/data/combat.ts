@@ -427,8 +427,57 @@ export interface EspionageResult {
 
 export const TRADECRAFT_PER_LEVEL = 0.10;
 
+/**
+ * ── The espionage dials, as named constants ──────────────────────────────────
+ *
+ * These were literals inside `resolveEspionage`. They are exported now because
+ * `data/warRoom.ts` FORECASTS this function for the player before they commit
+ * operatives, and a forecast computed from a copy of the numbers is a forecast
+ * that silently stops matching the moment either copy is retuned. Same rule the
+ * War Room already follows for `DEFENDER_HOME_DEFENSE`: the advice imports the
+ * combat constant rather than restating it.
+ */
+
+/** Attacker : defender score ratio needed for each intel tier. */
+export const INTEL_TIER_RATIO: Record<2 | 3, number> = { 2: 2, 3: 4 };
+
+/** A run is never a certainty in either direction. */
+export const SPY_SUCCESS_FLOOR = 0.05;
+export const SPY_SUCCESS_CEIL  = 0.95;
+
+/**
+ * Floor on the defender's score, so an undefended target is very easy but never
+ * a divide-by-zero certainty.
+ */
+export const SPY_DEF_SCORE_FLOOR = 0.5;
+
+/** Attacker losses: a capped share of the contest on a win, flat on a blown run. */
+export const SPY_LOSS_WIN_CAP  = 0.50;
+export const SPY_LOSS_WIN_K    = 0.6;
+export const SPY_LOSS_ON_FAIL  = 0.70;
+
+/** Defender losses. */
+export const SPY_DEF_LOSS_WIN  = 0.50;
+export const SPY_DEF_LOSS_FAIL = 0.20;
+
 export function espionageScore(spies: number, tradecraftLevel: number): number {
   return Math.max(0, spies) * (1 + Math.max(0, tradecraftLevel) * TRADECRAFT_PER_LEVEL);
+}
+
+/**
+ * The odds of a run succeeding — split out of `resolveEspionage` so the War
+ * Room can quote them without rolling a die.
+ */
+export function espionageSuccessChance(atkScore: number, defScore: number): number {
+  const ratio = atkScore / Math.max(SPY_DEF_SCORE_FLOOR, defScore);
+  return Math.max(SPY_SUCCESS_FLOOR, Math.min(SPY_SUCCESS_CEIL, ratio / (ratio + 1)));
+}
+
+/** The tier a SUCCESSFUL run at this ratio returns. */
+export function intelTierForRatio(ratio: number): IntelTier {
+  if (ratio >= INTEL_TIER_RATIO[3]) return 3;
+  if (ratio >= INTEL_TIER_RATIO[2]) return 2;
+  return 1;
 }
 
 export function resolveEspionage(
@@ -443,27 +492,20 @@ export function resolveEspionage(
   }
 
   const atkScore = espionageScore(atkSpies, atkTradecraft);
-  // Floor the defender at 0.5 so an undefended target is very easy but never a
-  // guaranteed, division-by-zero certainty.
-  const defScore = Math.max(0.5, espionageScore(defSpies, defTradecraft));
+  const defScore = Math.max(SPY_DEF_SCORE_FLOOR, espionageScore(defSpies, defTradecraft));
   const ratio    = atkScore / defScore;
 
-  const successChance = Math.max(0.05, Math.min(0.95, ratio / (ratio + 1)));
+  const successChance = espionageSuccessChance(atkScore, defScore);
   const success = rng() < successChance;
 
-  let intelTier: IntelTier = 0;
-  if (success) {
-    if (ratio >= 4)      intelTier = 3;
-    else if (ratio >= 2) intelTier = 2;
-    else                 intelTier = 1;
-  }
+  const intelTier: IntelTier = success ? intelTierForRatio(ratio) : 0;
 
   // Losses fall ONLY on spies, both sides.
   const variance = 0.8 + rng() * 0.4;
   const atkLossRate = success
-    ? Math.min(0.50, (defScore / (atkScore + defScore)) * 0.6) * variance
-    : 0.70 * variance;
-  const defLossRate = success ? 0.50 * variance : 0.20 * variance;
+    ? Math.min(SPY_LOSS_WIN_CAP, (defScore / (atkScore + defScore)) * SPY_LOSS_WIN_K) * variance
+    : SPY_LOSS_ON_FAIL * variance;
+  const defLossRate = (success ? SPY_DEF_LOSS_WIN : SPY_DEF_LOSS_FAIL) * variance;
 
   const atkSpiesLost = Math.min(atkSpies, Math.ceil(atkSpies * Math.max(0, atkLossRate)));
   const defSpiesLost = Math.min(defSpies, Math.ceil(defSpies * Math.max(0, defLossRate)));

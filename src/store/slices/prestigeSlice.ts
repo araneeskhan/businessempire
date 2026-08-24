@@ -43,6 +43,11 @@ export const createPrestigeSlice: StateCreator<GameState, [], [], PrestigeSlice>
   // here doesn't erase any real consequence (trust/suspicion/fronts/audit
   // state all still persist untouched below) — it just stops a stale derived
   // number from nuking every fresh run.
+  //
+  // `taxArrears` is deliberately NOT in that exception. It is a real debt the
+  // state is already collecting on, not a recomputed cache — same category as
+  // `loans`, which this function also leaves standing. Wiping it would make
+  // prestige a way to default on the tax office for free.
   prestige: () => {
     const state = get();
     if (state.netWorth() < 1_000_000_000) return; // require $1B net worth to prestige

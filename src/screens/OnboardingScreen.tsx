@@ -1,23 +1,35 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  View, StyleSheet, Dimensions,
-  ScrollView, Pressable, Animated, KeyboardAvoidingView, Platform,
+  View, StyleSheet, Dimensions, Image,
+  ScrollView, Pressable, Animated, KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useGameStore } from '../store/gameStore';
-import { Icons, type IconName } from '../theme/icons';
 import { GameBackground } from '../components/ui/GameBackground';
 import {
-  Panel, Well, Btn3D, Slot3D, Surface3D, Input3D,
-  T3D, Body, Caption,
-  type MaterialName,
+  Panel, Well, Btn3D, Slot3D, Surface3D, Input3D, Icon3D,
+  T3D, Body, Caption, glyphOn,
+  type MaterialName, type GlyphName,
 } from '../components/ui3d';
 import { haptics } from '../theme/haptics';
 
 const { width: W } = Dimensions.get('window');
 
+/**
+ * ⚠️ The four hero marks were `Icons.*` BITMAPS, and this is the first screen a
+ * downloaded app ever shows.
+ *
+ * `createImageGameIcon` renders a `size × size` box containing an <Image> at
+ * `size × 2.4` with no `overflow: hidden` — so `size={48}` painted a 115px
+ * picture, measured in the browser at 115×115 inside a `Slot3D size={104}`.
+ * The mark spilled past the frame of the slot it was supposed to be sitting in,
+ * on every slide, and `color="#FFFFFF"` was ignored outright (a bitmap has no
+ * tint path). Each PNG also carries its own aspect ratio and baked-in
+ * transparent margin, so the four marks a new player pages through arrived at
+ * four different visual sizes.
+ */
 interface Slide {
-  icon: IconName;
+  glyph: GlyphName;
   title: string;
   body: string;
   material: MaterialName;
@@ -26,28 +38,28 @@ interface Slide {
 
 const SLIDES: Slide[] = [
   {
-    icon: 'property',
+    glyph: 'property',
     title: 'Build Your Empire',
     body: 'Start with $500 and grow into a global tycoon. Buy properties, earn passive income, and reinvest to build an unstoppable empire.',
     material: 'indigo',
     tags: ['Apartments', 'Offices', 'Malls', 'Skyscrapers'],
   },
   {
-    icon: 'income',
+    glyph: 'trending',
     title: 'Passive Income, 24/7',
     body: "Every property you own generates cash every second — even when you're offline. Upgrade, hire managers, and watch the money roll in.",
     material: 'teal',
     tags: ['Auto-collect', 'Managers', 'Upgrades', 'Milestones'],
   },
   {
-    icon: 'sparkles',
+    glyph: 'sparkle',
     title: 'Stocks, Mergers & More',
     body: 'Trade stocks, merge properties into 25× enterprises, run black market deals, and dominate the global leaderboard.',
     material: 'gold',
     tags: ['Contracts', 'Ventures', 'Black Market', 'Auctions'],
   },
   {
-    icon: 'globe',
+    glyph: 'globe',
     title: 'Compete Globally',
     body: 'Your progress is saved to the cloud and synced across all your devices. Climb the real-time leaderboard against players worldwide.',
     material: 'green',
@@ -119,7 +131,7 @@ export default function OnboardingScreen({ onDone }: Props) {
   const isLastInfo = page === SLIDES.length - 1;
 
   return (
-    <KeyboardAvoidingView style={s.flex1} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={s.flex1}>
       <GameBackground style={s.root}>
         <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
 
@@ -140,7 +152,14 @@ export default function OnboardingScreen({ onDone }: Props) {
             /* ── NAME YOUR EMPIRE ── */
             <Animated.View style={[s.slideWrap, { opacity: nameFade }]}>
               <Panel padding={24} elevation="lg" style={s.flex1} bodyStyle={s.slideBody}>
-                <Slot3D size={104} material={NAME_MATERIAL} icon={<Icons.crown size={48} color="#FFFFFF" />} />
+                <Image
+                  source={require('../../assets/icons/logo_wordmark.png')}
+                  style={s.nameLogo}
+                  resizeMode="contain"
+                  accessible
+                  accessibilityRole="image"
+                  accessibilityLabel="Business Empire"
+                />
 
                 <T3D variant="display" size={26} align="center">Name Your Empire</T3D>
                 <Body align="center" ink="soft">
@@ -178,12 +197,14 @@ export default function OnboardingScreen({ onDone }: Props) {
               showsHorizontalScrollIndicator={false}
               style={s.flex1}
             >
-              {SLIDES.map((sl, i) => {
-                const Ic = Icons[sl.icon];
-                return (
+              {SLIDES.map((sl, i) => (
                   <Animated.View key={sl.title} style={[s.slideWrap, { opacity: i === page ? fadeAnim : 1 }]}>
                     <Panel padding={24} elevation="lg" style={s.flex1} bodyStyle={s.slideBody}>
-                      <Slot3D size={104} material={sl.material} icon={<Ic size={48} color="#FFFFFF" />} />
+                      <Slot3D
+                        size={104}
+                        material={sl.material}
+                        icon={<Icon3D name={sl.glyph} size={52} material={glyphOn(sl.material)} />}
+                      />
 
                       <T3D variant="display" size={26} align="center">{sl.title}</T3D>
                       <Body align="center" ink="soft" style={s.bodyText}>{sl.body}</Body>
@@ -193,8 +214,7 @@ export default function OnboardingScreen({ onDone }: Props) {
                       </View>
                     </Panel>
                   </Animated.View>
-                );
-              })}
+              ))}
             </ScrollView>
           )}
 
@@ -213,8 +233,12 @@ export default function OnboardingScreen({ onDone }: Props) {
                     accessibilityLabel={`Go to slide ${i + 1}`}
                     accessibilityState={{ selected: active, disabled: isNameStep }}
                   >
+                    {/* An inactive page dot is `slate` — it is a Pressable that
+                        navigates, so `dim` ("locked / unaffordable") reads as
+                        "you cannot tap this" about the one control on screen
+                        whose entire job is to be tapped. */}
                     <Surface3D
-                      material={active ? mat : 'dim'}
+                      material={active ? mat : 'slate'}
                       radius={5}
                       depth={2}
                       stroke={1.5}
@@ -229,7 +253,7 @@ export default function OnboardingScreen({ onDone }: Props) {
             {isNameStep ? (
               <Btn3D
                 label={empireInput.trim().length > 0 ? 'Start Building' : 'Start Without a Name'}
-                icon={<Icons.sparkles size={18} color="#FFFFFF" />}
+                icon={<Icon3D name="sparkle" size={18} material="paper" />}
                 material="green"
                 size="lg"
                 fullWidth
@@ -243,7 +267,7 @@ export default function OnboardingScreen({ onDone }: Props) {
                 material="blue"
                 size="lg"
                 fullWidth
-                trailing={<Icons.arrowRight size={18} color="#FFFFFF" />}
+                trailing={<Icon3D name="arrowRight" size={18} material="paper" />}
                 onPress={() => goTo(isLastInfo ? NAME_SLIDE_INDEX : page + 1)}
               />
             )}
@@ -258,12 +282,13 @@ export default function OnboardingScreen({ onDone }: Props) {
 const s = StyleSheet.create({
   flex1: { flex: 1 },
   root:  { flex: 1 },
-  safe:  { flex: 1 },
+  safe:  { flex: 1, justifyContent: 'space-between' },
 
   skip: { alignSelf: 'flex-end', paddingHorizontal: 20, paddingTop: 8 },
 
-  slideWrap: { width: W, paddingHorizontal: 20, paddingVertical: 16 },
+  slideWrap: { width: W, flex: 1, paddingHorizontal: 20, paddingVertical: 12 },
   slideBody: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
+  nameLogo:  { width: 220, height: 110, marginBottom: 4 },
   bodyText:  { lineHeight: 22 },
 
   tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
@@ -280,7 +305,7 @@ const s = StyleSheet.create({
     padding: 0,
   },
 
-  bottom:  { paddingHorizontal: 20, paddingBottom: 20, gap: 18 },
+  bottom:  { paddingHorizontal: 20, paddingBottom: 24, gap: 18 },
   dotsRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
   dot:       { width: 8, height: 8 },
   dotActive: { width: 24 },

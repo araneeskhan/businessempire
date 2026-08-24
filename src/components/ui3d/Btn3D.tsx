@@ -7,7 +7,7 @@
  */
 
 import React, { useCallback } from 'react';
-import { Pressable, View, StyleSheet, type StyleProp, type ViewStyle, type TextStyle } from 'react-native';
+import { Pressable, View, StyleSheet, Platform, type StyleProp, type ViewStyle, type TextStyle } from 'react-native';
 import { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { Surface3D } from './Surface3D';
 import { T3D } from './T3D';
@@ -187,8 +187,14 @@ export function Btn3D({
 }
 
 const s = StyleSheet.create({
-  stretch: { alignSelf: 'stretch' },
-  shrink: { alignSelf: 'flex-start' },
+  stretch: {
+    alignSelf: 'stretch',
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
+  },
+  shrink: {
+    alignSelf: 'flex-start',
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
+  },
   disabled: { opacity: 0.55 },
   content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   labels: { alignItems: 'center', justifyContent: 'center' },

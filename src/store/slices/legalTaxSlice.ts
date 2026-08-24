@@ -2,6 +2,10 @@ import type { StateCreator } from 'zustand';
 import { toNumberSafe } from '../../lib/num';
 import { FRONT_CATALOG, getTaxRate, getVaultInterestRate } from '../../data/frontBusinesses';
 import { PROPERTY_CATALOG, type OwnedProperty } from '../../data/properties';
+import {
+  TAX_PERIOD_MS, OVERDUE_PENALTY, GARNISH_RATE,
+  settleOverdue, garnishStep, arrearsTriggerAudit,
+} from '../../data/tax';
 import type { GameState } from '../types';
 
 type FrontEntry = { level: number; launderUsedToday: number; lastDayReset: number };
@@ -16,6 +20,13 @@ export interface LegalTaxSlice {
   taxBillAmount: number;          // current bill amount
   taxStreak: number;              // consecutive on-time payments (bonus trust)
   totalTaxPaid: number;
+  /**
+   * Unpaid tax the state could not take out of cash, now being garnished out
+   * of income. See `data/tax.ts` — this is what replaced "miss one bill you
+   * cannot afford → instant 8-hour audit".
+   */
+  taxArrears: number;
+  lastTaxGarnishAt: number;       // paydown clock for the arrears
   auditActive: boolean;
   auditEndsAt: number;
   suspicionPoints: number;
@@ -31,6 +42,8 @@ export interface LegalTaxSlice {
   lastTrustPassiveTick: number;
 
   payTax: (amount: number) => boolean;
+  /** Clear some or all of the garnished debt early. Returns what was paid. */
+  payTaxArrears: (amount: number) => number;
   depositToVault: (amount: number) => boolean;
   withdrawFromVault: (amount: number) => boolean;
   buyFront: (id: string) => boolean;
@@ -49,6 +62,8 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
   taxBillAmount: 0,
   taxStreak: 0,
   totalTaxPaid: 0,
+  taxArrears: 0,
+  lastTaxGarnishAt: Date.now(),
   auditActive: false,
   auditEndsAt: 0,
   suspicionPoints: 0,
@@ -69,7 +84,7 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
     const onTime    = Date.now() <= s.taxDueAt;
     const streak    = onTime ? s.taxStreak + 1 : 0;
     const trustGain = onTime ? Math.min(5 + Math.floor(streak / 3), 12) : 2;
-    const nextDue   = Date.now() + 60 * 60 * 1000;
+    const nextDue   = Date.now() + TAX_PERIOD_MS;
     const newTrust = Math.min(100, s.govTrust + trustGain);
     const hourlyIncome = Math.floor(s.incomePerSecond().toNumber() * 3600);
     const shielded = (Object.entries(s.ownedFronts) as [string, FrontEntry][]).reduce((sum: number, [id, f]) => {
@@ -80,6 +95,31 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
     const notif = { id: `tax_paid_${Date.now()}`, type: 'tax_paid', title: 'Tax payment received', body: `$${paying.toLocaleString()} paid. Trust +${trustGain}. Next bill in 1h.`, t: Date.now(), read: false, severity: 'success' as const };
     set({ money: s.money.subtract(paying), totalTaxPaid: s.totalTaxPaid + paying, taxBillAmount: nextBill, taxDueAt: nextDue, taxStreak: streak, govTrust: newTrust, legalNotifications: [notif, ...s.legalNotifications].slice(0, 30) });
     return true;
+  },
+
+  /**
+   * Buy your way out of the garnishment early.
+   *
+   * The debt has already had its 20% added, so this is the plain balance — no
+   * discount for settling and no second fee for having waited. Clearing it
+   * lifts the income multiplier on the next derived read.
+   */
+  payTaxArrears: (amount: number) => {
+    const s = get();
+    if (!(s.taxArrears > 0) || !(amount > 0)) return 0;
+    const paying = Math.min(amount, s.taxArrears, s.money.toNumber());
+    if (paying <= 0) return 0;
+    const left = Math.max(0, s.taxArrears - paying);
+    const notif = left <= 0
+      ? { id: `arrears_clear_${Date.now()}`, type: 'tax_paid', title: 'Tax debt cleared', body: `$${Math.floor(paying).toLocaleString()} paid. Income garnishment lifted.`, t: Date.now(), read: false, severity: 'success' as const }
+      : { id: `arrears_part_${Date.now()}`, type: 'tax_paid', title: 'Tax debt reduced', body: `$${Math.floor(paying).toLocaleString()} paid. $${Math.floor(left).toLocaleString()} still garnished.`, t: Date.now(), read: false, severity: 'info' as const };
+    set({
+      money: s.money.subtract(paying),
+      taxArrears: left,
+      totalTaxPaid: s.totalTaxPaid + paying,
+      legalNotifications: [notif, ...s.legalNotifications].slice(0, 30),
+    });
+    return paying;
   },
 
   depositToVault: (amount: number) => {
@@ -177,33 +217,65 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
       }
     }
 
-    // ── 2. Tax overdue check ─────────────────────────────────────────────────
+    // ── 2. Tax overdue → AUTOMATIC COLLECTION ────────────────────────────────
+    //
+    // Cash first, remainder to arrears. Being short no longer triggers an
+    // audit on the spot — it puts you on an income garnishment you can work
+    // off, which is the whole point of the rewrite. See `data/tax.ts` for the
+    // penalty and compounding rules.
     if (s.taxBillAmount > 0 && now > s.taxDueAt && !s.auditActive) {
-      const penalty    = Math.floor(s.taxBillAmount * 0.35);
-      const totalOwed  = s.taxBillAmount + penalty;
-      const canAfford  = s.money.gte(totalOwed);
-      if (canAfford) {
-        // Auto-collect with penalty + heavy trust hit
-        const alreadyHasNotif = newNotifs.some(n => n.type === 'tax_overdue_penalty' && now - n.t < 60_000);
-        if (!alreadyHasNotif) {
-          updates.money         = (updates.money ?? s.money).subtract(totalOwed);
-          updates.totalTaxPaid  = s.totalTaxPaid + totalOwed;
-          updates.govTrust      = Math.max(0, s.govTrust - 15);
-          updates.taxStreak     = 0;
-          updates.taxDueAt      = now + 60 * 60 * 1000;
-          updates.suspicionPoints = Math.min(100, s.suspicionPoints + 20);
-          newNotifs.unshift({ id: `overdue_${now}`, type: 'tax_overdue_penalty', title: 'TAX OVERDUE — Auto-collected', body: `$${totalOwed.toLocaleString()} seized with 35% penalty. Trust −15. Pay on time next cycle.`, t: now, read: false, severity: 'danger' });
-        }
-      } else {
-        // Can't pay → immediate audit
-        if (!s.auditActive) {
+      const alreadyHasNotif = newNotifs.some(n => n.type === 'tax_overdue_penalty' && now - n.t < 60_000);
+      if (!alreadyHasNotif) {
+        const cash = toNumberSafe((updates.money ?? s.money) as any);
+        const r    = settleOverdue(s.taxBillAmount, cash);
+        const debt = s.taxArrears + r.toArrears;
+
+        updates.money           = (updates.money ?? s.money).subtract(r.fromCash);
+        updates.totalTaxPaid    = s.totalTaxPaid + r.fromCash;
+        updates.taxArrears      = debt;
+        updates.taxStreak       = 0;
+        updates.taxDueAt        = now + TAX_PERIOD_MS;
+        // Trust and suspicion scale with how badly it went. Paying late but in
+        // full is a lapse; being unable to pay at all is a default.
+        updates.govTrust        = Math.max(0, s.govTrust - (r.settledInFull ? 10 : 18));
+        updates.suspicionPoints = Math.min(100, s.suspicionPoints + (r.settledInFull ? 12 : 22));
+        // The paydown clock starts now — a save that has been sitting with
+        // zero debt must not credit the whole gap against a brand-new one.
+        if (r.toArrears > 0 && s.taxArrears <= 0) updates.lastTaxGarnishAt = now;
+
+        newNotifs.unshift(r.settledInFull
+          ? { id: `overdue_${now}`, type: 'tax_overdue_penalty', title: 'Tax auto-collected', body: `$${Math.floor(r.total).toLocaleString()} taken automatically — $${Math.floor(r.penalty).toLocaleString()} of that is the ${Math.round(OVERDUE_PENALTY * 100)}% late fee. Trust −10.`, t: now, read: false, severity: 'warning' }
+          : { id: `overdue_${now}`, type: 'tax_overdue_penalty', title: 'TAX DEFAULT — income garnished', body: `Cash covered $${Math.floor(r.fromCash).toLocaleString()} of $${Math.floor(r.total).toLocaleString()}. The remaining $${Math.floor(debt).toLocaleString()} is being taken from your income at ${Math.round(GARNISH_RATE * 100)}% until it clears.`, t: now, read: false, severity: 'danger' });
+      }
+    }
+
+    // ── 2b. Garnishment paydown ──────────────────────────────────────────────
+    //
+    // Income is ALREADY reduced by `garnishMultiplier` in
+    // `_computeIncomePerSecond`, so nothing is subtracted from money here —
+    // this only walks the debt down by what that reduction took. Subtracting
+    // again would be the double-counting bug the Ledger exists to prevent.
+    {
+      const debtNow = (updates.taxArrears ?? s.taxArrears) ?? 0;
+      if (debtNow > 0) {
+        const netIps = s.incomePerSecond().toNumber();
+        const paid   = garnishStep(debtNow, netIps, now - (s.lastTaxGarnishAt || now));
+        const left   = Math.max(0, debtNow - paid);
+        updates.taxArrears       = left;
+        updates.lastTaxGarnishAt = now;
+        if (paid > 0) updates.totalTaxPaid = (updates.totalTaxPaid ?? s.totalTaxPaid) + paid;
+        if (left <= 0) {
+          newNotifs.unshift({ id: `arrears_done_${now}`, type: 'tax_paid', title: 'Tax debt worked off', body: 'Garnishment lifted — your income is back to full.', t: now, read: false, severity: 'success' });
+        } else if (arrearsTriggerAudit(left, updates.taxBillAmount ?? s.taxBillAmount)) {
+          // The ceiling. Reaching it takes several ignored cycles, not one.
           updates.auditActive     = true;
           updates.auditEndsAt     = now + 8 * 60 * 60 * 1000;
           updates.govTrust        = Math.max(0, s.govTrust - 25);
-          updates.taxStreak       = 0;
           updates.suspicionPoints = Math.min(100, s.suspicionPoints + 40);
-          newNotifs.unshift({ id: `audit_tax_${now}`, type: 'audit_triggered', title: 'AUDIT TRIGGERED', body: 'Could not collect overdue taxes. Your accounts are under full audit for 8 hours.', t: now, read: false, severity: 'danger' });
+          newNotifs.unshift({ id: `audit_tax_${now}`, type: 'audit_triggered', title: 'AUDIT TRIGGERED', body: `Tax debt reached $${Math.floor(left).toLocaleString()} — too many cycles unpaid. Accounts under full audit for 8 hours.`, t: now, read: false, severity: 'danger' });
         }
+      } else if (s.lastTaxGarnishAt !== now && s.taxArrears > 0) {
+        updates.lastTaxGarnishAt = now;
       }
     }
 

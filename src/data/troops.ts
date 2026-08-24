@@ -12,6 +12,7 @@ export interface TroopClassDef {
   id: TroopClassId;
   name: string;
   icon: IconName;
+  image?: any;
   description: string;
   /** One-line flavour, shown under the name on a recruit card. */
   flavour: string;
@@ -79,19 +80,28 @@ export const COUNTER_MATRIX: Record<CombatClassId, Record<CombatClassId, number>
  */
 const perMin = (n: number) => n / 60;
 
+export const TROOP_IMAGES: Record<TroopClassId, any> = {
+  infantry: require('../../assets/images/troops/troop_enforcer.png'),
+  ranged:   require('../../assets/images/troops/troop_sharpshooter.png'),
+  raider:   require('../../assets/images/troops/troop_raider.png'),
+  guard:    require('../../assets/images/troops/troop_warden.png'),
+  spy:      require('../../assets/images/troops/troop_operative.png'),
+};
+
 export const TROOP_CATALOG: TroopClassDef[] = [
   {
     id: 'infantry',
     name: 'Enforcers',
     icon: 'troopEnforcer',
+    image: TROOP_IMAGES.infantry,
     description: 'Cheap, fast to train, hits hard. Folds to massed rifle fire.',
     flavour: 'The backbone. Every empire starts here.',
     material: 'red',
     attack: 12, health: 90, defense: 14, speed: 4, range: 1,
     carryCapacity: 1_200,
     trainCostMoney: 2_500,
-    trainCostSupplies: 20,
-    trainSecPerUnit: 30,
+    trainCostSupplies: 10,
+    trainSecPerUnit: 15,
     upkeepSuppliesPerSec: perMin(0.5),
     hospitalRate: 0.45,
   },
@@ -99,14 +109,15 @@ export const TROOP_CATALOG: TroopClassDef[] = [
     id: 'ranged',
     name: 'Sharpshooters',
     icon: 'troopSharpshooter',
+    image: TROOP_IMAGES.ranged,
     description: 'Fires before contact. Breaks Enforcers — but folds to Raiders.',
     flavour: 'They only need one clear line of sight.',
     material: 'teal',
     attack: 22, health: 45, defense: 6, speed: 5, range: 3,
     carryCapacity: 800,
     trainCostMoney: 9_000,
-    trainCostSupplies: 30,
-    trainSecPerUnit: 60,
+    trainCostSupplies: 20,
+    trainSecPerUnit: 45,
     upkeepSuppliesPerSec: perMin(0.8),
     hospitalRate: 0.40,
   },
@@ -114,14 +125,15 @@ export const TROOP_CATALOG: TroopClassDef[] = [
     id: 'raider',
     name: 'Raiders',
     icon: 'troopRaider',
+    image: TROOP_IMAGES.raider,
     description: 'Fastest strike, biggest haul. Fragile — bring them for the payday.',
     flavour: 'In and out before the alarm finishes sounding.',
     material: 'orange',
     attack: 16, health: 55, defense: 7, speed: 9, range: 1,
     carryCapacity: 6_500,
     trainCostMoney: 6_000,
-    trainCostSupplies: 35,
-    trainSecPerUnit: 90,
+    trainCostSupplies: 25,
+    trainSecPerUnit: 75,
     upkeepSuppliesPerSec: perMin(1.0),
     hospitalRate: 0.30,
   },
@@ -129,14 +141,15 @@ export const TROOP_CATALOG: TroopClassDef[] = [
     id: 'guard',
     name: 'Wardens',
     icon: 'troopWarden',
+    image: TROOP_IMAGES.guard,
     description: 'The garrison class. Enormous health and defense, carries almost nothing.',
     flavour: 'Nothing gets past them. Nothing needs to.',
     material: 'indigo',
     attack: 8, health: 130, defense: 26, speed: 3, range: 1,
     carryCapacity: 200,
     trainCostMoney: 12_000,
-    trainCostSupplies: 45,
-    trainSecPerUnit: 105,
+    trainCostSupplies: 35,
+    trainSecPerUnit: 90,
     upkeepSuppliesPerSec: perMin(1.2),
     hospitalRate: 0.70,
   },
@@ -144,6 +157,7 @@ export const TROOP_CATALOG: TroopClassDef[] = [
     id: 'spy',
     name: 'Operatives',
     icon: 'troopOperative',
+    image: TROOP_IMAGES.spy,
     description: 'Never fight in a battle. Gather intel, and only ever die to other spies.',
     flavour: 'Officially, they were never there.',
     material: 'purple',
@@ -152,8 +166,8 @@ export const TROOP_CATALOG: TroopClassDef[] = [
     attack: 4, health: 30, defense: 4, speed: 8, range: 2,
     carryCapacity: 0,
     trainCostMoney: 25_000,
-    trainCostSupplies: 25,
-    trainSecPerUnit: 120,
+    trainCostSupplies: 15,
+    trainSecPerUnit: 105,
     upkeepSuppliesPerSec: perMin(1.5),
     hospitalRate: 0,
   },

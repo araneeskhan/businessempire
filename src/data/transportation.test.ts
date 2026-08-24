@@ -6,32 +6,40 @@ import { PROPERTY_CATALOG } from './properties';
 
 const payback = (f: { baseCost: number; baseIncome: number }) => f.baseCost / f.baseIncome;
 
+// The taxi is a deliberate, product-directed exception to the payback curve
+// below: $2/s income against its unchanged $500 cost gives it a 250s payback,
+// slower than rideshare (143s) despite costing 10x less. It's the first
+// purchase in the game and is meant to be a soft, low-stakes opener, not the
+// best deal in the catalog. See the comment above FLEET_CATALOG.
+const CURVE_FLEETS = FLEET_CATALOG.filter(f => f.id !== 'taxi');
+
 describe('fleet income curve', () => {
   // The defect this suite exists for: payback used to be FLAT at 100–300s
   // across a 200,000x cost span, so a top-tier fleet was ~100x more
   // capital-efficient than any property and Loop 4 strictly dominated Loop 1.
+  // Checked from rideshare up — the taxi is an intentional exception, see above.
   it('never repays faster as cost rises', () => {
-    const byCost = [...FLEET_CATALOG].sort((a, b) => a.baseCost - b.baseCost);
+    const byCost = [...CURVE_FLEETS].sort((a, b) => a.baseCost - b.baseCost);
     for (let i = 1; i < byCost.length; i++) {
       expect(payback(byCost[i])).toBeGreaterThanOrEqual(payback(byCost[i - 1]));
     }
   });
 
-  it('keeps the cheapest fleet as the payback floor', () => {
-    const cheapest = [...FLEET_CATALOG].sort((a, b) => a.baseCost - b.baseCost)[0];
-    for (const f of FLEET_CATALOG) {
+  it('keeps the cheapest non-taxi fleet as the payback floor', () => {
+    const cheapest = [...CURVE_FLEETS].sort((a, b) => a.baseCost - b.baseCost)[0];
+    for (const f of CURVE_FLEETS) {
       expect(payback(f)).toBeGreaterThanOrEqual(payback(cheapest) - 1e-9);
     }
   });
 
   it('spans a real range rather than sitting flat', () => {
-    const p = FLEET_CATALOG.map(payback);
+    const p = CURVE_FLEETS.map(payback);
     expect(Math.max(...p) / Math.min(...p)).toBeGreaterThan(5);
   });
 
   it('payback rises within every category too', () => {
     for (const cat of ['road', 'rail', 'sea', 'air'] as const) {
-      const tier = FLEET_CATALOG.filter(f => f.category === cat)
+      const tier = CURVE_FLEETS.filter(f => f.category === cat)
         .sort((a, b) => a.baseCost - b.baseCost);
       for (let i = 1; i < tier.length; i++) {
         expect(payback(tier[i])).toBeGreaterThanOrEqual(payback(tier[i - 1]));

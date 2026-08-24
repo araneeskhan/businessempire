@@ -4,7 +4,7 @@
  */
 
 import React, { useCallback } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, Platform, type StyleProp, type ViewStyle } from 'react-native';
 import { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { Surface3D } from './Surface3D';
 import { Badge3D } from './Badge3D';
@@ -138,7 +138,10 @@ export function IconBtn3D({
 }
 
 const s = StyleSheet.create({
-  wrap: { alignSelf: 'flex-start' },
+  wrap: {
+    alignSelf: 'flex-start',
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
+  },
   disabled: { opacity: 0.55 },
   content: { alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -6, right: -6 },

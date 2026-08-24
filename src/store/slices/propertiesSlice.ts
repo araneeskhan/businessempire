@@ -14,7 +14,7 @@ import type { GameState } from '../types';
  * counts while its boost is active (activeBoosts expiry) — matches how every
  * other research bonus in this game works (see transportationSlice.ts's
  * identical pattern for fleetCostDiscount). */
-function propertyCostDiscount(state: GameState): number {
+export function propertyCostDiscount(state: GameState): number {
   const advisorDiscount = state.hiredAdvisors.reduce((d, id) => {
     const a = ADVISOR_CATALOG.find(x => x.id === id);
     return d + (a?.costDiscount ?? 0);
@@ -31,7 +31,7 @@ function propertyCostDiscount(state: GameState): number {
 /** Same idea for upgradeProperty's cost — CFO advisor + Lean Operations/
  * Process Automation research both promise "-X% upgrade costs" but neither
  * was ever wired into upgradeProperty, which used to apply zero discount. */
-function propertyUpgradeDiscount(state: GameState): number {
+export function propertyUpgradeDiscount(state: GameState): number {
   const advisorDiscount = state.hiredAdvisors.reduce((d, id) => {
     const a = ADVISOR_CATALOG.find(x => x.id === id);
     return d + (a?.upgradeDiscount ?? 0);

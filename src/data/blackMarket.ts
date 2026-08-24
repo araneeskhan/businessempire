@@ -5,7 +5,6 @@ export interface BlackMarketDeal {
   id: string;          // unique per refresh
   type: DealType;
   rarity: DealRarity;
-  emoji: string;
   name: string;
   description: string;
   cost: number;
@@ -75,7 +74,7 @@ export function generateBlackMarketDeals(
         const cost = payload * 0.4 * costFactor;
         deals.push({
           id: `cash_drop_${idSuffix}`,
-          type, rarity, emoji: '💵', name: 'Cash Drop',
+          type, rarity, name: 'Cash Drop',
           description: `Receive ${minutesIncome} minutes of income instantly.`,
           cost: Math.max(1_000, cost), repCost: 0, payload,
         });
@@ -91,7 +90,7 @@ export function generateBlackMarketDeals(
         const discount = Math.min(0.75, 0.45 + r1 * 0.15 + (rarity === 'legendary' ? 0.12 : rarity === 'rare' ? 0.05 : 0));
         deals.push({
           id: `stock_dump_${idSuffix}`,
-          type, rarity, emoji: '📉', name: 'Insider Block Trade',
+          type, rarity, name: 'Insider Block Trade',
           description: `${shares} shares at ${Math.round((1 - discount) * 100)}% of market price.`,
           cost: normalCost * (1 - discount),
           repCost: 8,
@@ -105,7 +104,7 @@ export function generateBlackMarketDeals(
         const cost = money * (0.01 + r2 * 0.02) * costFactor;
         deals.push({
           id: `rep_boost_${idSuffix}`,
-          type, rarity, emoji: '🌟', name: 'PR Whitewash',
+          type, rarity, name: 'PR Whitewash',
           description: `Scrub your record. Gain +${boost} reputation instantly.`,
           cost: Math.max(5_000, cost), repCost: 0, payload: boost,
         });
@@ -115,7 +114,7 @@ export function generateBlackMarketDeals(
         const cost = ips * 120 * costFactor;
         deals.push({
           id: `research_skip_${idSuffix}`,
-          type, rarity, emoji: '⚗️', name: 'Stolen Research',
+          type, rarity, name: 'Stolen Research',
           description: 'Complete your current research project immediately.',
           cost: Math.max(10_000, cost), repCost: 12, payload: 1,
         });
@@ -126,7 +125,7 @@ export function generateBlackMarketDeals(
         const cost = ips * 180 * costFactor;
         deals.push({
           id: `property_discount_${idSuffix}`,
-          type, rarity, emoji: '🏷️', name: 'Off-Market Deal',
+          type, rarity, name: 'Off-Market Deal',
           description: `Your NEXT property purchase is ${discount}% cheaper.`,
           cost: Math.max(5_000, cost), repCost: 5, payload: discount / 100,
         });
@@ -138,7 +137,7 @@ export function generateBlackMarketDeals(
         const cost = ips * 60 * minutes * 0.6 * costFactor;
         deals.push({
           id: `income_surge_${idSuffix}`,
-          type, rarity, emoji: '⚡', name: 'Market Manipulation',
+          type, rarity, name: 'Market Manipulation',
           description: `${mult}× income for ${minutes} minutes.`,
           cost: Math.max(10_000, cost), repCost: 10,
           payload: (mult << 16) | minutes, // pack mult + minutes

@@ -1,9 +1,6 @@
-import React, { useState } from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, StyleSheet, Animated, Easing, Platform } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import Animated, {
-  useSharedValue, useAnimatedStyle, withTiming, Easing, runOnJS,
-} from 'react-native-reanimated';
 import { useGameStore } from '../store/gameStore';
 import { SPIN_REWARDS, type SpinRewardDef } from '../data/dailySpin';
 import { Icons } from '../theme/icons';
@@ -67,8 +64,15 @@ export function DailySpinModal({ visible, onClose }: Props) {
 
   const [spinning, setSpinning] = useState(false);
   const [result, setResult]     = useState<SpinRewardDef | null>(null);
-  const rotation = useSharedValue(0);
-  const wheelStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.value}deg` }] }));
+  const rotationAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      setResult(null);
+      setSpinning(false);
+      rotationAnim.setValue(0);
+    }
+  }, [visible, rotationAnim]);
 
   const isReady     = isDailySpinReady();
   const nextSpinMs  = Math.max(0, (lastDailySpinAt + 23 * 3600 * 1000) - Date.now());
@@ -92,12 +96,24 @@ export function DailySpinModal({ visible, onClose }: Props) {
 
     setSpinning(true);
     haptics.tap();
-    rotation.value = withTiming(
-      targetRotation,
-      { duration: SPIN_DURATION, easing: Easing.out(Easing.cubic) },
-      (finished) => { if (finished) runOnJS(revealResult)(reward); },
-    );
+    rotationAnim.setValue(0);
+
+    Animated.timing(rotationAnim, {
+      toValue: targetRotation,
+      duration: SPIN_DURATION,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'web',
+    }).start(({ finished }) => {
+      if (finished) {
+        revealResult(reward);
+      }
+    });
   };
+
+  const spinInterpolate = rotationAnim.interpolate({
+    inputRange: [0, 36000],
+    outputRange: ['0deg', '36000deg'],
+  });
 
   const wedgePaths = SPIN_REWARDS.map((reward, i) => {
     const start = pointAt(i * SLICE_ANGLE, RADIUS);
@@ -142,7 +158,7 @@ export function DailySpinModal({ visible, onClose }: Props) {
       <View style={s.wheelWrap}>
         {/* Fixed pointer at 12 o'clock */}
         <View style={s.pointer} />
-        <Animated.View style={[{ width: WHEEL_SIZE, height: WHEEL_SIZE }, wheelStyle]}>
+        <Animated.View style={[{ width: WHEEL_SIZE, height: WHEEL_SIZE, transform: [{ rotate: spinInterpolate }] }]}>
           <Svg width={WHEEL_SIZE} height={WHEEL_SIZE}>
             {wedgePaths}
           </Svg>

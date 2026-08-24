@@ -207,26 +207,53 @@ export const GLYPHS = {
   ),
 
   // ── Economy ──────────────────────────────────────────────────────────────
-  /** Money — a banknote. */
+  /**
+   * Money — a banknote, tilted with a stroked border and $ mark.
+   *
+   * The original was an edge-to-edge Rect with two filled dots for detail —
+   * a big axis-aligned blob whose silhouette nearly TRACES its own Slot3D
+   * container (also an axis-aligned rounded rect). On a saturated material
+   * the face/slot colour gap carries it, but on `dim` the icon's fill and its
+   * container's fill are the identical two-stop gradient, and a filled circle
+   * detail is barely darker than that — the note all but vanishes into its
+   * own slot (confirmed on the Daily Bonus calendar and the Wealth Milestones
+   * row, both of which show this glyph at `dim`). The fix is structural, not
+   * a colour tweak: tilt the note off the container's axis so the outlines
+   * stop coinciding, add a STROKED border ring, and trade the filled dots for
+   * a stroked $ — open linework reads via its outline even when fill and
+   * background are the same tone, the same reason `crown`/`trophy` survive
+   * `dim` and this didn't.
+   */
   money: (c, d) => (
-    <>
-      <Rect x={2.6} y={8.6} width={26.8} height={15.4} rx={2.6} fill={c} />
-      <Circle cx={16} cy={16.3} r={4.2} fill={d} />
-      <Circle cx={6.9} cy={12.2} r={1.2} fill={d} />
-      <Circle cx={25.1} cy={20.4} r={1.2} fill={d} />
-    </>
+    <G transform="translate(16,16) rotate(-7) translate(-16,-16)">
+      <Rect x={6} y={10.6} width={20} height={12.6} rx={2.4} fill={c} />
+      <Rect x={6} y={10.6} width={20} height={12.6} rx={2.4} fill="none" stroke={d} strokeWidth={1.3} />
+      <Path
+        d="M16 12.6 V21.4 M13.6 14 Q13.6 12.6 16 12.6 Q18.4 12.6 18.4 14.4 Q18.4 16 16 16 Q13.6 16 13.6 17.6 Q13.6 19.4 16 19.4 Q18.4 19.4 18.4 18"
+        fill="none" stroke={d} strokeWidth={1.4} strokeLinecap="round"
+      />
+    </G>
   ),
 
-  /** Coins — a stack seen edge-on. The dark gaps are what read as separate
-   *  coins; without them three stacked lozenges merge into one blob. */
+  /**
+   * Coins — a tilted stack with a $ mark on the top coin.
+   *
+   * Same fix as `money` and for the same reason: three full-width lozenges
+   * are a blob wide enough to trace the slot's own rounded-rect silhouette,
+   * so the dark gap lines (barely darker than the fill on `dim`) weren't
+   * enough separation on their own. Narrower coins, a tilt off the
+   * container's axis, and a stroked mark on top fix it the same way.
+   */
   coins: (c, d) => (
-    <>
-      <Rect x={5} y={18.6} width={22} height={6.4} rx={3.2} fill={c} />
-      <Rect x={5} y={12.4} width={22} height={6.4} rx={3.2} fill={c} />
-      <Rect x={5} y={6.2} width={22} height={6.4} rx={3.2} fill={c} />
-      <Rect x={5.4} y={18.2} width={21.2} height={1.2} rx={0.6} fill={d} />
-      <Rect x={5.4} y={12} width={21.2} height={1.2} rx={0.6} fill={d} />
-    </>
+    <G transform="translate(16,16) rotate(6) translate(-16,-16)">
+      <Rect x={7} y={19} width={18} height={6} rx={3} fill={c} />
+      <Rect x={7} y={19} width={18} height={1.3} rx={0.65} fill={d} />
+      <Rect x={7} y={12.8} width={18} height={6} rx={3} fill={c} />
+      <Rect x={7} y={12.8} width={18} height={1.3} rx={0.65} fill={d} />
+      <Rect x={7} y={6.6} width={18} height={6} rx={3} fill={c} />
+      <Path d="M16 8 V11.2" stroke={d} strokeWidth={1.3} strokeLinecap="round" />
+      <Circle cx={16} cy={9.6} r={1.7} fill="none" stroke={d} strokeWidth={1.1} />
+    </G>
   ),
 
   /** Income — a rising line with a corner bracket at the tip. Stroked, so the
@@ -242,6 +269,83 @@ export const GLYPHS = {
         d="M20.5 10 H27.5 V17"
         fill="none" stroke={c} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round"
       />
+    </>
+  ),
+
+  /**
+   * A falling line with the arrowhead in the BOTTOM-right — the mirror of
+   * `trending` through the horizontal axis, so the pair reads as one gauge
+   * pointing two ways.
+   *
+   * ⚠️ Authored because the business-cycle row had no down-mark: five phases
+   * that are literally an up-and-down cycle were drawing five unrelated
+   * `EmojiIcon` bitmaps, so the one thing a player reads off that row —
+   * am I climbing or falling — was carried by nothing.
+   */
+  trendingDown: (c) => (
+    <>
+      <Path
+        d="M4 9.5 L13 18.5 L18.5 13 L27.5 22"
+        fill="none" stroke={c} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round"
+      />
+      <Path
+        d="M20.5 22 H27.5 V15"
+        fill="none" stroke={c} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round"
+      />
+    </>
+  ),
+
+  /**
+   * Bell — notifications.
+   *
+   * The dome is a single arc closing onto a flat rim, with the clapper OUTSIDE
+   * the body. A bell drawn as one closed blob loses the rim at 18px and reads
+   * as a mushroom; separating the rim bar is what keeps it a bell.
+   */
+  bell: (c, d) => (
+    <>
+      <Rect x={14.4} y={3} width={3.2} height={3} rx={1.5} fill={c} />
+      <Path d="M16 4.6 A8.6 8.6 0 0 1 24.6 13.2 V19 L26.8 22.4 H5.2 L7.4 19 V13.2 A8.6 8.6 0 0 1 16 4.6 Z" fill={c} />
+      <Path d="M8.9 18.6 H23.1 L25.4 22.4 H6.6 Z" fill={d} />
+      <Path d="M12.9 24.2 H19.1 A3.1 3.1 0 0 1 12.9 24.2 Z" fill={c} />
+    </>
+  ),
+
+  /**
+   * Gear — settings.
+   *
+   * Six teeth, not eight: at 18px an eight-tooth gear's gaps fall below a pixel
+   * and the outline fills in to a circle. The hub is `d` so the ring reads as a
+   * ring rather than a lumpy disc.
+   */
+  gear: (c, d) => (
+    <>
+      {[0, 60, 120, 180, 240, 300].map(a => (
+        <Rect
+          key={a}
+          x={13.6} y={1.8} width={4.8} height={28.4} rx={1.8}
+          fill={c} transform={`rotate(${a} 16 16)`}
+        />
+      ))}
+      <Circle cx={16} cy={16} r={9.6} fill={c} />
+      <Circle cx={16} cy={16} r={4.3} fill={d} />
+    </>
+  ),
+
+  /**
+   * Dice — the daily spin.
+   *
+   * A die, not a wheel: `wheel` is already the Automotive/fleet mark, and two
+   * circles-with-spokes side by side on the same Dashboard would collide. Four
+   * pips, because five or six at 22px merge into a smear.
+   */
+  dice: (c, d) => (
+    <>
+      <Rect x={4.4} y={4.4} width={23.2} height={23.2} rx={5} fill={c} />
+      <Circle cx={11.4} cy={11.4} r={2.5} fill={d} />
+      <Circle cx={20.6} cy={11.4} r={2.5} fill={d} />
+      <Circle cx={11.4} cy={20.6} r={2.5} fill={d} />
+      <Circle cx={20.6} cy={20.6} r={2.5} fill={d} />
     </>
   ),
 
@@ -344,12 +448,52 @@ export const GLYPHS = {
     </>
   ),
 
+  /**
+   * The Nemesis — a suited bust, for Cassian Vale.
+   *
+   * He shipped as the raw 🕴️ CHARACTER inside a `T3D`, which is the one thing
+   * this kit exists to stop: the antagonist's face was whatever the device's
+   * emoji font happened to draw, at whatever weight and colour that font chose.
+   *
+   * What names Vale is the SUIT, so the shoulders are a hard rectangle with a
+   * lapel V and a tie rather than `user`'s soft arc, and there is no hat —
+   * `spy` is already a fedora over a faceless head, and the player's own
+   * `fedora` avatar sits two cards away on the same screen.
+   */
+  nemesis: (c, d) => (
+    <>
+      <Circle cx={16} cy={9.2} r={5.4} fill={c} />
+      <Path
+        d="M5.8 28.4 V22.6 A7.8 7.8 0 0 1 11.6 15.2 L16 20.8 L20.4 15.2 A7.8 7.8 0 0 1 26.2 22.6 V28.4 Z"
+        fill={c}
+      />
+      <Path d="M16 20.8 L18.3 22.6 L17.1 28.4 H14.9 L13.7 22.6 Z" fill={d} />
+    </>
+  ),
+
   /** Research — a conical flask with fill. */
   research: (c, d) => (
     <>
       <Rect x={12.4} y={3.6} width={7.2} height={2.6} rx={1.3} fill={c} />
       <Path d="M13 5.4 H19 V12.4 L26.4 24.2 A2.6 2.6 0 0 1 24.2 28 H7.8 A2.6 2.6 0 0 1 5.6 24.2 Z" fill={c} />
       <Path d="M8.7 21.2 H23.3 L26.4 24.2 A2.6 2.6 0 0 1 24.2 28 H7.8 A2.6 2.6 0 0 1 5.6 24.2 Z" fill={d} />
+    </>
+  ),
+
+  /**
+   * Close — dismiss a modal or a sheet.
+   *
+   * DIAGONAL, never an upright plus: a vertical bar crossed by a horizontal one
+   * is a medic mark, which Dana Volkov's portrait and the Warden's shield
+   * emblem both already have to avoid. The two strokes are drawn as one path so
+   * the extrusion reads as a single object rather than two crossing sticks.
+   */
+  close: (c) => (
+    <>
+      <Rect x={14.4} y={4.6} width={3.2} height={22.8} rx={1.6} fill={c}
+        transform="rotate(45 16 16)" />
+      <Rect x={14.4} y={4.6} width={3.2} height={22.8} rx={1.6} fill={c}
+        transform="rotate(-45 16 16)" />
     </>
   ),
 
@@ -495,6 +639,82 @@ export const GLYPHS = {
       <Circle cx={9} cy={23.4} r={1.5} fill={d} />
       <Circle cx={23.6} cy={23.4} r={3.6} fill={c} />
       <Circle cx={23.6} cy={23.4} r={1.5} fill={d} />
+    </>
+  ),
+
+  /**
+   * Road fleet — a car, side-on.
+   *
+   * Separated from `truck` by its SHAPE, not its size: a swept greenhouse over a
+   * low body, where the truck is two stacked boxes with a step. Both wear the
+   * same wheels on purpose — that is the shared "this is a road vehicle" note,
+   * and the roofline is what tells them apart at 20px.
+   */
+  car: (c, d) => (
+    <>
+      <Path d="M4 20.4 V16.6 L8.6 10.4 Q9.4 9.4 10.8 9.4 H21.2 Q22.6 9.4 23.4 10.4 L28 16.6 V20.4 Z" fill={c} />
+      <Path d="M10.6 12 H15.2 V16.2 H7.6 Z" fill={d} />
+      <Path d="M16.8 12 H20.8 L23.8 16.2 H16.8 Z" fill={d} />
+      <Circle cx={9.6} cy={21.4} r={3.8} fill={c} />
+      <Circle cx={9.6} cy={21.4} r={1.6} fill={d} />
+      <Circle cx={22.4} cy={21.4} r={3.8} fill={c} />
+      <Circle cx={22.4} cy={21.4} r={1.6} fill={d} />
+    </>
+  ),
+
+  /**
+   * Delivery fleet — a panel van.
+   *
+   * One unbroken box with a sloped nose, sitting between `car` (swept roof) and
+   * `truck` (separate cab and trailer). The single side window at the front is
+   * what stops it reading as a plain rounded rectangle on wheels.
+   */
+  van: (c, d) => (
+    <>
+      <Path d="M3.4 20.6 V9.6 Q3.4 8.2 4.8 8.2 H20.4 Q21.6 8.2 22.4 9 L28.2 15.4 Q28.8 16 28.8 16.8 V20.6 Z" fill={c} />
+      <Path d="M20.4 11 H21.8 L25.6 15.2 H20.4 Z" fill={d} />
+      <Rect x={6.4} y={11} width={11} height={4.2} rx={1.2} fill={d} />
+      <Circle cx={10} cy={21.4} r={3.6} fill={c} />
+      <Circle cx={10} cy={21.4} r={1.5} fill={d} />
+      <Circle cx={23} cy={21.4} r={3.6} fill={c} />
+      <Circle cx={23} cy={21.4} r={1.5} fill={d} />
+    </>
+  ),
+
+  /**
+   * Rail fleet — a locomotive head-on.
+   *
+   * Head-on rather than side-on: a side-on train at 20px is a long rectangle,
+   * which is what every other vehicle here already is. From the front it is a
+   * tall rounded body with a windscreen band and two rail sleepers under it —
+   * a silhouette nothing else in the set shares.
+   */
+  train: (c, d) => (
+    <>
+      <Path d="M7.4 25.4 V10.2 Q7.4 3.6 16 3.6 Q24.6 3.6 24.6 10.2 V25.4 Z" fill={c} />
+      <Rect x={10.2} y={8.6} width={11.6} height={6} rx={1.8} fill={d} />
+      <Rect x={10.2} y={17} width={4.4} height={4} rx={1.4} fill={d} />
+      <Rect x={17.4} y={17} width={4.4} height={4} rx={1.4} fill={d} />
+      <Rect x={4} y={26.4} width={24} height={2.4} rx={1.2} fill={c} />
+    </>
+  ),
+
+  /**
+   * Sea fleet — a ship's hull with a funnel.
+   *
+   * The hull is a flat-bottomed trapezoid with a waterline notch under it, not a
+   * crescent: a crescent hull is a banana at this size. The single funnel and
+   * the bridge block are what make it a working ship rather than a boat.
+   */
+  ship: (c, d) => (
+    <>
+      <Rect x={12.4} y={5} width={5} height={7.6} rx={1.4} fill={c} />
+      <Rect x={13.6} y={6.6} width={2.6} height={2.4} rx={0.9} fill={d} />
+      <Rect x={7.2} y={12.2} width={17.6} height={5.6} rx={1.6} fill={c} />
+      <Rect x={9.6} y={14} width={3.4} height={2.4} rx={0.9} fill={d} />
+      <Rect x={15} y={14} width={3.4} height={2.4} rx={0.9} fill={d} />
+      <Path d="M3 18.6 H29 L25.4 25.6 Q24.8 26.8 23.4 26.8 H8.6 Q7.2 26.8 6.6 25.6 Z" fill={c} />
+      <Rect x={7.6} y={20.4} width={16.8} height={2} rx={1} fill={d} />
     </>
   ),
 
@@ -765,6 +985,49 @@ export const GLYPHS = {
       <At x={16} y={16} rotate={0}><Rect x={-1.3} y={-10.6} width={2.6} height={7.6} fill={c} /></At>
       <At x={16} y={16} rotate={120}><Rect x={-1.3} y={-10.6} width={2.6} height={7.6} fill={c} /></At>
       <At x={16} y={16} rotate={240}><Rect x={-1.3} y={-10.6} width={2.6} height={7.6} fill={c} /></At>
+    </>
+  ),
+  /** Forward — the trailing mark on a "Next" button. A solid head plus a
+   *  separate shaft rather than one stroked polyline: at the 18px this is used
+   *  at, a stroked arrow's join goes sub-pixel and the head stops reading as a
+   *  triangle. */
+  arrowRight: (c) => (
+    <>
+      <Rect x={4.2} y={14.2} width={15} height={3.6} rx={1.8} fill={c} />
+      <Path d="M17.2 8.4 L27.4 16 L17.2 23.6 Z" fill={c} />
+    </>
+  ),
+  /** Add — an empty slot waiting to be filled. Literally `close` un-rotated,
+   *  which is deliberate: the two marks are read as opposites and drawing them
+   *  from the same two bars is what keeps their weight and cap radius matched
+   *  at the small sizes both run at. */
+  plus: (c) => (
+    <>
+      <Rect x={14.4} y={4.6} width={3.2} height={22.8} rx={1.6} fill={c} />
+      <Rect x={4.6} y={14.4} width={22.8} height={3.2} rx={1.6} fill={c} />
+    </>
+  ),
+  // A video, i.e. "this button plays something". The screen is the outline and
+  // the triangle is the detail tone, so at 15px on a button the two separate
+  // rather than merging into one filled blob the way a solid play head does.
+  play: (c, d) => (
+    <>
+      <Rect x={3} y={5.5} width={26} height={21} rx={4.5} fill={c} />
+      <Rect x={5.6} y={8.1} width={20.8} height={15.8} rx={2.6} fill={d} />
+      <Path d="M13.4 11.6 L21.6 16 L13.4 20.4 Z" fill={c} />
+    </>
+  ),
+  // An envelope, i.e. "we sent something and it is not in this app". The flap
+  // is a separate V in the detail tone rather than a stroke on the body: at the
+  // 20px this runs at in a banner, an outlined flap merges with the envelope
+  // edge and the whole thing reads as a plain rectangle. `speech` is the
+  // conversation mark and could not be reused here for the no-two-share-a-
+  // silhouette rule.
+  mail: (c, d) => (
+    <>
+      <Rect x={2.5} y={6.5} width={27} height={19} rx={3.4} fill={c} />
+      <Rect x={5} y={9} width={22} height={14} rx={1.8} fill={d} />
+      <Path d="M5 9.6 L16 18 L27 9.6 L27 12.4 L16 20.8 L5 12.4 Z" fill={c} />
     </>
   ),
 } satisfies Record<string, GlyphFn>;

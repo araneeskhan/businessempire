@@ -1,7 +1,25 @@
+/**
+ * The glyphs this catalogue is allowed to name — a local literal union rather
+ * than importing `GlyphName`, so the data layer never points at a component
+ * (same shape as `AvatarGlyph`).
+ */
+export type OperationGlyph =
+  | 'briefcase' | 'speech' | 'spy' | 'globe' | 'dagger'
+  | 'legal' | 'trending' | 'mask';
+
+/**
+ * ⚠️ `glyph`, not `emoji` — see the note on `GoalDef` in `data/goals.ts` for the
+ * `createImageGameIcon` defect that removed the old field: a bitmap fitted at 2.4×
+ * the requested size inside an unclipped box, ignoring the `color` prop, with
+ * unmapped emoji collapsing onto one shared fallback.
+ *
+ * Per-ITEM, for the same reason the research tree is — eight operations are read
+ * down one column and the choice between them is the interaction.
+ */
 export interface OperationDef {
   id: string;
   name: string;
-  emoji: string;
+  glyph: OperationGlyph;
   category: string;
   description: string;
   cost: number;
@@ -23,7 +41,7 @@ export const OPERATION_CATALOG: OperationDef[] = [
   {
     id: 'shadow_fund',
     name: 'Shadow Fund',
-    emoji: '💼',
+    glyph: 'briefcase',
     category: 'Finance',
     description: 'Route revenue through offshore structures for silent tax optimization.',
     cost: 1_000_000,
@@ -37,7 +55,7 @@ export const OPERATION_CATALOG: OperationDef[] = [
   {
     id: 'market_whispers',
     name: 'Market Intelligence',
-    emoji: '👂',
+    glyph: 'speech',
     category: 'Stocks',
     description: 'Acquire non-public market signals for superior trading positioning.',
     cost: 5_000_000,
@@ -51,7 +69,7 @@ export const OPERATION_CATALOG: OperationDef[] = [
   {
     id: 'corporate_mole',
     name: 'Corporate Mole',
-    emoji: '🕵️',
+    glyph: 'spy',
     category: 'Intelligence',
     description: 'Plant an operative inside a rival firm. Intercept their next contract.',
     cost: 20_000_000,
@@ -65,7 +83,7 @@ export const OPERATION_CATALOG: OperationDef[] = [
   {
     id: 'shell_network',
     name: 'Shell Network',
-    emoji: '🐚',
+    glyph: 'globe',
     category: 'Finance',
     description: 'Build a labyrinthine network of shell companies to shield assets.',
     cost: 100_000_000,
@@ -79,7 +97,7 @@ export const OPERATION_CATALOG: OperationDef[] = [
   {
     id: 'hostile_acquisition',
     name: 'Hostile Acquisition',
-    emoji: '⚔️',
+    glyph: 'dagger',
     category: 'M&A',
     description: 'Aggressively acquire a competitor below market value using pressure tactics.',
     cost: 500_000_000,
@@ -93,7 +111,7 @@ export const OPERATION_CATALOG: OperationDef[] = [
   {
     id: 'regulatory_influence',
     name: 'Regulatory Influence',
-    emoji: '🏛️',
+    glyph: 'legal',
     category: 'Political',
     description: 'Lobby key officials for favorable rules that create a permanent moat.',
     cost: 2_000_000_000,
@@ -107,7 +125,7 @@ export const OPERATION_CATALOG: OperationDef[] = [
   {
     id: 'market_control',
     name: 'Market Control',
-    emoji: '🎮',
+    glyph: 'trending',
     category: 'Finance',
     description: 'Coordinate massive buy/sell pressure to move entire sectors in your favour.',
     cost: 10_000_000_000,
@@ -121,7 +139,7 @@ export const OPERATION_CATALOG: OperationDef[] = [
   {
     id: 'ghost_corporation',
     name: 'Ghost Corporation',
-    emoji: '👻',
+    glyph: 'mask',
     category: 'Finance',
     description: 'A fully untraceable corporate entity generating shadow revenue at scale.',
     cost: 50_000_000_000,

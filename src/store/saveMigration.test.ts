@@ -344,6 +344,63 @@ describe('normalizeSaveFields', () => {
     expect((result.money as Decimal).toNumber()).toBe(500);
   });
 
+  /**
+   * ⚠️ The $500 fallback is a DATA-LOSS path, so only a genuine absence may
+   * reach it. `deserializeDecimal` used to gate on `instanceof Decimal`, which
+   * tests CLASS IDENTITY rather than shape — so a fully-valid Decimal built by
+   * a second copy of `break_infinity.js` in the bundle (or by a stale module
+   * closure under Fast Refresh, which `gameStore.ts`'s own `resetGameToFresh`
+   * comment already documents) failed the check and had the balance replaced
+   * with the STARTING $500, silently. `toNumberSafe` in the same file already
+   * duck-typed `toNumber`, so the same object read correctly everywhere else
+   * and was destroyed only on save load.
+   */
+  it('rebuilds a Decimal-like from a foreign class identity instead of wiping to 500', () => {
+    // Same shape and API, different class object — exactly what a duplicated
+    // break_infinity copy hands over.
+    class ForeignDecimal {
+      constructor(private readonly v: string) {}
+      toNumber() { return parseFloat(this.v); }
+      toString() { return this.v; }
+    }
+    const foreign = new ForeignDecimal('2.5e9') as unknown;
+    expect(foreign instanceof Decimal).toBe(false); // precondition
+
+    const result = normalizeSaveFields({ money: foreign }, current);
+    expect(result.money).toBeInstanceOf(Decimal);
+    // The point of the assertion is that the balance SURVIVED — not 500, and
+    // not the 999 sitting in `current`. (break_infinity stores mantissa and
+    // exponent as two doubles, so it is lossy for arbitrary integers; 2.5e9 is
+    // one it represents exactly, which keeps this test about the rebuild
+    // rather than about the library's precision.)
+    expect((result.money as Decimal).toNumber()).toBe(2_500_000_000);
+  });
+
+  /**
+   * And it must survive the magnitudes this game actually reaches. Rebuilding
+   * via `toNumber()` saturates to Infinity above 1e308, which fails a finite
+   * check and drops straight back into the $500 wipe — for the LARGEST empires
+   * specifically. The rebuild goes through `toString`, which round-trips
+   * break_infinity's scientific notation losslessly at any magnitude.
+   */
+  it('rebuilds a Decimal-like past 1e308, where toNumber() would saturate', () => {
+    class ForeignDecimal {
+      constructor(private readonly v: string) {}
+      toNumber() { return parseFloat(this.v); }
+      toString() { return this.v; }
+    }
+    const huge = new ForeignDecimal('1e+400') as unknown;
+    expect((huge as { toNumber(): number }).toNumber()).toBe(Infinity); // precondition
+
+    const result = normalizeSaveFields({ money: huge }, current);
+    expect((result.money as Decimal).toString()).toBe('1e+400');
+  });
+
+  it('still falls back to 500 for a value that is not Decimal-like at all', () => {
+    const result = normalizeSaveFields({ money: { nope: true } }, current);
+    expect((result.money as Decimal).toNumber()).toBe(500);
+  });
+
   it('keeps the current value when persisted omits money but current has one', () => {
     const result = normalizeSaveFields({}, current);
     expect((result.money as Decimal).toNumber()).toBe(999);
@@ -445,5 +502,60 @@ describe('migrateSave — v12 → v13 the contraband spread', () => {
   it('repairs a null or array-shaped map', () => {
     expect(migrateSave({ saveVersion: 12, contrabandAvgCost: null }, 12).contrabandAvgCost).toEqual({});
     expect(migrateSave({ saveVersion: 12, contrabandAvgCost: [] }, 12).contrabandAvgCost).toEqual({});
+  });
+});
+
+describe('migrateSave — v14 → v15 the Floor and the Stash', () => {
+  it('opens both desks empty', () => {
+    const result = migrateSave({ saveVersion: 14 }, 14);
+    expect(result.saveVersion).toBe(SAVE_VERSION);
+    expect(result.sellListings).toEqual([]);
+    expect(result.floorResults).toEqual([]);
+    expect(result.floorLot).toBeNull();
+    expect(result.floorEscrow).toBe(0);
+  });
+
+  /**
+   * The escrow is cash held out of `money`. Seeding it from anything would be
+   * handing a returning player a balance the old save never held — and seeding
+   * a LOT would put them mid-auction on a bid they never placed.
+   */
+  it('never seeds an escrow or a lot in flight', () => {
+    const result = migrateSave({ saveVersion: 14, floorEscrow: 5_000_000, floorLot: { id: 'x' } }, 14);
+    expect(result.floorLot).toBeNull();
+    // A bid can only exist alongside the lot it was placed on.
+    expect(result.floorEscrow).toBe(5_000_000);
+  });
+
+  /**
+   * The auction changed how contraband is ACQUIRED, not what it is. Goods
+   * bought under the old ticker stay in inventory with the basis
+   * `contrabandAvgCost` already carries, so they are listable on day one.
+   */
+  it('leaves carried-over contraband and its cost basis alone', () => {
+    const result = migrateSave({
+      saveVersion: 14,
+      contrabandInventory: { cigarettes: 400 },
+      contrabandAvgCost: { cigarettes: 71 },
+    }, 14);
+    expect(result.contrabandInventory).toEqual({ cigarettes: 400 });
+    expect((result.contrabandAvgCost as any).cigarettes).toBe(71);
+  });
+
+  it('starts the cooldown at zero so the first lot is immediate', () => {
+    expect(migrateSave({ saveVersion: 14 }, 14).floorCooldownUntil).toBe(0);
+  });
+
+  it('repairs a null or object-shaped listing array', () => {
+    expect(migrateSave({ saveVersion: 14, sellListings: null }, 14).sellListings).toEqual([]);
+    expect(migrateSave({ saveVersion: 14, floorResults: {} }, 14).floorResults).toEqual([]);
+  });
+
+  it('reaches v15 from v0 in one pass without losing earlier steps', () => {
+    const result = migrateSave({ saveVersion: 0, contrabandInventory: { cigarettes: 40 } }, 0);
+    expect(result.saveVersion).toBe(SAVE_VERSION);
+    expect(result.sellListings).toEqual([]);
+    expect(result.taxArrears).toBe(0);
+    expect(result.notifSnoozes).toEqual({});
   });
 });

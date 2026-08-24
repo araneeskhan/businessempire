@@ -126,6 +126,22 @@ describe('tax states are mutually exclusive', () => {
     const ids = buildNotifications(quiet({ taxBillAmount: 0, taxDueAt: NOW - 999 })).map(n => n.id);
     expect(ids).not.toContain('tax_overdue');
     expect(ids).not.toContain('tax_due_soon');
+    expect(ids).not.toContain('tax_arrears');
+  });
+
+  // The garnishment is a live income drain, so it has to reach the bell — it
+  // used to be visible only on the Legal screen.
+  it('raises the garnishment as CRITICAL and names the debt', () => {
+    const n = buildNotifications(quiet({ taxArrears: 4_200 })).find(x => x.id === 'tax_arrears')!;
+    expect(n).toBeDefined();
+    expect(n.severity).toBe('critical');
+    expect(n.tab).toBe('Legal');
+    expect(n.body).toContain('4,200');
+  });
+
+  it('drops the garnishment notice the moment the debt clears', () => {
+    const ids = buildNotifications(quiet({ taxArrears: 0 })).map(n => n.id);
+    expect(ids).not.toContain('tax_arrears');
   });
 });
 

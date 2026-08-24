@@ -9,12 +9,12 @@ import { SYNERGIES } from '../data/synergies';
 import { SubBusinessDef, getSubsForProperty } from '../data/subBusinesses';
 import { formatMoney } from '../utils/formatMoney';
 import { Icons } from '../theme/icons';
-import { EmojiIcon } from './ui';
+import { TIER_GLYPH } from './glyphs';
 import { D } from '../lib/num';
 import {
-  Modal3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D,
+  Modal3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Icon3D,
   T3D, Value, ValueSm, Caption, Label,
-  materialForColor, inkOnDark, type MaterialName,
+  materialForColor, inkOnDark, glyphOn, type MaterialName,
 } from './ui3d';
 
 interface Props {
@@ -139,15 +139,26 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
   // Each property tier carries its own identity colour in the catalog.
   const material: MaterialName = isEnterprise ? 'gold' : materialForColor(def.color, 'blue');
 
+  // ⚠️ The title mark's both branches are `Icon3D`, and both take the header
+  // band's own material. `Icons.crown` is a `createImageGameIcon` bitmap — it
+  // fits its PNG at 2.4× the requested size inside an unclipped 20px box and
+  // ignores `color` entirely, so an enterprise sheet drew a 48px gold crown
+  // spilling out of the band and over the title beside it. The emoji branch
+  // resolved through the same machinery. `glyphOn` is what keeps the mark
+  // legible on both the gold enterprise band and the tier's own colour —
+  // `T3D` flips its ink automatically, `Icon3D` does not.
   return (
     <Modal3D
       visible={!!propertyId}
       onClose={onClose}
       title={isEnterprise ? `${def.name} Enterprise` : def.name}
       titleIcon={
-        isEnterprise
-          ? <Icons.crown size={20} color="#FFFFFF" />
-          : <EmojiIcon emoji={def.emoji} size={20} color="#FFFFFF" fallback="property" />
+        <Icon3D
+          name={isEnterprise ? 'crown' : TIER_GLYPH[def.tier]}
+          size={20}
+          material={glyphOn(material)}
+          flat
+        />
       }
       headerTone={material}
       tone="steel"
@@ -205,9 +216,11 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
         >
           {def.image
             ? <Image source={def.image} style={s.heroImage} resizeMode="cover" />
-            : isEnterprise
-              ? <Icons.crown size={34} color="#FFFFFF" />
-              : <EmojiIcon emoji={def.emoji} size={34} color="#FFFFFF" fallback="property" />}
+            : <Icon3D
+                name={isEnterprise ? 'crown' : TIER_GLYPH[def.tier]}
+                size={34}
+                material={glyphOn(material)}
+              />}
         </Surface3D>
 
         <View style={s.shrink}>
@@ -356,7 +369,14 @@ function SubCard({
   const canUpgrade = !!owned && owned.level < def.maxLevel && D(money).gte(owned.nextUpgradeCost);
   const isMax      = !!owned && owned.level >= def.maxLevel;
   const income     = owned ? def.baseIncome * Math.pow(2, owned.level - 1) : def.baseIncome;
-  const material   = owned ? materialForColor(def.color, 'blue') : 'dim';
+  // ⚠️ `slate`, not `dim`. `skin.ts` defines `dim` as "locked / unaffordable",
+  // and an unbought sub-business is neither — it is the thing this card exists
+  // to sell you, with a live Buy button under it. Five `dim` slots inside a
+  // `dim` well also have almost no tonal separation, so a property you had just
+  // acquired opened on five identical dark slabs. Same misuse the Daily Bonus
+  // calendar and the hero roster document; owned still reads as owned because
+  // it takes the sub-business's own colour.
+  const material: MaterialName = owned ? materialForColor(def.color, 'blue') : 'slate';
 
   return (
     <Panel padding={12}>
@@ -364,7 +384,7 @@ function SubCard({
         <Slot3D
           size={44}
           material={material}
-          icon={<EmojiIcon emoji={def.emoji} size={22} color="#FFFFFF" fallback="store" />}
+          icon={<Icon3D name={def.glyph} size={22} material={glyphOn(material)} />}
         />
         <View style={s.shrink}>
           <Value size={15} ink={owned ? 'primary' : 'muted'} numberOfLines={1}>{def.name}</Value>

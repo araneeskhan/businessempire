@@ -30,10 +30,13 @@ import { createLegalTaxSlice } from './slices/legalTaxSlice';
 import { createCrimeSlice } from './slices/crimeSlice';
 import { createTransportationSlice } from './slices/transportationSlice';
 import { createUndergroundSlice } from './slices/undergroundSlice';
+import { createBlackMarketFloorSlice } from './slices/blackMarketFloorSlice';
 import { createArmySlice } from './slices/armySlice';
 import { createHeroesSlice } from './slices/heroesSlice';
 import { createNemesisSlice } from './slices/nemesisSlice';
 import { createSeasonSlice } from './slices/seasonSlice';
+import { createGoldSlice } from './slices/goldSlice';
+import { createAdBoostSlice } from './slices/adBoostSlice';
 export { CHALLENGE_POOL } from '../data/challenges';
 export type { ChallengeDef, ActiveChallenge } from '../data/challenges';
 export { VENTURE_CATALOG } from '../data/ventures';
@@ -73,7 +76,7 @@ export { TRAINING_CATALOG, STAT_COLOR, STAT_EMOJI } from '../data/crimeTraining'
 export type { TrainingCourse, TrainStat } from '../data/crimeTraining';
 export { CORRUPT_OFFICIALS } from '../data/corruptOfficials';
 export type { CorruptOfficialDef } from '../data/corruptOfficials';
-export { SUB_BUSINESS_CATALOG, getSubsForProperty, getSubBusinessStars } from '../data/subBusinesses';
+export { SUB_BUSINESS_CATALOG, getSubsForProperty } from '../data/subBusinesses';
 export { SYNERGIES } from '../data/synergies';
 export { LOAN_TIERS } from '../data/loans';
 export type { ActiveLoan } from '../data/loans';
@@ -151,6 +154,8 @@ export const useGameStore = create<GameState>()(
   persist(
     (set, get, api) => ({
   ...createMetaSlice(set, get, api),
+  ...createGoldSlice(set, get, api),
+  ...createAdBoostSlice(set, get, api),
   ...createLoansSlice(set, get, api),
   ...createAdvisorsSlice(set, get, api),
   ...createResearchSlice(set, get, api),
@@ -174,6 +179,7 @@ export const useGameStore = create<GameState>()(
   ...createCrimeSlice(set, get, api),
   ...createTransportationSlice(set, get, api),
   ...createUndergroundSlice(set, get, api),
+  ...createBlackMarketFloorSlice(set, get, api),
   ...createArmySlice(set, get, api),
   ...createHeroesSlice(set, get, api),
   ...createNemesisSlice(set, get, api),
@@ -224,6 +230,48 @@ export const useGameStore = create<GameState>()(
         lastDailySpinAt:       state.lastDailySpinAt,
         lastSpinPromptAt:      state.lastSpinPromptAt,
         notifSnoozes:          state.notifSnoozes,
+        analystAffinity:       state.analystAffinity,
+
+        // Gold coins. `unlockedSinks` is ACCESS the player paid for, so it is
+        // persisted like `seasonTitles` and deliberately NOT reset by prestige.
+        goldCoins:             state.goldCoins,
+        goldCoinsEarnedTotal:  state.goldCoinsEarnedTotal,
+        adsWatchedToday:       state.adsWatchedToday,
+        adDayStamp:            state.adDayStamp,
+        lastFreeClaimAt:       state.lastFreeClaimAt,
+        unlockedSinks:         state.unlockedSinks,
+
+        // ⚠️ AD BOOSTS. THESE WERE DECLARED IN `types.ts`, SEEDED BY THE v18
+        // MIGRATION, AND THEN NEVER LISTED HERE — so none of them survived a
+        // cold start. Three separate defects came out of that one omission:
+        //
+        //  · `lastSeenLevel` reset to 1 on every launch, so `checkLevelUp`
+        //    immediately fired `pendingLevelUp = <current level>` and the
+        //    celebration modal — WITH ITS CASH GRANT — paid out again on every
+        //    single app start. Reported from a live save as a repeatable
+        //    +$367.70M dialog at level 76. Capping the grant (see `levelUpCash`)
+        //    fixed the SIZE of that payout; this is what stops it repeating.
+        //  · `boostUses` reset, so every daily ad cap in `AD_BOOSTS` could be
+        //    refilled by force-quitting the app. The caps are the entire
+        //    "capped every day" half of the boost promise.
+        //  · `turboBoostUntil` reset, so a 30-minute turbo the player had just
+        //    watched up to six videos for vanished if the app was backgrounded
+        //    long enough to be killed.
+        //
+        // A field being in `types.ts` and in a migration is NOT persistence.
+        // Adding one means three lists: `types.ts`, this `partialize`, and
+        // `SAVE_KEYS` in `useCloudSync.ts`.
+        turboBoostUntil:       state.turboBoostUntil,
+        boostUses:             state.boostUses,
+        boostsWatchedTotal:    state.boostsWatchedTotal,
+        lastSeenLevel:         state.lastSeenLevel,
+
+        // ⚠️ `pendingLevelUp` is deliberately NOT persisted. It is a "show this
+        // modal now" flag, not progress: `lastSeenLevel` is the durable record
+        // of what has been celebrated, and `checkLevelUp` re-derives the flag on
+        // the next XP gain. Persisting it would re-open the dialog on launch for
+        // a level already claimed.
+
         claimedGoalIds:        state.claimedGoalIds,
         // Stock market
         stockPrices:           state.stockPrices,
