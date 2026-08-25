@@ -2591,6 +2591,25 @@ scan found **zero** hooks after a top-level early return and zero conditional
 hook calls, which is what confirms the two hooks issues as Fast Refresh
 artifacts rather than a real conditional hook.
 
+### ⚠️ WITHOUT `SENTRY_AUTH_TOKEN`, A RELEASE BUILD FAILS OUTRIGHT — NOT DEGRADES
+
+`@sentry/react-native/expo` wires `sentry.gradle` into every release/bundle
+variant, and that script always runs a **sourcemap upload** task — there is no
+"skip it, no token" default. An EAS preview build with no `SENTRY_AUTH_TOKEN`
+died in Gradle: `error: Auth token is required for this request. Please run
+'sentry-cli login' and try again!`, failing
+`:app:createBundleReleaseJsAndAssets_SentryUpload_…` and the whole APK with it.
+
+That contradicts what this file said one section up — "crash reporting works
+without it, stacks arrive minified" is true for *runtime* reporting and false
+for the *build step*, which hard-fails rather than degrading. `SENTRY_AUTH_TOKEN`
+is still deliberately not set (real secret, upload-only, see above); the fix is
+telling the gradle script to skip the task, not handing it a token.
+`sentry.gradle` reads `SENTRY_DISABLE_AUTO_UPLOAD` straight from the env before
+it ever reaches the auth-token line — set to `"true"` in `eas.json`'s `preview`
+and `production` build profiles, since it is a build flag, not a secret, and
+belongs in git rather than behind `eas env:create`.
+
 ---
 
 ## ⚠️ `deserializeDecimal` tested class identity, and the fallback is $500
