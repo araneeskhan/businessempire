@@ -92,11 +92,38 @@ if (lastUpdated) {
 }
 
 // ── Crash reporting ──────────────────────────────────────────────────────────
-const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN ?? '';
+// ⚠️ `process.env` alone is a FALSE NEGATIVE here. This script is a plain node
+// process — nothing in it loads `.env`, and node does not do so on its own — so
+// reading only `process.env` reported "not set" for a DSN that was sitting in
+// `.env` all along, and a false alarm on a build gate is how a build gate stops
+// being read. The bundler DOES load `.env`, so that file is a real source.
+//
+// It is not the CLOUD's source, though: `.env` is gitignored and EAS archives
+// from git, so a value that exists only there is absent from every cloud build.
+// The two cases therefore get two different outcomes rather than one verdict.
+function envFileValue(key) {
+  try {
+    for (const raw of readFileSync(join(ROOT, '.env'), 'utf8').split('\n')) {
+      const l = raw.trim();
+      if (!l || l.startsWith('#') || !l.startsWith(`${key}=`)) continue;
+      return l.slice(key.length + 1).trim().replace(/^["']|["']$/g, '');
+    }
+  } catch { /* no .env — that is a legitimate state, not an error */ }
+  return '';
+}
+
+const dsnFromEnv = process.env.EXPO_PUBLIC_SENTRY_DSN ?? '';
+const dsnFromFile = envFileValue('EXPO_PUBLIC_SENTRY_DSN');
+const dsn = dsnFromEnv || dsnFromFile;
+
 if (!dsn.startsWith('https://')) {
   fail('EXPO_PUBLIC_SENTRY_DSN is not set',
        'crash reporting will be OFF in this build',
        'Set it as an EAS secret, or remove the crash-reporting claim from the Privacy Policy and the Data Safety form. The two must agree.');
+} else if (!dsnFromEnv) {
+  warn('EXPO_PUBLIC_SENTRY_DSN comes from .env, which EAS never sees',
+       '.env is gitignored, and EAS builds from the git archive',
+       'Confirm the same value exists on EAS: `npx eas-cli env:list --environment production`. Without it a cloud build ships with crash reporting off.');
 }
 
 // ── Store listing prerequisites that live outside the repo ───────────────────

@@ -24,8 +24,17 @@
 export const COMPANY_NAME = 'Business Empire';
 export const SUPPORT_EMAIL = 'support@businessempire.game';
 export const LEGAL_LAST_UPDATED = 'January 15, 2026';
-/** Placeholder — swap for the studio's actual jurisdiction before shipping. */
-export const GOVERNING_LAW = 'the jurisdiction in which the developer is established';
+/**
+ * The developer is established in France — which is also the identity the Play
+ * Console account is verified under, and those two must not disagree.
+ *
+ * ⚠️ Being EU-established is not just a word in §13. It makes GDPR apply to
+ * this app directly (not merely to EU *players*), and §13's consumer-protection
+ * carve-out is load-bearing rather than boilerplate: French and EU consumer law
+ * gives a consumer the right to sue in their own local court regardless of what
+ * a contract says, so a clause claiming otherwise is void, not merely ignored.
+ */
+export const GOVERNING_LAW = 'France';
 
 export interface LegalSection {
   heading: string;
