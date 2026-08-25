@@ -2161,6 +2161,41 @@ also needed `expo-asset` as a real direct dependency (a native peer cannot be
 transitive). The `expo-asset` *config plugin* it prints afterwards is NOT
 required — it exists for asset embedding, and doctor passes without it.
 
+### ⚠️ `.env` IS INVISIBLE TO A CLOUD BUILD, AND THE GATE THAT SAID SO WAS LYING
+
+Two halves of one problem, pointing opposite ways, both about
+`EXPO_PUBLIC_SENTRY_DSN`:
+
+- **The cloud really did not have it.** `.env` is gitignored and EAS archives
+  from **git**, so a value living only there ships in nothing. The build log
+  said as much — *"No environment variables with visibility Plain text and
+  Sensitive found for the preview environment"* — i.e. two builds went out with
+  crash reporting silently off while the Privacy Policy claimed it was on. The
+  fix is an EAS variable (`eas env:create`, now set for `production` **and**
+  `preview`); a successful build now prints *"loaded from the … environment:
+  EXPO_PUBLIC_SENTRY_DSN"*, which is the line to look for.
+- **`scripts/preflight.mjs` was ALSO wrong, in the other direction.** It read
+  `process.env` only. It is a plain node process — nothing in it loads `.env`,
+  and node does not do so by itself — so it failed the build gate over a value
+  that had been sitting in `.env` all along. **A build gate that cries wolf
+  stops being read**, which costs more than the check was ever worth. It parses
+  `.env` as a fallback now, but a `.env`-only DSN is a **warning**, never a
+  pass: the two sources answer two different questions (does the local bundle
+  have it · does the cloud have it) and must not collapse into one verdict.
+
+`SENTRY_AUTH_TOKEN` is deliberately NOT set — it is a real secret, it only
+enables sourcemap *upload*, and crash reporting works without it (stacks arrive
+minified). Never put it in `.env`.
+
+**⚠️ `GOVERNING_LAW` is `'France'`, and it is not a free choice.** It must match
+the identity the Play Console account is verified under; a ToS naming a
+jurisdiction the developer is not established in is worse than one naming none.
+The knock-on is real rather than cosmetic: EU establishment makes **GDPR apply
+to this app directly**, not merely to its EU players, and §13's
+consumer-protection carve-out is load-bearing — French and EU consumer law lets
+a consumer sue in their own local court whatever the contract says, so a clause
+claiming otherwise is void, not merely ignored.
+
 ---
 
 ## The XP ladder (`data/properties.ts`)
