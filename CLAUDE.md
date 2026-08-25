@@ -2137,6 +2137,30 @@ Verify against `node_modules`, never against the comment:
 default and its KSP map; `@react-native/gradle-plugin/gradle/libs.versions.toml`
 carries RN's.
 
+**⚠️ `^` ON A `0.x` EXPO PACKAGE PINS IT TO THE WRONG SDK, SILENTLY.**
+The second failed build (`5aef202c`) was not the toolchain at all. Every Expo
+dep in `package.json` used `~` except one:
+
+```
+"expo-notifications": "^0.29.14"     ← SDK 52's line
+```
+
+npm reads `^0.29.14` on a **0.x** version as `>=0.29.14 <0.30.0`, so it can
+never reach SDK 54's `~0.32.17` no matter how often you reinstall. That stale
+package dragged its own `expo-constants@17.0.8` in beside the project's
+`18.0.13`, and an undeclared phantom `expo-asset@57.0.10` (SDK **57**) brought a
+third at `57.0.10`. Expo's rule: *"Native builds may only contain one version of
+any given native module."* Three `expo-constants` and two `expo-asset` is an
+unbuildable native graph, and neither `tsc` nor jest can see it — both run on
+the JS half.
+
+**`npx expo-doctor` is the check that finds this**, and it is worth running
+before every release build; `npx expo install --check` catches the version half
+but not the duplication half. `--fix` resolved it to 17/17 passing. `expo-audio`
+also needed `expo-asset` as a real direct dependency (a native peer cannot be
+transitive). The `expo-asset` *config plugin* it prints afterwards is NOT
+required — it exists for asset embedding, and doctor passes without it.
+
 ---
 
 ## The XP ladder (`data/properties.ts`)
