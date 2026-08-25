@@ -69,11 +69,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     package:        'com.businessempire.app',
     versionCode:    BUILD_NUMBER,         // Integer, monotonically increasing — never reuse
 
-    // SDK versions:
-    //   compileSdkVersion 35: highest stable SDK Expo 54 + RN 0.81 officially supports.
-    //   targetSdkVersion  35: Play Store requires ≥34 for new apps (2024 requirement).
-    //                         Android 36 is a developer preview; Expo 54 does not ship
-    //                         tested Gradle configuration for it — upgrade when Expo 55+ does.
+    // SDK versions — ⚠️ THESE MUST MATCH EXPO 54's OWN DEFAULTS (36/36/24).
+    //   compileSdkVersion 36: Expo 54 / RN 0.81 ship tested Gradle config for API 36,
+    //                         and `play-services-ads:25.4.0` (pulled in by
+    //                         react-native-google-mobile-ads 16.5.0) REQUIRES it — AAR
+    //                         metadata checking fails the build outright below 36:
+    //                         "requires libraries and applications that depend on it to
+    //                          compile against version 36 or later of the Android APIs".
+    //                         Pinning 35 here is what errored EAS build a1992f1d.
+    //   targetSdkVersion  36: Play Store requires ≥35 for new apps; 36 satisfies it.
     //   minSdkVersion     24: Android 7.0 (2016). Covers 97%+ of active Android devices
     //                         per Play Console stats. Below 24: no Java 8 default methods;
     //                         above 26 would exclude ~5% of the install base needlessly.
@@ -173,11 +177,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-build-properties',
       {
         android: {
-          compileSdkVersion: 35,
-          targetSdkVersion:  35,
+          compileSdkVersion: 36,
+          targetSdkVersion:  36,
           minSdkVersion:     24,
-          // Gradle 8+ required for AGP 8 (default in Expo 54 builds)
-          kotlinVersion: '1.9.24',
+          // ⚠️ NO `kotlinVersion` PIN. Expo 54's expo-modules-core defaults to
+          //    2.0.21 and RN 0.81's gradle plugin pins 2.1.20; a hand-pinned
+          //    1.9.24 cannot read Kotlin 2.x binary metadata, so every prebuilt
+          //    module fails with "compiled with an incompatible version of
+          //    Kotlin". Same class of mistake as pinning compileSdk above — do
+          //    not re-pin a native toolchain version the framework already ships
+          //    a tested one for.
         },
       },
     ],

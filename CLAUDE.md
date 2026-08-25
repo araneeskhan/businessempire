@@ -2116,6 +2116,27 @@ would have gone into the build archive as a broken submodule reference. It is
 `*.psd`/`*.ai`/`*.sketch` are ignored for a related reason — a 22MB Photoshop
 source no bundler reads was 22MB added to every cloud upload.
 
+**⚠️ NEVER HAND-PIN A NATIVE TOOLCHAIN VERSION EXPO ALREADY SHIPS.**
+The first EAS build (`a1992f1d`) died in Gradle on **two** pins in
+`expo-build-properties`, both written as confident documented decisions and both
+wrong for SDK 54:
+
+| pinned | Expo 54 / RN 0.81 actually ships | why the pin broke the build |
+|---|---|---|
+| `compileSdkVersion: 35` | **36** | `play-services-ads:25.4.0` (via `react-native-google-mobile-ads` 16.5.0) fails AAR metadata checking: *"requires … to compile against version 36 or later"* |
+| `kotlinVersion: '1.9.24'` | `expo-modules-core` defaults **2.0.21**; RN's gradle plugin pins **2.1.20** | Kotlin 1.9 cannot read Kotlin 2.x binary metadata — *"compiled with an incompatible version of Kotlin"* |
+
+The comment beside the SDK pin claimed *"Android 36 is a developer preview;
+Expo 54 does not ship tested Gradle configuration for it"*. That was true of
+Expo **53**. A pin is a claim about someone else's release that silently rots
+the moment they cut a new one, and nothing in the type system or the test suite
+can catch it — only a cloud build can, which is why it survived to the first
+one. `targetSdkVersion` is now 36 as well (Play requires ≥35 for new apps).
+Verify against `node_modules`, never against the comment:
+`expo-modules-core/android/ExpoModulesCorePlugin.gradle` carries the Kotlin
+default and its KSP map; `@react-native/gradle-plugin/gradle/libs.versions.toml`
+carries RN's.
+
 ---
 
 ## The XP ladder (`data/properties.ts`)
