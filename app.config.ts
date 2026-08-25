@@ -27,9 +27,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // ─── Identity ──────────────────────────────────────────────────────────────
   name:         'Business Empire',       // Display name on home screen
   slug:         'BusinessEmpire',        // Expo project slug (must match EAS project)
-  owner:        'aneesurrehman',         // EAS account that owns the project — with a
+  owner:        'araneeskhans-team',     // EAS account that owns the project — with a
                                          // dynamic config this is NOT inferred, and
                                          // `eas init` asks for it every run until set.
+                                         // ⚠️ This is an ORGANISATION, not the login
+                                         // username. `owner` must name whoever owns the
+                                         // project behind extra.eas.projectId, or every
+                                         // command fails with an owner mismatch — being
+                                         // logged in as a member of that org is not
+                                         // enough on its own.
   version:      '1.0.0',                 // Semantic version — bump manually per release
   description:  'Build your empire from street hustler to global tycoon.',
 
@@ -70,13 +76,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     versionCode:    BUILD_NUMBER,         // Integer, monotonically increasing — never reuse
 
     // SDK versions — ⚠️ THESE MUST MATCH EXPO 54's OWN DEFAULTS (36/36/24).
-    //   compileSdkVersion 36: Expo 54 / RN 0.81 ship tested Gradle config for API 36,
-    //                         and `play-services-ads:25.4.0` (pulled in by
-    //                         react-native-google-mobile-ads 16.5.0) REQUIRES it — AAR
-    //                         metadata checking fails the build outright below 36:
-    //                         "requires libraries and applications that depend on it to
-    //                          compile against version 36 or later of the Android APIs".
-    //                         Pinning 35 here is what errored EAS build a1992f1d.
+    //   compileSdkVersion 36: Expo 54 / RN 0.81 ship tested Gradle config for API 36.
+    //                         Pinning 35 here is what errored EAS build a1992f1d: the
+    //                         ads SDK failed AAR metadata checking with "requires
+    //                         libraries and applications that depend on it to compile
+    //                         against version 36 or later of the Android APIs".
+    //                         These lines restate Expo's defaults rather than override
+    //                         them, which is the only safe way to name a toolchain
+    //                         version — see the kotlinVersion note below.
     //   targetSdkVersion  36: Play Store requires ≥35 for new apps; 36 satisfies it.
     //   minSdkVersion     24: Android 7.0 (2016). Covers 97%+ of active Android devices
     //                         per Play Console stats. Below 24: no Java 8 default methods;
@@ -262,7 +269,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // That is not a failure to re-run; the project is linked server-side and
     // this line is the whole of the "setup process" the CLI asks for.
     eas: {
-      projectId: 'e0fcb871-98e5-4dc6-839e-7c67e33e8f9b',
+      projectId: '1078db87-3622-4600-b94b-04a24b347fa3',
     },
   },
 });

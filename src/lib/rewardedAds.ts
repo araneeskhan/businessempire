@@ -38,7 +38,13 @@
  *
  *   1. ✅ AdMob app + ad units exist. Android app id and both unit ids are
  *         already in `app.config.ts` → `extra` (see `adUnitId` below).
- *   2. ✅ react-native-google-mobile-ads 16.5.0 is installed.
+ *   2. ✅ react-native-google-mobile-ads is installed, pinned EXACTLY to 16.0.2.
+ *         ⚠️ That pin is load-bearing and must not be widened to `~` or `^`.
+ *         The library hardcodes its `play-services-ads` version in its OWN
+ *         package.json (no gradle override exists), and from 16.0.3 onward that
+ *         SDK is compiled with a Kotlin newer than the one RN 0.81 pins — which
+ *         fails the build outright, because a Kotlin compiler cannot read
+ *         metadata newer than itself. See CLAUDE.md for the measured table.
  *   3. ✅ The config-plugin entry is in `app.config.ts` → `plugins`. That is
  *         what writes `com.google.android.gms.ads.APPLICATION_ID` into the
  *         native manifest; the SDK crashes at launch without it, and it is a

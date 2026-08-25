@@ -2161,6 +2161,51 @@ also needed `expo-asset` as a real direct dependency (a native peer cannot be
 transitive). The `expo-asset` *config plugin* it prints afterwards is NOT
 required — it exists for asset embedding, and doctor passes without it.
 
+### ⚠️ `react-native-google-mobile-ads` IS PINNED EXACTLY TO 16.0.2
+
+Not `~`, not `^`. The third failed build (`ee9ba508`) died here:
+
+```
+Execution failed for task ':react-native-google-mobile-ads:compileReleaseKotlin'
+e: play-services-ads-25.4.0-api.jar!/META-INF/….kotlin_module
+   Module was compiled with an incompatible version of Kotlin.
+   The binary version of its metadata is 2.3.0, expected version is 2.1.0.
+```
+
+A Kotlin compiler can read metadata **at or below** its own version, never
+above. RN 0.81's gradle plugin pins Kotlin **2.1.20**
+(`@react-native/gradle-plugin/gradle/libs.versions.toml`), and the library
+hardcodes its ads-SDK version in its **own** `package.json`
+(`sdkVersions.android.googleMobileAds`) — there is no `rootProject.ext`
+override for it, unlike `kotlinVersion`. So the only lever is the npm version.
+
+Measured by downloading each AAR from Google's Maven and reading the
+`.kotlin_module` headers, rather than inferred:
+
+| `play-services-ads` | Kotlin metadata | shipped by |
+|---|---|---|
+| 24.0.0 · 24.6.0 | **2.1.0** ✅ | rn-gma ≤ **16.0.2** |
+| 24.9.0 · 25.0.0 | 2.2.0 ❌ | rn-gma 16.0.3 – 16.3.4 |
+| 25.4.0 | 2.3.0 ❌ | rn-gma 16.4.0 – 16.5.0 |
+
+**16.0.2 is the newest version that still works**, which is why the pin is
+exact: `~16.0.2` would admit 16.0.3 and break the build again, and `^16.0.2`
+would go straight back to 16.5.0. Same semver trap as the
+`expo-notifications: ^0.29.14` note above, one patch digit tighter.
+
+**⚠️ Raising Kotlin instead is a dead end, and looks viable right up until it
+isn't.** `expo-build-properties` exposes `kotlinVersion` but **not**
+`kspVersion`, and `expo-modules-core`'s KSP map
+(`ExpoModulesCorePlugin.gradle`) stops at `2.0.21` — an unrecognised Kotlin
+version silently falls through to `2.0.21-1.0.28`, i.e. a KSP built for a
+different compiler. Reaching metadata 2.3.0 would need Kotlin 2.3 against an
+RN toolchain built on 2.1, so the toolchain is the wrong thing to move. Move
+the dependency.
+
+The wrapper's JS surface is unchanged between 16.0.2 and 16.5.0 for what this
+app uses (`RewardedAd`, `RewardedInterstitialAd`, `TestIds`, the event enums),
+and its config plugin still takes `androidAppId` identically.
+
 ### ⚠️ `.env` IS INVISIBLE TO A CLOUD BUILD, AND THE GATE THAT SAID SO WAS LYING
 
 Two halves of one problem, pointing opposite ways, both about
