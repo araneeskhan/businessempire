@@ -8,9 +8,13 @@ import {
 } from '../store/gameStore';
 import { useAuthStore } from '../store/authStore';
 import { fetchLeaderboard, fetchMyRank, type LeaderboardRow } from '../hooks/useCloudSync';
-import { ALL_GOALS, getActiveGoals, getGoalProgress, getSystemGoals, type GoalDef } from '../data/goals';
+import {
+  ALL_GOALS, formatGoalAmount, getActiveGoals, getClaimableGoals, getGoalProgress,
+  getSystemGoals, type GoalDef,
+} from '../data/goals';
 import type { ChallengeType } from '../data/challenges';
 import { goalProgressState } from '../store/goalSelector';
+import { useFocusSection } from '../lib/navFocus';
 import { useScreenNow } from '../context/ClockContext';
 import { LedgerTab } from '../components/LedgerTab';
 import { useRegisterCoachmark } from '../context/CoachmarkContext';
@@ -30,6 +34,9 @@ const ACCENT: MaterialName = 'teal';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 type Tab = 'goals' | 'challenges' | 'stats' | 'ledger' | 'rivals' | 'achievements';
+
+/** Which `NotifFocus` values name a tab on THIS screen. See useFocusSection. */
+const PORTFOLIO_FOCUS = new Set<string>(['goals', 'challenges', 'stats', 'ledger', 'rivals']);
 
 const DIFF_MATERIAL: Record<string, MaterialName> = {
   easy: 'blue',
@@ -155,11 +162,9 @@ function usePortfolioBadges(): Partial<Record<Tab, number>> {
   // One shared builder — see store/goalSelector.ts for why.
   const progState = goalProgressState(useGameStore.getState());
 
-  let goalsBadge = 0;
-  for (const goal of ALL_GOALS) {
-    if (claimedGoalIds.includes(goal.id)) continue;
-    if (getGoalProgress(goal, progState) >= goal.targetValue) goalsBadge++;
-  }
+  // ⚠️ The badge is the LENGTH OF THE LIST THE TAB DRAWS, never a second count.
+  // See getClaimableGoals().
+  const goalsBadge = getClaimableGoals(claimedGoalIds, progState).length;
 
   let challengesBadge = 0;
   for (let i = 0; i < dailyChallenges.length; i++) {
@@ -352,6 +357,12 @@ export default function PortfolioScreen() {
   const [active, setActive] = useState<Tab>('goals');
   const badges = usePortfolioBadges();
 
+  // "2 goals ready to claim" from the bell lands on Goals, not on whichever
+  // tab was last open. Guarded rather than cast — `NotifFocus` spans every tab.
+  useFocusSection('Portfolio', f => {
+    if (PORTFOLIO_FOCUS.has(f)) setActive(f as Tab);
+  });
+
   // New-player tour step 6 — spotlights this whole sub-tab row.
   const tabsRef = useRef<View>(null);
   useRegisterCoachmark('portfolio-highlight', tabsRef);
@@ -402,16 +413,91 @@ export default function PortfolioScreen() {
 // ────────────────────────────────────────────────────────────────────────────
 // GOALS TAB
 // ────────────────────────────────────────────────────────────────────────────
+/** One goal card. Shared by the ready-to-claim list and the rotation. */
+function GoalCard({ goal, progState }: { goal: GoalDef; progState: ReturnType<typeof goalProgressState> }) {
+  const claimGoal = useGameStore(st => st.claimGoal);
+  const toast = useToast();
+
+  const cur  = getGoalProgress(goal, progState);
+  // Clamped both ends — stockProfit can go negative on a realized loss,
+  // and an unclamped negative pct fed into Bar3D was an unhandled edge case.
+  const pct  = Math.max(0, Math.min(cur / goal.targetValue, 1));
+  const done = pct >= 1;
+  const goalMat: MaterialName = done ? 'green' : DIFF_MATERIAL[goal.difficulty] ?? 'slate';
+
+  return (
+    <Panel padding={12}>
+      <View style={s.itemHead}>
+        <Slot3D
+          size={44}
+          material={goalMat}
+          icon={<Icon3D name={GOAL_GLYPH[goal.targetType]} size={22} material={glyphOn(goalMat)} />}
+        />
+        <View style={s.shrink}>
+          <View style={s.rowBetween}>
+            <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{goal.title}</Value>
+            <Chip label={goal.difficulty} ink={DIFF_INK[goal.difficulty] ?? 'soft'} />
+          </View>
+          <Caption size={12} numberOfLines={2}>{goal.description}</Caption>
+        </View>
+      </View>
+
+      <Bar3D
+        value={pct}
+        material={done ? 'green' : ACCENT}
+        height={20}
+        label={`${formatGoalAmount(goal, Math.min(cur, goal.targetValue))} / ${formatGoalAmount(goal, goal.targetValue)}`}
+        style={s.bar}
+      />
+
+      <View style={s.rewardRow}>
+        <ValueSm size={13} ink="money">{fmt(goal.rewardCash)}</ValueSm>
+        <ValueSm size={13} ink="soft">+{goal.rewardXP} XP</ValueSm>
+        <View style={s.spacer} />
+        <ValueSm size={13} ink={done ? 'good' : 'muted'}>
+          {done ? 'Complete' : `${(pct * 100).toFixed(0)}%`}
+        </ValueSm>
+      </View>
+
+      {done && (
+        <View style={s.claimWrap}>
+          <ClaimButton onPress={() => {
+            claimGoal(goal.id);
+            toast.show({
+              variant: 'success',
+              title: `${goal.title} claimed`,
+              subtitle: `+${fmt(goal.rewardCash)} · +${goal.rewardXP} XP`,
+            });
+          }} />
+        </View>
+      )}
+    </Panel>
+  );
+}
+
 function GoalsTab() {
   const claimed          = useGameStore(st => st.claimedGoalIds);
   const ownedProperties  = useGameStore(st => st.ownedProperties);
-  const claimGoal        = useGameStore(st => st.claimGoal);
   const activeSynergies  = useGameStore(st => st.activeSynergies);
   const now              = useScreenNow();
-  const toast = useToast();
 
   const progState = goalProgressState(useGameStore.getState());
-  const activeGoals = getActiveGoals(claimed);
+
+  /*
+    ⚠️ THE BADGE AND THIS LIST ARE THE SAME ARRAY.
+
+    Reported: "there were 3 goals i claimed them but the top bar still has 3".
+    The badge counted every finished-and-unclaimed goal across all 56, while
+    this tab drew only the three `getActiveGoals` features — and `pickRotating`
+    chooses those by category rotation without ever looking at progress. So the
+    goals the badge was counting were, in general, not the goals on screen: the
+    player claimed three and the badge went on pointing at three others they
+    could not see. Every claimable goal is now drawn, at the top, and the
+    rotation below excludes them so nothing appears twice.
+  */
+  const claimable = getClaimableGoals(claimed, progState);
+  const claimableIds = new Set(claimable.map(g => g.id));
+  const activeGoals = getActiveGoals(claimed).filter(g => !claimableIds.has(g.id));
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
@@ -422,13 +508,22 @@ function GoalsTab() {
         <Cell icon="trophy"  value={String(ALL_GOALS.length)}   label="Total"     ink="money" />
       </View>
 
+      {claimable.length > 0 && (
+        <>
+          <T3D variant="heading" size={15}>
+            Ready to claim · {claimable.length}
+          </T3D>
+          {claimable.map(goal => <GoalCard key={goal.id} goal={goal} progState={progState} />)}
+        </>
+      )}
+
       {/* One live objective per SYSTEM. The three featured goals above rotate by
           difficulty and, on a fresh save, break ties by declaration order — so
           without this, Transport / Army / Crime / Banking goals stay invisible
           no matter how many exist. See getSystemGoals(). */}
       <SystemGoalStrip claimed={claimed} progState={progState} />
 
-      {activeGoals.length === 0 ? (
+      {activeGoals.length === 0 && claimable.length === 0 ? (
         <Panel padding={22}>
           <View style={s.emptyBox}>
             <Slot3D size={64} material="gold" icon={<Icons.trophy size={30} color="#FFFFFF" />} />
@@ -437,63 +532,7 @@ function GoalsTab() {
           </View>
         </Panel>
       ) : (
-        activeGoals.map(goal => {
-          const cur  = getGoalProgress(goal, progState);
-          // Clamped both ends — stockProfit can go negative on a realized loss,
-          // and an unclamped negative pct fed into Bar3D was an unhandled edge case.
-          const pct  = Math.max(0, Math.min(cur / goal.targetValue, 1));
-          const done = pct >= 1;
-          const goalMat: MaterialName = done ? 'green' : DIFF_MATERIAL[goal.difficulty] ?? 'slate';
-
-          return (
-            <Panel key={goal.id} padding={12}>
-              <View style={s.itemHead}>
-                <Slot3D
-                  size={44}
-                  material={goalMat}
-                  icon={<Icon3D name={GOAL_GLYPH[goal.targetType]} size={22} material={glyphOn(goalMat)} />}
-                />
-                <View style={s.shrink}>
-                  <View style={s.rowBetween}>
-                    <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{goal.title}</Value>
-                    <Chip label={goal.difficulty} ink={DIFF_INK[goal.difficulty] ?? 'soft'} />
-                  </View>
-                  <Caption size={12} numberOfLines={2}>{goal.description}</Caption>
-                </View>
-              </View>
-
-              <Bar3D
-                value={pct}
-                material={done ? 'green' : ACCENT}
-                height={20}
-                label={`${fmt(cur)} / ${fmt(goal.targetValue)}`}
-                style={s.bar}
-              />
-
-              <View style={s.rewardRow}>
-                <ValueSm size={13} ink="money">{fmt(goal.rewardCash)}</ValueSm>
-                <ValueSm size={13} ink="soft">+{goal.rewardXP} XP</ValueSm>
-                <View style={s.spacer} />
-                <ValueSm size={13} ink={done ? 'good' : 'muted'}>
-                  {done ? 'Complete' : `${(pct * 100).toFixed(0)}%`}
-                </ValueSm>
-              </View>
-
-              {done && (
-                <View style={s.claimWrap}>
-                  <ClaimButton onPress={() => {
-                    claimGoal(goal.id);
-                    toast.show({
-                      variant: 'success',
-                      title: `${goal.title} claimed`,
-                      subtitle: `+${fmt(goal.rewardCash)} · +${goal.rewardXP} XP`,
-                    });
-                  }} />
-                </View>
-              )}
-            </Panel>
-          );
-        })
+        activeGoals.map(goal => <GoalCard key={goal.id} goal={goal} progState={progState} />)
       )}
 
       <T3D variant="heading" size={15} style={s.sectionGap}>Synergies</T3D>

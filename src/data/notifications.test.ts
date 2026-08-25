@@ -1,6 +1,6 @@
 import {
   buildNotifications, visibleNotifications, pruneSnoozes, snoozeUntil,
-  severityCounts, actionableCount, SEVERITY_RANK, SNOOZE_MS,
+  severityCounts, actionableCount, SEVERITY_RANK, SNOOZE_MS, FOCUS_LABEL,
   type NotifSnapshot, type NotifDef, type SnoozeMap,
 } from './notifications';
 
@@ -280,6 +280,30 @@ describe('every notification is actionable', () => {
   it('names a destination tab for every single row', () => {
     for (const n of everything) {
       expect(n.tab).toBeTruthy();
+    }
+  });
+
+  /**
+   * The row prints its destination ("Tap to open · Legal › Vault"), so a focus
+   * with no label would render `undefined` at the player.
+   */
+  it('gives every focus a printable label', () => {
+    for (const n of everything) {
+      if (!n.focus) continue;
+      expect(FOCUS_LABEL[n.focus]).toBeTruthy();
+    }
+  });
+
+  /**
+   * ⚠️ A row that lands on a tab hub and makes the player hunt for the panel is
+   * the defect `navFocus.ts` exists to close. Dashboard is the one tab with no
+   * inner sections to choose between, so it is the only exemption — and rows
+   * that open a MODAL instead of navigating (`intent`) all live there anyway.
+   */
+  it('names an inner section for every row outside the Dashboard', () => {
+    for (const n of everything) {
+      if (n.tab === 'Dashboard') continue;
+      expect(n.focus).toBeTruthy();
     }
   });
 

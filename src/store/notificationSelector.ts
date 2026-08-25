@@ -13,7 +13,7 @@
  */
 import type { GameState } from './types';
 import { buildNotifications, type NotifDef, type NotifSnapshot } from '../data/notifications';
-import { ALL_GOALS, getGoalProgress } from '../data/goals';
+import { getClaimableGoals } from '../data/goals';
 import { goalProgressState } from './goalSelector';
 import { VENTURE_CATALOG } from '../data/ventures';
 import { STOCK_CATALOG } from '../data/stocks';
@@ -61,9 +61,9 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
   if (bigMover && Math.abs(bigMover.pct) < STOCK_MOVE_THRESHOLD_PCT) bigMover = null;
 
   const progress = goalProgressState(s);
-  const claimableGoalCount = ALL_GOALS.reduce((n, g) => (
-    !s.claimedGoalIds.includes(g.id) && getGoalProgress(g, progress) >= g.targetValue ? n + 1 : n
-  ), 0);
+  // The bell, the tab badge and the Goals list all count the same array —
+  // a notification promising N claims has to land on N claim buttons.
+  const claimableGoalCount = getClaimableGoals(s.claimedGoalIds, progress).length;
 
   const completedVentureCount = s.activeVentures.filter(v => {
     const def = VENTURE_CATALOG.find(x => x.id === v.ventureId);

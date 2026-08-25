@@ -8,6 +8,7 @@ import {
   useGameStore, ADVISOR_CATALOG, RESEARCH_CATALOG, ECONOMIC_PHASES,
   PRESTIGE_UPGRADES, GLOBAL_UPGRADES,
 } from '../store/gameStore';
+import { useFocusSection } from '../lib/navFocus';
 import { AdRescueButton } from '../components/AdRescueButton';
 import { RESEARCH_RUSH_MS } from '../data/adBoosts';
 import { ResearchDef, type EconomicPhase } from '../data/research';
@@ -23,6 +24,9 @@ import { Icons, type IconName } from '../theme/icons';
 import { fmt, fmtMult } from '../theme/tokens';
 
 type Tab = 'command' | 'economy' | 'advisors' | 'research' | 'upgrades' | 'legacy';
+
+/** Which `NotifFocus` values name a tab on THIS screen. See useFocusSection. */
+const HQ_FOCUS = new Set<string>(['command', 'economy', 'advisors', 'research', 'upgrades', 'legacy']);
 
 /** Boost durations by research tier (ms) — must match researchSlice.ts's BOOST_MS. */
 const BOOST_DURATION_MS: Record<number, number> = {
@@ -1269,6 +1273,11 @@ function LegacyTab() {
 // ── Main Screen ───────────────────────────────────────────────────────────────
 export default function HQScreen() {
   const [activeTab, setActiveTab] = useState<Tab>('economy');
+
+  // "Research complete" lands on R&D. Guarded — see lib/navFocus.ts.
+  useFocusSection('HQ', f => {
+    if (HQ_FOCUS.has(f)) setActiveTab(f as Tab);
+  });
 
   const activeResearch = useGameStore(st => st.activeResearch);
   const now = useScreenNow();

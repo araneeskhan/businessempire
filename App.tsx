@@ -27,7 +27,7 @@ import { ClockProvider }           from './src/context/ClockContext';
 import { CoachmarkProvider }       from './src/context/CoachmarkContext';
 import { CoachmarkOverlay }        from './src/components/ui/CoachmarkOverlay';
 import { ToastProvider }           from './src/components/ui/Toast';
-import { LoadingScreen }            from './src/components/LoadingScreen';
+import { LoadingScreen, type LaunchGates } from './src/components/LoadingScreen';
 import { AchievementToast }      from './src/components/AchievementToast';
 import { OfflineEarningsModal }  from './src/components/OfflineEarningsModal';
 import { DailyBonusModal }       from './src/components/DailyBonusModal';
@@ -109,6 +109,14 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 // background colour, so the seam is invisible either way, but a hard cut into
 // the first painted frame of the game is not.
 SplashScreen.setOptions?.({ duration: 320, fade: true });
+
+/**
+ * How long <LoadingScreen/> is guaranteed to be on screen, in ms.
+ *
+ * ~3s of launch in total once the native splash's own fade is counted. See the
+ * `floorElapsed` note below for why this is a floor and not a delay.
+ */
+const MIN_LAUNCH_MS = 2400;
 
 const ONBOARDING_KEY = 'onboarding_done';
 const CLOUD_PROMPT_KEY = 'cloud_prompt_shown';
@@ -327,11 +335,49 @@ function App() {
   // Show AuthScreen when in password-reset mode even if already "authed" —
   // the user needs to set a new password before entering the game.
   const isAuthed = (!!session || isGuest) && !passwordResetMode;
-  const appReady = onboardingDone !== null && !loading && fontsLoaded;
 
+  /** What the launch is genuinely waiting on — printed by <LoadingScreen/>. */
+  const gates: LaunchGates = {
+    fonts:   fontsLoaded,
+    session: !loading,
+    save:    onboardingDone !== null,
+  };
+  const gatesOpen = gates.fonts && gates.session && gates.save;
+
+  /**
+   * ⚠️ A FLOOR ON HOW BRIEFLY THE LOADING SCREEN MAY APPEAR.
+   *
+   * On a warm start the three gates above answer in a few hundred milliseconds,
+   * so the launch was: splash → a 200ms flicker of key art → the Dashboard. A
+   * frame that appears and vanishes inside a blink reads as a GLITCH, not as a
+   * loading screen, and it is the only place the game's own art is ever shown.
+   *
+   * The floor is a MINIMUM, never a delay added to a slow start: once the gates
+   * take longer than `MIN_LAUNCH_MS` it costs nothing at all, because the timer
+   * has already elapsed while the real work was running. It is why the screen
+   * animates a real progress bar rather than a scripted one — the bar is
+   * finished well before the floor is on a fast device, and a bar that reached
+   * the end and then sat there for two seconds would be a lie in the other
+   * direction. The caption carries the remaining beat instead.
+   */
+  const [floorElapsed, setFloorElapsed] = useState(false);
   useEffect(() => {
-    if (appReady) SplashScreen.hideAsync().catch(() => {});
-  }, [appReady]);
+    const t = setTimeout(() => setFloorElapsed(true), MIN_LAUNCH_MS);
+    return () => clearTimeout(t);
+  }, []);
+
+  const appReady = gatesOpen && floorElapsed;
+
+  /**
+   * ⚠️ The splash is dropped on the GATES, not on `appReady`.
+   *
+   * Waiting for the floor here would just hold the native splash for the same
+   * two seconds and the loading screen would never be seen at all — which is
+   * the defect the floor exists to fix, moved one layer down.
+   */
+  useEffect(() => {
+    if (gatesOpen) SplashScreen.hideAsync().catch(() => {});
+  }, [gatesOpen]);
 
   /**
    * ⚠️ A held splash with no floor is a black screen with no exit.
@@ -362,7 +408,7 @@ function App() {
       <StatusBar style={statusStyle} backgroundColor="transparent" translucent />
       <View style={styles.root}>
         {!appReady ? (
-          <LoadingScreen />
+          <LoadingScreen gates={gates} />
         ) : !onboardingDone ? (
           <OnboardingScreen onDone={handleOnboardingDone} />
         ) : !isAuthed ? (

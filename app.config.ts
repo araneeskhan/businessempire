@@ -26,7 +26,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 
   // ─── Identity ──────────────────────────────────────────────────────────────
   name:         'Business Empire',       // Display name on home screen
-  slug:         'BusinessEmpire',        // Expo project slug (must match EAS project)
+  slug:         'aneesurrehman',         // ⚠️ MUST EQUAL THE SLUG ON THE SERVER, and the
+                                         // server's is what `eas init` minted from the
+                                         // account name — not something this file gets to
+                                         // choose. A mismatch is a hard stop on EVERY eas
+                                         // command ("Slug for project identified by
+                                         // extra.eas.projectId (X) does not match the slug
+                                         // field (Y)"), including `project:info` and every
+                                         // build. It is an EAS-side identifier only: it
+                                         // appears in the dashboard URL and nowhere in the
+                                         // APK, so aligning it here costs nothing. To use a
+                                         // nicer one, rename the project on expo.dev FIRST
+                                         // and change this line to match it afterwards.
   owner:        'araneeskhans-team',     // EAS account that owns the project — with a
                                          // dynamic config this is NOT inferred, and
                                          // `eas init` asks for it every run until set.
@@ -263,7 +274,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       androidRewarded: 'ca-app-pub-3573537168206869/1412061653',
       androidRewardedInterstitial: 'ca-app-pub-3573537168206869/9427795819',
     },
-    // eas.projectId links this checkout to @aneesurrehman/BusinessEmpire.
+    // eas.projectId links this checkout to @araneeskhans-team/aneesurrehman.
     // ⚠️ `eas init` CANNOT write it here — it only patches a static app.json,
     // so against a dynamic app.config.ts it prints the UUID and exits non-zero.
     // That is not a failure to re-run; the project is linked server-side and

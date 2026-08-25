@@ -3,6 +3,7 @@ import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useScreenNow } from '../context/ClockContext';
 import { useGameStore } from '../store/gameStore';
+import { useFocusSection } from '../lib/navFocus';
 import { AdRescueButton } from '../components/AdRescueButton';
 import {
   FRONT_CATALOG,
@@ -95,6 +96,9 @@ function TrustRing({ trust, auditActive }: { trust: number; auditActive: boolean
 
 // ─── Sub-tabs ─────────────────────────────────────────────────────────────────
 type LegalTab = 'overview' | 'fronts' | 'vault' | 'alerts';
+
+/** Which `NotifFocus` values name a tab on THIS screen. See useFocusSection. */
+const LEGAL_FOCUS = new Set<string>(['overview', 'vault', 'alerts']);
 
 // ─── Overview Tab ─────────────────────────────────────────────────────────────
 function OverviewTab() {
@@ -980,6 +984,12 @@ function AlertsTab() {
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function LegalScreen() {
   const [tab, setTab] = useState<LegalTab>('overview');
+
+  // The garnishment warning lands on Overview, an unread alert on Alerts, the
+  // audit on Vault — the three things that notification could have meant.
+  useFocusSection('Legal', f => {
+    if (LEGAL_FOCUS.has(f)) setTab(f as LegalTab);
+  });
   const govTrust = useGameStore(st => st.govTrust);
   const auditActive = useGameStore(st => st.auditActive);
   const alertCount = useGameStore(st => st.legalNotifications.filter(n => !n.read).length);

@@ -1,5 +1,6 @@
 import {
-  ALL_GOALS, GOAL_SYSTEMS, getGoalProgress, getSystemGoals,
+  ALL_GOALS, GOAL_SYSTEMS, formatGoalAmount, getActiveGoals, getClaimableGoals,
+  getGoalProgress, getSystemGoals, isMoneyGoal,
   type GoalDef, type GoalProgressState,
 } from './goals';
 
@@ -145,5 +146,77 @@ describe('getGoalProgress', () => {
     for (const g of ALL_GOALS) {
       expect(Number.isFinite(getGoalProgress(g, full))).toBe(true);
     }
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CLAIMABLE — the badge and the list
+// ─────────────────────────────────────────────────────────────────────────────
+describe('getClaimableGoals', () => {
+  /**
+   * ⚠️ THE DEFECT THIS EXISTS FOR.
+   *
+   * Reported from a live save: "there were 3 goals i claimed them but the top
+   * bar still has 3". The badge counted finished-and-unclaimed goals across all
+   * of ALL_GOALS; the tab drew only the three `getActiveGoals` features, chosen
+   * by CATEGORY ROTATION with no reference to progress. So the badge routinely
+   * pointed at goals that were nowhere on the screen it sent you to.
+   *
+   * This asserts the gap directly: with a big save and nothing claimed, the
+   * claimable set is strictly larger than what the rotation would show.
+   */
+  const rich: GoalProgressState = {
+    totalEarned: 1e11, netWorth: 1e11, incomePerSecond: 1e8,
+    propertyCount: 200, subCount: 40, upgradeCount: 500,
+    stockProfit: 1e7, stockValue: 1e8, contractsCompleted: 100,
+    fleetCount: 200, routeCount: 10, troopCount: 10_000, battlesWon: 100,
+    crimeEarnings: 1e8, infamy: 100, territoryCount: 10,
+    vaultBalance: 1e9, researchCount: 20, prestigeCount: 10,
+  };
+
+  it('returns every finished, unclaimed goal — not just the featured three', () => {
+    const claimable = getClaimableGoals([], rich);
+    expect(claimable.length).toBe(ALL_GOALS.length);
+    expect(claimable.length).toBeGreaterThan(getActiveGoals([]).length);
+  });
+
+  it('drops a goal the moment it is claimed', () => {
+    const before = getClaimableGoals([], rich);
+    const after  = getClaimableGoals([before[0].id], rich);
+    expect(after.length).toBe(before.length - 1);
+    expect(after.some(g => g.id === before[0].id)).toBe(false);
+  });
+
+  it('is empty on a fresh save', () => {
+    expect(getClaimableGoals([], {})).toEqual([]);
+  });
+
+  /** Biggest payout first, so the top of the list is the one worth reading. */
+  it('sorts by reward, descending', () => {
+    const rewards = getClaimableGoals([], rich).map(g => g.rewardCash);
+    expect([...rewards].sort((a, b) => b - a)).toEqual(rewards);
+  });
+});
+
+describe('formatGoalAmount', () => {
+  /** Exhaustive by construction — a new targetType makes isMoneyGoal a
+   *  compile error, and this proves the two halves stay disjoint. */
+  it('classifies every target type as money or count', () => {
+    for (const t of ALL_TARGET_TYPES) {
+      expect(typeof isMoneyGoal(t)).toBe('boolean');
+    }
+  });
+
+  /** ⚠️ "Own 5 sub-businesses" rendered as `$0.00 / $5`. */
+  it('never prints a currency symbol on a count', () => {
+    for (const t of ALL_TARGET_TYPES) {
+      if (isMoneyGoal(t)) continue;
+      expect(formatGoalAmount({ targetType: t }, 5)).toBe('5');
+    }
+  });
+
+  it('prints money as money and income per second with its unit', () => {
+    expect(formatGoalAmount({ targetType: 'netWorth' }, 1_000_000)).toBe('$1.00M');
+    expect(formatGoalAmount({ targetType: 'ips' }, 100)).toBe('$100.00/s');
   });
 });

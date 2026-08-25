@@ -13,6 +13,8 @@
  * target did not already say — while the metric is what tells you which screen to go
  * and play.
  */
+import { formatMoney } from '../utils/formatMoney';
+
 export interface GoalDef {
   id: string;
   title: string;
@@ -197,6 +199,66 @@ function pickRotating(candidates: GoalDef[], claimedGoalIds: string[]): GoalDef 
   return candidates.reduce((best, g) =>
     claimedCountFor(g.targetType) < claimedCountFor(best.targetType) ? g : best
   );
+}
+
+/**
+ * Every goal that is finished and not yet collected — the SINGLE definition.
+ *
+ * ⚠️ THE BADGE AND THE LIST MUST COME FROM THIS ONE FUNCTION.
+ *
+ * They did not. The Portfolio badge and the bottom-tab badge each ran their own
+ * loop over all 56 goals, while the tab itself rendered only the three that
+ * `getActiveGoals` features — and `pickRotating` chooses those by CATEGORY
+ * ROTATION without ever consulting progress. So a finished goal could be
+ * counted by both badges and drawn by neither, which is what a player sees as
+ * "I claimed 3 goals and the badge still says 3": the badge was never about the
+ * goals on screen. Reported from a live save showing exactly that.
+ *
+ * Sorted by reward, so the biggest claim is the one at the top of the list.
+ */
+export function getClaimableGoals(
+  claimedGoalIds: string[],
+  progress: GoalProgressState,
+): GoalDef[] {
+  return ALL_GOALS
+    .filter(g => !claimedGoalIds.includes(g.id) && getGoalProgress(g, progress) >= g.targetValue)
+    .sort((a, b) => b.rewardCash - a.rewardCash);
+}
+
+/**
+ * Is this metric MONEY?
+ *
+ * The progress bars formatted every target with the currency formatter, so
+ * "Own 5 sub-businesses" read `$0.00 / $5` — a dollar sign on a count of shops.
+ * Exhaustive over `targetType` so a new metric has to declare which it is.
+ */
+export function isMoneyGoal(t: GoalDef['targetType']): boolean {
+  switch (t) {
+    case 'totalEarned': case 'netWorth': case 'ips':
+    case 'stockProfit': case 'stockValue':
+    case 'crimeEarnings': case 'vaultBalance':
+      return true;
+    case 'propertyCount': case 'subCount': case 'upgradeCount':
+    case 'contractsCompleted': case 'fleetCount': case 'routeCount':
+    case 'troopCount': case 'battlesWon': case 'infamy':
+    case 'territoryCount': case 'researchCount': case 'prestigeCount':
+      return false;
+  }
+}
+
+/**
+ * One side of a progress label: `$1.20M`, `+$450.00/s`, or a plain `12`.
+ *
+ * ⚠️ A COUNT IS NOT MONEY. Both surfaces that draw a goal bar formatted every
+ * target as currency — Portfolio through `fmt`, so "Own 5 sub-businesses" read
+ * `$0.00 / $5`, and the Dashboard through `fmt(…, { noPrefix: true })`, which
+ * drops the dollar sign but still prints `5.00 / 100.00` properties. Counts are
+ * small integers and should read as small integers.
+ */
+export function formatGoalAmount(goal: Pick<GoalDef, 'targetType'>, v: number): string {
+  if (goal.targetType === 'ips') return `${formatMoney(v)}/s`;
+  if (isMoneyGoal(goal.targetType)) return formatMoney(v);
+  return Math.round(v).toLocaleString('en-US');
 }
 
 export function getActiveGoals(claimedGoalIds: string[]): GoalDef[] {

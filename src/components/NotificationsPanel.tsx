@@ -19,8 +19,8 @@ import { useGameStore } from '../store/gameStore';
 import { selectNotifications } from '../store/notificationSelector';
 import {
   visibleNotifications, pruneSnoozes, snoozeUntil, severityCounts, actionableCount,
-  SEVERITY_LABEL, SNOOZE_MS,
-  type NotifDef, type NotifSeverity, type NotifTab,
+  SEVERITY_LABEL, SNOOZE_MS, FOCUS_LABEL,
+  type NotifDef, type NotifSeverity, type NotifTab, type NotifFocus,
 } from '../data/notifications';
 import { useScreenNow } from '../context/ClockContext';
 import { haptics } from '../theme/haptics';
@@ -86,8 +86,11 @@ export function useNotifBadge(): number {
 export interface NotificationsPanelProps {
   visible: boolean;
   onClose: () => void;
-  /** Navigate to a tab. The panel closes itself first. */
-  onGoTab: (tab: NotifTab) => void;
+  /**
+   * Navigate to a tab, and to a section INSIDE it when the row names one.
+   * The panel closes itself first.
+   */
+  onGoTab: (tab: NotifTab, focus?: NotifFocus) => void;
   /** Opens the CEO decision modal, which the Dashboard owns. */
   onOpenCeoEvent: () => void;
 }
@@ -125,13 +128,29 @@ export function NotificationsPanel({
     if (Object.keys(pruned).length !== Object.keys(s.notifSnoozes).length) setNotifSnoozes(pruned);
   }, [visible, setNotifSnoozes]);
 
+  /**
+   * ⚠️ ACTING ON A ROW SNOOZES IT — it does not delete it.
+   *
+   * Tapping a row and coming back to find it still sitting there reads as the
+   * tap having done nothing, so the row has to leave the list. But it leaves it
+   * the ONLY way this module allows: through `snoozeUntil`, on the same clock
+   * "Later" uses. A permanent dismissal on tap would be exactly the defect this
+   * file's header documents — a tax bill silenced forever by one curious tap
+   * while the penalty keeps accruing.
+   *
+   * So the row disappears now and returns on its own if the player looked and
+   * did not fix it. `pruneSnoozes` drops the entry the moment the condition
+   * stops firing, which is what makes the common case — tap, act, done — leave
+   * nothing behind at all.
+   */
   const act = useCallback((n: NotifDef) => {
     haptics.tap();
+    snoozeNotification(n.id, snoozeUntil(n.severity, Date.now()));
     if (n.intent === 'claimDaily') { claimDailyBonus(); onClose(); return; }
     if (n.intent === 'openCeoEvent') { onClose(); onOpenCeoEvent(); return; }
     onClose();
-    onGoTab(n.tab);
-  }, [claimDailyBonus, onClose, onGoTab, onOpenCeoEvent]);
+    onGoTab(n.tab, n.focus);
+  }, [claimDailyBonus, onClose, onGoTab, onOpenCeoEvent, snoozeNotification]);
 
   const snooze = useCallback((n: NotifDef) => {
     haptics.tap();
@@ -271,6 +290,14 @@ export function NotificationsPanel({
   );
 }
 
+/** "Tap to open · Legal › Vault" — verb, screen, panel. */
+function destLabel(row: NotifDef): string {
+  if (row.intent === 'claimDaily') return 'Tap to claim';
+  if (row.intent === 'openCeoEvent') return 'Tap to decide';
+  const where = row.focus ? `${row.tab} › ${FOCUS_LABEL[row.focus]}` : row.tab;
+  return `Tap to open · ${where}`;
+}
+
 function NotifRow({ row, first, onAct, onSnooze }: {
   row: NotifDef;
   first: boolean;
@@ -302,7 +329,19 @@ function NotifRow({ row, first, onAct, onSnooze }: {
         <View style={s.rowBody}>
           <BodyBold size={13} numberOfLines={1}>{row.title}</BodyBold>
           <Caption size={11} numberOfLines={2}>{row.body}</Caption>
-          <Caption size={9} ink="muted" numberOfLines={1}>Go to {row.tab}</Caption>
+          {/*
+            "Go to Legal" named a screen and said nothing about the row being
+            pressable — the whole surface is a target, and the only control that
+            LOOKED like one was the button that dismisses it. This says the verb
+            first and then the destination, down to the panel: the row is now the
+            one place the player can read what the tap will actually do.
+          */}
+          <View style={s.destRow}>
+            <Icon3D name="arrowRight" size={9} material={mat} flat />
+            <Caption size={9} ink="muted" numberOfLines={1} containerStyle={s.shrink}>
+              {destLabel(row)}
+            </Caption>
+          </View>
         </View>
         <Pressable
           hitSlop={10}
@@ -330,6 +369,8 @@ function NotifRow({ row, first, onAct, onSnooze }: {
 
 const s = StyleSheet.create({
   flex1: { flex: 1 },
+  shrink: { flexShrink: 1 },
+  destRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
   footer: { flexDirection: 'row', gap: 8 },
   totals: { flexDirection: 'row', gap: 8, marginTop: 12 },
   cell: { alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 8 },

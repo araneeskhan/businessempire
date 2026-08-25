@@ -627,6 +627,32 @@ throughput, and catching it is the entire point of the Command board — so idle
 rows are BLUE, never grey (grey reads as "disabled", the same trap the
 action-button rule documents).
 
+### ⚠️ THE GOALS BADGE AND THE GOALS LIST WERE TWO DIFFERENT SETS
+
+Reported from a live save: *"there were 3 goals i claimed them but the top bar
+still has 3"*. Three surfaces each ran their OWN loop counting finished,
+unclaimed goals across all 56 — `usePortfolioBadges`, `computeBadges` in
+`useTabBadges.ts`, and `notificationSelector`'s `claimableGoalCount` — while
+`GoalsTab` drew only the three `getActiveGoals` features. And `pickRotating`
+picks those by CATEGORY ROTATION **without ever consulting progress**. So the
+goals the badge counted were, in general, not the goals on the screen it sent
+you to: the player claimed three and the badge went on pointing at three others
+they could not see.
+
+`getClaimableGoals(claimedGoalIds, progress)` is now the single definition, and
+**the badge is the length of the list the tab draws.** GoalsTab renders every
+claimable goal in a "Ready to claim" section at the top and filters them out of
+the rotation below, so badge N ⟺ N claim buttons. Sorted by reward, so the
+biggest claim is the one at the top.
+
+**⚠️ A COUNT IS NOT MONEY.** Both goal surfaces formatted every target as
+currency — Portfolio through `fmt`, so *"Own 5 sub-businesses"* read
+`$0.00 / $5`, and the Dashboard through `fmt(…, { noPrefix: true })`, which
+drops the sign but still prints `5.00 / 100.00` properties. `formatGoalAmount`
+is the one formatter, and `isMoneyGoal` is exhaustive over `targetType` so a new
+metric has to declare which it is. (`ChallengesTab`'s `fmtProgress` had always
+done this correctly — goals never did.)
+
 **⚠️ Goals rank by PROGRESS FRACTION, never raw `targetValue`.** Targets within
 a system use different units ("3 routes" vs "10 vehicles"), so ordering by the
 raw number picks whichever metric happens to use small integers — it showed
@@ -1706,6 +1732,62 @@ reports, Vale's inbox, claimable goals/challenges/season tiers.
 
 Same primitive-selector rule as LedgerTab/CommandTab.
 
+### Tapping a row goes to the PANEL, and the row leaves the list
+
+A row said `Go to Legal` and dropped the player on the Legal hub to hunt for the
+panel it meant. Every row now names an inner section (`NotifDef.focus`) and the
+caption reads the verb first — *"Tap to open · Legal › Vault"*.
+
+**⚠️ `FOCUS_LABEL` is exhaustive over `NotifFocus`,** so a focus with no printable
+name is a compile error rather than `undefined` rendered at the player, and a
+test asserts every row outside the Dashboard names one. The union is the
+screens' own section ids copied as a LITERAL — the data layer may not import
+from `screens/` — and a tab SCOPES its ids, so Legal's `overview` and Crime's
+`overview` are different destinations that happen to share a spelling.
+
+**⚠️ Four rows were pointing at the wrong screen entirely**, found only because
+implementing "the specific area" forced each feature's real UI to be located:
+`stock_crash`/`stock_surge` were on Portfolio (stocks live in Empire),
+`ops_done` was on HQ (Operations are in TransportationScreen), `season_rewards`
+was on Portfolio (SeasonCard is a Dashboard card). `loans` goes to the Ledger,
+which names the screen that acts on each line — loans themselves are only
+reachable through ProfileModal.
+
+**⚠️ ACTING ON A ROW SNOOZES IT — it does not delete it.** Tapping and coming
+back to find the row still sitting there reads as the tap having done nothing,
+so it has to leave the list; but it leaves through `snoozeUntil`, on the same
+clock LATER uses. A permanent dismissal on tap would be exactly the defect this
+module's header documents — a tax bill silenced forever by one curious tap while
+the penalty accrues. `pruneSnoozes` drops the entry the moment the condition
+stops firing, so the common case (tap, act, done) leaves nothing behind.
+
+### `lib/navFocus.ts` — the deep-link mechanism
+
+**⚠️ NOT a navigation param, and not a `key` remount.** Every hub in this app
+owns its inner section as plain `useState` and no screen in `src/` reads route
+params; routing through the navigator would mean lifting six hubs' state into
+the URL, at which point Back walks inner tabs. It is a module-level external
+store instead — the same shape `theme/skinTheme.ts` uses, and for the same
+reason: the REQUESTER is a modal owned by DashboardScreen and the CONSUMER may
+not be mounted yet.
+
+`requestFocus()` is published BEFORE `navigation.navigate()`, so a tab already
+alive hears the subscription and a tab mounting for the first time reads the
+pending request on mount. A request is consumed EXACTLY ONCE — `pending` is
+cleared before `apply` runs, so a `setState` that re-renders cannot re-enter it.
+
+Each hub guards with its own `*_FOCUS` Set, because `NotifFocus` spans every tab
+and the values that are not sections *here* belong to another screen: they must
+be ignored, never cast.
+
+**⚠️ The War Room is the one TWO-LEVEL destination**, and it takes
+`{ tab, seq }` rather than a plain prop. A plain prop cannot fire twice for the
+same value, and "3 unread battle reports" has to land on Reports every time it
+is tapped — including when the player is already standing in the War Room on
+Targets. The counter is what makes a repeat request distinguishable from no
+request. A `key` remount would work too and is wrong: it re-runs the leaderboard
+fetch that component exists to hoist.
+
 ---
 
 ## ⚠️ CEO events had no payout budget (`data/ceoEvents.ts`)
@@ -1998,6 +2080,53 @@ never resolves, so the wait is handed to `LoadingScreen` rather than to nothing.
 deliberately on the system font and no ui3d primitive appears — the whole kit is
 typographic and would re-flow the moment Fredoka arrived.
 
+### ⚠️ The key art was rendered BLIND, and could stay invisible forever
+
+`key-art.jpg` is 1600×2384. In a release APK it is embedded and decodes in a
+frame or two; in dev, in Expo Go and on web it is FETCHED FROM METRO over
+whatever connection the device has — and an `<Image>` that has not decoded yet
+draws nothing at all. Reported as *"usually a black screen on slow internet"*.
+
+The navy ground and the wordmark now paint on frame one and never depend on the
+bitmap; the art crossfades in behind them whenever it arrives, and `onError`
+settles the same state as `onLoad` (a failed decode must not leave the screen
+waiting on it — the launch navy is a complete design on its own).
+
+**⚠️ `onLoad` DOES NOT FIRE FOR AN ALREADY-CACHED IMAGE — which is the warm
+start, i.e. the exact case this change is about.** Measured in the browser on a
+second launch: `img.complete === true`, `naturalWidth === 1600`, and the wrapper
+still at `opacity: 0`, permanently. The bitmap was decoded and ready and the
+screen was hiding it. `ART_REVEAL_MS` (900) is the backstop.
+
+**⚠️ AND NOTHING HERE MAY BE VISIBLE ONLY IF AN ANIMATION RUNS.** "Reduce
+motion" is an OS accessibility setting and RN's `Animated` honours it, so on a
+phone with it on, an opacity that only ever reaches 1 by way of a `timing` sits
+at 0 forever and the progress bar freezes at its initial 4% — the same outcome
+as the cached-`onLoad` bug, reached from a completely different direction.
+`animateOrSet` skips the tween and ASSIGNS the value under reduced motion, which
+is what the setting asks for anyway: no motion, still the final state. (Caught
+in a non-compositing browser pane where `requestAnimationFrame` ran once in
+500ms — not a phone, but the same failure the setting produces on one.)
+
+### The captions are REAL GATES, and there is a floor on how briefly they show
+
+`LoadingScreen` takes `LaunchGates` — `fonts` · `session` · `save` — and names
+the FIRST unfinished one ("Restoring your session…"), with a progress bar
+measuring gates answered rather than time elapsed. A fake bar that reaches 90%
+and stops is the "this app is broken" reading the screen exists to prevent, one
+rung along from the bare spinner it replaced.
+
+**⚠️ `MIN_LAUNCH_MS` (2400) is a FLOOR, never an added delay.** On a warm start
+the three gates answer in a few hundred ms, so the launch was splash → a 200ms
+flicker of key art → the Dashboard, and a frame that appears and vanishes inside
+a blink reads as a GLITCH. Once the gates take longer than the floor it costs
+nothing at all, because the timer elapsed while the real work ran.
+
+**⚠️ The splash is dropped on the GATES, not on `appReady`.** Waiting for the
+floor there would hold the native splash for the same two seconds and the
+loading screen would never be seen — the defect the floor exists to fix, moved
+one layer down. The separate 6s splash floor above is unchanged.
+
 ### ⚠️ `<StatusBar>` lived inside `GameRoot`, hard-coded to `style="light"`
 
 Onboarding, the auth screen and the loading screen all render **outside**
@@ -2016,6 +2145,46 @@ with `color="#FFFFFF"` ignored outright. Now `Icon3D` at 52px inside the 104px
 slot, re-measured at 52×52 and fully contained. `arrowRight` was authored for the
 Next button (solid head + separate shaft: at 18px a stroked arrow's join goes
 sub-pixel and the head stops reading as a triangle).
+
+### The last step asks TWO questions (`components/AvatarPicker.tsx`)
+
+The final onboarding step chooses the character identity as well as the empire
+name. Both commit together on Start, and `avatarId` was **already** in
+`partialize` and in `SAVE_KEYS`, so no `SAVE_VERSION` bump was needed — the
+"should be saved" half was covered by existing persistence.
+
+**The picker is one component, used twice.** It was written inside
+`ProfileModal` and is now `components/AvatarPicker.tsx`, which ProfileModal
+imports; nothing else may re-implement it. A second copy is how the two drift —
+the catalogue grows a seventh archetype, one grid gets it and the other does
+not. The `IDENTITY_PERKS` strings moved with it, and they remain **flavour that
+grants nothing**: an identity chosen once, for free, before the player has seen
+a screen of the game is the worst place in the app to hang a mechanical bonus.
+
+**⚠️ `useState(store.avatarId)` IS WRONG, AND SILENTLY SO.** zustand's persist
+middleware rehydrates from AsyncStorage *asynchronously*, so the value present
+at the screen's first render is `metaSlice`'s hard-coded default, not the save's.
+Seeding component state from it freezes that default — and Start then writes the
+frozen value back over whatever rehydration restored a moment later, i.e.
+onboarding resets an identity nobody asked it to touch. *Observed live: the grid
+showed The Fixer while the store held `phantom`.* The screen holds `null` for
+"not chosen here yet" and falls through to the live store value, so before a tap
+the grid tracks the store and after a tap the tap wins.
+
+**⚠️ It scrolls, and the trims that make it scroll SHORT are the point.**
+Measured at 360×640: the step ran **663px of content in a 447px frame**, so
+216px sat below a fold with no cue — including three of the six identities,
+under a chip reading "6 Archetypes". 86px of that was the wordmark, on the one
+step that asks the player to do something, and 29px was a "you can set this
+later" caption the primary button already says better ("Start Without a Name")
+and always visibly. Both are gone; content is **519px**, so all six archetypes
+fit and the 72px still hidden is the bottom of the dossier card — which is a
+scroll AFFORDANCE rather than a loss, since a half-visible card is what tells
+you there is more.
+
+**No `autoFocus`.** It was correct while the step held one field; with a grid
+below it, raising the keyboard on mount covers the half of the step the player
+has not been told about, and the only cue it exists is a hidden scrollbar.
 
 ### ⚠️ `expo-audio` injects RECORD_AUDIO, and the allowlist does not stop it
 
@@ -2640,6 +2809,20 @@ drill-down), not a flat tab row:
   multipliers stacked on top of the facility limits: the five combat stats plus
   training speed/capacity and revive speed/capacity. Survives prestige, like
   `completedResearch`.
+
+### The Barracks training queue is ROWS, not bays
+
+It was a horizontal strip of fixed-width `QueueSlot`s padded out with
+`LockedBay` placeholders — so the section's height was a function of the
+BARRACKS LEVEL rather than of what is actually training, and an empty barracks
+drew a row of grey boxes announcing capacity nobody asked about. At 360dp each
+occupied slot had roughly a third of the width it needed for a class name, a
+count and a countdown, so all three ellipsised at once.
+
+It is one `<Panel flush>` of `QueueRow`s now — a portrait, the class, the count,
+the time left and a `QueueProgress` bar per row, at full width — with a single
+`QueueCapacity` line underneath stating how many queues are in use out of how
+many exist. Capacity is a FACT to state once, not a shape to draw N times.
 
 Troop unlocks live on the BARRACKS, not in HQ's `RESEARCH_CATALOG` — it keeps the
 whole gate inside the Army tab instead of splitting it across two screens.

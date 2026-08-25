@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { useGameStore } from '../store/gameStore';
+import { useFocusSection } from '../lib/navFocus';
 import { AdRescueButton } from '../components/AdRescueButton';
 import { useToast } from '../components/ui';
 import { resolveMaterial } from '../theme/skin';
@@ -525,73 +526,132 @@ function CooldownButton({ readyAt }: { readyAt: number }) {
 }
 
 /**
- * One queue slot: a filled batch, an empty bay, or a bay this tier hasn't
- * bought yet. Its own component because the filled state needs a live
- * countdown, and only this slot should re-render for it.
+ * ⚠️ THE QUEUE WAS FOUR EQUAL COLUMNS, AND THE EQUALITY WAS THE DEFECT.
+ *
+ * `MAX_QUEUE_SLOTS` bays sat in a `flexDirection: 'row'` strip, every one the
+ * same width whether it held a live batch or nothing at all. On a 360dp phone
+ * that is ~54px of inner width each — so a player with one batch running spent
+ * three quarters of the strip on placeholders reading "BARRACKS L3 / L6 / L9"
+ * (three restatements of one fact: buy a bigger barracks) and one quarter on
+ * the only bay with anything to say.
+ *
+ * At 54px that bay could not say it either. Its head row is a 24px medallion
+ * plus a 20px cancel button, which leaves ~10px for the CLASS — so the strip
+ * printed a bare "×10" with no way to tell ten Enforcers from ten Raiders, the
+ * countdown shrank to 9px, and the progress bar was 10px tall across 54px: a
+ * dark sliver that reads as broken rather than as nearly-empty. The bay's own
+ * header comment recorded fighting this ("the label column was handed NEGATIVE
+ * space"), which is the sign the layout was wrong rather than the padding.
+ *
+ * A training queue is a LIST of at most four things, not a grid of fixed cells.
+ * Each live batch gets the full width now, and the capacity that cost three
+ * columns is one line of text that names every tier at once.
  */
-function QueueSlot({
-  batch, index, speed, onCancel,
+function QueueRow({
+  batch, index, speed, first, onCancel,
 }: {
-  batch?: TrainingBatch;
+  batch: TrainingBatch;
   index: number;
   speed: number;
+  first?: boolean;
   onCancel: (i: number) => void;
 }) {
-  if (!batch) {
-    return (
-      <Well style={s.queueBay} contentStyle={s.queueBayInner}>
-        <Icon3D name="upgrade" size={15} material="slate" flat />
-        <Label size={8} align="center">Empty</Label>
-      </Well>
-
-    );
-  }
-
   const def = TROOP_BY_ID[batch.classId];
   const totalMs = trainingDurationSec(batch.classId, batch.count, speed) * 1000;
 
-  // ── Why this stacks instead of sitting in a row ──────────────────────────
-  // A maxed barracks shows FOUR bays side by side. On a 360dp phone that is
-  // ~54px of inner width each, and the old head row asked for a 30px medallion
-  // + a 24px cancel button + 12px of gaps = 66px. The label column was handed
-  // NEGATIVE space, so "×20" and the countdown wrapped one character per line
-  // and the cancel button sat on top of the medallion.
-  //
-  // Nothing here may assume it has room for two things side by side except the
-  // medallion and the cancel button, which together are 44px — the only pair
-  // that fits with margin to spare. Everything else gets the full width.
   return (
-    <Well style={s.queueBay} contentStyle={s.queueBayFilled}>
+    <Panel.Row first={first}>
       <View style={s.queueHead}>
-        <Slot3D size={24} material={def.material} icon={<TroopIcon3D id={batch.classId} size={13} material="paper" />} />
-        <View style={s.flex1} />
+        {/* 40px, so the class is a PORTRAIT rather than a flat glyph — the
+            kit's own threshold is 34px, and "which five characters are these"
+            is exactly the compare-them-in-a-row case portraits exist for. */}
+        <TroopPortrait troop={batch.classId} size={40} material={def.material} />
+        <View style={s.shrink}>
+          <ValueSm size={13} numberOfLines={1}>{def.name}</ValueSm>
+          <Caption size={11} numberOfLines={1}>
+            ×{batch.count.toLocaleString()} in training
+          </Caption>
+        </View>
+        {/* Cancel is a destructive control on a batch the player paid for, so
+            it keeps `red` — but at 26px beside a 40px portrait rather than
+            crowding one at the same size, which is what made the old bay read
+            as an error state. */}
         <IconBtn3D
-          icon={<Icons.close size={10} color="#FFFFFF" />}
-          size={20}
+          icon={<Icon3D name="close" size={11} material="paper" />}
+          size={26}
           material="red"
           onPress={() => onCancel(index)}
           accessibilityLabel={`Cancel ${batch.count} ${def.name}`}
         />
       </View>
-      <ValueSm size={11} align="center" numberOfLines={1} adjustsFontSizeToFit>
-        ×{batch.count.toLocaleString()}
-      </ValueSm>
-      <Countdown target={batch.completesAt} size={9} />
-      <BatchProgress completesAt={batch.completesAt} totalMs={totalMs} material={def.material} />
-    </Well>
+      <QueueProgress
+        completesAt={batch.completesAt}
+        totalMs={totalMs}
+        material={def.material}
+      />
+    </Panel.Row>
   );
 }
 
-/** A locked queue bay, with the tier that opens it. */
-function LockedBay({ level }: { level: number }) {
+/**
+ * Fill and countdown from ONE clock subscription.
+ *
+ * `Countdown` and `BatchProgress` are separate components, so the old bay paid
+ * two `useScreenNow(1000)` subscriptions per batch to render two halves of the
+ * same fact. `Bar3D` already draws an outlined centre label, so the remaining
+ * time belongs inside the bar it describes — one subscriber, one element, and
+ * the bar gets the full row width instead of 54px.
+ */
+function QueueProgress({
+  completesAt, totalMs, material,
+}: { completesAt: number; totalMs: number; material: MaterialName }) {
+  const now = useScreenNow(1000);
+  const remaining = Math.max(0, completesAt - now);
+  const pct  = totalMs > 0 ? Math.min(1, Math.max(0, 1 - remaining / totalMs)) : 1;
+  const done = remaining <= 0;
   return (
-    // The four bays are a single compared strip — filled, empty and locked all
-    // sit side by side, so the lock has to be the same KIND of mark as the
-    // troop glyph two bays over, not a bitmap with its own optical weight.
-    <Well style={s.queueBay} contentStyle={s.queueBayInner}>
-      <Icon3D name="locked" size={15} material="dim" flat />
-      <Label size={8} align="center" numberOfLines={1}>Barracks L{level}</Label>
-    </Well>
+    <Bar3D
+      value={done ? 1 : pct}
+      material={done ? 'green' : material}
+      height={18}
+      label={done ? 'Ready — collecting' : fmtDuration(remaining)}
+      style={s.mt8}
+    />
+  );
+}
+
+/**
+ * The capacity the four placeholder columns used to spend the row on.
+ *
+ * Free slots and locked slots are two different statements and get one line
+ * each. The locked line names EVERY tier at once ("Barracks L3 · L6 · L9"),
+ * which is the same information three columns carried and is the form the
+ * player can act on — it is a goal, so it says the number, and it is genuinely
+ * unavailable, so `dim` is honest here rather than the misuse the
+ * action-button rule warns about.
+ */
+function QueueCapacity({ free, lockedTiers }: { free: number; lockedTiers: number[] }) {
+  if (free <= 0 && lockedTiers.length === 0) return null;
+  return (
+    <>
+      {free > 0 && (
+        <Panel.Row style={s.queueCapRow}>
+          <Icon3D name="plus" size={14} material="blue" flat />
+          <Caption size={11} ink="primary" containerStyle={s.shrink}>
+            {free === 1 ? '1 queue free' : `${free} queues free`} — start a batch below
+          </Caption>
+        </Panel.Row>
+      )}
+      {lockedTiers.length > 0 && (
+        <Panel.Row style={s.queueCapRow}>
+          <Icon3D name="locked" size={14} material="dim" flat />
+          <Caption size={11} containerStyle={s.shrink}>
+            {lockedTiers.length === 1 ? '1 more queue' : `${lockedTiers.length} more queues`} at
+            {' '}Barracks {lockedTiers.map(l => `L${l}`).join(' · ')}
+          </Caption>
+        </Panel.Row>
+      )}
+    </>
   );
 }
 
@@ -1004,25 +1064,39 @@ function TrainTroopsTab() {
       )}
 
       <SectionTitle title="Training queues" action={`${trainingQueue.length} of ${slots} in use`} />
-      <View style={s.queueStrip}>
-        {Array.from({ length: MAX_QUEUE_SLOTS }, (_, i) => {
-          if (i < slots) {
-            return (
-              <QueueSlot
-                key={`bay-${i}`}
-                batch={trainingQueue[i]}
-                index={i}
-                speed={speed}
-                onCancel={idx => {
-                  cancelTraining(idx);
-                  toast.show({ variant: 'warning', title: 'Batch cancelled', subtitle: 'Half the cash refunded' });
-                }}
-              />
-            );
-          }
-          return <LockedBay key={`bay-${i}`} level={tierForQueueSlot(i + 1)} />;
-        })}
-      </View>
+      <Panel flush>
+        {trainingQueue.length === 0 && (
+          <Panel.Row first style={s.queueHead}>
+            <TroopPortrait troop="_unknown" size={40} material="slate" silhouette />
+            <View style={s.shrink}>
+              <ValueSm size={13} ink="soft">Nothing in training</ValueSm>
+              <Caption size={11}>Pick a class below and start a batch.</Caption>
+            </View>
+          </Panel.Row>
+        )}
+
+        {trainingQueue.map((batch, i) => (
+          <QueueRow
+            key={`bay-${i}`}
+            batch={batch}
+            index={i}
+            first={i === 0}
+            speed={speed}
+            onCancel={idx => {
+              cancelTraining(idx);
+              toast.show({ variant: 'warning', title: 'Batch cancelled', subtitle: 'Half the cash refunded' });
+            }}
+          />
+        ))}
+
+        <QueueCapacity
+          free={Math.max(0, slots - trainingQueue.length)}
+          lockedTiers={Array.from({ length: MAX_QUEUE_SLOTS }, (_, i) => i)
+            .filter(i => i >= slots)
+            .map(i => tierForQueueSlot(i + 1))
+            .filter(l => l > 0)}
+        />
+      </Panel>
 
       <SectionTitle title="Recruit" action={`up to ${batchCap.toLocaleString()} per batch`} />
       {TROOP_CATALOG.map(def => {
@@ -1619,8 +1693,24 @@ interface TargetVM {
  * were reachable there, even though the store always supported ghost
  * missions — the UI just never listed any).
  */
-function WarSection() {
-  const [tab, setTab] = useState<'targets' | 'spy' | 'reports'>('targets');
+/**
+ * `open` is a one-shot request from the hub, carried as `{ tab, seq }`.
+ *
+ * ⚠️ Not a `key` remount and not a plain prop. Remounting would re-run the
+ * leaderboard fetch this component exists to hoist (see the note above), and a
+ * plain prop cannot fire twice for the same value — "3 unread battle reports"
+ * has to land on Reports every time it is tapped, including when the player is
+ * already standing in the War Room on Targets. The counter is what makes a
+ * repeat request distinguishable from no request.
+ */
+function WarSection({ open }: { open?: { tab: 'targets' | 'spy' | 'reports'; seq: number } }) {
+  const [tab, setTab] = useState<'targets' | 'spy' | 'reports'>(open?.tab ?? 'targets');
+  const openSeq = open?.seq ?? 0;
+  const openTab = open?.tab;
+  useEffect(() => {
+    if (openSeq > 0 && openTab) setTab(openTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openSeq]);
   const reports     = useGameStore(st => st.battleReports);
   const spyMissions = useGameStore(st => st.spyMissions);
   const totalEarned = useGameStore(st => st.totalEarned);
@@ -4116,6 +4206,21 @@ function SectionCard({ def, stats, badge, nextUp, onPress }: {
 
 export default function ArmyScreen() {
   const [active, setActive] = useState<Section | null>(null);
+  const [warOpen, setWarOpen] = useState<{ tab: 'targets' | 'spy' | 'reports'; seq: number }>(
+    { tab: 'targets', seq: 0 },
+  );
+
+  // The one two-level destination in the app: `reports` names a tab inside a
+  // section, so it opens the War Room AND puts it on Reports. Everything else
+  // is a section on this hub. See lib/navFocus.ts.
+  useFocusSection('Army', f => {
+    if (f === 'reports') {
+      setActive('war');
+      setWarOpen(p => ({ tab: 'reports', seq: p.seq + 1 }));
+      return;
+    }
+    if (f === 'barracks' || f === 'hospital' || f === 'war') setActive(f);
+  });
 
   const troops          = useGameStore(st => st.troops);
   const trainingQueue   = useGameStore(st => st.trainingQueue);
@@ -4239,7 +4344,7 @@ export default function ArmyScreen() {
         <View style={s.flex1}>
           {active === 'barracks' && <BarracksSection />}
           {active === 'hospital' && <HospitalSection />}
-          {active === 'war'      && <WarSection />}
+          {active === 'war'      && <WarSection open={warOpen} />}
           {active === 'research' && <ResearchSection />}
           {active === 'heroes'   && <HeroesSection />}
         </View>
@@ -4285,12 +4390,9 @@ const s = StyleSheet.create({
 
   heroWrap: { paddingHorizontal: 12, paddingBottom: 8 },
   cardBadge: { position: 'absolute', top: -6, right: -6 },
-  queueStrip:     { flexDirection: 'row', gap: 8 },
-  queueBay:       { flex: 1, minHeight: 78 },
-  queueBayInner:  { alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 14 },
-  queueBayFilled: { padding: 6, gap: 2, alignItems: 'stretch' },
-  // Holds only the medallion and the cancel button — see the note in QueueSlot.
-  queueHead:      { flexDirection: 'row', alignItems: 'center' },
+  queueCapRow:    { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9 },
+  // Portrait · name+count column · cancel — see the note above QueueRow.
+  queueHead:      { flexDirection: 'row', alignItems: 'center', gap: 10 },
   deltaWrap:      { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   summaryCell: { width: '31%', gap: 1 },

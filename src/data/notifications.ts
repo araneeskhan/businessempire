@@ -52,6 +52,54 @@ export type NotifTab =
   | 'Dashboard' | 'Empire' | 'Portfolio' | 'HQ' | 'Crime' | 'Army' | 'Legal';
 
 /**
+ * The inner section of that tab — the "specific area", not just the screen.
+ *
+ * ⚠️ These are the SECTION IDS THE SCREENS ALREADY USE, copied as a literal
+ * union rather than imported. The data layer may not reach into `screens/`
+ * (same rule `NotifGlyph` follows against `components/ui3d`), so the coupling is
+ * a name rather than a type — and `FOCUS_LABEL` below is exhaustive over this
+ * union, so adding a value without also naming it is a compile error.
+ *
+ * A tab scopes its own ids: Legal's `overview` and Crime's `overview` are two
+ * different panels and never collide, because a screen only ever consumes a
+ * request that names its own tab.
+ */
+export type NotifFocus =
+  // Empire sectors
+  | 'properties' | 'transport' | 'blackmarket' | 'stocks' | 'contracts'
+  | 'ventures' | 'mergers' | 'auction'
+  // Portfolio tabs
+  | 'goals' | 'challenges' | 'stats' | 'ledger' | 'rivals'
+  // HQ tabs
+  | 'command' | 'economy' | 'advisors' | 'research' | 'upgrades' | 'legacy'
+  // Legal tabs
+  | 'overview' | 'vault' | 'alerts'
+  // Crime tabs
+  | 'crimes' | 'training' | 'crew'
+  // Army sections (`reports` opens the War Room ON its Reports tab)
+  | 'barracks' | 'hospital' | 'war' | 'reports';
+
+/** What the row prints after the tab name. Exhaustive — see the note above. */
+export const FOCUS_LABEL: Record<NotifFocus, string> = {
+  properties: 'Properties', transport: 'Transport', blackmarket: 'Black Market',
+  stocks: 'Stocks', contracts: 'Contracts', ventures: 'Ventures',
+  mergers: 'Mergers', auction: 'Auction',
+
+  goals: 'Goals', challenges: 'Challenges', stats: 'Stats',
+  ledger: 'Ledger', rivals: 'Rivals',
+
+  command: 'Command', economy: 'Economy', advisors: 'C-Suite',
+  research: 'R&D', upgrades: 'Upgrades', legacy: 'Legacy',
+
+  overview: 'Overview', vault: 'Vault', alerts: 'Alerts',
+
+  crimes: 'Crimes', training: 'Training', crew: 'Crew',
+
+  barracks: 'Barracks', hospital: 'Field Hospital', war: 'War Room',
+  reports: 'Battle Reports',
+};
+
+/**
  * The glyphs this module may name.
  *
  * A local literal union rather than importing `GlyphName` from
@@ -81,6 +129,12 @@ export interface NotifDef {
   body: string;
   /** Where the player goes to act on it. */
   tab: NotifTab;
+  /**
+   * Which panel INSIDE that tab. Omitted only where the tab has no inner
+   * sections to choose between (Dashboard) or where the row opens a modal
+   * instead (`intent`).
+   */
+  focus?: NotifFocus;
   intent?: NotifIntent;
 }
 
@@ -216,7 +270,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if (s.auditActive) {
     push({
-      id: 'audit', severity: 'critical', glyph: 'locked', tab: 'Legal',
+      id: 'audit', severity: 'critical', glyph: 'locked', tab: 'Legal', focus: 'vault',
       title: 'Accounts under audit',
       body: `Vault frozen. Resolves in ${dur((s.auditEndsAt ?? now) - now)}.`,
     });
@@ -228,7 +282,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
   // actively costing money every second, which is what that level is for.
   if ((s.taxArrears ?? 0) > 0) {
     push({
-      id: 'tax_arrears', severity: 'critical', glyph: 'warning', tab: 'Legal',
+      id: 'tax_arrears', severity: 'critical', glyph: 'warning', tab: 'Legal', focus: 'overview',
       title: 'Income garnished for tax debt',
       body: `${Math.round(GARNISH_RATE * 100)}% of income is going to a $${Math.round(s.taxArrears ?? 0).toLocaleString()} debt. Settle it to lift the garnishment.`,
     });
@@ -236,7 +290,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if ((s.taxBillAmount ?? 0) > 0 && now > (s.taxDueAt ?? 0)) {
     push({
-      id: 'tax_overdue', severity: 'critical', glyph: 'warning', tab: 'Legal',
+      id: 'tax_overdue', severity: 'critical', glyph: 'warning', tab: 'Legal', focus: 'overview',
       title: 'Tax overdue',
       // It says what will actually happen now, not "penalties are accruing" —
       // collection is automatic and the late fee is a flat 20%, charged once.
@@ -252,7 +306,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
       ? `Stockpile empty in ${dur(((s.supplies ?? 0) / -(s.supplyNetPerSec ?? 1)) * 1000)}.`
       : 'Stockpile empty — troops are deserting now.';
     push({
-      id: 'supply_crisis', severity: 'critical', glyph: 'warning', tab: 'Army',
+      id: 'supply_crisis', severity: 'critical', glyph: 'warning', tab: 'Army', focus: 'barracks',
       title: 'Army out of supply',
       body: empty,
     });
@@ -260,7 +314,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if ((s.wantedLevel ?? 0) >= 3) {
     push({
-      id: 'wanted', severity: 'critical', glyph: 'crime', tab: 'Crime',
+      id: 'wanted', severity: 'critical', glyph: 'crime', tab: 'Crime', focus: 'overview',
       title: `${s.wantedLevel}★ wanted level`,
       body: 'Police pressure is draining money. Lay low or bribe an official.',
     });
@@ -268,7 +322,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if ((s.authorityInvestigationEndsAt ?? 0) > now) {
     push({
-      id: 'authority_investigation', severity: 'critical', glyph: 'locked', tab: 'Legal',
+      id: 'authority_investigation', severity: 'critical', glyph: 'locked', tab: 'Legal', focus: 'overview',
       title: 'Property income frozen',
       body: `Under investigation for ${dur((s.authorityInvestigationEndsAt ?? now) - now)} more.`,
     });
@@ -279,7 +333,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
   if ((s.taxBillAmount ?? 0) > 0 && now <= (s.taxDueAt ?? 0)
       && (s.taxDueAt ?? 0) - now < 4 * 3_600_000) {
     push({
-      id: 'tax_due_soon', severity: 'warn', glyph: 'legal', tab: 'Legal',
+      id: 'tax_due_soon', severity: 'warn', glyph: 'legal', tab: 'Legal', focus: 'overview',
       title: 'Tax due soon',
       body: `Due in ${dur((s.taxDueAt ?? 0) - now)}.`,
     });
@@ -287,7 +341,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if ((s.suspicionPoints ?? 0) >= 70 && !s.auditActive) {
     push({
-      id: 'suspicion_high', severity: 'warn', glyph: 'eye', tab: 'Legal',
+      id: 'suspicion_high', severity: 'warn', glyph: 'eye', tab: 'Legal', focus: 'overview',
       title: 'Audit risk critical',
       body: `Suspicion at ${Math.round(s.suspicionPoints ?? 0)}%.`,
     });
@@ -295,7 +349,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if ((s.govTrust ?? 100) < 20 && !s.auditActive) {
     push({
-      id: 'trust_low', severity: 'warn', glyph: 'legal', tab: 'Legal',
+      id: 'trust_low', severity: 'warn', glyph: 'legal', tab: 'Legal', focus: 'overview',
       title: 'Trust score critical',
       body: `Trust at ${s.govTrust}/100 — tax surcharges are active.`,
     });
@@ -305,7 +359,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
     const first = s.atRiskContracts[0];
     const n = s.atRiskContracts.length;
     push({
-      id: 'contracts_at_risk', severity: 'warn', glyph: 'contract', tab: 'Empire',
+      id: 'contracts_at_risk', severity: 'warn', glyph: 'contract', tab: 'Empire', focus: 'contracts',
       title: `${n} ${plural(n, 'contract')} at risk`,
       body: `"${first.title}" is behind and expires in ${dur(first.expiresAt - now)}.`,
     });
@@ -313,7 +367,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if (s.auctionNpcLeading && s.auctionName) {
     push({
-      id: 'auction_outbid', severity: 'warn', glyph: 'crown', tab: 'Empire',
+      id: 'auction_outbid', severity: 'warn', glyph: 'crown', tab: 'Empire', focus: 'auction',
       title: 'Outbid at auction',
       body: `A rival leads on "${s.auctionName}" — ${dur((s.auctionEndsAt ?? now) - now)} left.`,
     });
@@ -321,7 +375,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if ((s.loanCount ?? 0) > 0) {
     push({
-      id: 'loans', severity: 'warn', glyph: 'warning', tab: 'Portfolio',
+      id: 'loans', severity: 'warn', glyph: 'warning', tab: 'Portfolio', focus: 'ledger',
       title: `${s.loanCount} active ${plural(s.loanCount ?? 0, 'loan')}`,
       body: 'Interest is compounding until you repay.',
     });
@@ -337,7 +391,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if (s.unreadLegalAlert && !s.auditActive) {
     push({
-      id: `legal_${s.unreadLegalAlert.id}`, severity: 'warn', glyph: 'legal', tab: 'Legal',
+      id: `legal_${s.unreadLegalAlert.id}`, severity: 'warn', glyph: 'legal', tab: 'Legal', focus: 'alerts',
       title: s.unreadLegalAlert.title,
       body: s.unreadLegalAlert.body,
     });
@@ -345,7 +399,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if (s.bigMover && s.bigMover.pct <= -15) {
     push({
-      id: 'stock_crash', severity: 'warn', glyph: 'trending', tab: 'Portfolio',
+      id: 'stock_crash', severity: 'warn', glyph: 'trending', tab: 'Empire', focus: 'stocks',
       title: `${s.bigMover.ticker.toUpperCase()} is crashing`,
       body: `${s.bigMover.pct.toFixed(1)}% on a position you hold.`,
     });
@@ -365,7 +419,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
   if ((s.claimableGoalCount ?? 0) > 0) {
     const n = s.claimableGoalCount ?? 0;
     push({
-      id: 'goals_claimable', severity: 'opportunity', glyph: 'target', tab: 'Portfolio',
+      id: 'goals_claimable', severity: 'opportunity', glyph: 'target', tab: 'Portfolio', focus: 'goals',
       title: `${n} ${plural(n, 'goal')} ready to claim`,
       body: 'Finished, but not collected.',
     });
@@ -374,7 +428,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
   if ((s.claimableChallengeCount ?? 0) > 0) {
     const n = s.claimableChallengeCount ?? 0;
     push({
-      id: 'challenges_claimable', severity: 'opportunity', glyph: 'trophy', tab: 'Portfolio',
+      id: 'challenges_claimable', severity: 'opportunity', glyph: 'trophy', tab: 'Portfolio', focus: 'challenges',
       title: `${n} daily ${plural(n, 'challenge')} complete`,
       body: 'Claim before the day rolls over.',
     });
@@ -383,7 +437,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
   if ((s.claimableSeasonTiers ?? 0) > 0) {
     const n = s.claimableSeasonTiers ?? 0;
     push({
-      id: 'season_rewards', severity: 'opportunity', glyph: 'star', tab: 'Portfolio',
+      id: 'season_rewards', severity: 'opportunity', glyph: 'star', tab: 'Dashboard',
       title: `${n} season ${plural(n, 'reward')} unclaimed`,
       body: 'Titles reset when the week does.',
     });
@@ -391,7 +445,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if ((s.researchCompletesAt ?? Infinity) <= now) {
     push({
-      id: 'research_done', severity: 'opportunity', glyph: 'research', tab: 'HQ',
+      id: 'research_done', severity: 'opportunity', glyph: 'research', tab: 'HQ', focus: 'research',
       title: 'Research complete',
       body: 'The lab is idle until you start the next project.',
     });
@@ -400,7 +454,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
   if ((s.completedOpCount ?? 0) > 0) {
     const n = s.completedOpCount ?? 0;
     push({
-      id: 'ops_done', severity: 'opportunity', glyph: 'rocket', tab: 'HQ',
+      id: 'ops_done', severity: 'opportunity', glyph: 'rocket', tab: 'Empire', focus: 'transport',
       title: `${n} ${plural(n, 'operation')} complete`,
       body: 'Collect the results.',
     });
@@ -409,7 +463,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
   if ((s.completedVentureCount ?? 0) > 0) {
     const n = s.completedVentureCount ?? 0;
     push({
-      id: 'ventures_done', severity: 'opportunity', glyph: 'rocket', tab: 'Empire',
+      id: 'ventures_done', severity: 'opportunity', glyph: 'rocket', tab: 'Empire', focus: 'ventures',
       title: `${n} ${plural(n, 'venture')} matured`,
       body: 'Your returns are waiting.',
     });
@@ -418,7 +472,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
   if ((s.readyTrainingBatches ?? 0) > 0) {
     const n = s.readyTrainingBatches ?? 0;
     push({
-      id: 'troops_ready', severity: 'opportunity', glyph: 'army', tab: 'Army',
+      id: 'troops_ready', severity: 'opportunity', glyph: 'army', tab: 'Army', focus: 'barracks',
       title: `${n} training ${plural(n, 'batch', 'batches')} finished`,
       body: 'They are standing in the yard.',
     });
@@ -426,7 +480,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if ((s.woundedTroops ?? 0) > 0) {
     push({
-      id: 'wounded', severity: 'opportunity', glyph: 'user', tab: 'Army',
+      id: 'wounded', severity: 'opportunity', glyph: 'user', tab: 'Army', focus: 'hospital',
       title: `${s.woundedTroops} wounded in the hospital`,
       body: 'Treat them to get them back on the roster.',
     });
@@ -435,7 +489,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
   if ((s.blackMarketDealCount ?? 0) > 0) {
     const n = s.blackMarketDealCount ?? 0;
     push({
-      id: 'blackmarket', severity: 'opportunity', glyph: 'spy', tab: 'Empire',
+      id: 'blackmarket', severity: 'opportunity', glyph: 'spy', tab: 'Empire', focus: 'blackmarket',
       title: `${n} black-market ${plural(n, 'deal')} open`,
       body: 'Contacts do not hold an offer for long.',
     });
@@ -444,7 +498,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
   if ((s.idleCrewCount ?? 0) > 0) {
     const n = s.idleCrewCount ?? 0;
     push({
-      id: 'crew_idle', severity: 'opportunity', glyph: 'user', tab: 'Crime',
+      id: 'crew_idle', severity: 'opportunity', glyph: 'user', tab: 'Crime', focus: 'crew',
       title: `${n} crew ${plural(n, 'member')} idle`,
       body: 'Assigned crew earn while you are away.',
     });
@@ -452,7 +506,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if ((s.fleetCount ?? 0) > 0 && (s.activeRouteCount ?? 0) === 0) {
     push({
-      id: 'fleet_idle', severity: 'opportunity', glyph: 'truck', tab: 'Empire',
+      id: 'fleet_idle', severity: 'opportunity', glyph: 'truck', tab: 'Empire', focus: 'transport',
       title: 'Fleet sitting idle',
       body: 'Vehicles earn nothing until a route is running.',
     });
@@ -460,7 +514,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if ((s.prestigeTokens ?? 0) >= 3) {
     push({
-      id: 'prestige_tokens', severity: 'opportunity', glyph: 'crown', tab: 'HQ',
+      id: 'prestige_tokens', severity: 'opportunity', glyph: 'crown', tab: 'HQ', focus: 'legacy',
       title: `${s.prestigeTokens} prestige tokens banked`,
       body: 'They buy permanent upgrades.',
     });
@@ -468,7 +522,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if (s.bigMover && s.bigMover.pct >= 15) {
     push({
-      id: 'stock_surge', severity: 'opportunity', glyph: 'trending', tab: 'Portfolio',
+      id: 'stock_surge', severity: 'opportunity', glyph: 'trending', tab: 'Empire', focus: 'stocks',
       title: `${s.bigMover.ticker.toUpperCase()} is up ${s.bigMover.pct.toFixed(1)}%`,
       body: 'A position you hold — consider taking the profit.',
     });
@@ -486,7 +540,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if ((s.activeSynergyExpiresAt ?? 0) > now) {
     push({
-      id: 'synergy', severity: 'info', glyph: 'sparkle', tab: 'Portfolio',
+      id: 'synergy', severity: 'info', glyph: 'sparkle', tab: 'Portfolio', focus: 'stats',
       title: 'Synergy bonus running',
       body: `Expires in ${dur((s.activeSynergyExpiresAt ?? now) - now)}.`,
     });
@@ -505,7 +559,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
   if ((s.unreadBattleReports ?? 0) > 0) {
     const n = s.unreadBattleReports ?? 0;
     push({
-      id: 'battle_reports', severity: 'info', glyph: 'ledger', tab: 'Army',
+      id: 'battle_reports', severity: 'info', glyph: 'ledger', tab: 'Army', focus: 'reports',
       title: `${n} unread battle ${plural(n, 'report')}`,
       body: 'See what came home and what did not.',
     });

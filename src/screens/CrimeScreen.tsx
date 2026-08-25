@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { useGameStore } from '../store/gameStore';
+import { useFocusSection } from '../lib/navFocus';
 import { AdRescueButton } from '../components/AdRescueButton';
 import {
   CRIME_CATALOG,
@@ -193,6 +194,9 @@ const PERK_TYPE_GLYPH: Record<string, GlyphName> = {
 
 // ─── sub-tabs ─────────────────────────────────────────────────────────────────
 type SubTab = 'overview' | 'crimes' | 'training' | 'shop' | 'crew' | 'loot';
+
+/** Which `NotifFocus` values name a tab on THIS screen. See useFocusSection. */
+const CRIME_FOCUS = new Set<string>(['overview', 'crimes', 'training', 'crew']);
 const SUB_TABS = [
   { key: 'overview', label: 'Overview', glyph: 'trending' as const },
   { key: 'crimes',   label: 'Crimes',   glyph: 'crime'    as const },
@@ -2017,6 +2021,11 @@ export default function CrimeScreen() {
   // the store until dismissed, so gating only defers it to the Crime tab.
   const isFocused = useIsFocused();
   const [activeTab, setActiveTab] = useState<SubTab>('overview');
+
+  // "3 crew members idle" lands on Crew. Guarded — see lib/navFocus.ts.
+  useFocusSection('Crime', f => {
+    if (CRIME_FOCUS.has(f)) setActiveTab(f as SubTab);
+  });
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   return (

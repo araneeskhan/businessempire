@@ -24,7 +24,8 @@ import { AnalystCard } from '../components/AnalystCard';
 import { TurboBoostCard } from '../components/TurboBoostCard';
 import { GoldCoinsModal } from '../components/GoldCoinsModal';
 import { NotificationsPanel, useNotifBadge } from '../components/NotificationsPanel';
-import type { NotifTab } from '../data/notifications';
+import type { NotifTab, NotifFocus } from '../data/notifications';
+import { requestFocus } from '../lib/navFocus';
 import {
   fmt, fmtIPS, fmtTime, fmtMult,
 } from '../theme/tokens';
@@ -37,7 +38,7 @@ import {
   type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
 import { useSkinThemeName, toggleSkinTheme } from '../theme/skinTheme';
-import { ALL_GOALS, getGoalProgress } from '../data/goals';
+import { ALL_GOALS, formatGoalAmount, getGoalProgress } from '../data/goals';
 import { goalProgressState } from '../store/goalSelector';
 import { CYCLE_GLYPH } from './HQScreen';
 import { AUCTION_GLYPH } from './FinanceScreen';
@@ -189,8 +190,13 @@ export default function DashboardScreen() {
   // Polled, not derived from this render — see useNotifBadge.
   const notifCount = useNotifBadge();
 
-  const goTab = useCallback((tab: NotifTab) => {
+  // The focus request is published BEFORE the navigate, so a target that is
+  // already mounted (the navigator keeps tabs alive after their first visit)
+  // hears it and a target mounting for the first time reads it on mount. See
+  // lib/navFocus.ts for why this is not a navigation param.
+  const goTab = useCallback((tab: NotifTab, focus?: NotifFocus) => {
     setNotifPanelOpen(false);
+    if (focus) requestFocus({ tab, focus });
     navigation.navigate(tab);
   }, [navigation]);
 
@@ -648,7 +654,7 @@ export default function DashboardScreen() {
                     value={pct}
                     material="green"
                     height={18}
-                    label={`${fmt(goal.progress, { noPrefix: true })} / ${fmt(goal.targetValue, { noPrefix: true })}  ·  ${Math.round(pct * 100)}%`}
+                    label={`${formatGoalAmount(goal, goal.progress)} / ${formatGoalAmount(goal, goal.targetValue)}  ·  ${Math.round(pct * 100)}%`}
                   />
                 </Panel.Row>
               );

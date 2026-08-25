@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  View, StyleSheet, Dimensions, Image,
+  View, StyleSheet, Dimensions,
   ScrollView, Pressable, Animated, KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import {
   T3D, Body, Caption, glyphOn,
   type MaterialName, type GlyphName,
 } from '../components/ui3d';
+import AvatarPicker from '../components/AvatarPicker';
 import { haptics } from '../theme/haptics';
 
 const { width: W } = Dimensions.get('window');
@@ -85,8 +86,27 @@ function Tag({ label, material }: { label: string; material: MaterialName }) {
 
 export default function OnboardingScreen({ onDone }: Props) {
   const setEmpireNamee = useGameStore(st => st.setEmpireNamee);
+  const setAvatarId    = useGameStore(st => st.setAvatarId);
+  const storeAvatarId  = useGameStore(st => st.avatarId);
+
   const [page, setPage] = useState(0);
   const [empireInput, setEmpireInput] = useState('');
+
+  // ⚠️ `useState(storeAvatarId)` would be WRONG, and quietly so.
+  //
+  // zustand's persist middleware rehydrates ASYNCHRONOUSLY from AsyncStorage,
+  // so the value present at this component's first render is the slice's
+  // hard-coded default, not the save's. A `useState` seed freezes that default
+  // — and then `handleStart` writes the frozen value back over whatever
+  // rehydration restored a moment later, i.e. onboarding silently resets an
+  // identity nobody asked it to touch.
+  //
+  // Holding `null` for "the player has not chosen on this screen" and falling
+  // through to the live store value removes the whole class: before a tap the
+  // grid tracks the store (including across rehydration), after a tap the tap
+  // wins, and an untouched Start writes the store's own value back unchanged.
+  const [avatarPick, setAvatarPick] = useState<string | null>(null);
+  const avatarSelected = avatarPick ?? storeAvatarId;
   const scrollRef = useRef<ScrollView>(null);
   const fadeAnim  = useRef(new Animated.Value(1)).current;
   // The name step is a completely separate Animated.View from the info
@@ -125,6 +145,13 @@ export default function OnboardingScreen({ onDone }: Props) {
   const handleStart = () => {
     const trimmed = empireInput.trim();
     if (trimmed.length > 0) setEmpireNamee(trimmed);
+    // Written unconditionally, unlike the name: there is no "no identity"
+    // state to preserve — the picker always has exactly one selection, and if
+    // the player never touched it that write is the store's own default going
+    // back in unchanged. `avatarId` is already in `partialize` and in
+    // `SAVE_KEYS`, so the choice survives a restart AND a reinstall with no
+    // SAVE_VERSION bump.
+    setAvatarId(avatarSelected);
     onDone();
   };
 
@@ -151,40 +178,68 @@ export default function OnboardingScreen({ onDone }: Props) {
           {isNameStep ? (
             /* ── NAME YOUR EMPIRE ── */
             <Animated.View style={[s.slideWrap, { opacity: nameFade }]}>
-              <Panel padding={24} elevation="lg" style={s.flex1} bodyStyle={s.slideBody}>
-                <Image
-                  source={require('../../assets/icons/logo_wordmark.png')}
-                  style={s.nameLogo}
-                  resizeMode="contain"
-                  accessible
-                  accessibilityRole="image"
-                  accessibilityLabel="Business Empire"
-                />
+              {/* ⚠️ This step asks TWO questions now, so its body scrolls.
+                  The four info slides centre their content in a fixed-height
+                  panel (`slideBody`); the identity grid plus its dossier adds
+                  ~260px on top of the logo, title, blurb and input, which
+                  overflows that panel on a 360×640 phone — and a `Panel` clips
+                  its face to the radius, so the overflow is not merely ugly,
+                  it is unreachable. `nameBody` gives the ScrollView the panel's
+                  height and the content centres only when it fits. */}
+              <Panel padding={20} elevation="lg" style={s.flex1} bodyStyle={s.nameBody}>
+                <ScrollView
+                  style={s.flex1}
+                  contentContainerStyle={s.nameScroll}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {/* ⚠️ The wordmark used to open this step and is deliberately
+                      gone. Measured at 360×640: the step's content ran 663px in
+                      a 447px frame, so 216px sat below a fold with no cue —
+                      including THREE OF THE SIX identities, under a chip
+                      reading "6 Archetypes". 86px of that was a decorative
+                      image, on the one step that asks the player to do
+                      something. The brand is already on the loading screen and
+                      across the four slides they just paged through. */}
+                  <T3D variant="display" size={24} align="center">Name Your Empire</T3D>
+                  <Body align="center" ink="soft">
+                    Your name appears on your profile and the global leaderboard.
+                  </Body>
 
-                <T3D variant="display" size={26} align="center">Name Your Empire</T3D>
-                <Body align="center" ink="soft">
-                  What will your empire be known as? This name appears on your profile and the
-                  global leaderboard.
-                </Body>
+                  <Well style={s.inputWrap} contentStyle={s.inputWell}>
+                    <Input3D
+                      style={s.input}
+                      placeholder="e.g. Dark Horse Corp"
+                      value={empireInput}
+                      onChangeText={setEmpireInput}
+                      maxLength={28}
+                      // ⚠️ NOT `autoFocus`. It was correct while this step held
+                      // one field and nothing else; with the identity grid
+                      // below, raising the keyboard on mount covers the half of
+                      // the step the player has not been told about yet, and
+                      // the only cue that it exists is a scrollbar that is
+                      // hidden. The field is the first thing under the title —
+                      // tapping it is not a discovery problem.
+                      autoCapitalize="words"
+                      returnKeyType="done"
+                      onSubmitEditing={handleStart}
+                    />
+                    <Caption size={10} align="center">{empireInput.trim().length}/28</Caption>
+                  </Well>
 
-                <Well style={s.inputWrap} contentStyle={s.inputWell}>
-                  <Input3D
-                    style={s.input}
-                    placeholder="e.g. Dark Horse Corp"
-                    value={empireInput}
-                    onChangeText={setEmpireInput}
-                    maxLength={28}
-                    autoFocus
-                    autoCapitalize="words"
-                    returnKeyType="done"
-                    onSubmitEditing={handleStart}
-                  />
-                  <Caption size={10} align="center">{empireInput.trim().length}/28</Caption>
-                </Well>
+                  {/* The "you can set this later" caption that lived here is
+                      gone too: the primary button already reads "Start Without
+                      a Name", which says the same thing as an ACTION and stays
+                      visible no matter where the step is scrolled to. */}
 
-                {empireInput.trim().length === 0 && (
-                  <Caption size={12} align="center">You can set this later in your profile</Caption>
-                )}
+                  {/* Second question, same step. The picker draws its own
+                      "Choose Character Identity" header, so it reads as a
+                      labelled section under the display title rather than as
+                      loose controls. Both choices commit together on Start. */}
+                  <View style={s.avatarSection}>
+                    <AvatarPicker selected={avatarSelected} onSelect={setAvatarPick} />
+                  </View>
+                </ScrollView>
               </Panel>
             </Animated.View>
           ) : (
@@ -288,7 +343,13 @@ const s = StyleSheet.create({
 
   slideWrap: { width: W, flex: 1, paddingHorizontal: 20, paddingVertical: 12 },
   slideBody: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
-  nameLogo:  { width: 220, height: 110, marginBottom: 4 },
+
+  // The panel body is the ScrollView's frame, so it must NOT centre or gap —
+  // both belong to the scrolling content, or a list taller than the frame gets
+  // pushed off both ends at once.
+  nameBody:   { flex: 1 },
+  nameScroll: { alignItems: 'center', gap: 10, flexGrow: 1, justifyContent: 'center' },
+  avatarSection: { alignSelf: 'stretch', marginTop: 2 },
   bodyText:  { lineHeight: 22 },
 
   tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },

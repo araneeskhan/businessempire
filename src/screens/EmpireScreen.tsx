@@ -7,6 +7,7 @@ import { haptics } from '../theme/haptics';
 import { Icons } from '../theme/icons';
 import { useGameStore } from '../store/gameStore';
 import { CONTRACT_SLOTS } from '../data/contracts';
+import { useFocusSection } from '../lib/navFocus';
 import {
   Header3D, Panel, Well, Btn3D, Slot3D, IconBtn3D, Surface3D, resolveMaterial,
   T3D, Value, ValueSm, Caption, Label, Icon3D,
@@ -149,6 +150,12 @@ const SECTION_LABELS: Record<EmpireSection, string> = {
 
 type Stat = { val: string; ink: InkRole; lbl: string };
 
+/** Which `NotifFocus` values name a sector on THIS screen. See useFocusSection. */
+const EMPIRE_FOCUS = new Set<string>([
+  'properties', 'transport', 'blackmarket', 'stocks',
+  'contracts', 'ventures', 'mergers', 'auction',
+]);
+
 // ─── Main screen ─────────────────────────────────────────────────────────────
 export default function EmpireScreen() {
   const [active, setActive] = useState<EmpireSection | null>(null);
@@ -156,6 +163,14 @@ export default function EmpireScreen() {
   useFocusEffect(useCallback(() => {
     return () => setActive(null);
   }, []));
+
+  // A notification that says "3 contracts at risk" now lands ON Contracts
+  // rather than on the sector grid. `EMPIRE_FOCUS` is a runtime guard because
+  // `NotifFocus` spans every tab: the values that are not sectors here belong
+  // to Portfolio or Legal and must be ignored, not cast.
+  useFocusSection('Empire', f => {
+    if (EMPIRE_FOCUS.has(f)) setActive(f as EmpireSection);
+  });
 
   // ── Store selectors (unchanged) ──
   const incomePerSecond       = useGameStore(s => s.incomePerSecond);

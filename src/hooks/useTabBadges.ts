@@ -15,7 +15,7 @@
 import { useEffect, useState } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import { useGameStore, PROPERTY_CATALOG, CARD_DRAW_INTERVAL_SEC, type GameState } from '../store/gameStore';
-import { ALL_GOALS, getGoalProgress } from '../data/goals';
+import { getClaimableGoals } from '../data/goals';
 import { goalProgressState } from '../store/goalSelector';
 import { CONTRACT_SLOTS } from '../data/contracts';
 
@@ -67,13 +67,11 @@ function computeBadges(s: GameState): TabBadges {
   if (openSlots > 0) Empire += Math.min(s.contractBoard.length, openSlots);
 
   // ── Portfolio: unclaimed goals ─────────────────────────────────────────────
+  // ⚠️ Through getClaimableGoals, never a second loop of its own: this number
+  // and the rows GoalsTab draws have to be the same set, or the badge points at
+  // goals the player cannot find. See getClaimableGoals().
   const progressState = goalProgressState(s as never);
-
-  let Portfolio = 0;
-  for (const goal of ALL_GOALS) {
-    if (s.claimedGoalIds.includes(goal.id)) continue;
-    if (getGoalProgress(goal, progressState) >= goal.targetValue) Portfolio++;
-  }
+  const Portfolio = getClaimableGoals(s.claimedGoalIds, progressState).length;
 
   // ── HQ: completed research or operations ──────────────────────────────────
   let HQ = 0;
