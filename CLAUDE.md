@@ -2612,6 +2612,52 @@ belongs in git rather than behind `eas env:create`.
 
 ---
 
+## ⚠️ The release gate must PROVE, not ask (`scripts/preflight.mjs`)
+
+`build:android:production` runs this with `--ci`, where **warnings are fatal**.
+That makes any check ending in "go and confirm this yourself" an unclearable
+gate — and a gate nobody can clear is one that gets bypassed, at which point it
+is not a gate. Two checks were exactly that shape, in opposite directions:
+
+- **The Sentry DSN check warned "confirm the value exists on EAS"**, which fires
+  whenever the DSN is not in the local shell and proves nothing either way. The
+  variable *was* correctly set on EAS for both environments and the build failed
+  anyway. It queries `eas-cli env:list` directly now: present → silent · absent →
+  hard fail naming the exact `env:create` command · query failed → warn, because
+  **"I could not check" and "it is missing" are different facts and must not
+  share a verdict**.
+- **`SUPPORT_EMAIL` warned "verify it receives mail."** Nobody ever does, and the
+  address had been `support@businessempire.game` — a domain that **was never
+  registered**. No MX, no A record, so every message bounced: the Play reviewer's
+  contact route, every support request, and §11's route for GDPR data-subject
+  requests, which an EU-established developer must answer. A plausible-looking
+  address on a domain nobody owns is worse than an obviously personal one,
+  because nothing about it looks wrong.
+
+`mailDomainStatus()` resolves the domain: **no MX *and* no A → hard fail with the
+proof in the message**. The A-record fallback is not optional — RFC 5321 §5.1
+says a host with an A record and no MX still accepts mail at itself, so checking
+MX alone would condemn a working address. Only `ENOTFOUND`/`ENODATA`/`NXDOMAIN`
+mean dead; `SERVFAIL`, a timeout or no network mean *unknown*.
+
+**"Is a human reading it" is unanswerable from a build script**, so it sits in
+the `MANUAL` list beside the other things this file surfaces rather than checks —
+never as a `warn`, which under `--ci` would recreate the unpassable gate.
+
+**⚠️ `execFileSync('npx.cmd', …)` THROWS `EINVAL` ON WINDOWS AND THE CATCH EATS
+IT.** Node's fix for CVE-2024-27980 refuses to `execFile` a `.cmd`/`.bat`
+without a shell, so the EAS query never reached npx at all while the report said
+it had been attempted — a check that silently does nothing is worse than no
+check. Use `execSync` (shell) for a command line of fixed literals.
+
+**⚠️ `process.env` alone is a false negative for anything in `.env`.** This is a
+plain node process; nothing in it loads `.env` and node does not do so itself.
+The bundler does, so `.env` is a real source for the *local* bundle — but it is
+gitignored and EAS archives from git, so it is never the *cloud's* source. Two
+questions, two verdicts.
+
+---
+
 ## ⚠️ `deserializeDecimal` tested class identity, and the fallback is $500
 
 `normalizeSaveFields` ends with `deserializeDecimal(merged.money, 500)`, so
