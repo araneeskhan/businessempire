@@ -14,15 +14,33 @@
 // ⚠️ This is drafted to accurately describe what the app in THIS REPO actually
 // does (Supabase auth + optional cloud save, a public leaderboard keyed to a
 // chosen username, AsyncStorage local persistence, Sentry crash reporting,
-// a currently-inert analytics stub, no ads, no in-app purchases, a fictional
-// crime-satire setting). It is not a substitute for review by a lawyer
+// a currently-inert analytics stub, Google AdMob rewarded/interstitial ads
+// (which collect the device Advertising ID — see §1), no in-app purchases for
+// real money, a fictional crime-satire setting). It is not a substitute for
+// review by a lawyer
 // licensed in the developer's jurisdiction before shipping to app stores —
 // COMPANY_NAME, jurisdiction/governing law, and the support email below are
 // the fields most likely to need a real value swapped in.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const COMPANY_NAME = 'Business Empire';
-export const SUPPORT_EMAIL = 'support@businessempire.game';
+/**
+ * ⚠️ THIS ADDRESS MUST ACTUALLY RECEIVE MAIL, AND ONE HERE DID NOT.
+ *
+ * It shipped as `support@businessempire.game` — a domain that was never
+ * registered. No MX, no A record, so every message bounced: Play's own
+ * reviewer contact, every support request, and §11's route for GDPR
+ * data-subject requests, which an EU-established developer is obliged to
+ * answer. A plausible-looking address on a domain nobody owns is worse than
+ * an obviously personal one, because nothing about it looks wrong.
+ *
+ * `scripts/preflight.mjs` now resolves this domain and HARD-FAILS a release
+ * build if it cannot accept mail, so the same thing cannot ship twice. If this
+ * ever moves to a real branded domain, change it here only — the in-app
+ * Settings row, both legal documents and the generated pages under `docs/` all
+ * read this constant, and `npm run build:legal` republishes the hosted copies.
+ */
+export const SUPPORT_EMAIL = 'bachashai@gmail.com';
 export const LEGAL_LAST_UPDATED = 'January 15, 2026';
 /**
  * The developer is established in France — which is also the identity the Play
@@ -71,6 +89,7 @@ export const PRIVACY_POLICY: LegalDoc = {
         'Public leaderboard data — if you opt into the leaderboard, your chosen username and in-game net worth are visible to other players. We do not display your email address, real name, or any other account information on the leaderboard.',
         'Diagnostic and crash data — we use Sentry, a third-party crash-reporting service, to automatically capture technical details (device model, OS version, app version, and the state of the app) when the Game crashes or encounters an error, so we can fix it. We configure Sentry not to collect personally identifiable information by default.',
         'Gameplay analytics — the Game includes an internal analytics system that can record anonymous, aggregate events (such as "a player reached level 10" or "a session lasted N minutes") to help us understand which features are used. These events are not tied to your name, email, or any other identifying information, and analytics is off entirely unless a provider is actively configured for your build of the Game.',
+        'Advertising data — the Game shows optional rewarded and interstitial ads through Google AdMob. When an ad is requested, AdMob receives your device\'s Advertising ID (a resettable identifier you control from your device settings), along with coarse device, network, and ad-interaction information, in order to select and measure ads and to prevent ad fraud. Watching an ad is always optional: every reward an ad accelerates is also reachable without watching one, and no ad is ever required to progress. You can reset or delete your Advertising ID at any time from Android Settings → Privacy → Ads.',
         'Device permissions — if you enable notifications, we schedule local, on-device reminders (for example, "your offline earnings are about to cap"). These notifications are generated entirely on your device and are never sent through a remote push server, and no data about you leaves your device to create them.',
       ],
     },
@@ -82,6 +101,7 @@ export const PRIVACY_POLICY: LegalDoc = {
         'To maintain and improve the Game — diagnosing crashes, fixing bugs, and understanding which features are popular or confusing so we can improve them.',
         'To communicate with you — responding to support requests you send us, and delivering the local, on-device reminders described above if you enable them.',
         'To keep the Game and its community fair and safe — for example, detecting abuse of the username system or the leaderboard.',
+        'To show and measure the optional ads that fund the Game — selecting an ad, confirming you actually watched it before a reward is granted, enforcing the daily limits on how many rewards can be earned, and preventing ad fraud.',
       ],
     },
     {

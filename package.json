@@ -6,6 +6,7 @@
     "start": "expo start",
     "android": "expo start --android",
     "web": "expo start --web",
+    "build:legal": "node scripts/build-legal-pages.mjs",
     "build:android:preview": "eas build -p android --profile preview",
     "preflight": "node scripts/preflight.mjs",
     "build:android:production": "node scripts/preflight.mjs --ci && eas build -p android --profile production",

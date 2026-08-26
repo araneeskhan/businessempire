@@ -52,3 +52,9 @@ google-service-account.json
 *.psd
 *.ai
 *.sketch
+
+# Play Store listing art. Marketing assets, not app assets — nothing in src/
+# requires() them, so shipping them to EAS would add ~18MB to every cloud
+# upload for files no bundler reads. Same reasoning as the design sources
+# above. Keep them locally; upload them to Play Console by hand.
+assets/playImages/

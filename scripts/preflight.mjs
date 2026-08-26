@@ -16,6 +16,8 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
+import { execSync } from 'node:child_process';
+import dns from 'node:dns/promises';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const STRICT = process.argv.includes('--ci');
@@ -75,11 +77,69 @@ if (governingLaw && /the jurisdiction in which the developer is established/i.te
        'Set the real jurisdiction in src/data/legalDocs.ts — a Terms of Service with no governing law is not enforceable.');
 }
 
+/**
+ * ⚠️ "IS IT MONITORED" IS UNKNOWABLE. "CAN IT RECEIVE MAIL AT ALL" IS NOT.
+ *
+ * This shipped as a bare warning telling the operator to go and check — which
+ * under `--ci` is a hard fail nobody can clear, and which in practice gets
+ * waved through because a human confirming their own address always says yes.
+ *
+ * A domain with no MX and no A record cannot accept mail from anyone, ever.
+ * That half IS checkable, and it is the half that was actually wrong here:
+ * `businessempire.game` was never registered, so the address printed in the
+ * Privacy Policy as the route for GDPR data-subject requests bounced every
+ * message sent to it. The developer is EU-established, which makes being
+ * unreachable for those requests a real exposure and not a cosmetic one.
+ *
+ * So: unresolvable domain → HARD fail, with proof. Resolvable → the residual
+ * "is a human reading it" question stays a warning, because that part genuinely
+ * cannot be answered from here.
+ */
+async function mailDomainStatus(domain) {
+  // An MX record is the direct answer. Its absence is not the end of it: RFC
+  // 5321 §5.1 says a host with an A record and no MX still accepts mail at
+  // itself, so checking MX alone would condemn a perfectly working address.
+  try {
+    const mx = await dns.resolveMx(domain);
+    if (mx.length) return 'live';
+  } catch (e) {
+    // ENOTFOUND / NXDOMAIN on the MX query means the NAME does not resolve at
+    // all; ENODATA means it resolves but publishes no MX, which the A-record
+    // fallback below is exactly for. Anything else (SERVFAIL, timeout, no
+    // network) is "I could not check" and must not be reported as "dead".
+    if (e.code !== 'ENOTFOUND' && e.code !== 'ENODATA' && e.code !== 'NXDOMAIN') return 'unknown';
+  }
+  try {
+    const a = await dns.resolve4(domain);
+    return a.length ? 'live' : 'dead';
+  } catch (e) {
+    if (e.code === 'ENOTFOUND' || e.code === 'ENODATA' || e.code === 'NXDOMAIN') return 'dead';
+    return 'unknown';
+  }
+}
+
 const supportEmail = constOf('SUPPORT_EMAIL');
 if (supportEmail) {
-  warn('SUPPORT_EMAIL must be a monitored mailbox',
-       supportEmail,
-       'Google Play requires a working contact address, and your own Privacy Policy directs data requests here. Verify it receives mail.');
+  const domain = supportEmail.split('@')[1] ?? '';
+  const mx = domain ? await mailDomainStatus(domain) : 'invalid';
+
+  if (mx === 'invalid') {
+    fail('SUPPORT_EMAIL is not a valid address', supportEmail,
+         'Set a real address in src/data/legalDocs.ts.');
+  } else if (mx === 'dead') {
+    fail(`SUPPORT_EMAIL domain "${domain}" cannot receive mail`,
+         'the domain has no MX and no A record — every message to this address bounces',
+         'Set an address on a domain you control in src/data/legalDocs.ts, then re-run `npm run build:legal`. Google Play requires a working contact address, and your Privacy Policy routes GDPR data-subject requests here.');
+  } else if (mx === 'unknown') {
+    warn('SUPPORT_EMAIL domain could not be resolved (offline?)', supportEmail,
+         'Re-run with a network connection, or confirm by hand that the address receives mail.');
+  }
+  // mx === 'live' → nothing to report HERE. Whether a human reads the mailbox
+  // is genuinely unanswerable from a build script, and under `--ci` warnings
+  // are fatal — so phrasing it as one would make the release build unpassable
+  // for a fact nobody can prove, which is the exact defect the DSN check above
+  // was just rescued from. It belongs in MANUAL, with the other things this
+  // script surfaces rather than checks.
 }
 
 const lastUpdated = constOf('LEGAL_LAST_UPDATED');
@@ -112,6 +172,43 @@ function envFileValue(key) {
   return '';
 }
 
+/**
+ * ⚠️ ASK EAS, DO NOT ASK THE OPERATOR.
+ *
+ * This check used to end in a warning saying "confirm the value exists on EAS"
+ * — and under `--ci`, where warnings fail, that made a release build
+ * UNPASSABLE: the warning fires whenever the DSN is not in the local shell,
+ * and putting it there proves nothing about the cloud. Measured: the variable
+ * was correctly set on EAS for both environments and the gate failed anyway.
+ *
+ * That is the same "cries wolf" defect this file's own history records, one
+ * level up — a gate nobody can satisfy gets bypassed, and then it is not a
+ * gate. So the strict path QUERIES EAS instead of asking a human to.
+ *
+ * Every failure mode of that query (no eas-cli, not logged in, offline, a
+ * changed output format) degrades to the old warning rather than a hard fail:
+ * "I could not check" and "it is missing" are different facts and must not
+ * share a verdict.
+ */
+function easHasVar(key, environment) {
+  try {
+    // ⚠️ `shell: true`, and on Windows it is not optional. Node's fix for
+    // CVE-2024-27980 refuses to execFile a `.cmd`/`.bat` directly, so
+    // `execFileSync('npx.cmd', …)` throws EINVAL before npx is ever reached —
+    // and this function's catch turns that into 'unknown', i.e. the query
+    // silently never ran while the report said it had been attempted. Measured
+    // exactly that. Every argument here is a fixed literal, so routing through
+    // a shell adds no injection surface.
+    const out = execSync(
+      `npx eas-cli env:list --environment ${environment}`,
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 120_000 },
+    );
+    return out.includes(key) ? 'yes' : 'no';
+  } catch {
+    return 'unknown';
+  }
+}
+
 const dsnFromEnv = process.env.EXPO_PUBLIC_SENTRY_DSN ?? '';
 const dsnFromFile = envFileValue('EXPO_PUBLIC_SENTRY_DSN');
 const dsn = dsnFromEnv || dsnFromFile;
@@ -120,15 +217,29 @@ if (!dsn.startsWith('https://')) {
   fail('EXPO_PUBLIC_SENTRY_DSN is not set',
        'crash reporting will be OFF in this build',
        'Set it as an EAS secret, or remove the crash-reporting claim from the Privacy Policy and the Data Safety form. The two must agree.');
-} else if (!dsnFromEnv) {
-  warn('EXPO_PUBLIC_SENTRY_DSN comes from .env, which EAS never sees',
-       '.env is gitignored, and EAS builds from the git archive',
-       'Confirm the same value exists on EAS: `npx eas-cli env:list --environment production`. Without it a cloud build ships with crash reporting off.');
+} else if (!dsnFromEnv && STRICT) {
+  // Only the release path pays the ~30s network round-trip. A local
+  // `npm run preflight` stays instant and says NOTHING here — reporting
+  // "EAS could not be queried" when it was never queried is the same
+  // cry-wolf defect the comment above records, one step further on.
+  const onEas = easHasVar('EXPO_PUBLIC_SENTRY_DSN', 'production');
+
+  if (onEas === 'no') {
+    fail('EXPO_PUBLIC_SENTRY_DSN is missing from the EAS production environment',
+         'the value exists only in .env, which is gitignored and never reaches a cloud build',
+         'Run: npx eas-cli env:create --environment production --name EXPO_PUBLIC_SENTRY_DSN --value "<dsn>" --visibility plaintext');
+  } else if (onEas === 'unknown') {
+    warn('EXPO_PUBLIC_SENTRY_DSN comes from .env, and EAS could not be queried',
+         'not logged in, offline, or eas-cli unavailable — this is "unchecked", not "missing"',
+         'Confirm by hand: `npx eas-cli env:list --environment production`. Without it a cloud build ships with crash reporting off.');
+  }
+  // onEas === 'yes' → the cloud has it. Nothing to report.
 }
 
 // ── Store listing prerequisites that live outside the repo ───────────────────
 // These cannot be verified from source, so they are surfaced rather than checked.
 const MANUAL = [
+  `A human actually reads ${constOf('SUPPORT_EMAIL')} — the domain resolves, but nothing here can prove the mailbox is monitored, and your Privacy Policy routes GDPR requests to it.`,
   'Hosted privacy-policy URL pasted into the Play Console (the in-app text does NOT satisfy the field).',
   'Web-accessible account-deletion URL (Play requires one in addition to in-app deletion).',
   'Data Safety form: email, username (PUBLICLY VISIBLE via leaderboard), game saves, crash logs.',
