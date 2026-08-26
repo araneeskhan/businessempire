@@ -282,3 +282,85 @@ export const TERMS_OF_SERVICE: LegalDoc = {
     },
   ],
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ACCOUNT DELETION
+//
+// ⚠️ THIS IS A SEPARATE, MANDATORY PLAY STORE REQUIREMENT, NOT A DUPLICATE OF
+// THE PRIVACY POLICY. Google requires a publicly reachable URL that explains
+// account deletion and can be used by somebody who has ALREADY UNINSTALLED the
+// app — which is precisely the person who cannot reach Settings → Account.
+// A policy paragraph saying "delete it in Settings" does not satisfy it, and
+// neither does the in-app flow on its own, however complete that flow is.
+//
+// Every claim below is checked against the code that actually runs:
+//   · `authStore.deleteAccount()` calls the `delete-account` Edge Function
+//   · `supabase/functions/delete-account/index.ts` deletes `game_saves` and
+//     `profiles`, then deletes the auth user via the service-role admin API
+//   · `season_scores` carries `references auth.users(id) on delete cascade`,
+//     so it goes with the auth user rather than needing its own statement
+//   · `clearLocalData()` removes `business-empire-v2`, `onboarding_done`
+//     and the guest flag from the device
+// If any of those change, this document is wrong and must change with them.
+// ─────────────────────────────────────────────────────────────────────────────
+export const ACCOUNT_DELETION: LegalDoc = {
+  title: 'Delete Your Account',
+  intro: [
+    `This page explains how to delete your ${COMPANY_NAME} account and what happens to your data when you do. You can request deletion whether or not the Game is still installed on your device.`,
+    'Most players never create an account at all. If you have only ever played as a guest, there is no account on our servers to delete — your progress lives solely on your device, and uninstalling the Game removes it.',
+  ],
+  sections: [
+    {
+      heading: '1. Deleting from inside the Game',
+      body: [
+        'If the Game is installed and you are signed in, this is the fastest route and takes effect immediately:',
+      ],
+      bullets: [
+        'Open the Game and go to Settings (the gear icon in the Dashboard header).',
+        'Scroll to the Account section.',
+        'Tap Delete Account.',
+        'Confirm twice. The second prompt is a final warning — there is no undo after it.',
+      ],
+    },
+    {
+      heading: '2. Deleting if you have already uninstalled the Game',
+      body: [
+        `Email ${SUPPORT_EMAIL} from the address you used to sign up, with the subject line "Delete my account". We use the sending address to identify the account, so the request must come from that address — we cannot action a deletion request for an account we cannot verify you own.`,
+        'We will confirm by reply once the deletion is complete. We aim to action these within 30 days of receiving the request, and in practice much sooner.',
+      ],
+    },
+    {
+      heading: '3. What is deleted',
+      body: [
+        'Deleting your account removes all of the following permanently. This is not a deactivation or a hidden archive — the rows are deleted, and we cannot restore them afterwards, including at your own request.',
+      ],
+      bullets: [
+        'Your account record, including your email address and password credentials.',
+        'Your cloud save — every piece of game progress synced from any device.',
+        'Your profile and chosen username.',
+        'Your leaderboard entry, so your username stops appearing on any public board.',
+        'Your season ladder scores and any ranking history attached to them.',
+      ],
+    },
+    {
+      heading: '4. What is deleted separately, on your device',
+      body: [
+        'Your local save is stored on the device itself and is not the same thing as your cloud save. Deleting your account from inside the Game also erases the local save on that device. Deleting by email does not — we have no way to reach your device.',
+        'To remove local data yourself, uninstall the Game, or clear its storage from your device settings. If you are playing as a guest, this is the only data that exists and removing it is complete deletion.',
+      ],
+    },
+    {
+      heading: '5. What may be retained, and why',
+      body: [
+        'We may retain a limited amount of information after deletion where the law requires it, or where it is necessary to keep the Game secure — for example, records needed to prevent fraud and abuse, and server logs that rotate on their own schedule. Retained records are kept only for as long as that purpose requires and are never used to rebuild your account or your progress.',
+        'Crash reports are collected without any account identifier attached, so they are not linked to you and cannot be located and removed by reference to your account.',
+      ],
+    },
+    {
+      heading: '6. Questions',
+      body: [
+        `If anything on this page is unclear, or a deletion request has not been actioned, contact ${SUPPORT_EMAIL}. This is the same address used for the data-protection rights described in our Privacy Policy.`,
+      ],
+    },
+  ],
+};

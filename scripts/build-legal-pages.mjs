@@ -41,12 +41,12 @@ const { outputText } = ts.transpileModule(source, {
 const moduleShim = { exports: {} };
 new Function('exports', 'module', outputText)(moduleShim.exports, moduleShim);
 const {
-  PRIVACY_POLICY, TERMS_OF_SERVICE,
+  PRIVACY_POLICY, TERMS_OF_SERVICE, ACCOUNT_DELETION,
   COMPANY_NAME, SUPPORT_EMAIL, LEGAL_LAST_UPDATED, GOVERNING_LAW,
 } = moduleShim.exports;
 
-if (!PRIVACY_POLICY || !TERMS_OF_SERVICE) {
-  throw new Error('legalDocs.ts did not export PRIVACY_POLICY / TERMS_OF_SERVICE');
+if (!PRIVACY_POLICY || !TERMS_OF_SERVICE || !ACCOUNT_DELETION) {
+  throw new Error('legalDocs.ts did not export PRIVACY_POLICY / TERMS_OF_SERVICE / ACCOUNT_DELETION');
 }
 
 // ── Rendering ────────────────────────────────────────────────────────────────
@@ -86,7 +86,7 @@ nav a{display:inline-block;margin:0 14px 6px 0;font-size:14px}
 footer{margin-top:52px;padding-top:20px;border-top:1px solid var(--rule);color:var(--soft);font-size:14px}
 `.trim();
 
-function renderDoc(doc, { other, otherLabel }) {
+function renderDoc(doc, links) {
   const toc = doc.sections
     .map((s, i) => `<a href="#s${i}">${esc(s.heading)}</a>`).join('\n      ');
 
@@ -127,7 +127,7 @@ function renderDoc(doc, { other, otherLabel }) {
 ${body}
 
   <footer>
-    <p><a href="${other}">${esc(otherLabel)}</a> · Contact: <a href="mailto:${esc(SUPPORT_EMAIL)}">${esc(SUPPORT_EMAIL)}</a></p>
+    <p>${links.map((l) => `<a href="${l.href}">${esc(l.label)}</a>`).join(' · ')} · Contact: <a href="mailto:${esc(SUPPORT_EMAIL)}">${esc(SUPPORT_EMAIL)}</a></p>
     <p>This page is generated from the same source as the copy shown inside the app, so the two cannot disagree.</p>
   </footer>
 </div>
@@ -154,6 +154,7 @@ const INDEX = `<!doctype html>
   <ul>
     <li><a href="privacy.html">Privacy Policy</a></li>
     <li><a href="terms.html">Terms of Service</a></li>
+    <li><a href="delete-account.html">Delete Your Account</a></li>
   </ul>
   <footer><p>Contact: <a href="mailto:${esc(SUPPORT_EMAIL)}">${esc(SUPPORT_EMAIL)}</a></p></footer>
 </div>
@@ -162,15 +163,23 @@ const INDEX = `<!doctype html>
 `;
 
 mkdirSync(OUT, { recursive: true });
-writeFileSync(resolve(OUT, 'privacy.html'),
-  renderDoc(PRIVACY_POLICY, { other: 'terms.html', otherLabel: 'Terms of Service' }));
-writeFileSync(resolve(OUT, 'terms.html'),
-  renderDoc(TERMS_OF_SERVICE, { other: 'privacy.html', otherLabel: 'Privacy Policy' }));
+const PAGES = [
+  { file: 'privacy.html',        label: 'Privacy Policy',     doc: PRIVACY_POLICY },
+  { file: 'terms.html',          label: 'Terms of Service',   doc: TERMS_OF_SERVICE },
+  { file: 'delete-account.html', label: 'Delete Your Account', doc: ACCOUNT_DELETION },
+];
+
+for (const page of PAGES) {
+  const siblings = PAGES.filter((o) => o.file !== page.file)
+                        .map((o) => ({ href: o.file, label: o.label }));
+  writeFileSync(resolve(OUT, page.file), renderDoc(page.doc, siblings));
+}
 writeFileSync(resolve(OUT, 'index.html'), INDEX);
 // GitHub Pages runs Jekyll by default, which SKIPS files and folders beginning
 // with an underscore and can rewrite output. Nothing here needs it.
 writeFileSync(resolve(OUT, '.nojekyll'), '');
 
-console.log(`✓ docs/privacy.html   ${PRIVACY_POLICY.sections.length} sections`);
-console.log(`✓ docs/terms.html     ${TERMS_OF_SERVICE.sections.length} sections`);
-console.log(`✓ docs/index.html`);
+for (const page of PAGES) {
+  console.log(`✓ docs/${page.file.padEnd(20)} ${page.doc.sections.length} sections`);
+}
+console.log('✓ docs/index.html');
