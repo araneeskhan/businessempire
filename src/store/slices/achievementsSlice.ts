@@ -17,6 +17,7 @@ export const createAchievementsSlice: StateCreator<GameState, [], [], Achievemen
 
   _checkAchievements: () => {
     const s = get();
+    if (s.unlockedAchievements.length >= ACHIEVEMENT_DEFS.length) return;
     const totalProps = Object.values(s.ownedProperties).reduce((n, p) => n + p.count, 0);
     const checks: Record<string, boolean> = {
       first_purchase: totalProps >= 1,

@@ -87,7 +87,7 @@ const SIZE_SPEC: Record<Btn3DSize, {
   xl: { height: CH.xl, depth: DEPTH.xl, stroke: SW.xl, radius: R.panel, padH: 26, gap: 10, variant: 'button', subSize: 13 },
 };
 
-export function Btn3D({
+function Btn3DBase({
   label,
   sublabel,
   onPress,
@@ -201,4 +201,5 @@ const s = StyleSheet.create({
   sublabel: { opacity: 0.82, marginTop: -1 },
 });
 
+export const Btn3D = React.memo(Btn3DBase);
 export default Btn3D;

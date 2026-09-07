@@ -193,6 +193,26 @@ export default function EmpireScreen() {
   const auctionWonCount       = useGameStore(s => s.auctionWonCount);
   const transactions          = useGameStore(s => s.transactions);
 
+  // ── Drill-down view ────────────────────────────────────────────────────────
+  if (active !== null) {
+    return (
+      <SafeAreaView style={s.safe} edges={['top']}>
+        <Header3D title={SECTION_LABELS[active]} onBack={() => setActive(null)} />
+        <View style={s.flex1}>
+          {active === 'properties'  && <PropertiesContent />}
+          {active === 'transport'   && <TransportationContent />}
+          {active === 'blackmarket' && <BlackMarketContent />}
+          {active === 'stocks'      && <StocksContent />}
+          {active === 'contracts'   && <ContractsContent />}
+          {active === 'ventures'    && <VenturesContent />}
+          {active === 'mergers'     && <MergersContent />}
+          {active === 'auction'     && <AuctionContent />}
+          {active === 'history'     && <HistoryContent />}
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   const propIPS      = incomePerSecond().toNumber();
   const transIPS     = transportIncomePerSec();
   const totalProps   = Object.values(ownedProperties).reduce((s, p) => s + p.count, 0);
@@ -250,26 +270,6 @@ export default function EmpireScreen() {
       { val: String(transactions.length), ink: 'primary', lbl: 'Logged' },
     ],
   };
-
-  // ── Drill-down view ────────────────────────────────────────────────────────
-  if (active !== null) {
-    return (
-      <SafeAreaView style={s.safe} edges={['top']}>
-        <Header3D title={SECTION_LABELS[active]} onBack={() => setActive(null)} />
-        <View style={s.flex1}>
-          {active === 'properties'  && <PropertiesContent />}
-          {active === 'transport'   && <TransportationContent />}
-          {active === 'blackmarket' && <BlackMarketContent />}
-          {active === 'stocks'      && <StocksContent />}
-          {active === 'contracts'   && <ContractsContent />}
-          {active === 'ventures'    && <VenturesContent />}
-          {active === 'mergers'     && <MergersContent />}
-          {active === 'auction'     && <AuctionContent />}
-          {active === 'history'     && <HistoryContent />}
-        </View>
-      </SafeAreaView>
-    );
-  }
 
   // ── Landing ────────────────────────────────────────────────────────────────
   return (
@@ -333,7 +333,7 @@ export default function EmpireScreen() {
 
 // ─── Sector card ──────────────────────────────────────────────────────────────
 
-function SectorCard({ def, stats, onPress }: { def: SectorDef; stats: Stat[]; onPress: () => void }) {
+const SectorCard = React.memo(function SectorCard({ def, stats, onPress }: { def: SectorDef; stats: Stat[]; onPress: () => void }) {
   return (
     // `block` turns Btn3D into a pressable card — same press physics, arbitrary
     // content, no separate hover/scale wrapper needed.
@@ -348,38 +348,11 @@ function SectorCard({ def, stats, onPress }: { def: SectorDef; stats: Stat[]; on
         <View style={s.cardBody}>
           <View style={s.cardTitleRow}>
             <Value size={16} numberOfLines={1} containerStyle={s.shrink}>{def.title}</Value>
-            {/* The tag is deliberately smaller than the title. Both used to sit
-                at the same weight in a ~188px row and the tag is `grow={false}`
-                (flexShrink 0), so the SECTION NAME — the most important text on
-                the card — was the only thing that could give, and "Black
-                Market" clipped to 89px of the 95 it needs while "Underground"
-                kept all 91. Dropping the tag a point and tightening its padding
-                buys the title ~14px and reads as correct hierarchy: the
-                category is secondary to the name. */}
             <Badge material={def.material} label={def.badge} />
           </View>
-          {/* ⚠️ `ink="primary"`, not Caption's default `muted`.
-              `steel`'s face gradient (#557EBE → #33507F) is the LIGHTEST
-              material anything sits directly on, and `inkOnDark.muted`
-              (#8AA3C4) against it measures 1.6:1 at the top of the sweep and
-              3.1:1 at the very bottom — the description on every sector card
-              was effectively unreadable. No ink fixes that: pure white on the
-              top of the gradient is only 4.1:1, so the surface, not the
-              colour, is the constraint. At the y this caption actually renders
-              (~40% down) white measures 5.3:1 and clears AA.
-              The card stays `steel` on purpose — it is a BUTTON, and the kit's
-              rule is that buttons keep their own material in both themes while
-              only panels/wells follow the theme. Hierarchy is carried by size
-              and weight instead: the title is 16px Fredoka with a stroke ring
-              and a drop shadow, this is 12px regular with neither. */}
           <Caption size={12} ink="primary" numberOfLines={2}>{def.desc}</Caption>
         </View>
 
-        {/* Decorative affordance only — the whole card is already the press
-            target. Passing `onPress` here made it a real nested <button>
-            (invalid HTML on web) that duplicated the card's own action and
-            its screen-reader announcement. With no handler, IconBtn3D renders
-            as a plain medallion and the tap falls through to the card. */}
         <IconBtn3D
           icon={<Icons.chevronRight size={16} color="#FFFFFF" />}
           material={def.material}
@@ -403,7 +376,7 @@ function SectorCard({ def, stats, onPress }: { def: SectorDef; stats: Stat[]; on
       )}
     </Btn3D>
   );
-}
+});
 
 /** Small material-tinted category chip — "PROPERTIES", "TRADING", "LEDGER". */
 function Badge({ material, label }: { material: MaterialName; label: string }) {

@@ -22,7 +22,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import * as SplashScreen from 'expo-splash-screen';
-import { FloatingNumbersProvider } from './src/context/FloatingNumbersContext';
 import { ClockProvider }           from './src/context/ClockContext';
 import { CoachmarkProvider }       from './src/context/CoachmarkContext';
 import { CoachmarkOverlay }        from './src/components/ui/CoachmarkOverlay';
@@ -416,7 +415,6 @@ function App() {
         ) : (
           <CoachmarkProvider>
           <ClockProvider>
-          <FloatingNumbersProvider>
           <ToastProvider>
             <NavigationContainer
               onStateChange={state => {
@@ -444,7 +442,6 @@ function App() {
               <GameRoot />
             </NavigationContainer>
           </ToastProvider>
-          </FloatingNumbersProvider>
           </ClockProvider>
           </CoachmarkProvider>
         )}

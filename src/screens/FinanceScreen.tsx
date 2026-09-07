@@ -1,5 +1,5 @@
 import { xpForLevel } from '../data/properties';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useScreenNow } from '../context/ClockContext';
 import { View, StyleSheet, ScrollView, Pressable, TextInput } from 'react-native';
 import {
@@ -7,7 +7,9 @@ import {
   VENTURE_CATALOG, DEAL_REFRESH_SEC, AUCTION_DURATION_MS,
   CONTRABAND_CATALOG, TERRITORY_CATALOG,
   DEAL_RARITY_LABEL, getPlayerLevel,
+  PREMIUM_MEGA_TIERS, PREMIUM_HIGH_TIERS,
 } from '../store/gameStore';
+import { type StockDef } from '../data/stocks';
 // The three level gates live in one table with the LEVEL_UNLOCKS list the
 // level-up celebration reads, so a retune moves the gate and the promise the
 // modal made about it together, and cannot move only one.
@@ -124,7 +126,7 @@ function SectionTitle({ title, action }: { title: string; action?: string }) {
  * continuous line is what a price series actually looks like. The fill under
  * the line is what makes the direction legible at 54×22 without a legend.
  */
-function MiniChart({ history, width = 54, height = 22 }: {
+const MiniChart = React.memo(function MiniChart({ history, width = 54, height = 22 }: {
   history: number[]; width?: number; height?: number;
 }) {
   const pts = history.slice(-24);
@@ -155,7 +157,7 @@ function MiniChart({ history, width = 54, height = 22 }: {
       <SvgCircle cx={width} cy={yOf(pts[pts.length - 1])} r={2} fill={c} />
     </Svg>
   );
-}
+});
 
 // ────────────────────────────────────────────────────────────────────────────
 // STOCKS TAB
@@ -190,6 +192,122 @@ const STOCK_QTY_OPTS = [
   { key: 'x25', label: '×25' }, { key: 'x100', label: '×100' }, { key: 'max', label: 'MAX' },
 ];
 
+interface StockCardProps {
+  stock: StockDef;
+  sp: { price: number; history: number[] };
+  held: number;
+  avgCost: number;
+  changePct: number;
+  unrealized: number;
+  holdVal: number;
+  qtySel: string;
+  canBuy: boolean;
+  buyQty: number;
+  buyCost: number;
+  onSelectQty: (stockId: string, qtyKey: string) => void;
+  onBuy: (stockId: string, qty: number, cost: number, ticker: string) => void;
+  onSell: (stockId: string, qty: number, price: number, avgCost: number, ticker: string) => void;
+}
+
+const StockCard = React.memo(function StockCard({
+  stock, sp, held, avgCost, changePct, unrealized, holdVal,
+  qtySel, canBuy, buyQty, buyCost,
+  onSelectQty, onBuy, onSell,
+}: StockCardProps) {
+  const up = changePct >= 0;
+  const material = materialForColor(stock.color, 'blue');
+  const histMin = sp.history.length ? Math.min(...sp.history) : sp.price;
+  const histMax = sp.history.length ? Math.max(...sp.history) : sp.price;
+  const rangePos = histMax > histMin ? (sp.price - histMin) / (histMax - histMin) : 0.5;
+  const divPerClaim = sp.price * Math.max(held, 1) * stock.dividendPct;
+
+  return (
+    <Panel padding={12}>
+      <View style={s.row}>
+        <Slot3D size={44} material={material}
+          icon={<Icon3D name={SECTOR_GLYPH[stock.sector] ?? 'trending'} size={21} material={material} />} />
+        <View style={s.shrink}>
+          <View style={s.titleRow}>
+            <Value size={15} numberOfLines={1}>{stock.ticker}</Value>
+            <Chip label={volLabel(stock.volatility)} material={volMaterial(stock.volatility)} />
+          </View>
+          <Caption size={11} numberOfLines={1}>{stock.name} · {stock.sector}</Caption>
+        </View>
+        <MiniChart history={sp.history} />
+        <View style={s.alignEnd}>
+          <ValueSm size={14}>{fmt(sp.price)}</ValueSm>
+          <View style={s.pctRow}>
+            {up ? <Icons.arrowUp size={12} color={inkOnDark.good} /> : <Icons.arrowDown size={12} color={inkOnDark.bad} />}
+            <Caption size={11} ink={up ? 'good' : 'bad'}>{Math.abs(changePct).toFixed(1)}%</Caption>
+          </View>
+        </View>
+      </View>
+
+      <View style={s.rangeRow}>
+        <Caption size={9}>{fmt(histMin)}</Caption>
+        <View style={s.rangeTrack}>
+          <View style={[s.rangeDot, { left: `${rangePos * 100}%`, backgroundColor: up ? inkOnDark.good : inkOnDark.bad }]} />
+        </View>
+        <Caption size={9}>{fmt(histMax)}</Caption>
+      </View>
+
+      {held > 0 && (
+        <Well contentStyle={s.wellPad} style={s.mt8}>
+          <View style={s.rowBetween}>
+            <Caption size={11}>{held.toLocaleString()} shares @ avg {fmt(avgCost)}</Caption>
+            <ValueSm size={12}>{fmt(holdVal)}</ValueSm>
+          </View>
+          <View style={[s.rowBetween, s.mt4]}>
+            <Caption size={11}>Unrealized</Caption>
+            <ValueSm size={12} ink={unrealized >= 0 ? 'good' : 'bad'}>
+              {unrealized >= 0 ? '+' : ''}{fmt(unrealized)}
+              {avgCost > 0 ? ` (${unrealized >= 0 ? '+' : ''}${((sp.price / avgCost - 1) * 100).toFixed(1)}%)` : ''}
+            </ValueSm>
+          </View>
+          <View style={[s.rowBetween, s.mt4]}>
+            <Caption size={11}>Dividend</Caption>
+            <ValueSm size={12} ink="money">{fmt(divPerClaim)} / 10m</ValueSm>
+          </View>
+        </Well>
+      )}
+
+      <Tabs3D
+        tabs={STOCK_QTY_OPTS}
+        active={qtySel}
+        onChange={v => onSelectQty(stock.id, v)}
+        material={material}
+        scrollable
+        height={34}
+        style={s.mt10}
+      />
+
+      <View style={s.actionRow}>
+        <Btn3D
+          label={canBuy ? `Buy ×${buyQty}` : 'Need Cash'}
+          sublabel={fmt(buyCost)}
+          material={canBuy ? 'green' : 'dim'}
+          size="sm"
+          style={s.flex1}
+          muted={!canBuy}
+          disabled={!canBuy}
+          haptic="success"
+          onPress={() => onBuy(stock.id, buyQty, buyCost, stock.ticker)}
+        />
+        {held > 0 && (
+          <Btn3D
+            label={`Sell ×${Math.min(buyQty, held)}`}
+            material="red"
+            size="sm"
+            style={s.flex1}
+            haptic="success"
+            onPress={() => onSell(stock.id, Math.min(buyQty, held), sp.price, avgCost, stock.ticker)}
+          />
+        )}
+      </View>
+    </Panel>
+  );
+});
+
 function StocksTab() {
   const money            = useGameStore(s => s.money).toNumber();
   const stockPrices      = useGameStore(s => s.stockPrices);
@@ -208,7 +326,8 @@ function StocksTab() {
   const toast = useToast();
   const now   = useScreenNow();
 
-  const divReady  = now - lastDividendTick >= 600_000;
+  const DIVIDEND_INTERVAL_MS = 1_800_000; // 30 mins
+  const divReady  = now - lastDividendTick >= DIVIDEND_INTERVAL_MS;
   const totalHeld = Object.values(stockHoldings).reduce((a, b) => a + b, 0);
 
   const rows = STOCK_CATALOG.map(stock => {
@@ -241,6 +360,27 @@ function StocksTab() {
     if (sel === 'max') return Math.max(1, Math.floor(money / (price * 1.02)));
     return parseInt(sel.replace('x', ''), 10) || 1;
   }
+
+  const handleSelectQty = useCallback((stockId: string, v: string) => {
+    setQtySel(p => ({ ...p, [stockId]: v }));
+  }, []);
+
+  const handleBuy = useCallback((stockId: string, buyQty: number, buyCost: number, ticker: string) => {
+    const ok = buyStock(stockId, buyQty);
+    if (ok) toast.show({ variant: 'success', title: `Bought ${buyQty}× ${ticker}`, subtitle: `${fmt(buyCost)} incl. 2% fee` });
+    else    toast.show({ variant: 'error', title: 'Cannot buy', subtitle: 'Not enough cash' });
+  }, [buyStock, toast]);
+
+  const handleSell = useCallback((stockId: string, qty: number, price: number, avgCost: number, ticker: string) => {
+    const proceeds = price * qty * 0.98;
+    const pnl = proceeds - avgCost * qty;
+    const ok = sellStock(stockId, qty);
+    if (ok) toast.show({
+      variant: pnl >= 0 ? 'success' : 'warning',
+      title: `+${fmt(proceeds)} from ${ticker}`,
+      subtitle: `${pnl >= 0 ? 'Profit' : 'Loss'}: ${pnl >= 0 ? '+' : ''}${fmt(pnl)}`,
+    });
+  }, [sellStock, toast]);
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
@@ -288,7 +428,7 @@ function StocksTab() {
       {totalHeld > 0 && (
         <View style={s.actionRow}>
           <Btn3D
-            label={divReady ? 'Claim Dividends' : `Ready in ${Math.ceil((600_000 - (now - lastDividendTick)) / 60_000)}m`}
+            label={divReady ? 'Claim Dividends' : `Ready in ${Math.ceil((DIVIDEND_INTERVAL_MS - (now - lastDividendTick)) / 60_000)}m`}
             sublabel={divReady ? fmt(estDividend) : undefined}
             material="blue"
             size="sm"
@@ -304,6 +444,7 @@ function StocksTab() {
         </View>
       )}
 
+      {/* Filter tabs */}
       <Tabs3D
         tabs={[
           { key: 'all', label: 'All' },
@@ -321,125 +462,25 @@ function StocksTab() {
         const buyQty  = qtyFor(stock.id, sp.price);
         const buyCost = sp.price * buyQty * 1.02;
         const canBuy  = typeof money === 'number' ? money >= buyCost : (money as any).gte?.(buyCost) ?? false;
-        const up      = changePct >= 0;
-        const material = materialForColor(stock.color, 'blue');
-        const histMin = sp.history.length ? Math.min(...sp.history) : sp.price;
-        const histMax = sp.history.length ? Math.max(...sp.history) : sp.price;
-        const rangePos = histMax > histMin ? (sp.price - histMin) / (histMax - histMin) : 0.5;
-        const divPerClaim = sp.price * Math.max(held, 1) * stock.dividendPct;
 
         return (
-          <Panel key={stock.id} padding={12}>
-            <View style={s.row}>
-              <Slot3D size={44} material={material}
-                icon={<Icon3D name={SECTOR_GLYPH[stock.sector] ?? 'trending'} size={21} material={material} />} />
-              <View style={s.shrink}>
-                <View style={s.titleRow}>
-                  <Value size={15} numberOfLines={1}>{stock.ticker}</Value>
-                  {/* Volatility is the single fact that decides whether this is
-                      a savings account or a coin flip, and it was authored in
-                      the catalogue but rendered nowhere. */}
-                  <Chip label={volLabel(stock.volatility)} material={volMaterial(stock.volatility)} />
-                </View>
-                <Caption size={11} numberOfLines={1}>{stock.name} · {stock.sector}</Caption>
-              </View>
-              <MiniChart history={sp.history} />
-              <View style={s.alignEnd}>
-                <ValueSm size={14}>{fmt(sp.price)}</ValueSm>
-                <View style={s.pctRow}>
-                  {up ? <Icons.arrowUp size={12} color={inkOnDark.good} /> : <Icons.arrowDown size={12} color={inkOnDark.bad} />}
-                  <Caption size={11} ink={up ? 'good' : 'bad'}>{Math.abs(changePct).toFixed(1)}%</Caption>
-                </View>
-              </View>
-            </View>
-
-            <View style={s.rangeRow}>
-              <Caption size={9}>{fmt(histMin)}</Caption>
-              <View style={s.rangeTrack}>
-                <View style={[s.rangeDot, { left: `${rangePos * 100}%`, backgroundColor: up ? inkOnDark.good : inkOnDark.bad }]} />
-              </View>
-              <Caption size={9}>{fmt(histMax)}</Caption>
-            </View>
-
-            {held > 0 && (
-              // Your position, as a table. The old single row printed four
-              // values in a row with no labels — "40 sh · $12.0K  avg $280
-              // +$1.2K  div $6/10m" — and the one number a holder actually
-              // judges the position on, the P&L PERCENTAGE, was not among them:
-              // "+$1.2K" is a great result on $2K and a poor one on $120K.
-              <Well contentStyle={s.wellPad} style={s.mt8}>
-                <View style={s.rowBetween}>
-                  <Caption size={11}>{held.toLocaleString()} shares @ avg {fmt(avgCost)}</Caption>
-                  <ValueSm size={12}>{fmt(holdVal)}</ValueSm>
-                </View>
-                <View style={[s.rowBetween, s.mt4]}>
-                  <Caption size={11}>Unrealized</Caption>
-                  <ValueSm size={12} ink={unrealized >= 0 ? 'good' : 'bad'}>
-                    {unrealized >= 0 ? '+' : ''}{fmt(unrealized)}
-                    {avgCost > 0 ? ` (${unrealized >= 0 ? '+' : ''}${((sp.price / avgCost - 1) * 100).toFixed(1)}%)` : ''}
-                  </ValueSm>
-                </View>
-                <View style={[s.rowBetween, s.mt4]}>
-                  <Caption size={11}>Dividend</Caption>
-                  <ValueSm size={12} ink="money">{fmt(divPerClaim)} / 10m</ValueSm>
-                </View>
-              </Well>
-            )}
-
-            <Tabs3D
-              tabs={STOCK_QTY_OPTS}
-              active={qtySel[stock.id] ?? 'x1'}
-              onChange={v => setQtySel(p => ({ ...p, [stock.id]: v }))}
-              material={material}
-              scrollable
-              height={34}
-              style={s.mt10}
-            />
-
-            <View style={s.actionRow}>
-              {/* Colour encodes AVAILABILITY, never category: an unaffordable
-                  buy goes `dim` and says how short you are, rather than
-                  staying the stock's own accent and failing on tap. */}
-              <Btn3D
-                label={canBuy ? `Buy ×${buyQty}` : `Need ${fmt(buyCost - money)}`}
-                sublabel={canBuy ? fmt(buyCost) : undefined}
-                material={canBuy ? 'green' : 'dim'}
-                size="sm"
-                style={s.flex1}
-                muted={!canBuy}
-                disabled={!canBuy}
-                haptic="success"
-                onPress={() => {
-                  const ok = buyStock(stock.id, buyQty);
-                  if (ok) toast.show({ variant: 'success', title: `Bought ${buyQty}× ${stock.ticker}`, subtitle: `${fmt(buyCost)} incl. 2% fee` });
-                  else    toast.show({ variant: 'error', title: 'Cannot buy', subtitle: 'Not enough cash' });
-                }}
-              />
-              {held > 0 && (
-                /* Was `slate`. In this skin a grey button means "you cannot
-                   press this", so a fully available exit read as disabled.
-                   Red is the app's colour for the consequential action. */
-                <Btn3D
-                  label={`Sell ×${Math.min(buyQty, held)}`}
-                  material="red"
-                  size="sm"
-                  style={s.flex1}
-                  haptic="success"
-                  onPress={() => {
-                    const qty = Math.min(buyQty, held);
-                    const proceeds = sp.price * qty * 0.98;
-                    const pnl = proceeds - avgCost * qty;
-                    const ok = sellStock(stock.id, qty);
-                    if (ok) toast.show({
-                      variant: pnl >= 0 ? 'success' : 'warning',
-                      title: `+${fmt(proceeds)} from ${stock.ticker}`,
-                      subtitle: `${pnl >= 0 ? 'Profit' : 'Loss'}: ${pnl >= 0 ? '+' : ''}${fmt(pnl)}`,
-                    });
-                  }}
-                />
-              )}
-            </View>
-          </Panel>
+          <StockCard
+            key={stock.id}
+            stock={stock}
+            sp={sp}
+            held={held}
+            avgCost={avgCost}
+            changePct={changePct}
+            unrealized={unrealized}
+            holdVal={holdVal}
+            qtySel={qtySel[stock.id] ?? 'x1'}
+            canBuy={canBuy}
+            buyQty={buyQty}
+            buyCost={buyCost}
+            onSelectQty={handleSelectQty}
+            onBuy={handleBuy}
+            onSell={handleSell}
+          />
         );
       })}
 
@@ -496,7 +537,10 @@ function MergersTab() {
     if (!def) return null;
     const isEnt = enterprises.includes(id);
     const cost  = mergeCost(def.cost, o.count);
-    const lineIncome = def.baseIncome * o.count * Math.pow(1.4, o.upgradeLevel) * (o.hasManager ? 2 : 1);
+    const isMega = PREMIUM_MEGA_TIERS.has(def.tier);
+    const isHigh = PREMIUM_HIGH_TIERS.has(def.tier);
+    const upgBase = isMega ? 1.06 : isHigh ? 1.08 : 1.4;
+    const lineIncome = def.baseIncome * o.count * Math.pow(upgBase, o.upgradeLevel) * (o.hasManager ? 2 : 1);
     return {
       ...o, id, def, isEnt, cost,
       lineIncome,

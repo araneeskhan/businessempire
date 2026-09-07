@@ -308,15 +308,6 @@ export default function DashboardScreen() {
   }).filter(Boolean).sort((a, b) => Math.abs(b!.change) - Math.abs(a!.change)).slice(0, 4) as any[],
     [stockPrices]);
 
-  // One shared builder, so a new goal type reaches every surface at once —
-  // see store/goalSelector.ts.
-  const progressState = goalProgressState(useGameStore.getState());
-  const activeGoals = ALL_GOALS
-    .filter(g => !claimedGoalIds.includes(g.id))
-    .map(g => ({ ...g, progress: getGoalProgress(g, progressState) }))
-    .filter(g => g.progress > 0 && g.progress < g.targetValue)
-    .slice(0, 2);
-
   const auctionRemaining  = activeAuction ? Math.max(0, activeAuction.endsAt - now) : 0;
   const auctionIsUrgent   = auctionRemaining < 30_000;
   const auctionNPCLeading = activeAuction?.bidLeader === 'npc';
@@ -639,28 +630,8 @@ export default function DashboardScreen() {
         })}
 
         {/* ══ ACTIVE GOALS ══════════════════════════════════════════════════ */}
-        {activeGoals.length > 0 && (
-          <Panel title="Active Goals" titleIcon={<Icon3D name="target" size={18} material="paper" flat />} flush>
-            {activeGoals.map((goal, i) => {
-              const pct = Math.min(goal.progress / goal.targetValue, 1);
-              return (
-                <Panel.Row key={goal.id} first={i === 0}>
-                  <View style={s.goalTop}>
-                    <ValueSm size={14} numberOfLines={1} containerStyle={s.shrink}>{goal.title}</ValueSm>
-                    <ValueSm size={13} ink="money">{fmt(goal.rewardCash)}</ValueSm>
-                  </View>
-                  <Caption size={11} numberOfLines={1} style={s.goalDesc}>{goal.description}</Caption>
-                  <Bar3D
-                    value={pct}
-                    material="green"
-                    height={18}
-                    label={`${formatGoalAmount(goal, goal.progress)} / ${formatGoalAmount(goal, goal.targetValue)}  ·  ${Math.round(pct * 100)}%`}
-                  />
-                </Panel.Row>
-              );
-            })}
-          </Panel>
-        )}
+        <ActiveGoalsCard claimedGoalIds={claimedGoalIds} />
+
 
         {/* ══ MARKET TICKER ═════════════════════════════════════════════════ */}
         {movers.length > 0 && (
@@ -996,6 +967,44 @@ function ArmyStatusPanel() {
     </Panel>
   );
 }
+
+const ActiveGoalsCard = React.memo(function ActiveGoalsCard({ claimedGoalIds }: { claimedGoalIds: string[] }) {
+  // Evaluated only on a coarse 5s clock instead of every 1s tick
+  const now5s = useScreenNow(5_000);
+  const activeGoals = useMemo(() => {
+    const progressState = goalProgressState(useGameStore.getState());
+    return ALL_GOALS
+      .filter(g => !claimedGoalIds.includes(g.id))
+      .map(g => ({ ...g, progress: getGoalProgress(g, progressState) }))
+      .filter(g => g.progress > 0 && g.progress < g.targetValue)
+      .slice(0, 2);
+  }, [claimedGoalIds, now5s]);
+
+  if (activeGoals.length === 0) return null;
+
+  return (
+    <Panel title="Active Goals" titleIcon={<Icon3D name="target" size={18} material="paper" flat />} flush>
+      {activeGoals.map((goal, i) => {
+        const pct = Math.min(goal.progress / goal.targetValue, 1);
+        return (
+          <Panel.Row key={goal.id} first={i === 0}>
+            <View style={s.goalTop}>
+              <ValueSm size={14} numberOfLines={1} containerStyle={s.shrink}>{goal.title}</ValueSm>
+              <ValueSm size={13} ink="money">{fmt(goal.rewardCash)}</ValueSm>
+            </View>
+            <Caption size={11} numberOfLines={1} style={s.goalDesc}>{goal.description}</Caption>
+            <Bar3D
+              value={pct}
+              material="green"
+              height={18}
+              label={`${formatGoalAmount(goal, goal.progress)} / ${formatGoalAmount(goal, goal.targetValue)}  ·  ${Math.round(pct * 100)}%`}
+            />
+          </Panel.Row>
+        );
+      })}
+    </Panel>
+  );
+});
 
 /** Severity banner — icon medallion, copy, coloured header band. */
 function AlertPanel({

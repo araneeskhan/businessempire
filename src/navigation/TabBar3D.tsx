@@ -129,6 +129,16 @@ export function TabBar3D({ state, navigation }: BottomTabBarProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.index, barWidth, count, reduced]);
 
+  const handleTabPress = useCallback((routeKey: string, routeName: string, isFocused: boolean) => {
+    const event = navigation.emit({
+      type: 'tabPress', target: routeKey, canPreventDefault: true,
+    });
+    if (!isFocused && !event.defaultPrevented) {
+      haptics.tap();
+      navigation.navigate(routeName);
+    }
+  }, [navigation]);
+
   return (
     <View style={[s.outer, { paddingBottom: Math.max(insets.bottom, 8) }]} pointerEvents="box-none">
       <View
@@ -149,21 +159,15 @@ export function TabBar3D({ state, navigation }: BottomTabBarProps) {
             return (
               <TabItem
                 key={route.key}
+                routeKey={route.key}
+                routeName={route.name}
                 spec={spec}
                 focused={state.index === idx}
                 locked={locked}
                 lockLabel={unlockLevel !== undefined ? `LV ${unlockLevel}` : undefined}
                 badge={badges[route.name as keyof typeof badges] ?? 0}
                 coachmarkKey={TAB_COACHMARK[route.name]}
-                onPress={() => {
-                  const event = navigation.emit({
-                    type: 'tabPress', target: route.key, canPreventDefault: true,
-                  });
-                  if (state.index !== idx && !event.defaultPrevented) {
-                    haptics.tap();
-                    navigation.navigate(route.name);
-                  }
-                }}
+                onSelect={handleTabPress}
               />
             );
           })}
@@ -186,7 +190,7 @@ function TabGlow({ x, color }: { x: SharedValue<number>; color: string }) {
 }
 
 /** The bar's own 3D surface — steel face, hard extrusion, lit top rim. */
-function BarSurface({ glowX, glowColor }: { glowX: SharedValue<number>; glowColor: string }) {
+const BarSurface = React.memo(function BarSurface({ glowX, glowColor }: { glowX: SharedValue<number>; glowColor: string }) {
   const m = resolveMaterial(useSkinTheme().bar);
   return (
     <View
@@ -214,16 +218,23 @@ function BarSurface({ glowX, glowColor }: { glowX: SharedValue<number>; glowColo
       </View>
     </View>
   );
-}
+});
 
 const TabItem = React.memo(function TabItem({
-  spec, focused, locked, lockLabel, badge, coachmarkKey, onPress,
+  spec, focused, locked, lockLabel, badge, coachmarkKey, routeKey, routeName, onSelect,
 }: {
   spec: TabSpec; focused: boolean; locked: boolean; lockLabel?: string; badge: number;
-  coachmarkKey?: CoachmarkKey; onPress: () => void;
+  coachmarkKey?: CoachmarkKey;
+  routeKey: string;
+  routeName: string;
+  onSelect: (key: string, name: string, focused: boolean) => void;
 }) {
   const reduced = useReducedMotion();
   const bar = resolveMaterial(useSkinTheme().bar);
+
+  const onPress = useCallback(() => {
+    onSelect(routeKey, routeName, focused);
+  }, [onSelect, routeKey, routeName, focused]);
 
   // Colour IS the selected state. One neutral material for every idle tab keeps
   // the resting bar quiet; the active tab is then the only saturated thing in

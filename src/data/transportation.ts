@@ -41,7 +41,7 @@ export interface FleetDef {
   baseIncome: number;        // income/sec per unit at level 0
   maxLevel: number;          // 0–3 upgrade levels
   upgradeCosts: number[];    // cost to go from level n to n+1
-  upgradeMultipliers: number[]; // income mult at each level [1, 2, 4, 8]
+  upgradeMultipliers: number[]; // income mult at each level [1, 1.5, 2.25, 3.5]
   driverCost: number;        // weekly salary for assigned driver
   requiresRegions: number;   // min unlocked regions to unlock this fleet
   smug: boolean;             // can be used for smuggling routes
@@ -129,31 +129,30 @@ export interface DemandEventDef {
  * not a different game:
  *
  *   fleet            cost      income    payback
- *   taxi               500         2         250s   (⚠️ intentional exception — see below)
- *   rideshare       5_000        35         143s
- *   delivery       25_000       135         185s
- *   longhaul      200_000       770         260s
- *   commuter_rail 500_000     1_600         313s
- *   ferry         800_000     2_350         340s
- *   freight_rail      3e6     7_000         429s
- *   charter           5e6    10_500         476s
- *   cargo_ship        8e6    15_500         516s
- *   highspeed        15e6    25_000         600s
- *   airline          25e6    38_000         658s
- *   supertanker      60e6    77_000         779s
- *   cargo_airline   100e6   115_000         870s
+ *   taxi               500         1         500s   (⚠️ intentional floor alongside rideshare)
+ *   rideshare       5_000        10         500s
+ *   delivery       25_000        35         714s
+ *   longhaul      200_000       180        1111s
+ *   commuter_rail 500_000       350        1428s
+ *   ferry         800_000       480        1666s
+ *   freight_rail      3e6     1_300        2307s
+ *   charter           5e6     1_800        2777s
+ *   cargo_ship        8e6     2_500        3200s
+ *   highspeed        15e6     3_800        3947s
+ *   airline          25e6     5_200        4807s
+ *   supertanker      60e6    10_000        6000s
+ *   cargo_airline   100e6    14_000        7142s
  *
  * Two invariants, both covered by `transportation.test.ts`, apply from
  * RIDESHARE up (i.e. across every fleet except the taxi):
  *   · payback never DECREASES as cost rises — an expensive fleet that repays
  *     faster than a cheap one makes the cheap one dead content;
- *   · no fleet repays faster than rideshare (143s), which is the floor the
+ *   · no fleet repays faster than rideshare (500s), which is the floor the
  *     rest of the curve is tuned around.
  *
  * ⚠️ The taxi is a DELIBERATE exception to both, per explicit product
- * direction: its income was cut from $5/s to $2/s while its $500 cost stayed
- * put, pushing its payback to 250s — slower than rideshare despite costing
- * 10x less. It is the very first purchase in the game and is kept a soft,
+ * direction: its income was rebalanced to $1/s against its $500 cost, giving it a 500s payback.
+ * It is the very first purchase in the game and is kept a soft,
  * low-stakes opener on purpose; it is not meant to be the best deal in the
  * catalog. Don't "fix" this by re-coupling its cost to its income — that was
  * tried and reverted (see git history) because the ask was specifically to
@@ -174,10 +173,10 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'road',
     baseCost: 500,
     costMult: 1.08,
-    baseIncome: 2,
+    baseIncome: 1,
     maxLevel: 3,
     upgradeCosts: [2_000, 8_000, 30_000],
-    upgradeMultipliers: [1, 2, 4, 8],
+    upgradeMultipliers: [1, 1.5, 2.25, 3.5],
     driverCost: 500,
     requiresRegions: 0,
     smug: false,
@@ -191,10 +190,10 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'road',
     baseCost: 5_000,
     costMult: 1.10,
-    baseIncome: 35,
+    baseIncome: 10,
     maxLevel: 3,
     upgradeCosts: [20_000, 80_000, 300_000],
-    upgradeMultipliers: [1, 2, 4, 8],
+    upgradeMultipliers: [1, 1.5, 2.25, 3.5],
     driverCost: 2_000,
     requiresRegions: 1,
     smug: false,
@@ -208,10 +207,10 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'road',
     baseCost: 25_000,
     costMult: 1.12,
-    baseIncome: 135,
+    baseIncome: 35,
     maxLevel: 3,
     upgradeCosts: [100_000, 400_000, 1_500_000],
-    upgradeMultipliers: [1, 2, 4, 8],
+    upgradeMultipliers: [1, 1.5, 2.25, 3.5],
     driverCost: 8_000,
     requiresRegions: 2,
     smug: true,
@@ -225,10 +224,10 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'road',
     baseCost: 200_000,
     costMult: 1.14,
-    baseIncome: 770,
+    baseIncome: 180,
     maxLevel: 3,
     upgradeCosts: [800_000, 3_000_000, 12_000_000],
-    upgradeMultipliers: [1, 2, 4, 8],
+    upgradeMultipliers: [1, 1.5, 2.25, 3.5],
     driverCost: 25_000,
     requiresRegions: 3,
     smug: true,
@@ -243,10 +242,10 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'rail',
     baseCost: 500_000,
     costMult: 1.15,
-    baseIncome: 1_600,
+    baseIncome: 350,
     maxLevel: 3,
     upgradeCosts: [2_000_000, 8_000_000, 30_000_000],
-    upgradeMultipliers: [1, 2, 4, 8],
+    upgradeMultipliers: [1, 1.5, 2.25, 3.5],
     driverCost: 50_000,
     requiresRegions: 3,
     smug: false,
@@ -260,10 +259,10 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'rail',
     baseCost: 3_000_000,
     costMult: 1.16,
-    baseIncome: 7_000,
+    baseIncome: 1_300,
     maxLevel: 3,
     upgradeCosts: [12_000_000, 50_000_000, 200_000_000],
-    upgradeMultipliers: [1, 2, 4, 8],
+    upgradeMultipliers: [1, 1.5, 2.25, 3.5],
     driverCost: 150_000,
     requiresRegions: 4,
     smug: true,
@@ -277,10 +276,10 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'rail',
     baseCost: 15_000_000,
     costMult: 1.18,
-    baseIncome: 25_000,
+    baseIncome: 3_800,
     maxLevel: 3,
     upgradeCosts: [60_000_000, 250_000_000, 1_000_000_000],
-    upgradeMultipliers: [1, 2, 4, 8],
+    upgradeMultipliers: [1, 1.5, 2.25, 3.5],
     driverCost: 500_000,
     requiresRegions: 5,
     smug: false,
@@ -294,10 +293,10 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'sea',
     baseCost: 800_000,
     costMult: 1.12,
-    baseIncome: 2_350,
+    baseIncome: 480,
     maxLevel: 3,
     upgradeCosts: [3_000_000, 12_000_000, 50_000_000],
-    upgradeMultipliers: [1, 2, 4, 8],
+    upgradeMultipliers: [1, 1.5, 2.25, 3.5],
     driverCost: 80_000,
     requiresRegions: 3,
     smug: false,
@@ -310,10 +309,10 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'sea',
     baseCost: 8_000_000,
     costMult: 1.14,
-    baseIncome: 15_500,
+    baseIncome: 2_500,
     maxLevel: 3,
     upgradeCosts: [30_000_000, 120_000_000, 500_000_000],
-    upgradeMultipliers: [1, 2, 4, 8],
+    upgradeMultipliers: [1, 1.5, 2.25, 3.5],
     driverCost: 300_000,
     requiresRegions: 4,
     smug: true,
@@ -326,10 +325,10 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'sea',
     baseCost: 60_000_000,
     costMult: 1.16,
-    baseIncome: 77_000,
+    baseIncome: 10_000,
     maxLevel: 3,
     upgradeCosts: [250_000_000, 1_000_000_000, 4_000_000_000],
-    upgradeMultipliers: [1, 2, 4, 8],
+    upgradeMultipliers: [1, 1.5, 2.25, 3.5],
     driverCost: 1_000_000,
     requiresRegions: 6,
     smug: false,
@@ -343,10 +342,10 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'air',
     baseCost: 5_000_000,
     costMult: 1.15,
-    baseIncome: 10_500,
+    baseIncome: 1_800,
     maxLevel: 3,
     upgradeCosts: [20_000_000, 80_000_000, 300_000_000],
-    upgradeMultipliers: [1, 2, 4, 8],
+    upgradeMultipliers: [1, 1.5, 2.25, 3.5],
     driverCost: 500_000,
     requiresRegions: 4,
     smug: true,
@@ -359,10 +358,10 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'air',
     baseCost: 25_000_000,
     costMult: 1.17,
-    baseIncome: 38_000,
+    baseIncome: 5_200,
     maxLevel: 3,
     upgradeCosts: [100_000_000, 400_000_000, 1_600_000_000],
-    upgradeMultipliers: [1, 2, 4, 8],
+    upgradeMultipliers: [1, 1.5, 2.25, 3.5],
     driverCost: 2_000_000,
     requiresRegions: 5,
     smug: false,
@@ -375,10 +374,10 @@ export const FLEET_CATALOG: FleetDef[] = [
     category: 'air',
     baseCost: 100_000_000,
     costMult: 1.18,
-    baseIncome: 115_000,
+    baseIncome: 14_000,
     maxLevel: 3,
     upgradeCosts: [400_000_000, 1_600_000_000, 6_500_000_000],
-    upgradeMultipliers: [1, 2, 4, 8],
+    upgradeMultipliers: [1, 1.5, 2.25, 3.5],
     driverCost: 5_000_000,
     requiresRegions: 6,
     smug: true,
@@ -408,9 +407,9 @@ export const ROUTE_CATALOG: RouteDef[] = [
     glyph: 'target',
     description: 'Interstate logistics corridor. All road vehicles earn more.',
     activationCost: 50_000,
-    flatIncomeBonus: 80,
+    flatIncomeBonus: 25,
     fleetCategory: 'road',
-    fleetMult: 1.4,
+    fleetMult: 1.2,
     requiresFleet: 'delivery',
     requiresRegions: 2,
     smuggling: false,
@@ -436,9 +435,9 @@ export const ROUTE_CATALOG: RouteDef[] = [
     glyph: 'train',
     description: 'Coast-to-coast railroad. Connects all regions, massive bonus.',
     activationCost: 5_000_000,
-    flatIncomeBonus: 8_000,
+    flatIncomeBonus: 1_200,
     fleetCategory: 'rail',
-    fleetMult: 1.6,
+    fleetMult: 1.3,
     requiresFleet: 'commuter_rail',
     requiresRegions: 4,
     smuggling: false,
@@ -464,9 +463,9 @@ export const ROUTE_CATALOG: RouteDef[] = [
     glyph: 'ship',
     description: 'Domestic coastal freight. Safe, stable sea income.',
     activationCost: 3_000_000,
-    flatIncomeBonus: 5_000,
+    flatIncomeBonus: 800,
     fleetCategory: 'sea',
-    fleetMult: 1.3,
+    fleetMult: 1.18,
     requiresFleet: 'ferry',
     requiresRegions: 3,
     smuggling: false,
@@ -478,9 +477,9 @@ export const ROUTE_CATALOG: RouteDef[] = [
     glyph: 'globe',
     description: 'Cross-ocean freight. Global reach, global revenue.',
     activationCost: 30_000_000,
-    flatIncomeBonus: 50_000,
+    flatIncomeBonus: 5_000,
     fleetCategory: 'sea',
-    fleetMult: 1.5,
+    fleetMult: 1.25,
     requiresFleet: 'cargo_ship',
     requiresRegions: 5,
     smuggling: false,
@@ -506,9 +505,9 @@ export const ROUTE_CATALOG: RouteDef[] = [
     glyph: 'plane',
     description: 'High-frequency domestic flights. Air travel for the masses.',
     activationCost: 50_000_000,
-    flatIncomeBonus: 100_000,
+    flatIncomeBonus: 10_000,
     fleetCategory: 'air',
-    fleetMult: 1.4,
+    fleetMult: 1.25,
     requiresFleet: 'charter',
     requiresRegions: 5,
     smuggling: false,
@@ -532,11 +531,11 @@ export const ROUTE_CATALOG: RouteDef[] = [
     id: 'silk_road',
     name: 'Silk Road Network',
     glyph: 'gem',
-    description: 'Ancient trade reimagined. All transport earns +80% when fully connected.',
+    description: 'Ancient trade reimagined. All transport earns +35% when fully connected.',
     activationCost: 500_000_000,
-    flatIncomeBonus: 500_000,
+    flatIncomeBonus: 40_000,
     fleetCategory: 'all',
-    fleetMult: 1.8,
+    fleetMult: 1.35,
     requiresFleet: '',
     requiresRegions: 7,
     smuggling: false,

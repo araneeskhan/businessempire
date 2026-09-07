@@ -160,7 +160,7 @@ export interface WellProps {
   children?: React.ReactNode;
 }
 
-export function Well({
+function WellBase({
   material,
   radius = R.well,
   stroke = 1.5,
@@ -209,6 +209,8 @@ export function Well({
     </View>
   );
 }
+
+export const Well = React.memo(WellBase);
 
 
 /** Memoised — pure given its props, and instantiated many times per screen. */

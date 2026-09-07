@@ -7,12 +7,12 @@ const TICK_MS = 1000;
 // Sub-system run intervals (in ticks, i.e. seconds)
 const INTERVALS = {
   marketEvent:    5,
-  achievements:   1,
-  stocks:         15,
-  dividends:      600,
+  achievements:   10,
+  stocks:         1800, // every 30m (1800s)
+  dividends:      1800, // every 30m (1800s)
   contracts:      10,
   salaries:       60,
-  research:       3,
+  research:       10,
   economy:        10,
   operations:     10,
   reputation:     60,
@@ -76,43 +76,8 @@ export function useGameLoop() {
     tickSeason:                 useGameStore.getState().tickSeason,
   });
 
-  // Keep actionsRef current with latest store actions (Zustand actions are stable,
-  // but this guards against any future store restructuring)
-  useEffect(() => {
-    return useGameStore.subscribe(state => {
-      actionsRef.current = {
-        tick:                 state.tick,
-        checkLevelUp:         state.checkLevelUp,
-        tryFireMarketEvent:   state.tryFireMarketEvent,
-        checkAchievements:    state._checkAchievements,
-        tickStocks:           state.tickStocks,
-        claimDividends:       state.claimDividends,
-        checkContracts:       state.checkContracts,
-        paySalaries:          state.paySalaries,
-        checkResearch:        state.checkResearchComplete,
-        advanceEconomicPhase: state.advanceEconomicPhase,
-        checkOperations:      state.checkOperations,
-        tickReputation:       state.tickReputation,
-        checkVentures:        state.checkVentures,
-        checkBlackMarket:     state.checkBlackMarketRefresh,
-        checkPowerCard:       state.checkPowerCardReady,
-        tryFireCeoEvent:      state.tryFireCeoEvent,
-        checkAuction:         state.checkAuction,
-        checkChallenges:      state.checkChallenges,
-        tickUnderground:      state.tickUnderground,
-        tickFloor:            state.tickBlackMarketFloor,
-        tickCrime:            state.tickCrime,
-        tickAssignedCrew:     state.tickAssignedCrew,
-        tickTransport:        state.tickTransport,
-        processLegal:         state.processLegalTick,
-        autoActivateSynergy:        state.autoActivateSynergy,
-        tickAuthorityInvestigation: state.tickAuthorityInvestigation,
-        tickArmy:                   state.tickArmy,
-        tickNemesis:                state.tickNemesis,
-        tickSeason:                 state.tickSeason,
-      };
-    });
-  }, []);
+  // Zustand actions are permanently bound and stable; no subscribe needed.
+
 
   const tickCountRef = useRef(0);
   const intervalRef  = useRef<ReturnType<typeof setInterval> | null>(null);

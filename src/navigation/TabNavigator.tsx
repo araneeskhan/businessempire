@@ -41,11 +41,13 @@ export default function TabNavigator() {
   return (
     <Screen3D edges={[]} contentStyle={{ flex: 1 }}>
       <Tab.Navigator
+        detachInactiveScreens={false}
         tabBar={props => <TabBar3D {...props} />}
         screenOptions={{
           headerShown: false,
           // No cross-fade on tab change — it delays the new screen appearing.
           animation: 'none',
+          freezeOnBlur: true,
           sceneStyle: {
             backgroundColor: 'rgba(0,0,0,0)',
             paddingBottom: TAB_BAR_TOTAL_H + 6,

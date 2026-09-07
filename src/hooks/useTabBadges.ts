@@ -105,7 +105,7 @@ function computeBadges(s: GameState): TabBadges {
 }
 
 /** How often badges are re-evaluated. Nothing here needs sub-second accuracy. */
-const POLL_MS = 2_000;
+const POLL_MS = 6_000;
 
 export function useTabBadges(): TabBadges {
   const [badges, setBadges] = useState<TabBadges>(EMPTY);

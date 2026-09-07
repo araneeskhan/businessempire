@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { throttledStorage } from './throttledStorage';
 import { SUB_BUSINESS_CATALOG, type OwnedSubBusiness } from '../data/subBusinesses';
 import { SYNERGIES } from '../data/synergies';
 import { SAVE_VERSION, migrateSave, normalizeSaveFields } from './saveMigration';
@@ -106,7 +106,11 @@ export { ACHIEVEMENT_DEFS } from '../data/achievements';
 export type { AchievementDef } from '../data/achievements';
 export { calcBailCost, calcLawyerCost } from '../data/crimes';
 
-import { PROPERTY_CATALOG, type OwnedProperty } from '../data/properties';
+import {
+  PROPERTY_CATALOG, PREMIUM_MEGA_TIERS, PREMIUM_HIGH_TIERS,
+  getMaintenanceRate, getMilestoneMultiplier,
+  type OwnedProperty, type PropertyTier,
+} from '../data/properties';
 import { GLOBAL_UPGRADES } from '../data/globalUpgrades';
 import type { GameState } from './types';
 export type { GameState } from './types';
@@ -129,24 +133,37 @@ export function calcOfflineIncome(
   for (const [id, owned] of Object.entries(ownedProperties)) {
     const def = PROPERTY_CATALOG.find(p => p.id === id);
     if (!def) continue;
+    const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.06 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.08 : 1.4;
+    const upgradeMultiplier = Math.pow(upgBase, owned.upgradeLevel);
     const enterpriseBonus = enterprises.includes(id) ? 2 : 1;
-    base += def.baseIncome * owned.count * Math.pow(1.4, owned.upgradeLevel) * (owned.hasManager ? 2 : 1) * enterpriseBonus;
+    const rawMilestone = getMilestoneMultiplier(owned.count);
+    const milestoneCap = PREMIUM_MEGA_TIERS.has(def.tier) ? 2 : PREMIUM_HIGH_TIERS.has(def.tier) ? 4 : Infinity;
+    const milestoneBonus = Math.min(rawMilestone, milestoneCap);
+    const grossIncome = def.baseIncome * owned.count * upgradeMultiplier * (owned.hasManager ? 2 : 1) * enterpriseBonus * milestoneBonus;
+    const maintenanceRate = getMaintenanceRate(def.tier as PropertyTier, owned.count);
+    base += grossIncome * (1 - maintenanceRate);
   }
   for (const [id, owned] of Object.entries(ownedSubBusinesses)) {
     const def = SUB_BUSINESS_CATALOG.find(s => s.id === id);
     if (!def) continue;
     // Kept in sync with derived.ts's online formula: scale with the parent
     // property's owned count so this doesn't flatline late-game.
-    const parentCount = ownedProperties[def.propertyId]?.count ?? 1;
-    base += def.baseIncome * Math.pow(1.4, owned.level - 1) * parentCount;
+    const parentOwned = ownedProperties[def.propertyId];
+    const parentCount = parentOwned?.count ?? 1;
+    const parentTier  = PROPERTY_CATALOG.find(p => p.id === def.propertyId)?.tier;
+    const rawMilestone = getMilestoneMultiplier(parentCount);
+    const milestoneCap = parentTier && PREMIUM_HIGH_TIERS.has(parentTier) ? 4 : Infinity;
+    const milestoneBonus = Math.min(rawMilestone, milestoneCap);
+    base += def.baseIncome * Math.pow(1.4, owned.level - 1) * parentCount * milestoneBonus;
   }
   const globalMult = GLOBAL_UPGRADES
     .filter(u => purchasedUpgrades.includes(u.id))
     .reduce((acc, u) => acc * u.multiplier, 1);
-  const synergyMult = SYNERGIES.reduce((acc, syn) => {
+  const rawSynergyMult = SYNERGIES.reduce((acc, syn) => {
     const boosted = (activeSynergies[syn.id] ?? 0) > now;
     return boosted ? acc * syn.incomeMultiplier : acc;
   }, 1);
+  const synergyMult = Math.min(rawSynergyMult, 2.5);
   return base * globalMult * prestigeMultiplier * synergyMult * seconds;
 }
 
@@ -202,7 +219,7 @@ export const useGameStore = create<GameState>()(
           return {};
         }
       },
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => throttledStorage),
       partialize: (state) => ({
         saveVersion:           state.saveVersion,
         analyticsConsent:      state.analyticsConsent,

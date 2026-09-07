@@ -197,7 +197,7 @@ export const STOCK_SELL_FEE = 0.02;
 /** Seconds between price ticks. `useGameLoop`'s INTERVALS.stocks, and the 45s
  *  timer in `undergroundSlice`. Used only to turn a half-life in ticks into
  *  a horizon in minutes. */
-export const STOCK_TICK_SEC = 15;
+export const STOCK_TICK_SEC = 1800; // 30 minutes
 export const CONTRABAND_TICK_SEC = 45;
 
 /** The reversion coefficients in `nextStockPrice` / `nextContrabandPrice`. */
@@ -435,7 +435,7 @@ export function rankPlays(snap: PlaySnapshot): Play[] {
           edge,
           edgePct: edge / spend,
           horizonSec: stockHorizon,
-          reason: `Trading ${Math.round((1 - price / anchor) * 100)}% below the $${formatNumber(anchor)} it usually settles at, which it drifts back toward every 15s.`,
+          reason: `Trading ${Math.round((1 - price / anchor) * 100)}% below the $${formatNumber(anchor)} it usually settles at, which it drifts back toward every 30m.`,
           risk: priceRisk(q.volatility, STOCK_REVERT),
           affordable: spend <= cash,
         });
@@ -460,7 +460,7 @@ export function rankPlays(snap: PlaySnapshot): Play[] {
           edge,
           edgePct: edge / atRisk,
           horizonSec: stockHorizon,
-          reason: `Trading ${Math.round((price / anchor - 1) * 100)}% above the $${formatNumber(anchor)} it usually settles at, which it drifts back toward every 15s.`,
+          reason: `Trading ${Math.round((price / anchor - 1) * 100)}% above the $${formatNumber(anchor)} it usually settles at, which it drifts back toward every 30m.`,
           risk: priceRisk(q.volatility, STOCK_REVERT),
           affordable: true,
         });

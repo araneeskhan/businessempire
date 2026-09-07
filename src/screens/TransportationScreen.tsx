@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, memo } from 'react';
 import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useGameStore, REGION_CATALOG, OPERATION_CATALOG, PRESTIGE_UPGRADES } from '../store/gameStore';
@@ -512,6 +512,133 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// FLEET CARD (MEMOIZED)
+// ═══════════════════════════════════════════════════════════════════════════════
+interface FleetCardProps {
+  fleet: (typeof FLEET_CATALOG)[number];
+  entry?: { count: number; level: number };
+  material: MaterialName;
+  buyCost: number;
+  locked: boolean;
+  canAfford: boolean;
+  incPerUnit: number;
+  purchasedCount: number;
+  subsCount: number;
+  actualInc: number;
+  onSelect: (id: string) => void;
+  onBuy: (id: string) => void;
+}
+
+const FleetCard = memo(function FleetCard({
+  fleet,
+  entry,
+  material,
+  buyCost,
+  locked,
+  canAfford,
+  incPerUnit,
+  purchasedCount,
+  subsCount,
+  actualInc,
+  onSelect,
+  onBuy,
+}: FleetCardProps) {
+  const owned = entry?.count ?? 0;
+  const level = entry?.level ?? 0;
+  const isOwned = owned > 0;
+  const levelPct = fleet.maxLevel > 0 ? level / fleet.maxLevel : 0;
+  const cardMat: MaterialName = isOwned ? material : locked ? 'slate' : canAfford ? material : 'slate';
+
+  const handlePress = useCallback(() => onSelect(fleet.id), [onSelect, fleet.id]);
+  const handleBuy = useCallback(() => onBuy(fleet.id), [onBuy, fleet.id]);
+
+  return (
+    <Pressable
+      onPress={handlePress}
+      accessibilityRole="button"
+      accessibilityLabel={`Fleet details for ${fleet.name}`}
+    >
+      <Panel
+        padding={12}
+        style={locked && !isOwned ? s.dim : undefined}
+      >
+        <View style={s.row}>
+          <Slot3D
+            size={52}
+            material={cardMat}
+            qty={isOwned ? owned : undefined}
+            icon={
+              <FleetVehicleArt
+                fleetId={fleet.id}
+                size={46}
+                category={fleet.category}
+                material={cardMat}
+              />
+            }
+          />
+          <View style={s.shrink}>
+            <Value size={15} numberOfLines={1}>{fleet.name}</Value>
+            <Caption size={11} numberOfLines={2}>{fleet.description}</Caption>
+          </View>
+        </View>
+
+        <Well style={s.mt10} contentStyle={s.statsRow}>
+          <View style={s.statCol}>
+            <Label size={9}>{isOwned ? 'Total Income/s' : 'Per Unit/s'}</Label>
+            <ValueSm size={13} ink={isOwned ? 'good' : 'muted'}>{isOwned ? fmt(actualInc) : fmt(incPerUnit)}</ValueSm>
+            {isOwned && owned > 1 && <Caption size={9}>×{owned} · {fmt(actualInc / owned)}/ea</Caption>}
+          </View>
+          <View style={s.statDivider} />
+          <View style={s.statCol}>
+            <Label size={9}>Next Unit</Label>
+            <ValueSm size={13} ink={canAfford ? 'money' : 'muted'}>{fmt(buyCost)}</ValueSm>
+          </View>
+        </Well>
+
+        {isOwned && (
+          <Bar3D value={levelPct} material={material} height={14} style={s.mt8}
+            label={`${UPG_LEVEL_NAMES[level]} ${level}/${fleet.maxLevel}${level < fleet.maxLevel ? ` → ×${fleet.upgradeMultipliers[level + 1]}` : ' · MAX'}`} />
+        )}
+
+        {isOwned && subsCount > 0 && (
+          <View style={s.subsRow}>
+            <Chip
+              label={`${purchasedCount}/${subsCount} Upgrades`}
+              material={purchasedCount === subsCount ? 'gold' : material}
+            />
+            {purchasedCount === subsCount ? (
+              <Caption size={11} ink="good">Maxed</Caption>
+            ) : (
+              <Caption size={11} ink="muted">Tap card to upgrade</Caption>
+            )}
+          </View>
+        )}
+
+        {locked && (
+          <View style={s.mt8}>
+            <LockChip label={`Requires ${fleet.requiresRegions} ${fleet.requiresRegions === 1 ? 'region' : 'regions'}`} />
+          </View>
+        )}
+
+        {!isOwned && !locked && (
+          <Btn3D
+            label={canAfford ? 'Acquire' : 'Not enough cash'}
+            sublabel={fmt(buyCost)}
+            material={canAfford ? 'green' : 'slate'}
+            size="sm"
+            fullWidth
+            muted={!canAfford}
+            haptic="success"
+            style={s.mt10}
+            onPress={handleBuy}
+          />
+        )}
+      </Panel>
+    </Pressable>
+  );
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // FLEET TAB
 // ═══════════════════════════════════════════════════════════════════════════════
 function FleetTab() {
@@ -550,6 +677,17 @@ function FleetTab() {
 
   const anyRegionLocked = filtered.some(f => f.requiresRegions > regionCount);
 
+  const handleSelectFleet = useCallback((id: string) => setSelectedFleet(id), []);
+  const handleBuyFleet = useCallback((id: string) => {
+    const f = FLEET_CATALOG.find(x => x.id === id);
+    const entry = fleets[id] as { count: number; level: number } | undefined;
+    const level = entry?.level ?? 0;
+    const incPerUnit = f ? f.baseIncome * (f.upgradeMultipliers[level] ?? 1) : 0;
+    const ok = buyFleet(id);
+    if (ok && f) toast.show({ variant: 'success', title: `${f.name} acquired`, subtitle: `Earning ${fmt(incPerUnit)}/s` });
+    else    toast.show({ variant: 'error', title: 'Not enough money' });
+  }, [buyFleet, fleets, toast]);
+
   return (
     <View style={s.flex1}>
       {!!selectedFleet && <FleetDetailModal fleetId={selectedFleet} onClose={() => setSelectedFleet(null)} />}
@@ -572,123 +710,32 @@ function FleetTab() {
 
         {filtered.map(fleet => {
           const entry      = fleets[fleet.id] as { count: number; level: number } | undefined;
-          const owned      = entry?.count ?? 0;
           const level      = entry?.level ?? 0;
-          const isOwned    = owned > 0;
           const material   = materialForColor(CATEGORY_COLOR[fleet.category], 'blue');
-          const buyCost    = calcFleetCost(fleet, owned);
+          const buyCost    = calcFleetCost(fleet, entry?.count ?? 0);
           const locked     = regionCount < fleet.requiresRegions;
           const canAfford  = money >= buyCost && !locked;
           const incPerUnit = fleet.baseIncome * (fleet.upgradeMultipliers[level] ?? 1);
           const purchased  = fleetSubUpgrades[fleet.id] ?? [];
           const actualInc  = fleetIPS[fleet.id] ?? 0;
-          const etaStr     = !canAfford && !locked ? eta(buyCost, money, ips) : null;
           const subs       = FLEET_SUB_UPGRADES.filter(u => u.fleetId === fleet.id);
-          const levelPct   = fleet.maxLevel > 0 ? level / fleet.maxLevel : 0;
-          /**
-           * ⚠️ LOCKED IS `slate`, NOT `dim`.
-           *
-           * `skin.ts` defines `dim` as "locked / unaffordable", and the kit has
-           * been bitten by that reading four times now (the Daily Bonus
-           * calendar, the hero roster, the avatar picker, the season ladder):
-           * a fleet you are working TOWARD rendered as the same grey as a dead
-           * control, and a `dim` vehicle inside a `dim` slot has so little
-           * tonal separation that the art became one flat blob. Slate is
-           * plainly "not yours yet" without reading as broken — and the
-           * requirement is stated in words by the LockChip below anyway.
-           */
-          const cardMat: MaterialName = isOwned ? material : locked ? 'slate' : canAfford ? material : 'slate';
 
           return (
-            <Pressable
+            <FleetCard
               key={fleet.id}
-              onPress={() => setSelectedFleet(fleet.id)}
-              accessibilityRole="button"
-              accessibilityLabel={`Fleet details for ${fleet.name}`}
-            >
-              <Panel
-                padding={12}
-                style={locked && !isOwned ? s.dim : undefined}
-              >
-                <View style={s.row}>
-                  <Slot3D
-                    size={52}
-                    material={cardMat}
-                    qty={isOwned ? owned : undefined}
-                    icon={
-                      <FleetVehicleArt
-                        fleetId={fleet.id}
-                        size={46}
-                        category={fleet.category}
-                        material={cardMat}
-                      />
-                    }
-                  />
-                  <View style={s.shrink}>
-                    <Value size={15} numberOfLines={1}>{fleet.name}</Value>
-                    <Caption size={11} numberOfLines={2}>{fleet.description}</Caption>
-                  </View>
-                </View>
-
-                <Well style={s.mt10} contentStyle={s.statsRow}>
-                  <View style={s.statCol}>
-                    <Label size={9}>{isOwned ? 'Total Income/s' : 'Per Unit/s'}</Label>
-                    <ValueSm size={13} ink={isOwned ? 'good' : 'muted'}>{isOwned ? fmt(actualInc) : fmt(incPerUnit)}</ValueSm>
-                    {isOwned && owned > 1 && <Caption size={9}>×{owned} · {fmt(actualInc / owned)}/ea</Caption>}
-                  </View>
-                  <View style={s.statDivider} />
-                  <View style={s.statCol}>
-                    <Label size={9}>Next Unit</Label>
-                    <ValueSm size={13} ink={canAfford ? 'money' : 'muted'}>{fmt(buyCost)}</ValueSm>
-                  </View>
-                </Well>
-
-                {isOwned && (
-                  <Bar3D value={levelPct} material={material} height={14} style={s.mt8}
-                    label={`${UPG_LEVEL_NAMES[level]} ${level}/${fleet.maxLevel}${level < fleet.maxLevel ? ` → ×${fleet.upgradeMultipliers[level + 1]}` : ' · MAX'}`} />
-                )}
-
-                {!!etaStr && <View style={s.mt8}><EtaChip label={`~${etaStr} to afford`} /></View>}
-
-                {isOwned && subs.length > 0 && (
-                  <View style={s.subsRow}>
-                    <Chip
-                      label={`${purchased.length}/${subs.length} Upgrades`}
-                      material={purchased.length === subs.length ? 'gold' : material}
-                    />
-                    {purchased.length === subs.length ? (
-                      <Caption size={11} ink="good">Maxed</Caption>
-                    ) : (
-                      <Caption size={11} ink="muted">Tap card to upgrade</Caption>
-                    )}
-                  </View>
-                )}
-
-                {locked && (
-                  <View style={s.mt8}>
-                    <LockChip label={`Requires ${fleet.requiresRegions} ${fleet.requiresRegions === 1 ? 'region' : 'regions'}`} />
-                  </View>
-                )}
-
-                {!isOwned && !locked && (
-                  <Btn3D
-                    label={canAfford ? 'Acquire' : `Need ${fmt(buyCost - money)}`}
-                    sublabel={canAfford ? fmt(buyCost) : undefined}
-                    material={canAfford ? 'green' : 'slate'}
-                    size="sm"
-                    fullWidth
-                    muted={!canAfford}
-                    haptic="success"
-                    style={s.mt10}
-                    onPress={() => {
-                      const ok = buyFleet(fleet.id);
-                      if (ok) toast.show({ variant: 'success', title: `${fleet.name} acquired`, subtitle: `Earning ${fmt(incPerUnit)}/s` });
-                      else    toast.show({ variant: 'error', title: 'Not enough money' });
-                    }}
-                  />
-                )}
-              </Panel>
-            </Pressable>
+              fleet={fleet}
+              entry={entry}
+              material={material}
+              buyCost={buyCost}
+              locked={locked}
+              canAfford={canAfford}
+              incPerUnit={incPerUnit}
+              purchasedCount={purchased.length}
+              subsCount={subs.length}
+              actualInc={actualInc}
+              onSelect={handleSelectFleet}
+              onBuy={handleBuyFleet}
+            />
           );
         })}
         <View style={s.bottomPad} />

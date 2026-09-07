@@ -317,7 +317,7 @@ export interface EmpireCityProps {
   title?: string | false;
 }
 
-export function EmpireCity({ onPressProperty, title = 'Your Empire' }: EmpireCityProps) {
+export const EmpireCity = React.memo(function EmpireCity({ onPressProperty, title = 'Your Empire' }: EmpireCityProps) {
   const ownedProperties = useGameStore(st => st.ownedProperties);
   const heat = useGameStore(st => st.heat ?? 0);
   // One minute is the coarsest resolution the sky can move at without the
@@ -412,7 +412,7 @@ export function EmpireCity({ onPressProperty, title = 'Your Empire' }: EmpireCit
       </View>
     </Panel>
   );
-}
+});
 
 const s = StyleSheet.create({
   // aspectRatio reserves the full height on the FIRST layout pass, so the

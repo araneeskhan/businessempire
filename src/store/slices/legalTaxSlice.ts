@@ -208,10 +208,9 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
       const interest      = Math.floor(s.legalVaultBalance * hourlyRate * ticksMissed);
       if (interest > 0) {
         updates.legalVaultBalance   = s.legalVaultBalance + interest;
-        updates.money               = s.money.add(interest);
         updates.totalEarned         = s.totalEarned.add(interest);
         updates.lastVaultInterestTick = now - ((now - s.lastVaultInterestTick) % (60 * 60 * 1000));
-        newNotifs.unshift({ id: `interest_${now}`, type: 'vault_interest', title: 'Vault interest credited', body: `$${interest.toLocaleString()} earned from Legal Vault.`, t: now, read: false, severity: 'info' });
+        newNotifs.unshift({ id: `interest_${now}`, type: 'vault_interest', title: 'Vault interest credited', body: `$${interest.toLocaleString()} earned in Legal Vault.`, t: now, read: false, severity: 'info' });
       } else {
         updates.lastVaultInterestTick = now;
       }

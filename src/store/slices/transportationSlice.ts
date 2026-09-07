@@ -206,8 +206,8 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     let moneyDelta = 0;
     if (ips > 0) {
       const earned = ips * elapsed;
-      moneyDelta += earned;
-      updates.totalEarned        = state.totalEarned.add(earned);
+      // Cash earnings and totalEarned are already credited every second via metaSlice.tick()'s
+      // incomePerSecond() call. We do not add `earned` to moneyDelta here to avoid double crediting.
       updates.totalTransportEarned = (state.totalTransportEarned ?? 0) + earned;
     }
 

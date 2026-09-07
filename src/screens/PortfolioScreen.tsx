@@ -173,7 +173,11 @@ function usePortfolioBadges(): Partial<Record<Tab, number>> {
     if (getChallengeProgress(def, activeChallenges[i], snap) >= def.target) challengesBadge++;
   }
 
-  return { goals: goalsBadge, challenges: challengesBadge };
+  const prevRef = useRef<Partial<Record<Tab, number>>>({ goals: goalsBadge, challenges: challengesBadge });
+  if (prevRef.current.goals !== goalsBadge || prevRef.current.challenges !== challengesBadge) {
+    prevRef.current = { goals: goalsBadge, challenges: challengesBadge };
+  }
+  return prevRef.current;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -326,7 +330,7 @@ function SystemGoalStrip({
 }
 
 // ── Portfolio hero strip ─────────────────────────────────────────────────────
-function PortfolioHero() {
+const PortfolioHero = React.memo(function PortfolioHero() {
   const netWorth        = useGameStore(s => s.netWorth);
   const incomePerSecond = useGameStore(s => s.incomePerSecond);
   const claimedGoalIds  = useGameStore(s => s.claimedGoalIds);
@@ -350,7 +354,7 @@ function PortfolioHero() {
       </Panel>
     </View>
   );
-}
+});
 
 // ── Root screen ──────────────────────────────────────────────────────────────
 export default function PortfolioScreen() {

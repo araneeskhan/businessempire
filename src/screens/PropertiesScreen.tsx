@@ -40,26 +40,22 @@ interface CardProps {
   count: number;
   buyCost: number;
   income: number;
-  money: number;
-  ips: number;
+  canAfford: boolean;
+  canAffordMulti: boolean;
   buyCount: number;
   multiCost: number;
-  ownedSubBusinesses: Record<string, unknown>;
   enterprises: string[];
-  onPress: () => void;
-  onBuy: () => void;
+  onPress: (id: string) => void;
+  onBuy: (id: string, count: number) => void;
   /** Coachmark refs — only passed for the specific card being spotlit */
   outerRef?:  RefObject<View | null>;
   buyBtnRef?: RefObject<View | null>;
 }
 
 const PropertyCard = memo(function PropertyCard({
-  def, owned, count, buyCost, income, money, ips: ipsVal, buyCount, multiCost,
+  def, owned, count, buyCost, income, canAfford, canAffordMulti, buyCount, multiCost,
   enterprises, onPress, onBuy, outerRef, buyBtnRef,
 }: CardProps) {
-  const canAfford      = typeof money === 'number' ? money >= buyCost : (money as any).gte?.(buyCost) ?? false;
-  const canAffordMulti = typeof money === 'number' ? money >= multiCost : (money as any).gte?.(multiCost) ?? false;
-  const costEta        = eta(buyCost, money, ipsVal);
   const mileMult       = getMilestoneMultiplier(count);
   const nextMile       = nextMilestone(count);
   const isOwned        = !!owned;
@@ -67,6 +63,9 @@ const PropertyCard = memo(function PropertyCard({
   const totalCost      = buyCount > 1 ? multiCost : buyCost;
   const canAffordThis  = buyCount > 1 ? canAffordMulti : canAfford;
   const milePct        = nextMile ? Math.min(count / nextMile, 1) : 0;
+
+  const handlePress = useCallback(() => onPress(def.id), [onPress, def.id]);
+  const handleBuy   = useCallback(() => onBuy(def.id, buyCount), [onBuy, def.id, buyCount]);
 
   // Each tier carries its own identity colour in the catalog.
   const material: MaterialName = isEnterprise
@@ -82,7 +81,7 @@ const PropertyCard = memo(function PropertyCard({
           an actual <button> element, and a <button> cannot contain another
           <button> — invalid HTML that throws a hydration error on web. The
           Pressable stays fully clickable and keyboard-focusable without it. */}
-      <Pressable onPress={onPress} accessibilityLabel={`${def.name} details`}>
+      <Pressable onPress={handlePress} accessibilityLabel={`${def.name} details`}>
         <Panel padding={12}>
           {/* ── Top row ── */}
           <View style={s.topRow}>
@@ -147,30 +146,20 @@ const PropertyCard = memo(function PropertyCard({
             />
           )}
 
-          {/* ── ETA when unaffordable ── */}
-          {!canAffordThis && costEta && (
-            <View style={s.etaRow}>
-              <Icons.timer size={12} color={inkOnDark.warn} />
-              <Caption size={11} ink="warn">~{costEta} to afford</Caption>
-            </View>
-          )}
-
           {/* ── BUY ── */}
           <View ref={buyBtnRef} collapsable={false} style={s.bar}>
             <Btn3D
               label={canAffordThis
                 ? (buyCount === -1 && nextMile ? `Buy ×${nextMile - count} to milestone` : `Buy${buyCount > 1 ? ` ×${buyCount}` : ''}`)
                 : 'Not enough cash'}
-              sublabel={canAffordThis
-                ? fmt(totalCost)
-                : `Need ${fmt(Math.max(0, totalCost - money))} more`}
+              sublabel={fmt(totalCost)}
               material={buyCount === -1 ? 'gold' : 'blue'}
               size="md"
               fullWidth
               muted={!canAffordThis}
               glow={canAffordThis && buyCount === -1}
               haptic="success"
-              onPress={onBuy}
+              onPress={handleBuy}
             />
           </View>
         </Panel>
@@ -238,17 +227,20 @@ export function PropertiesContent() {
     return total;
   }, [ownedProperties]);
 
+  const handleSelect = useCallback((id: string) => setSelectedId(id), []);
+
   const list = useMemo(() => PROPERTY_CATALOG.map(def => {
     const owned   = ownedProperties[def.id];
     const count   = owned?.count ?? 0;
     const buyCost = owned ? owned.nextCost : def.cost;
+    const canAfford = typeof money === 'number' ? money >= buyCost : (money as any).gte?.(buyCost) ?? false;
     const mult    = getMilestoneMultiplier(count)
       * Math.pow(2, owned?.upgradeLevel ?? 0)
       * (owned?.hasManager ? 2 : 1)
       * (enterprises.includes(def.id) ? 25 : 1);
     const income  = owned ? def.baseIncome * count * mult : 0;
-    return { def, owned, count, buyCost, income };
-  }), [ownedProperties, enterprises]);
+    return { def, owned, count, buyCost, income, canAfford };
+  }), [ownedProperties, enterprises, money]);
 
   const handleBuy = useCallback((id: string, overrideCount?: number) => {
     const n  = overrideCount ?? buyCount;
@@ -286,16 +278,18 @@ export function PropertiesContent() {
       <ScrollView contentContainerStyle={s.list} showsVerticalScrollIndicator={false}>
         <MarketEventBanner />
 
-        {list.map(({ def, owned, count, buyCost, income }, idx) => {
+        {list.map(({ def, owned, count, buyCost, income, canAfford }, idx) => {
           const isNextMode = buyCount === -1;
           const cardCount  = isNextMode
             ? (nextMilestone(count) !== null ? nextMilestone(count)! - count : 25)
             : buyCount;
+          const cardMultiCost = cardCount > 1 ? multiCost(def.id, cardCount) : buyCost;
+          const cardCanAffordMulti = typeof money === 'number' ? money >= cardMultiCost : (money as any).gte?.(cardMultiCost) ?? false;
 
           // Step 2: BUY button on the first affordable unowned card
           const isFirstAffordable = tutorialStep === 2 && !owned
-            && (typeof money === 'number' ? money >= buyCost : (money as any).gte?.(buyCost) ?? false)
-            && list.slice(0, idx).every(x => x.owned || (typeof money === 'number' ? money < x.buyCost : (money as any).lt?.(x.buyCost) ?? false));
+            && canAfford
+            && list.slice(0, idx).every(x => x.owned || !x.canAfford);
           // Step 3: the first owned property card
           const isFirstOwned = tutorialStep === 3 && !!owned
             && list.slice(0, idx).every(x => !x.owned);
@@ -304,12 +298,12 @@ export function PropertiesContent() {
             <PropertyCard
               key={def.id}
               def={def} owned={owned} count={count} buyCost={buyCost} income={income}
-              money={money} ips={ips} buyCount={cardCount}
-              multiCost={cardCount > 1 ? multiCost(def.id, cardCount) : buyCost}
-              ownedSubBusinesses={ownedSubBusinesses}
+              canAfford={canAfford} canAffordMulti={cardCanAffordMulti}
+              buyCount={cardCount}
+              multiCost={cardMultiCost}
               enterprises={enterprises}
-              onPress={() => setSelectedId(def.id)}
-              onBuy={() => (isNextMode ? handleBuy(def.id, cardCount) : handleBuy(def.id))}
+              onPress={handleSelect}
+              onBuy={handleBuy}
               buyBtnRef={isFirstAffordable ? buyBtnRef : undefined}
               outerRef={isFirstOwned ? cardRef : undefined}
             />

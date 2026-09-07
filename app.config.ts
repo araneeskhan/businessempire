@@ -18,8 +18,8 @@ import type { ExpoConfig, ConfigContext } from 'expo/config';
 
 // Auto-increment strategy:
 //   CI pipeline sets BUILD_NUMBER=<github run number or monotonic counter>.
-//   Local dev: defaults to 1 so `expo start` never fails.
-const BUILD_NUMBER = parseInt(process.env.BUILD_NUMBER ?? '1', 10);
+//   Local dev: defaults to 2 so EAS builds pick up versionCode 2.
+const BUILD_NUMBER = parseInt(process.env.BUILD_NUMBER ?? '2', 10);
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -47,7 +47,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
                                          // command fails with an owner mismatch — being
                                          // logged in as a member of that org is not
                                          // enough on its own.
-  version:      '1.0.0',                 // Semantic version — bump manually per release
+  version:      '1.0.1',                 // Semantic version — bump manually per release
   description:  'Build your empire from street hustler to global tycoon.',
 
   // ─── Display ───────────────────────────────────────────────────────────────
@@ -136,9 +136,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // because the same module can record). A microphone permission on the Play
     // listing of an idle game is a Data-safety disclosure and an install-time
     // deterrent for a capability this app never uses, so strip them explicitly.
+    //
+    // FOREGROUND_SERVICE & FOREGROUND_SERVICE_MEDIA_PLAYBACK are injected by
+    // expo-av/expo-audio for background playback. Because this is an idle game
+    // that pauses audio when minimized (staysActiveInBackground: false), foreground
+    // playback is never used and causes Google Play policy compliance rejections.
     blockedPermissions: [
       'android.permission.RECORD_AUDIO',
       'android.permission.MODIFY_AUDIO_SETTINGS',
+      'android.permission.FOREGROUND_SERVICE',
+      'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
     ],
 
     // Edge-to-edge + predictive back (Android 15+)

@@ -189,10 +189,11 @@ function _computeIncomePerSecond(state: GameState): Decimal {
 
     const now = Date.now();
     const { activeSynergies: activeSynMap } = state;
-    const synergyMult = SYNERGIES.reduce((acc, syn) => {
+    const rawSynergyMult = SYNERGIES.reduce((acc, syn) => {
       const boosted = (activeSynMap[syn.id] ?? 0) > now;
       return boosted ? acc * syn.incomeMultiplier : acc;
     }, 1);
+    const synergyMult = Math.min(rawSynergyMult, 2.5);
     const { activeSurges, incomeSurgeMult, incomeSurgeExpiry } = state;
     // Take the highest active surge multiplier (multiple surges don't stack additively)
     let surgeMult = activeSurges.reduce((best, s) => s.expiresAt > now ? Math.max(best, s.mult) : best, 1);
@@ -309,15 +310,40 @@ export interface NetWorthParts {
   total: number;
 }
 
+interface CachedNonCashAssets {
+  ownedPropertiesRef: any;
+  ownedFleetsRef: any;
+  stockHoldingsRef: any;
+  stockPricesRef: any;
+  vaultBalance: number;
+  properties: number;
+  fleet: number;
+  stocks: number;
+  vault: number;
+  nonCashTotal: number;
+}
+
+let _assetCache: CachedNonCashAssets | null = null;
+
 function _computeNetWorthParts(state: GameState): NetWorthParts {
-    const { money, ownedProperties } = state;
-    const properties = Object.entries(ownedProperties).reduce((sum, [id, owned]) => {
+  const { money, ownedProperties, ownedFleets, stockHoldings, stockPrices, legalVaultBalance } = state;
+  const vaultVal = Math.max(0, legalVaultBalance ?? 0);
+
+  if (
+    !_assetCache ||
+    _assetCache.ownedPropertiesRef !== ownedProperties ||
+    _assetCache.ownedFleetsRef !== ownedFleets ||
+    _assetCache.stockHoldingsRef !== stockHoldings ||
+    _assetCache.stockPricesRef !== stockPrices ||
+    _assetCache.vaultBalance !== vaultVal
+  ) {
+    const properties = Object.entries(ownedProperties ?? {}).reduce((sum, [id, owned]) => {
       const def = PROPERTY_CATALOG.find(p => p.id === id);
       return sum + (def ? def.cost * owned.count : 0);
     }, 0);
 
     let fleet = 0;
-    for (const [fleetId, rawEntry] of Object.entries(state.ownedFleets ?? {})) {
+    for (const [fleetId, rawEntry] of Object.entries(ownedFleets ?? {})) {
       const entry = rawEntry as { count: number };
       if (!entry || entry.count < 1) continue;
       const def = FLEET_CATALOG.find(f => f.id === fleetId);
@@ -325,10 +351,32 @@ function _computeNetWorthParts(state: GameState): NetWorthParts {
     }
 
     const stocks = state.stockPortfolioValue();
-    const vault  = Math.max(0, state.legalVaultBalance ?? 0);
-    const cash   = toNumberSafe(money);
+    const vault  = vaultVal;
+    const nonCashTotal = vault + properties + fleet + stocks;
 
-    return { cash, vault, properties, fleet, stocks, total: cash + vault + properties + fleet + stocks };
+    _assetCache = {
+      ownedPropertiesRef: ownedProperties,
+      ownedFleetsRef: ownedFleets,
+      stockHoldingsRef: stockHoldings,
+      stockPricesRef: stockPrices,
+      vaultBalance: vaultVal,
+      properties,
+      fleet,
+      stocks,
+      vault,
+      nonCashTotal,
+    };
+  }
+
+  const cash = toNumberSafe(money);
+  return {
+    cash,
+    vault: _assetCache.vault,
+    properties: _assetCache.properties,
+    fleet: _assetCache.fleet,
+    stocks: _assetCache.stocks,
+    total: cash + _assetCache.nonCashTotal,
+  };
 }
 
 function _computeTransportIncomePerSec(state: GameState): number {
@@ -364,10 +412,11 @@ function _computeTransportIncomePerSec(state: GameState): number {
     }, 1);
 
     // ── Synergy fleet multiplier ───────────────────────────────────────────
-    const synergyFleetMult = SYNERGIES.reduce((m: number, syn) => {
+    const rawSynergyFleetMult = SYNERGIES.reduce((m: number, syn) => {
       if ((state.activeSynergies[syn.id] ?? 0) <= now) return m;
       return syn.fleetMultiplier ? m * syn.fleetMultiplier : m;
     }, 1);
+    const synergyFleetMult = Math.min(rawSynergyFleetMult, 2.5);
 
     // ── Global economy multipliers (same as incomePerSecond) ───────────────
     const economicMult      = ECONOMIC_PHASES[state.economicPhase as EconomicPhase].incomeMult;
@@ -554,6 +603,7 @@ let _powerCache    = memoDerived(_computeArmyPower);
 
 /** Clears every derived cache. Call after bulk state replacement (prestige, reset, cloud pull). */
 export function invalidateDerivedCaches() {
+  _assetCache = null;
   _ipsCache = memoDerived(_computeIncomePerSecond);
   _nwPartsCache = memoDerived(_computeNetWorthParts);
   _spvCache = memoDerived(_computeStockPortfolioValue);

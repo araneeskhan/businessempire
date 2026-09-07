@@ -37,15 +37,15 @@ const snap = (o: Partial<PlaySnapshot> = {}): PlaySnapshot => ({
 
 describe('the edge is quoted at a stated horizon', () => {
   it('half-life matches the reversion coefficient the game actually runs', () => {
-    // ln(0.5)/ln(0.94) ≈ 11.2 ticks × 15s ≈ 168s.
+    // ln(0.5)/ln(0.94) ≈ 11.2 ticks × 1800s ≈ 20,160s.
     const h = gapHalfLifeSec(STOCK_REVERT, STOCK_TICK_SEC);
-    expect(h).toBeGreaterThan(150);
-    expect(h).toBeLessThan(190);
+    expect(h).toBeGreaterThan(19_000);
+    expect(h).toBeLessThan(22_000);
   });
 
-  it('the slower contraband process gets the longer horizon', () => {
-    expect(gapHalfLifeSec(CONTRABAND_REVERT, CONTRABAND_TICK_SEC))
-      .toBeGreaterThan(gapHalfLifeSec(STOCK_REVERT, STOCK_TICK_SEC));
+  it('the slower 30-minute stock process gets the longer horizon than contraband', () => {
+    expect(gapHalfLifeSec(STOCK_REVERT, STOCK_TICK_SEC))
+      .toBeGreaterThan(gapHalfLifeSec(CONTRABAND_REVERT, CONTRABAND_TICK_SEC));
   });
 
   it('a process that never reverts has no horizon at all', () => {
