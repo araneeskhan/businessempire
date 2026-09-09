@@ -60,34 +60,22 @@ const SHADOW_OFFSET      = { width: 0, height: 4 } as const;
 const SHADOW_OFFSET_ZERO = { width: 0, height: 0 } as const;
 
 export const glow = {
-  primary: (r = 14, o = 0.28) => ({
-    shadowColor: colors.primary, shadowOffset: SHADOW_OFFSET_ZERO,
-    shadowOpacity: o, shadowRadius: r, elevation: 8,
-  }),
-  accent: (r = 14, o = 0.25) => ({
-    shadowColor: colors.accent, shadowOffset: SHADOW_OFFSET_ZERO,
-    shadowOpacity: o, shadowRadius: r, elevation: 8,
-  }),
-  gold: (r = 14, o = 0.28) => ({
-    shadowColor: colors.gold, shadowOffset: SHADOW_OFFSET_ZERO,
-    shadowOpacity: o, shadowRadius: r, elevation: 8,
-  }),
-  color: (color: string, r = 14, o = 0.25) => ({
-    shadowColor: color, shadowOffset: SHADOW_OFFSET_ZERO,
-    shadowOpacity: o, shadowRadius: r, elevation: 8,
-  }),
+  primary: (r = 14, o = 0.28) => ({ borderWidth: 1, borderColor: colors.primary }),
+  accent: (r = 14, o = 0.25) => ({ borderWidth: 1, borderColor: colors.accent }),
+  gold: (r = 14, o = 0.28) => ({ borderWidth: 1, borderColor: colors.gold }),
+  color: (color: string, r = 14, o = 0.25) => ({ borderWidth: 1, borderColor: color }),
 };
 
 export const glowStyles = {
-  primarySm:  { shadowColor: colors.primary, shadowOffset: SHADOW_OFFSET, shadowOpacity: 0.22, shadowRadius: 10, elevation: 5 },
-  primaryMd:  { shadowColor: colors.primary, shadowOffset: SHADOW_OFFSET, shadowOpacity: 0.30, shadowRadius: 18, elevation: 8 },
-  accentSm:   { shadowColor: colors.accent,  shadowOffset: SHADOW_OFFSET, shadowOpacity: 0.20, shadowRadius: 10, elevation: 5 },
-  accentMd:   { shadowColor: colors.accent,  shadowOffset: SHADOW_OFFSET, shadowOpacity: 0.28, shadowRadius: 18, elevation: 8 },
-  goldSm:     { shadowColor: colors.gold,    shadowOffset: SHADOW_OFFSET, shadowOpacity: 0.22, shadowRadius: 10, elevation: 5 },
-  goldMd:     { shadowColor: colors.gold,    shadowOffset: SHADOW_OFFSET, shadowOpacity: 0.32, shadowRadius: 18, elevation: 8 },
-  goldLg:     { shadowColor: colors.gold,    shadowOffset: SHADOW_OFFSET, shadowOpacity: 0.40, shadowRadius: 28, elevation: 12 },
-  successSm:  { shadowColor: colors.success, shadowOffset: SHADOW_OFFSET, shadowOpacity: 0.22, shadowRadius: 10, elevation: 5 },
-  dangerSm:   { shadowColor: colors.danger,  shadowOffset: SHADOW_OFFSET, shadowOpacity: 0.20, shadowRadius: 8,  elevation: 4 },
+  primarySm:  { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  primaryMd:  { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  accentSm:   { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  accentMd:   { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  goldSm:     { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  goldMd:     { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  goldLg:     { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  successSm:  { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  dangerSm:   { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
 } as const;
 
 // Shared screen-level layout constants — use these everywhere for consistency

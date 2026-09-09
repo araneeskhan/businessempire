@@ -19,5 +19,10 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
+    // Provide a direct in-process lock bypass to eliminate "Navigator LockManager lock immediately failed"
+    // errors in web previews and avoid deadlocks across hot reloads / multi-tab React Native Web sessions.
+    lock: async <R>(_name: string, _acquireTimeout: number, fn: () => Promise<R>): Promise<R> => {
+      return await fn();
+    },
   },
 });

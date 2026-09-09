@@ -56,10 +56,6 @@ export function track(
 ): void {
   try {
     if (!isConsentGiven()) return;
-    if (__DEV__) {
-      // eslint-disable-next-line no-console
-      console.log('[analytics]', event, props ?? {});
-    }
     // TODO: replace with real SDK call, e.g.
     // PostHog.capture(event, props);
   } catch {

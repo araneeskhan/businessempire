@@ -238,9 +238,9 @@ export const typography = {
 // ─────────────────────────────────────────────────────────────────────────────
 export const elevation = {
   e0: {},
-  e1: { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.20, shadowRadius: 4,  elevation: 2  },
-  e2: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.28, shadowRadius: 12, elevation: 6  },
-  e3: { shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.40, shadowRadius: 24, elevation: 12 },
+  e1: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  e2: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  e3: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
 } as const;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -402,11 +402,11 @@ export const type = {
 } as const;
 
 export const glow = {
-  brand:   { shadowColor: brand[500],      shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.30, shadowRadius: 16, elevation: 8 },
-  success: { shadowColor: semantic.positive, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.28, shadowRadius: 14, elevation: 7 },
-  danger:  { shadowColor: semantic.negative, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.28, shadowRadius: 14, elevation: 7 },
-  warning: { shadowColor: semantic.warning, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.28, shadowRadius: 14, elevation: 7 },
-  gold:    { shadowColor: gold.base,        shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.30, shadowRadius: 16, elevation: 8 },
+  brand:   { borderWidth: 1, borderColor: brand[500] },
+  success: { borderWidth: 1, borderColor: semantic.positive },
+  danger:  { borderWidth: 1, borderColor: semantic.negative },
+  warning: { borderWidth: 1, borderColor: semantic.warning },
+  gold:    { borderWidth: 1, borderColor: gold.base },
 } as const;
 
 export { glow as glowStyles };

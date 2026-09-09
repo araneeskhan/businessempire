@@ -42,18 +42,18 @@ export interface PrestigeUpgradeDef {
 // nodes, and meet at the tier-4 pinnacle. The final node is INFINITE and
 // REPEATABLE: prestigeTokens earned per run grow forever (prestigeCount + 3),
 // so without a bottomless sink, tokens eventually pile up with nothing left
-// to spend them on. Every other node is a one-time purchase.
+// to spend them on.// Every other node is a one-time purchase.
 export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
   // ── Tier 1 — roots, no prerequisites ─────────────────────────────────────
   {
     id: 'golden_touch',
     name: 'Golden Touch',
     glyph: 'money',
-    description: 'Every asset generates +15% more income permanently across all runs.',
+    description: 'Every asset generates +5% more income permanently across all runs.',
     tokenCost: 1,
     tier: 1,
     requires: [],
-    incomeMult: 1.15,
+    incomeMult: 1.05,
   },
   {
     id: 'scientific_legacy',
@@ -91,11 +91,11 @@ export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
     id: 'milestone_mastery',
     name: 'Milestone Mastery',
     glyph: 'target',
-    description: 'Milestone income bonuses are 50% more powerful across all properties.',
+    description: 'Milestone income bonuses are 15% more powerful across all properties.',
     tokenCost: 4,
     tier: 2,
     requires: ['scientific_legacy'],
-    milestoneMult: 1.50,
+    milestoneMult: 1.15,
   },
   {
     id: 'dynasty_seed',
@@ -123,21 +123,21 @@ export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
     id: 'dynasty_legacy',
     name: 'Dynasty Legacy',
     glyph: 'crown',
-    description: "Your empire's legend adds +30% to every income stream. Requires Respected Name and Dynasty Seed.",
+    description: "Your empire's legend adds +10% to every income stream. Requires Respected Name and Dynasty Seed.",
     tokenCost: 5,
     tier: 3,
     requires: ['respected_name', 'dynasty_seed'],
-    incomeMult: 1.30,
+    incomeMult: 1.10,
   },
   {
     id: 'quantum_mastery',
     name: 'Quantum Mastery',
     glyph: 'terminal',
-    description: '+50% income from all sources. Requires Milestone Mastery and Diplomatic Network.',
+    description: '+15% income from all sources. Requires Milestone Mastery and Diplomatic Network.',
     tokenCost: 8,
     tier: 3,
     requires: ['milestone_mastery', 'diplomatic_network'],
-    incomeMult: 1.50,
+    incomeMult: 1.15,
   },
 
   // ── Tier 4 — pinnacle + infinite capstone ─────────────────────────────────
@@ -145,24 +145,24 @@ export const PRESTIGE_UPGRADES: PrestigeUpgradeDef[] = [
     id: 'empire_eternal',
     name: 'Empire Eternal',
     glyph: 'empire',
-    description: 'The pinnacle. ×2 income, −25% costs, ×1.5 milestones. Requires Dynasty Legacy and Quantum Mastery.',
+    description: 'The pinnacle. ×1.25 income, −25% costs, ×1.2 milestones. Requires Dynasty Legacy and Quantum Mastery.',
     tokenCost: 15,
     tier: 4,
     requires: ['dynasty_legacy', 'quantum_mastery'],
-    incomeMult: 2.00,
+    incomeMult: 1.25,
     costDiscount: 0.25,
-    milestoneMult: 1.50,
+    milestoneMult: 1.20,
   },
   {
     id: 'endless_legacy',
     name: 'Endless Legacy',
     glyph: 'gem',
-    description: '+2% income per level, forever. No cap — every extra token you ever earn has somewhere to go.',
+    description: '+1% income per level, forever. No cap — every extra token you ever earn has somewhere to go.',
     tokenCost: 10,
     tier: 4,
     requires: ['empire_eternal'],
     repeatable: true,
     costGrowth: 1.20,
-    incomeMult: 1.02,
+    incomeMult: 1.01,
   },
 ];

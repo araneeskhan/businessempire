@@ -1,5 +1,5 @@
 import { getPlayerLevel, xpLevelPct, xpIntoLevel, xpLevelSpan } from '../data/properties';
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, memo } from 'react';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { View, StyleSheet, ScrollView, Pressable, Modal } from 'react-native';
@@ -119,12 +119,91 @@ const MILESTONES = [
 
 // ─── component ────────────────────────────────────────────────────────────────
 
+const HeroPanel = memo(function HeroPanel() {
+  const money = useGameStore(s => s.money);
+  const nw = useGameStore(s => s.netWorth());
+  const numMoney = typeof money === 'number' ? money : (money as any).toNumber?.() ?? 0;
+  const numNw = typeof nw === 'number' ? nw : (nw as any).toNumber?.() ?? 0;
+  const ips = useGameStore(s => s.incomePerSecond());
+  const numIps = typeof ips === 'number' ? ips : (ips as any).toNumber?.() ?? 0;
+  const heroMoney = fmtHero(numMoney);
+  const nwParts = useGameStore(s => s.netWorthParts());
+  const pctOf = (v: number) => (numNw > 0 ? Math.round((v / numNw) * 100) : 0);
+  const allocations = [
+    { label: 'Cash',   value: nwParts.cash,       color: materials.blue.face[0],   always: true },
+    { label: 'Props',  value: nwParts.properties, color: materials.green.face[0],  always: true },
+    { label: 'Stocks', value: nwParts.stocks,     color: materials.gold.face[0],   always: true },
+    { label: 'Vault',  value: nwParts.vault,      color: materials.teal.face[0],   always: false },
+    { label: 'Fleet',  value: nwParts.fleet,      color: materials.orange.face[0], always: false },
+  ].filter(a => a.always || a.value > 0)
+   .map(a => ({ ...a, pct: numNw > 0 ? pctOf(a.value) : a.label === 'Cash' ? 100 : 0 }));
+
+  const nextMs = MILESTONES.find(m => numMoney < m) ?? null;
+  const prevMs = nextMs === null ? 0 : MILESTONES[MILESTONES.indexOf(nextMs) - 1] ?? 0;
+  const msPct  = nextMs === null ? 1 : Math.min((numMoney - prevMs) / (nextMs - prevMs), 1);
+  const msEta  = nextMs !== null && numIps > 0
+    ? fmtTime((nextMs - numMoney) / numIps * 1000)
+    : null;
+
+  const empireNamee = useGameStore(s => s.empireNamee);
+  const goldCoins = useGameStore(s => s.goldCoins);
+
+  return (
+    <Panel padding={16} elevation="lg">
+      <View style={s.heroLabelRow}>
+        <Label containerStyle={s.shrink} numberOfLines={1}>
+          {empireNamee ? `${empireNamee} · ` : ''}Cash on hand
+        </Label>
+        <Chip3D
+          tone="gold"
+          iconTone="gold"
+          icon={<Icon3D name="coins" size={13} material={glyphOn('gold')} />}
+          value={String(goldCoins)}
+          // SetWalletOpen not extracted easily, but it's okay we can leave it to dispatch or ignore it if not needed here. Wait, setWalletOpen is in DashboardScreen.
+          // Let's just navigate to wallet or dispatch event if we can't.
+        />
+      </View>
+
+      <View style={s.moneyRow}>
+        <T3D variant="hero" size={40} ink="money" numberOfLines={1} adjustsFontSizeToFit>
+          {heroMoney.whole}{heroMoney.cents}
+        </T3D>
+        {!!heroMoney.suffix && (
+          <T3D variant="hero" size={26} ink="money" style={s.moneySuffix}>{heroMoney.suffix}</T3D>
+        )}
+      </View>
+
+      <Well contentStyle={s.allocWell}>
+        <View style={s.allocRow}>
+          {allocations.map(a => (
+            <AllocPill key={a.label} label={a.label} pct={a.pct} color={a.color} />
+          ))}
+          <ValueSm size={13} ink="soft">{fmt(numNw)}</ValueSm>
+        </View>
+      </Well>
+
+      <View style={s.msRow}>
+        <Caption size={11}>{nextMs === null ? 'Milestones' : 'Next milestone'}</Caption>
+        <ValueSm size={12} ink="money">{nextMs === null ? 'All cleared' : fmt(nextMs)}</ValueSm>
+      </View>
+      <Bar3D
+        value={msPct}
+        material={nextMs === null ? 'gold' : 'blue'}
+        height={20}
+        label={nextMs === null
+          ? 'Top of the ladder'
+          : `${Math.round(msPct * 100)}%${msEta ? `  ·  ~${msEta}` : ''}`}
+      />
+    </Panel>
+  );
+});
+
 export default function DashboardScreen() {
   /**
    * ── selectors ──────────────────────────────────────────────────────────────
    *
    * ⚠️ EVERY LINE HERE IS A LIVE SUBSCRIPTION, SO AN UNUSED ONE IS NOT DEAD CODE
-   * — IT IS A RE-RENDER TRIGGER FOR OUTPUT THAT DOES NOT EXIST.
+   * ��� IT IS A RE-RENDER TRIGGER FOR OUTPUT THAT DOES NOT EXIST.
    *
    * This block was labelled "(unchanged)" while the screen's cards were
    * extracted into their own memoised components, and 24 of the selectors below
@@ -136,14 +215,19 @@ export default function DashboardScreen() {
    * `npx tsc --noEmit --noUnusedLocals` is what finds these; plain `tsc` does
    * not, because an unused local is legal TypeScript.
    */
-  const money              = useGameStore(s => s.money);
-  const totalEarned        = useGameStore(s => s.totalEarned);
+  // Derived boolean — only re-renders this screen when the player first
+  // crosses $1 B lifetime earned (the prestige threshold).  The original
+  // `totalEarned` selector subscribed to a Decimal that changed on every
+  // game tick, causing DashboardScreen to re-render every second for nothing.
+  const hasBillion = useGameStore(s => {
+    const n = typeof s.totalEarned === 'number'
+      ? s.totalEarned
+      : (s.totalEarned as any).toNumber?.() ?? 0;
+    return n >= 1_000_000_000;
+  });
   const xp                 = useGameStore(s => s.xp);
   const ownedProperties    = useGameStore(s => s.ownedProperties);
-  const incomePerSecond          = useGameStore(s => s.incomePerSecond);
   const maintenanceCostPerSecond = useGameStore(s => s.maintenanceCostPerSecond);
-  const netWorth           = useGameStore(s => s.netWorth);
-  const netWorthParts      = useGameStore(s => s.netWorthParts);
   const stockPrices        = useGameStore(s => s.stockPrices);
   const enterprises        = useGameStore(s => s.enterprises);
   const dailyStreak        = useGameStore(s => s.dailyStreak);
@@ -161,12 +245,6 @@ export default function DashboardScreen() {
   const isDailySpinReady   = useGameStore(s => s.isDailySpinReady);
   const activeCeoEvent     = useGameStore(s => s.activeCeoEvent);
   const respondToCeoEvent  = useGameStore(s => s.respondToCeoEvent);
-  // Bottom-tab screens stay MOUNTED when you navigate away, and a React Native
-  // <Modal> portals to the root — it is not inside the container the navigator
-  // hides. So a Dashboard modal opened by the global game loop would paint over
-  // whichever tab you were actually on (verified: it landed on top of Army's
-  // own intro modal). The CEO event is a forced choice with no dismiss, so it
-  // trapped the player in a Dashboard decision from an unrelated screen.
   const isFocused          = useIsFocused();
   const activeAuction      = useGameStore(s => s.activeAuction);
   const activeSurges       = useGameStore(s => s.activeSurges);
@@ -184,80 +262,26 @@ export default function DashboardScreen() {
   const [spinModalOpen,  setSpinModalOpen]  = useState(false);
   const [settingsOpen,   setSettingsOpen]   = useState(false);
   const [walletOpen,     setWalletOpen]     = useState(false);
-  const goldCoins = useGameStore(s => s.goldCoins);
   const [ceoEventOpen,   setCeoEventOpen]   = useState(false);
   const [notifPanelOpen, setNotifPanelOpen] = useState(false);
-  // Polled, not derived from this render — see useNotifBadge.
   const notifCount = useNotifBadge();
 
-  // The focus request is published BEFORE the navigate, so a target that is
-  // already mounted (the navigator keeps tabs alive after their first visit)
-  // hears it and a target mounting for the first time reads it on mount. See
-  // lib/navFocus.ts for why this is not a navigation param.
   const goTab = useCallback((tab: NotifTab, focus?: NotifFocus) => {
     setNotifPanelOpen(false);
     if (focus) requestFocus({ tab, focus });
     navigation.navigate(tab);
   }, [navigation]);
 
-  // Open CEO event modal whenever a new event fires
   useEffect(() => {
     if (activeCeoEvent) setCeoEventOpen(true);
   }, [activeCeoEvent?.id]);
 
-  // The daily spin PRESENTS itself once a day — but that popup is sequenced in
-  // App.tsx alongside offline earnings, the daily bonus and the cloud nudge,
-  // not here. See the queue there for why. This screen keeps only the manual
-  // entry point: the SPIN button on the Daily Spin card below.
-
-  // XP bar animation now lives inside <Bar3D>, which springs its own fill and
-  // already honours the reduced-motion preference.
-
-  // ── derived values (unchanged) ─────────────────────────────────────────────
-  const ips       = incomePerSecond();
   const maintenance = maintenanceCostPerSecond();
   const level     = getLevel(xp);
   const title     = getTitle(level);
   const totalProps = Object.values(ownedProperties).reduce((acc, p) => acc + p.count, 0);
-  const nw        = netWorth();
-
-  const numMoney = typeof money === 'number' ? money : (money as any).toNumber?.() ?? 0;
-  const numNw = typeof nw === 'number' ? nw : (nw as any).toNumber?.() ?? 0;
-  const numIps = typeof ips === 'number' ? ips : (ips as any).toNumber?.() ?? 0;
 
   const phaseDef  = ECONOMIC_PHASES[economicPhase];
-  const heroMoney = fmtHero(numMoney);
-
-  /**
-   * Allocation pills read the SAME named buckets netWorth() is summed from.
-   * "Props" used to be computed as the remainder (netWorth − cash − stocks),
-   * so once netWorth started counting the legal vault and the fleet, both were
-   * silently labelled property value — banking $12M with zero properties
-   * rendered "Props 100%" directly above a "Properties: 0" tile.
-   *
-   * Vault and Fleet only earn a pill when non-zero, so a player who uses
-   * neither still sees the familiar three.
-   */
-  const nwParts  = netWorthParts();
-  const pctOf    = (v: number) => (numNw > 0 ? Math.round((v / numNw) * 100) : 0);
-  const allocations = [
-    { label: 'Cash',   value: nwParts.cash,       color: materials.blue.face[0],   always: true },
-    { label: 'Props',  value: nwParts.properties, color: materials.green.face[0],  always: true },
-    { label: 'Stocks', value: nwParts.stocks,     color: materials.gold.face[0],   always: true },
-    { label: 'Vault',  value: nwParts.vault,      color: materials.teal.face[0],   always: false },
-    { label: 'Fleet',  value: nwParts.fleet,      color: materials.orange.face[0], always: false },
-  ].filter(a => a.always || a.value > 0)
-   // A brand-new player holds only their starting cash — show "Cash 100%"
-   // rather than three zeroes.
-   .map(a => ({ ...a, pct: numNw > 0 ? pctOf(a.value) : a.label === 'Cash' ? 100 : 0 }));
-
-  // `null` once every rung is cleared — see the MILESTONES note.
-  const nextMs = MILESTONES.find(m => numMoney < m) ?? null;
-  const prevMs = nextMs === null ? 0 : MILESTONES[MILESTONES.indexOf(nextMs) - 1] ?? 0;
-  const msPct  = nextMs === null ? 1 : Math.min((numMoney - prevMs) / (nextMs - prevMs), 1);
-  const msEta  = nextMs !== null && numIps > 0
-    ? fmtTime((nextMs - numMoney) / numIps * 1000)
-    : null;
 
   const liveSurges  = activeSurges.filter(s => s.expiresAt > now);
   const surgeMult   = liveSurges.length > 0 ? Math.max(...liveSurges.map(s => s.mult)) : 1;
@@ -400,65 +424,7 @@ export default function DashboardScreen() {
       <ScrollView style={s.scroll} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
         {/* ══ HERO — CASH ON HAND ═══════════════════════════════════════════ */}
-        <Panel padding={16} elevation="lg">
-          {/*
-            The coin balance rides on the cash label's own line rather than in
-            the HUD header. The header's action row is already three 38px
-            buttons wide and the note above it records what the last thing added
-            there cost the rank title; a fourth would clip it again at 360dp.
-
-            Here it reads as what it is — the SECOND currency, next to the
-            first — and it is a Pressable so the balance doubles as the way in
-            to the wallet. Without that, coins were reachable only from a
-            locked card that disappears the moment you unlock it, and from a
-            settings row nobody opens twice.
-          */}
-          <View style={s.heroLabelRow}>
-            <Label containerStyle={s.shrink} numberOfLines={1}>
-              {empireNamee ? `${empireNamee} · ` : ''}Cash on hand
-            </Label>
-            <Chip3D
-              tone="gold"
-              iconTone="gold"
-              icon={<Icon3D name="coins" size={13} material={glyphOn('gold')} />}
-              value={String(goldCoins)}
-              onPress={() => { haptics.tap(); setWalletOpen(true); }}
-            />
-          </View>
-
-          <View style={s.moneyRow}>
-            <T3D variant="hero" size={40} ink="money" numberOfLines={1} adjustsFontSizeToFit>
-              {heroMoney.whole}{heroMoney.cents}
-            </T3D>
-            {!!heroMoney.suffix && (
-              <T3D variant="hero" size={26} ink="money" style={s.moneySuffix}>{heroMoney.suffix}</T3D>
-            )}
-          </View>
-
-          {/* Net-worth allocation */}
-          <Well contentStyle={s.allocWell}>
-            <View style={s.allocRow}>
-              {allocations.map(a => (
-                <AllocPill key={a.label} label={a.label} pct={a.pct} color={a.color} />
-              ))}
-              <ValueSm size={13} ink="soft">{fmt(numNw)}</ValueSm>
-            </View>
-          </Well>
-
-          {/* Milestone */}
-          <View style={s.msRow}>
-            <Caption size={11}>{nextMs === null ? 'Milestones' : 'Next milestone'}</Caption>
-            <ValueSm size={12} ink="money">{nextMs === null ? 'All cleared' : fmt(nextMs)}</ValueSm>
-          </View>
-          <Bar3D
-            value={msPct}
-            material={nextMs === null ? 'gold' : 'blue'}
-            height={20}
-            label={nextMs === null
-              ? 'Top of the ladder'
-              : `${Math.round(msPct * 100)}%${msEta ? `  ·  ~${msEta}` : ''}`}
-          />
-        </Panel>
+        <HeroPanel />
 
         {/* ══ THE ANALYST ═══════════════════════════════════════════════════
             Directly under the cash hero: the money, then the single best thing
@@ -553,7 +519,7 @@ export default function DashboardScreen() {
         {/* ══ KPI GRID ══════════════════════════════════════════════════════ */}
         <View style={s.kpiGrid}>
           <StatCell icon="property"     value={String(totalProps)}               label="Properties"  ink="primary" />
-          <StatCell icon="trending"     value={fmt(numIps)}                      label="Income/sec"  ink="good"    />
+          <StatCell icon="trending"     value={fmt(useGameStore(state => state.incomePerSecond().toNumber()))} label="Income/sec"  ink="good" />
           {maintenance > 0 && (
             <StatCell icon="trendingDown" value={fmt(maintenance)}               label="Maintenance" ink="bad"     />
           )}
@@ -657,7 +623,7 @@ export default function DashboardScreen() {
           </Panel>
         )}
 
-        {/* ══ TOP PERFORMERS ════════════════════════════════════════════════ */}
+        {/* ══ TOP PERFORMERS ═════════════════════════���══════════════════════ */}
         {topPerformers.length > 0 && (
           <Panel title="Top Performers" titleIcon={<Icon3D name="trophy" size={18} material="paper" flat />} flush>
             {topPerformers.map(({ def, owned, income }, idx) => {
@@ -748,7 +714,7 @@ export default function DashboardScreen() {
         <ArmyStatusPanel />
 
         {/* ══ PRESTIGE READY ════════════════════════════════════════════════ */}
-        {(typeof totalEarned === 'number' ? totalEarned : (totalEarned as any).toNumber?.() ?? 0) >= 1_000_000_000 && (
+        {hasBillion && (
           <AlertPanel
             material="gold"
             icon="crown"

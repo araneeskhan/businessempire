@@ -137,7 +137,7 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
   tickStocks: () => {
     const now = Date.now();
     const state = get();
-    if (now - state.lastStockTick < 30 * 60 * 1000) return; // every 30 min
+    if (now - state.lastStockTick < 30 * 1000) return; // every 30 seconds
     const newPrices: typeof state.stockPrices = {};
     for (const stock of STOCK_CATALOG) {
       const cur = state.stockPrices[stock.id] || { price: stock.basePrice, history: Array(20).fill(stock.basePrice) };
@@ -151,7 +151,7 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
   claimDividends: () => {
     const state = get();
     const now = Date.now();
-    if (now - state.lastDividendTick < 30 * 60 * 1000) return 0; // every 30 min
+    if (now - state.lastDividendTick < 30 * 1000) return 0; // every 30 seconds
     const mult = stockReturnMult(state);
     let total = 0;
     for (const [id, shares] of Object.entries(state.stockHoldings)) {

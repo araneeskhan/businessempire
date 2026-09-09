@@ -426,8 +426,7 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
         haptic="success"
         onPress={() => {
           const ok = buyFleet(fleet.id);
-          if (ok) toast.show({ variant: 'success', title: `${fleet.name} purchased`, subtitle: `×${owned + 1} owned` });
-          else    toast.show({ variant: 'error', title: 'Not enough money' });
+          if (!ok) toast.show({ variant: 'error', title: 'Not enough money' });
         }}
       />
 
@@ -442,8 +441,7 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
           haptic="success"
           onPress={() => {
             const ok = upgradeFleet(fleet.id);
-            if (ok) toast.show({ variant: 'success', title: `${fleet.name} upgraded`, subtitle: `Now ${UPG_LEVEL_NAMES[level + 1]}` });
-            else    toast.show({ variant: 'error', title: 'Not enough money' });
+            if (!ok) toast.show({ variant: 'error', title: 'Not enough money' });
           }}
         />
       )}
@@ -497,8 +495,7 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
                     haptic="success"
                     onPress={() => {
                       const ok = buyFleetSubUpgrade(fleetId, sub.id);
-                      if (ok) toast.show({ variant: 'success', title: sub.name, subtitle: `+${pct}% fleet income` });
-                      else    toast.show({ variant: 'error', title: 'Not enough money' });
+                      if (!ok) toast.show({ variant: 'error', title: 'Not enough money' });
                     }}
                   />
                 </View>
@@ -684,8 +681,7 @@ function FleetTab() {
     const level = entry?.level ?? 0;
     const incPerUnit = f ? f.baseIncome * (f.upgradeMultipliers[level] ?? 1) : 0;
     const ok = buyFleet(id);
-    if (ok && f) toast.show({ variant: 'success', title: `${f.name} acquired`, subtitle: `Earning ${fmt(incPerUnit)}/s` });
-    else    toast.show({ variant: 'error', title: 'Not enough money' });
+    if (!ok) toast.show({ variant: 'error', title: 'Not enough money' });
   }, [buyFleet, fleets, toast]);
 
   return (

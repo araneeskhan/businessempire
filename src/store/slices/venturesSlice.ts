@@ -7,6 +7,7 @@ export interface VenturesSlice {
   totalVentureProfit: number;
   completedVentureCount: number;
   investInVenture: (ventureId: string, amount: number) => boolean;
+  rushVenture: (instanceId: string) => boolean;
   checkVentures: () => void;
 }
 
@@ -33,6 +34,36 @@ export const createVenturesSlice: StateCreator<GameState, [], [], VenturesSlice>
     set(s => ({
       money: s.money.subtract(amount),
       activeVentures: [...s.activeVentures, instance],
+    }));
+    return true;
+  },
+
+  rushVenture: (instanceId) => {
+    const state = get();
+    const av = state.activeVentures.find(v => v.instanceId === instanceId);
+    if (!av) return false;
+
+    const def = VENTURE_CATALOG.find(v => v.id === av.ventureId);
+    if (!def) return false;
+
+    // Cost to rush is 300% of the invested amount
+    const rushCost = av.amount * 3;
+    if (state.money.lt(rushCost)) return false;
+
+    const now = Date.now();
+    const durationMs = def.durationHours * 3_600_000;
+    const doneAt = av.investedAt + durationMs;
+    const remaining = doneAt - now;
+    if (remaining <= 0) return false;
+
+    const newDoneAt = now + remaining / 2;
+    const newInvestedAt = newDoneAt - durationMs;
+
+    set(s => ({
+      money: s.money.subtract(rushCost),
+      activeVentures: s.activeVentures.map(v => 
+        v.instanceId === instanceId ? { ...v, investedAt: newInvestedAt } : v
+      ),
     }));
     return true;
   },

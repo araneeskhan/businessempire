@@ -139,9 +139,9 @@ function _computeIncomePerSecond(state: GameState): Decimal {
       const def = PROPERTY_CATALOG.find(p => p.id === id);
       if (!def) continue;
       // Premium tiers scale far more slowly per upgrade to prevent runaway income
-      const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.06 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.08 : 1.4;
+      const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.03 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.05 : 1.08;
       const upgradeMultiplier = Math.pow(upgBase, owned.upgradeLevel);
-      const managerBonus = owned.hasManager ? 2 : 1;
+      const managerBonus = owned.hasManager ? 1.5 : 1;
       // Cap milestone bonus for premium tiers so buying 100+ doesn't explode income
       const rawMilestone = getMilestoneMultiplier(owned.count);
       const milestoneCap = PREMIUM_MEGA_TIERS.has(def.tier) ? 2 : PREMIUM_HIGH_TIERS.has(def.tier) ? 4 : Infinity;
@@ -180,7 +180,7 @@ function _computeIncomePerSecond(state: GameState): Decimal {
       const rawMilestone = getMilestoneMultiplier(parentCount);
       const milestoneCap = parentTier && PREMIUM_HIGH_TIERS.has(parentTier) ? 4 : Infinity;
       const milestoneBonus = Math.min(rawMilestone, milestoneCap);
-      subTotal += def.baseIncome * Math.pow(1.4, owned.level - 1) * parentCount * milestoneBonus;
+      subTotal += def.baseIncome * Math.pow(1.08, owned.level - 1) * parentCount * milestoneBonus;
     }
 
     const globalMult = GLOBAL_UPGRADES
@@ -491,10 +491,13 @@ function _computeTransportIncomePerSec(state: GameState): number {
     // contract that promises "+16% all income" has to mean all of it, and
     // exempting flat route bonuses would also break the exact factoring that
     // `contractMetrics` relies on to recover base income).
+    const gluRep = (state as any).factionReputation?.['glu'] || 0;
+    const gluRepMult = 1 + (gluRep * 0.005); // Up to +50% transport rev
+
     return ((total * advisorFleetMult * researchFleetMult * synergyFleetMult
       * economicMult * reputationMult * regionBonus
       * prestigeMultiplier * prestigeIncomeMult
-      * surgeMult * heatPenalty)
+      * surgeMult * heatPenalty * gluRepMult)
       + flatTotal) * contractIncomeMult(state);
 }
 

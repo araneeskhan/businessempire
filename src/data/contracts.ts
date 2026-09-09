@@ -203,9 +203,28 @@ export function contractProgress(c: ActiveContract, m: ContractMetrics): number 
 
 // ─── Offers ──────────────────────────────────────────────────────────────────
 
+export type FactionId = 'cartel' | 'gov' | 'megatech' | 'glu';
+
+export interface FactionDef {
+  id: FactionId;
+  name: string;
+  glyph: string;
+  color: string;
+  description: string;
+  perkDescription: string;
+}
+
+export const FACTION_CATALOG: Record<FactionId, FactionDef> = {
+  cartel: { id: 'cartel', name: 'The Cartel', glyph: 'fedora', color: '#EF4444', description: 'Underground syndicate. High risk.', perkDescription: 'Faster heat decay per rep' },
+  gov: { id: 'gov', name: 'City Mayor', glyph: 'legal', color: '#3B82F6', description: 'The local government.', perkDescription: 'Lower tax rate per rep' },
+  megatech: { id: 'megatech', name: 'MegaTech', glyph: 'research', color: '#8B5CF6', description: 'Global tech conglomerate.', perkDescription: 'Faster research per rep' },
+  glu: { id: 'glu', name: 'GLU Logistics', glyph: 'truck', color: '#F59E0B', description: 'Worldwide shipping union.', perkDescription: 'More transport revenue per rep' },
+};
+
 export interface ContractOffer {
   id: string;
   templateId: string;
+  factionId: FactionId;
   tier: ContractTier;
   clientName: string;
   title: string;
@@ -237,6 +256,7 @@ export interface ContractResult {
   id: string;
   title: string;
   clientName: string;
+  factionId?: FactionId;
   tier: ContractTier;
   outcome: 'completed' | 'failed' | 'abandoned';
   /** Cash actually paid out, streak bonus included. 0 for a failure. */
@@ -248,6 +268,7 @@ export interface ContractResult {
 
 export interface ContractTemplate {
   id: string;
+  factionId: FactionId;
   clientName: string;
   title: string;
   brief: string;
@@ -266,120 +287,58 @@ const HAS_STOCKS = (m: ContractMetrics) => m.stockValue > 0;
 const ALL_TIERS  = TIER_ORDER;
 
 export const CONTRACT_TEMPLATES: ContractTemplate[] = [
-  // ── Revenue ────────────────────────────────────────────────────────────────
+  // ── Gov (City Mayor) ───────────────────────────────────────────────────────
   {
-    id: 'revenue_audit',
-    clientName: 'Halcyon Audit Group',
-    title: 'Revenue Verification',
-    brief: 'Our underwriters need to watch real money move through your books before they will sign off on your credit rating.',
+    id: 'gov_revenue', factionId: 'gov', clientName: 'City Mayor',
+    title: 'City Expansion Fund', brief: 'The city needs successful businesses to drive the local economy. Hit the revenue target to secure your subsidy.',
     metric: 'earn', tiers: ALL_TIERS,
   },
   {
-    id: 'growth_proof',
-    clientName: 'Meridian Ventures',
-    title: 'Growth Covenant',
-    brief: 'Hit the revenue covenant inside the window and the fund releases its tranche. Miss it and the term sheet dies.',
-    metric: 'earn', tiers: ['silver', 'gold', 'platinum'], upfrontMinutes: 4,
-  },
-  {
-    id: 'sovereign_tranche',
-    clientName: 'Elysium Sovereign Fund',
-    title: 'Sovereign Tranche',
-    brief: 'A sovereign allocator does not do small. Post the numbers and the mandate is yours.',
-    metric: 'earn', tiers: ['gold', 'platinum'], upfrontMinutes: 12,
+    id: 'gov_properties', factionId: 'gov', clientName: 'Urban Planning Dept',
+    title: 'Urban Renewal', brief: 'We are revitalizing the downtown district. Buy up commercial properties and we will grant you a tax credit.',
+    metric: 'buyProperties', tiers: ['bronze', 'silver'],
   },
 
-  // ── Income rate ────────────────────────────────────────────────────────────
+  // ── MegaTech Conglomerate ──────────────────────────────────────────────────
   {
-    id: 'yield_mandate',
-    clientName: 'Northwind Capital',
-    title: 'Yield Mandate',
-    brief: 'We are not paying for what you already make. Grow the run-rate while the clock is on.',
+    id: 'tech_growth', factionId: 'megatech', clientName: 'MegaTech Conglomerate',
+    title: 'Market Dominance', brief: 'Show us you can scale rapidly. Boost your passive income run-rate and we will reward you with our R&D funds.',
     metric: 'incomeGrowth', tiers: ALL_TIERS,
   },
   {
-    id: 'scale_up',
-    clientName: 'Apex Partners',
-    title: 'Scale-Up Agreement',
-    brief: 'Apex backs operators who compound. Show us a step change in your income rate, not a plateau.',
-    metric: 'incomeGrowth', tiers: ['gold', 'platinum'], upfrontMinutes: 8,
+    id: 'tech_stocks', factionId: 'megatech', clientName: 'MegaTech Ventures',
+    title: 'Algorithmic Trading', brief: 'We need liquidity in the market to test our new trading algorithms. Realise trading profit to earn your cut.',
+    metric: 'stockProfit', tiers: ['silver', 'gold', 'platinum'], requires: HAS_STOCKS, upfrontMinutes: 5,
   },
 
-  // ── Property ───────────────────────────────────────────────────────────────
+  // ── Global Logistics Union (GLU) ───────────────────────────────────────────
   {
-    id: 'development_grant',
-    clientName: 'Civic Development Board',
-    title: 'Development Grant',
-    brief: 'The board releases grant money against new door count. Buy real estate, not promises.',
-    metric: 'buyProperties', tiers: ALL_TIERS,
-  },
-  {
-    id: 'district_buyout',
-    clientName: 'Kestrel Realty Trust',
-    title: 'District Buyout',
-    brief: 'Kestrel wants a block, not a building. Acquire aggressively and we cover the spread.',
-    metric: 'buyProperties', tiers: ['silver', 'gold', 'platinum'], upfrontMinutes: 5,
-  },
-
-  // ── Fleet ──────────────────────────────────────────────────────────────────
-  {
-    id: 'capacity_pledge',
-    clientName: 'CityShop Retail',
-    title: 'Capacity Pledge',
-    brief: 'Our peak season is coming and your current fleet will not cover it. Commission more capacity.',
-    metric: 'buyFleet', tiers: ['bronze', 'silver', 'gold'],
-  },
-  {
-    id: 'tier_one_carrier',
-    clientName: 'Intl. Freight Consortium',
-    title: 'Tier-1 Carrier Certification',
-    brief: 'Certification is a hardware question. Put the units on the road and the badge follows.',
-    metric: 'buyFleet', tiers: ['gold', 'platinum'], upfrontMinutes: 6,
-  },
-  {
-    id: 'haulage_volume',
-    clientName: 'National Express',
-    title: 'Haulage Volume Deal',
-    brief: 'Move our freight. We pay on tonnage delivered, and we are watching the meter.',
+    id: 'glu_haul', factionId: 'glu', clientName: 'GLU Logistics',
+    title: 'Supply Chain Crisis', brief: 'Global supply chains are backed up. Haul cargo through your fleet to relieve the pressure.',
     metric: 'transportEarn', tiers: ALL_TIERS, requires: HAS_FLEET,
   },
   {
-    id: 'port_throughput',
-    clientName: 'Pacific Trade Alliance',
-    title: 'Port Throughput Quota',
-    brief: 'PTA allocates berths by throughput. Book the revenue and we allocate you the deep-water slots.',
-    metric: 'transportEarn', tiers: ['silver', 'gold', 'platinum'], requires: HAS_FLEET, upfrontMinutes: 5,
+    id: 'glu_fleet', factionId: 'glu', clientName: 'GLU Shipyards',
+    title: 'Fleet Expansion', brief: 'We need more capacity on the roads. Commission new transport units for the union.',
+    metric: 'buyFleet', tiers: ['bronze', 'silver', 'gold'], requires: HAS_FLEET,
   },
   {
-    id: 'network_expansion',
-    clientName: 'Metro Transit Co.',
-    title: 'Network Expansion',
-    brief: 'Coverage is the product. Bring new lanes online and the city extends your operating licence.',
-    metric: 'openRoutes', tiers: ['bronze', 'silver', 'gold'], requires: HAS_ROUTES,
-  },
-  {
-    id: 'relief_corridor',
-    clientName: 'Dept. of Commerce',
-    title: 'Relief Corridor Mandate',
-    brief: 'Federal disaster planning needs redundant lanes standing by. Open them, and the contract is public record.',
-    metric: 'openRoutes', tiers: ['gold', 'platinum'], requires: HAS_ROUTES, upfrontMinutes: 10,
+    id: 'glu_routes', factionId: 'glu', clientName: 'GLU Network',
+    title: 'Route Development', brief: 'Expand your logistics network by opening new commercial routes.',
+    metric: 'openRoutes', tiers: ['silver', 'gold', 'platinum'], requires: HAS_ROUTES, upfrontMinutes: 10,
   },
 
-  // ── Markets ────────────────────────────────────────────────────────────────
+  // ── The Cartel ─────────────────────────────────────────────────────────────
   {
-    id: 'trading_desk',
-    clientName: 'BancFirst Commercial',
-    title: 'Trading Desk Review',
-    brief: 'Anyone can hold a position. Close them at a profit and we will extend you a prop desk.',
-    metric: 'stockProfit', tiers: ['bronze', 'silver', 'gold'], requires: HAS_STOCKS,
+    id: 'cartel_laundering', factionId: 'cartel', clientName: 'The Cartel',
+    title: 'Money Laundering', brief: 'We have a lot of cash that needs to look clean. Push it through your legitimate businesses.',
+    metric: 'earn', tiers: ['silver', 'gold', 'platinum'], upfrontMinutes: 20,
   },
   {
-    id: 'alpha_proof',
-    clientName: 'Blackline Asset Mgmt',
-    title: 'Alpha Proof',
-    brief: 'Blackline seeds managers who print realised gains, not paper marks. Take profit and show us the ticket.',
-    metric: 'stockProfit', tiers: ['gold', 'platinum'], requires: HAS_STOCKS, upfrontMinutes: 7,
-  },
+    id: 'cartel_growth', factionId: 'cartel', clientName: 'The Cartel',
+    title: 'Syndicate Expansion', brief: 'The family is expanding. Grow your empire\'s income quickly to prove you can handle our investments.',
+    metric: 'incomeGrowth', tiers: ['gold', 'platinum'], upfrontMinutes: 30,
+  }
 ];
 
 // ─── Target and reward maths ─────────────────────────────────────────────────
@@ -481,6 +440,7 @@ export function buildOffer(
   return {
     id: uid,
     templateId: template.id,
+    factionId: template.factionId,
     tier,
     clientName: template.clientName,
     title: template.title,

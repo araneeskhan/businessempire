@@ -9,6 +9,7 @@ export interface ResearchSlice {
   activeResearch: { id: string; completesAt: number } | null;
   activeBoosts: Record<string, number>;   // researchId → expiresAt — boost effects gated here
   startResearch: (researchId: string) => boolean;
+  rushResearch: () => boolean;
   cancelResearch: () => void;
   checkResearchComplete: () => void;
 }
@@ -44,11 +45,41 @@ export const createResearchSlice: StateCreator<GameState, [], [], ResearchSlice>
       const u = PRESTIGE_UPGRADES.find(x => x.id === id);
       return acc * (u?.researchSpeedMult ?? 1);
     }, 1);
-    const durationMs = Math.floor(def.durationSec * 1000 * prestigeSpeedMult);
+
+    const megatechRep = (state as any).factionReputation?.['megatech'] || 0;
+    const megatechDiscount = Math.max(0.1, 1 - (megatechRep * 0.003)); // Up to 30% reduction
+
+    const durationMs = Math.floor(def.durationSec * 1000 * prestigeSpeedMult * megatechDiscount);
 
     set(s => ({
       money: s.money.subtract(cost),
       activeResearch: { id: researchId, completesAt: Date.now() + durationMs },
+    }));
+    return true;
+  },
+
+  rushResearch: () => {
+    const state = get();
+    if (!state.activeResearch) return false;
+    
+    const def = RESEARCH_CATALOG.find(r => r.id === state.activeResearch!.id);
+    if (!def) return false;
+
+    // Cost to rush is 300% of the base cost of the research
+    const rushCost = def.cost * 3;
+    if (state.money.lt(rushCost)) return false;
+
+    // Reduce remaining time by 50%
+    const now = Date.now();
+    const remaining = state.activeResearch.completesAt - now;
+    if (remaining <= 0) return false;
+
+    set(s => ({
+      money: s.money.subtract(rushCost),
+      activeResearch: {
+        ...s.activeResearch!,
+        completesAt: now + remaining / 2,
+      },
     }));
     return true;
   },

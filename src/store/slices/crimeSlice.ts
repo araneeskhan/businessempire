@@ -56,6 +56,7 @@ export interface CrimeSlice {
   tickAssignedCrew: () => void;
   dismissOfflineCrimeReport: () => void;
   startCrimeTraining: (courseId: string) => boolean;
+  rushCrimeTraining: () => boolean;
   checkCrimeTraining: () => void;
   dealWithWitness: (method: 'pay' | 'intimidate' | 'ignore') => void;
   bribeOfficial: (officialId: string) => boolean;
@@ -145,9 +146,9 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     // Higher tier of the same stat replaces the lower tier, it doesn't stack.
     const { strength: str, iq, agility, charisma: cha } = state.crimeStats;
     const statPerkPayoutMult =
-      def.primaryStat === 'strength' ? (str >= 10 ? 1.30 : str >= 5 ? 1.15 : 1)
-      : def.primaryStat === 'iq'       ? (iq  >= 10 ? 1.30 : iq  >= 5 ? 1.15 : 1)
-      : def.primaryStat === 'charisma' ? (cha >= 10 ? 1.25 : 1)
+      def.primaryStat === 'strength' ? (str >= 10 ? 1.15 : str >= 5 ? 1.05 : 1)
+      : def.primaryStat === 'iq'       ? (iq  >= 10 ? 1.15 : iq  >= 5 ? 1.05 : 1)
+      : def.primaryStat === 'charisma' ? (cha >= 10 ? 1.10 : 1)
       : 1;
     // Ghost Runner / Shadow Step: better odds of slipping away instead of getting busted on a fail.
     const statPerkBustChanceCut = agility >= 10 ? 0.20 : agility >= 5 ? 0.10 : 0;
@@ -198,9 +199,9 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     if (success) {
       // Payout — apply infamy perk multipliers
       const infamyPayoutMult = (state.unlockedInfamyPerks ?? []).reduce((m: number, id: string) => {
-        if (id === 'street_rep')    return m * 1.15;
-        if (id === 'enforcer_rep')  return m * 1.25;
-        if (id === 'kingpin')       return m * 1.50;
+        if (id === 'street_rep')    return m * 1.10;
+        if (id === 'enforcer_rep')  return m * 1.15;
+        if (id === 'kingpin')       return m * 1.25;
         return m;
       }, 1);
       const rawPayout = Math.floor(def.cashMin + Math.random() * (def.cashMax - def.cashMin));
@@ -557,6 +558,32 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     set(s => ({
       money:          s.money.subtract(course.cost),
       activeTraining: { courseId, completesAt, injuryRisk: course.riskInjury },
+    }));
+    return true;
+  },
+
+  rushCrimeTraining: () => {
+    const state = get();
+    if (!state.activeTraining) return false;
+
+    const course = TRAINING_CATALOG.find(c => c.id === state.activeTraining!.courseId);
+    if (!course) return false;
+
+    // Cost to rush is 300% of the training cost, or $150k if it's free
+    const baseCost = course.cost > 0 ? course.cost : 50_000;
+    const rushCost = baseCost * 3;
+    if (state.dirtyMoney < rushCost) return false;
+
+    const now = Date.now();
+    const remaining = state.activeTraining.completesAt - now;
+    if (remaining <= 0) return false;
+
+    set(s => ({
+      dirtyMoney: s.dirtyMoney - rushCost,
+      activeTraining: {
+        ...s.activeTraining!,
+        completesAt: now + remaining / 2,
+      },
     }));
     return true;
   },

@@ -1,5 +1,5 @@
 import { getPlayerLevel } from '../data/properties';
-import React, { useState } from 'react';
+import React, { useState, memo } from 'react';
 import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
@@ -464,14 +464,14 @@ interface BustCardProps {
   lawyerCost: number;
   hasJudge: boolean;
   wantedLevel: number;
-  money: number;
   onBail: () => void;
   onLawyer: () => void;
 }
 
 function BustCard({
-  bustUntil, bustedCrimeDef, bailCost, lawyerCost, hasJudge, wantedLevel, money, onBail, onLawyer,
+  bustUntil, bustedCrimeDef, bailCost, lawyerCost, hasJudge, wantedLevel, onBail, onLawyer,
 }: BustCardProps) {
+  const money = useGameStore(s => s.money.toNumber());
   const now = useScreenNow();
   const remaining = Math.max(0, bustUntil - now);
   const remMins = Math.floor(remaining / 60_000);
@@ -531,6 +531,33 @@ function BustCard({
 // ═══════════════════════════════════════════════════════════════════════════════
 // OVERVIEW
 // ═══════════════════════════════════════════════════════════════════════════════
+function GoDarkButton({ heat }: { heat: number }) {
+  const moneyD = useGameStore(s => s.money);
+  const money = typeof moneyD === 'number' ? moneyD : (moneyD as any).toNumber?.() ?? 0;
+  const goDark = useGameStore(s => s.goDark);
+  const toast = useToast();
+  const goDarkCost = Math.max(500_000, Math.floor(heat * 80_000));
+  const canAfford = money >= goDarkCost;
+
+  return (
+    <Btn3D
+      icon={<Icon3D name="mask" size={18} material={canAfford ? 'red' : 'slate'} flat />}
+      label={canAfford ? 'Go Dark' : `Need ${fmt(goDarkCost - money)} more`}
+      sublabel={canAfford ? fmt(goDarkCost) : undefined}
+      material="red" size="md" fullWidth muted={!canAfford} haptic="success"
+      style={s.mt10}
+      onPress={() => {
+        if (!canAfford) {
+          toast.show({ variant: 'error', title: 'Not enough cash', subtitle: `Need ${fmt(goDarkCost)} to go dark` });
+          return;
+        }
+        goDark();
+        toast.show({ variant: 'success', title: 'You went dark', subtitle: 'Heat dropped, wanted level reduced' });
+      }}
+    />
+  );
+}
+
 function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
   const crimeStats         = useGameStore(s => s.crimeStats);
   const crimeEnergy        = useGameStore(s => s.crimeEnergy);
@@ -557,10 +584,8 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
   const postBail            = useGameStore(s => s.postBail);
   const lawyerUp            = useGameStore(s => s.lawyerUp);
   const checkCrimeTraining  = useGameStore(s => s.checkCrimeTraining);
-  const moneyD              = useGameStore(s => s.money);
   const now = useScreenNow();
   const toast = useToast();
-  const money = moneyD.toNumber();
   const isBusted = bustUntil > now;
   const heatInk: InkRole = heat > 70 ? 'bad' : heat > 40 ? 'warn' : 'good';
   const goDarkCost = Math.max(500_000, Math.floor(heat * 80_000));
@@ -599,7 +624,6 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
           lawyerCost={lawyerCost}
           hasJudge={hasJudge}
           wantedLevel={wantedLevel}
-          money={money}
           onBail={() => {
             const ok = postBail();
             if (ok) toast.show({ variant: 'success', title: 'Bail Posted', subtitle: 'Sentence cut in half' });
@@ -620,11 +644,12 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
             Pay off (guaranteed) · Intimidate (risky, needs STR 8) · Ignore (no cost beyond a small wanted bump)
           </Caption>
           <Caption size={11} ink="warn" style={s.mt4}>
-            Window closes in {fmtCountdown(witnessWindow - now)}
+            Window closes in {Math.ceil(Math.max(0, witnessWindow - now) / 60000)}m
           </Caption>
           <View style={s.actionRow}>
             <Btn3D label="Pay" sublabel={freeWitnessPayReady ? 'FREE' : fmt(witnessPayCost)} material="blue" size="sm" style={s.flex1}
               onPress={() => {
+                const money = useGameStore.getState().money.toNumber();
                 if (!freeWitnessPayReady && money < witnessPayCost) {
                   toast.show({ variant: 'error', title: 'Cannot pay', subtitle: `Need ${fmt(witnessPayCost)}` });
                   return;
@@ -637,6 +662,7 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
             />
             <Btn3D label="Intimidate" sublabel={fmt(witnessIntimidateCost)} material="orange" size="sm" style={s.flex1}
               onPress={() => {
+                const money = useGameStore.getState().money.toNumber();
                 if (money < witnessIntimidateCost) {
                   toast.show({ variant: 'error', title: 'Not enough money', subtitle: `Need ${fmt(witnessIntimidateCost)} to pull this off` });
                   return;
@@ -670,16 +696,7 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
       {heat > 10 && (
         <Panel padding={12} headerTone="red" title="Go Dark" titleIcon={<Icons.stealth size={18} color="#FFFFFF" />}>
           <Caption size={12}>Vanish for a while: −30 heat, −1 wanted level.</Caption>
-          <Btn3D
-            label={money >= goDarkCost ? 'Go Dark' : `Need ${fmt(goDarkCost - money)} more`}
-            sublabel={money >= goDarkCost ? fmt(goDarkCost) : undefined}
-            material="red" size="md" fullWidth muted={money < goDarkCost} haptic="success"
-            style={s.mt10}
-            onPress={() => {
-              goDark();
-              toast.show({ variant: 'success', title: 'You went dark', subtitle: 'Heat dropped, wanted level reduced' });
-            }}
-          />
+          <GoDarkButton heat={heat} />
           {/* Going dark costs cash and takes 30 heat off; this takes ALL of it
               and costs none. Both are shortcuts past a number that decays on
               its own — neither is the only way down. */}
@@ -1238,19 +1255,113 @@ function CrimesTab() {
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TRAINING
-// ═══════════════════════════════════════════════════════════════════════════════
+const CourseRow = memo(function CourseRow({ course, stat, material, first, crimeStats, activeTraining }: any) {
+  const toast = useToast();
+  const startCrimeTraining = useGameStore(s => s.startCrimeTraining);
+  const canAfford = useGameStore(s => typeof s.money === 'number' ? s.money >= course.cost : (s.money as any).gte?.(course.cost) ?? false);
+
+  const locked = crimeStats[stat] < course.requiresStat;
+  const busy = !!activeTraining;
+  const canStart = !locked && canAfford && !busy;
+
+  return (
+    <Panel.Row first={first}>
+      <View style={s.row}>
+        <Slot3D size={36} material={locked ? 'slate' : material}
+          icon={<Icon3D name={STAT_GLYPH[stat as keyof typeof STAT_GLYPH] as any} size={17} material={locked ? 'slate' : material} />} />
+        <View style={s.shrink}>
+          <View style={s.titleRow}>
+            <ValueSm size={13} ink={locked ? 'muted' : 'primary'}>{course.name}</ValueSm>
+            {course.riskInjury && <Chip label="RISK" material="red" />}
+          </View>
+          <Caption size={11} ink={locked ? 'muted' : 'primary'}>
+            +{course.statGain} {stat} · {fmtDur(course.durationMin)}
+            {locked ? ` · needs ${stat} ${course.requiresStat}` : ''}
+          </Caption>
+        </View>
+        <Btn3D
+          label={locked ? 'LOCKED' : busy ? 'BUSY' : course.cost === 0 ? 'FREE' : `${fmt(course.cost)}`}
+          material={material} size="sm" muted={!canStart}
+          onPress={() => {
+            const ok = startCrimeTraining(course.id);
+            if (ok) toast.show({ variant: 'success', title: 'Training started', subtitle: `${course.name} — ${fmtDur(course.durationMin)}` });
+            else toast.show({ variant: 'error', title: 'Cannot start', subtitle: locked ? 'Stat too low' : busy ? 'Already training' : 'Not enough money' });
+          }}
+        />
+      </View>
+    </Panel.Row>
+  );
+});
+
+const ActiveTrainingPanel = memo(function ActiveTrainingPanel({ activeTraining }: any) {
+  const checkCrimeTraining = useGameStore(s => s.checkCrimeTraining);
+  const now = useScreenNow();
+  const toast = useToast();
+
+  const course = TRAINING_CATALOG.find(c => c.id === activeTraining.courseId);
+  const rem = activeTraining.completesAt - now;
+  const total = course ? course.durationMin * 60_000 : 1;
+  const isReady = rem <= 0;
+  const material = course ? STAT_MATERIAL[course.stat as keyof typeof STAT_MATERIAL] : CRIME_MATERIAL;
+  const glyph = course ? STAT_GLYPH[course.stat as keyof typeof STAT_GLYPH] : 'dumbbell';
+
+  return (
+    <Panel padding={12} headerTone={isReady ? 'green' : material}>
+      <View style={s.row}>
+        <Slot3D size={44} material={isReady ? 'green' : material}
+          icon={<Icon3D name={glyph as any} size={22} material={isReady ? 'green' : material} />} />
+        <View style={s.shrink}>
+          <Label size={9} ink={isReady ? 'good' : 'muted'}>{isReady ? 'TRAINING COMPLETE' : 'IN TRAINING…'}</Label>
+          <ValueSm size={14}>{course?.name}</ValueSm>
+          <Caption size={11} ink="primary">+{course?.statGain} {course?.stat} · {fmtDur(course?.durationMin ?? 0)}</Caption>
+        </View>
+        {!isReady && (
+          <View style={s.alignEnd}>
+            <T3D variant="value" size={17} ink="primary">{fmtCountdown(rem)}</T3D>
+            <Label size={8}>LEFT</Label>
+          </View>
+        )}
+      </View>
+      <Bar3D value={Math.min(1, 1 - Math.max(0, rem) / total)} material={isReady ? 'green' : material} height={12} style={s.mt10} />
+      {isReady && (
+        <Btn3D label="Collect Training Bonus" material="green" size="md" fullWidth haptic="success" style={s.mt10}
+          onPress={checkCrimeTraining}
+        />
+      )}
+    </Panel>
+  );
+});
+
+const ConsumableRow = memo(function ConsumableRow({ item, first }: any) {
+  const toast = useToast();
+  const useConsumable = useGameStore(s => s.useConsumable);
+  const canAfford = useGameStore(s => typeof s.money === 'number' ? s.money >= item.cost : (s.money as any).gte?.(item.cost) ?? false);
+
+  return (
+    <Panel.Row first={first}>
+      <View style={s.row}>
+        <Slot3D size={38} material="blue" icon={<Icons.energy size={17} color="#FFFFFF" />} />
+        <View style={s.shrink}>
+          <ValueSm size={13}>{item.name}</ValueSm>
+          <Caption size={11} ink="primary">{item.description}</Caption>
+        </View>
+        <Btn3D label={item.cost === 0 ? 'FREE' : `${fmt(item.cost)}`} material="blue" size="sm" muted={!canAfford}
+          onPress={() => {
+            const ok = useConsumable(item.id);
+            if (ok) toast.show({ variant: 'success', title: `${item.name} used`, subtitle: item.description });
+            else toast.show({ variant: 'error', title: 'Cannot use', subtitle: 'Not enough money or energy is full' });
+          }}
+        />
+      </View>
+    </Panel.Row>
+  );
+});
+
 function TrainingTab() {
   const crimeStats         = useGameStore(s => s.crimeStats);
   const activeTraining     = useGameStore(s => s.activeTraining);
-  const useConsumable      = useGameStore(s => s.useConsumable);
-  const startCrimeTraining = useGameStore(s => s.startCrimeTraining);
-  const checkCrimeTraining = useGameStore(s => s.checkCrimeTraining);
   const crimeEnergy        = useGameStore(s => s.crimeEnergy);
   const crimeMaxEnergy     = useGameStore(s => s.crimeMaxEnergy);
-  const moneyD             = useGameStore(s => s.money);
-  const now = useScreenNow();
-  const money = moneyD.toNumber();
-  const toast = useToast();
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
@@ -1260,64 +1371,14 @@ function TrainingTab() {
         ))}
       </View>
 
-      {activeTraining && (() => {
-        const course = TRAINING_CATALOG.find(c => c.id === activeTraining.courseId);
-        const rem = activeTraining.completesAt - now;
-        const total = course ? course.durationMin * 60_000 : 1;
-        const isReady = rem <= 0;
-        const material = course ? STAT_MATERIAL[course.stat] : CRIME_MATERIAL;
-        const glyph: GlyphName = course ? STAT_GLYPH[course.stat] : 'dumbbell';
-        return (
-          <Panel padding={12} headerTone={isReady ? 'green' : material}>
-            <View style={s.row}>
-              <Slot3D size={44} material={isReady ? 'green' : material}
-                icon={<Icon3D name={glyph} size={22} material={isReady ? 'green' : material} />} />
-              <View style={s.shrink}>
-                <Label size={9} ink={isReady ? 'good' : 'muted'}>{isReady ? 'TRAINING COMPLETE' : 'IN TRAINING…'}</Label>
-                <ValueSm size={14}>{course?.name}</ValueSm>
-                <Caption size={11} ink="primary">+{course?.statGain} {course?.stat} · {fmtDur(course?.durationMin ?? 0)}</Caption>
-              </View>
-              {!isReady && (
-                <View style={s.alignEnd}>
-                  <T3D variant="value" size={17} ink="primary">{fmtCountdown(rem)}</T3D>
-                  <Label size={8}>LEFT</Label>
-                </View>
-              )}
-            </View>
-            <Bar3D value={Math.min(1, 1 - Math.max(0, rem) / total)} material={isReady ? 'green' : material} height={12} style={s.mt10} />
-            {isReady && (
-              <Btn3D label="Collect Training Bonus" material="green" size="md" fullWidth haptic="success" style={s.mt10}
-                onPress={checkCrimeTraining}
-              />
-            )}
-          </Panel>
-        );
-      })()}
+      {activeTraining && <ActiveTrainingPanel activeTraining={activeTraining} />}
 
       <T3D variant="heading" size={15} style={s.sectionHead}>Energy & Consumables</T3D>
       <EnergyRow crimeEnergy={crimeEnergy} crimeMaxEnergy={crimeMaxEnergy} />
       <Panel flush style={s.mt10}>
-        {CONSUMABLES.map((item, idx) => {
-          const canAfford = money >= item.cost;
-          return (
-            <Panel.Row key={item.id} first={idx === 0}>
-              <View style={s.row}>
-                <Slot3D size={38} material="blue" icon={<Icons.energy size={17} color="#FFFFFF" />} />
-                <View style={s.shrink}>
-                  <ValueSm size={13}>{item.name}</ValueSm>
-                  <Caption size={11} ink="primary">{item.description}</Caption>
-                </View>
-                <Btn3D label={item.cost === 0 ? 'FREE' : `${fmt(item.cost)}`} material="blue" size="sm" muted={!canAfford}
-                  onPress={() => {
-                    const ok = useConsumable(item.id);
-                    if (ok) toast.show({ variant: 'success', title: `${item.name} used`, subtitle: item.description });
-                    else toast.show({ variant: 'error', title: 'Cannot use', subtitle: 'Not enough money or energy is full' });
-                  }}
-                />
-              </View>
-            </Panel.Row>
-          );
-        })}
+        {CONSUMABLES.map((item, idx) => (
+          <ConsumableRow key={item.id} item={item} first={idx === 0} />
+        ))}
       </Panel>
 
       {(['strength', 'iq', 'agility', 'charisma'] as const).map(stat => {
@@ -1327,44 +1388,17 @@ function TrainingTab() {
           <React.Fragment key={stat}>
             <T3D variant="heading" size={15} style={s.sectionHead}>{stat.toUpperCase()} Courses</T3D>
             <Panel flush>
-              {courses.map((course, idx) => {
-                const locked = crimeStats[stat] < course.requiresStat;
-                const canAfford = money >= course.cost || course.cost === 0;
-                const busy = !!activeTraining;
-                const canStart = !locked && canAfford && !busy;
-                return (
-                  <Panel.Row key={course.id} first={idx === 0}>
-                    <View style={s.row}>
-                      {/* `slate` for a course you have not yet qualified for —
-                          the caption already spells out "needs {stat} N" and the
-                          button already reads LOCKED (Btn3D resolves `muted` to
-                          the dim material itself, so the CTA carries the
-                          availability signal). See the locked-crime note above. */}
-                      <Slot3D size={36} material={locked ? 'slate' : material}
-                        icon={<Icon3D name={STAT_GLYPH[stat]} size={17} material={locked ? 'slate' : material} />} />
-                      <View style={s.shrink}>
-                        <View style={s.titleRow}>
-                          <ValueSm size={13} ink={locked ? 'muted' : 'primary'}>{course.name}</ValueSm>
-                          {course.riskInjury && <Chip label="RISK" material="red" />}
-                        </View>
-                        <Caption size={11} ink={locked ? 'muted' : 'primary'}>
-                          +{course.statGain} {stat} · {fmtDur(course.durationMin)}
-                          {locked ? ` · needs ${stat} ${course.requiresStat}` : ''}
-                        </Caption>
-                      </View>
-                      <Btn3D
-                        label={locked ? 'LOCKED' : busy ? 'BUSY' : course.cost === 0 ? 'FREE' : `${fmt(course.cost)}`}
-                        material={material} size="sm" muted={!canStart}
-                        onPress={() => {
-                          const ok = startCrimeTraining(course.id);
-                          if (ok) toast.show({ variant: 'success', title: 'Training started', subtitle: `${course.name} — ${fmtDur(course.durationMin)}` });
-                          else toast.show({ variant: 'error', title: 'Cannot start', subtitle: locked ? 'Stat too low' : busy ? 'Already training' : 'Not enough money' });
-                        }}
-                      />
-                    </View>
-                  </Panel.Row>
-                );
-              })}
+              {courses.map((course, idx) => (
+                <CourseRow
+                  key={course.id}
+                  course={course}
+                  stat={stat}
+                  material={material}
+                  first={idx === 0}
+                  crimeStats={crimeStats}
+                  activeTraining={activeTraining}
+                />
+              ))}
             </Panel>
           </React.Fragment>
         );
@@ -1377,6 +1411,54 @@ function TrainingTab() {
 // ═══════════════════════════════════════════════════════════════════════════════
 // SHOP
 // ═══════════════════════════════════════════════════════════════════════════════
+
+const GearCard = memo(function GearCard({ gear, isOwned, crimeStats }: any) {
+  const buyStreetGear = useGameStore(s => s.buyStreetGear);
+  const toast = useToast();
+  const canAfford = useGameStore(s => {
+    return typeof s.money === 'number' ? s.money >= gear.cost : (s.money as any).gte?.(gear.cost) ?? false;
+  });
+  const material = GEAR_TIER_MATERIAL[gear.tier as GearTier];
+  const statMaterial = STAT_MATERIAL[gear.stat as keyof typeof STAT_MATERIAL];
+
+  return (
+    <Panel padding={12} headerTone={material} style={s.mt10}>
+      <View style={s.row}>
+        <Slot3D size={44} material={statMaterial}
+          icon={<Icon3D name={STAT_GLYPH[gear.stat as keyof typeof STAT_GLYPH] as any} size={21} material={statMaterial} />} />
+        <View style={s.shrink}>
+          <View style={s.titleRow}>
+            <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{gear.name}</Value>
+            <Chip label={gear.tier} material={material} />
+          </View>
+          <Caption size={11} ink="primary">{gear.desc}</Caption>
+          <Caption size={11}>
+            Current {gear.stat}: {crimeStats[gear.stat]}{!isOwned ? `  →  ${crimeStats[gear.stat] + gear.bonus}` : ''}
+          </Caption>
+        </View>
+      </View>
+      {isOwned ? (
+        <Chip label="OWNED" material={statMaterial} />
+      ) : (
+        <Btn3D
+          label={canAfford ? 'Buy' : 'Not enough cash'}
+          sublabel={fmt(gear.cost)}
+          material={statMaterial} size="md" fullWidth muted={!canAfford} haptic="success" style={s.mt10}
+          onPress={() => {
+            const ok = buyStreetGear(gear.id);
+            if (ok) toast.show({ variant: 'success', title: `${gear.name} acquired`, subtitle: gear.desc });
+            else toast.show({ variant: 'error', title: 'Cannot buy', subtitle: 'Not enough cash' });
+          }}
+        />
+      )}
+    </Panel>
+  );
+});
+function MoneyCell() {
+  const money = useGameStore(s => s.money.toNumber());
+  return <Cell value={fmt(money)} label="Cash" ink="money" />;
+}
+
 function ShopTab() {
   const infamy              = useGameStore(s => s.infamy);
   const ownedStreetGear     = useGameStore(s => s.ownedStreetGear);
@@ -1384,7 +1466,6 @@ function ShopTab() {
   const buyStreetGear       = useGameStore(s => s.buyStreetGear);
   const purchaseInfamyPerk  = useGameStore(s => s.purchaseInfamyPerk);
   const crimeStats          = useGameStore(s => s.crimeStats);
-  const money = useGameStore(s => s.money.toNumber());
   const toast = useToast();
   const [gearFilter, setGearFilter] = useState<GearTier | 'all'>('all');
 
@@ -1395,7 +1476,7 @@ function ShopTab() {
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
       <View style={s.tileRow}>
-        <Cell value={fmt(money)} label="Cash" ink="money" />
+        <MoneyCell />
         <Cell value={String(infamy)} label="Infamy" ink="primary" />
         <Cell value={String(owned.length)} label="Gear Owned" ink="good" />
       </View>
@@ -1411,42 +1492,7 @@ function ShopTab() {
 
       {filteredGear.map(gear => {
         const isOwned = owned.includes(gear.id);
-        const canAfford = money >= gear.cost;
-        const material = GEAR_TIER_MATERIAL[gear.tier as GearTier];
-        const statMaterial = STAT_MATERIAL[gear.stat];
-        return (
-          <Panel key={gear.id} padding={12} headerTone={material} style={s.mt10}>
-            <View style={s.row}>
-              {/* Gear is bought FOR a stat, so the slot says which one. The
-                  tier (basic/enhanced/elite) is already on the header band. */}
-              <Slot3D size={44} material={statMaterial}
-                icon={<Icon3D name={STAT_GLYPH[gear.stat]} size={21} material={statMaterial} />} />
-              <View style={s.shrink}>
-                <View style={s.titleRow}>
-                  <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{gear.name}</Value>
-                  <Chip label={gear.tier} material={material} />
-                </View>
-                <Caption size={11} ink="primary">{gear.desc}</Caption>
-                <Caption size={11}>
-                  Current {gear.stat}: {crimeStats[gear.stat]}{!isOwned ? `  →  ${crimeStats[gear.stat] + gear.bonus}` : ''}
-                </Caption>
-              </View>
-            </View>
-            {isOwned ? (
-              <Chip label="OWNED" material={statMaterial} />
-            ) : (
-              <Btn3D
-                label={canAfford ? `Buy · ${fmt(gear.cost)}` : `Need ${fmt(gear.cost - money)} more`}
-                material={statMaterial} size="md" fullWidth muted={!canAfford} haptic="success" style={s.mt10}
-                onPress={() => {
-                  const ok = buyStreetGear(gear.id);
-                  if (ok) toast.show({ variant: 'success', title: `${gear.name} acquired`, subtitle: gear.desc });
-                  else toast.show({ variant: 'error', title: 'Cannot buy', subtitle: 'Not enough cash' });
-                }}
-              />
-            )}
-          </Panel>
-        );
+        return <GearCard key={gear.id} gear={gear} isOwned={isOwned} crimeStats={crimeStats} />;
       })}
 
       <T3D variant="heading" size={15} style={s.sectionHead}>Infamy Perks</T3D>

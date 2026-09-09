@@ -1,5 +1,5 @@
-import React, { useState, useRef } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import React, { useState, useRef, memo } from 'react';
+import { View, StyleSheet, ScrollView, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useScreenNow } from '../context/ClockContext';
 import { CommandTab } from '../components/CommandTab';
@@ -259,7 +259,13 @@ function AdvisorsTab() {
   const isFullBoard = hiredAdvisors.length === ADVISOR_CATALOG.length;
 
   return (
-    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+    <FlatList
+      data={ADVISOR_CATALOG}
+      keyExtractor={advisor => advisor.id}
+      contentContainerStyle={s.content}
+      showsVerticalScrollIndicator={false}
+      ListHeaderComponent={
+        <>
       <View style={s.podRow}>
         <StatPod
           material={isFullBoard ? 'gold' : 'blue'}
@@ -284,8 +290,8 @@ function AdvisorsTab() {
           </View>
         </Surface3D>
       )}
-
-      {ADVISOR_CATALOG.map(advisor => {
+      </>}
+      renderItem={({ item: advisor }) => {
         const hired = hiredAdvisors.includes(advisor.id);
         const canAfford = typeof money === 'number'
           ? money >= advisor.cost
@@ -351,9 +357,9 @@ function AdvisorsTab() {
             )}
           </Panel>
         );
-      })}
-      <View style={s.bottomPad} />
-    </ScrollView>
+      }}
+      ListFooterComponent={<View style={s.bottomPad} />}
+    />
   );
 }
 
@@ -390,15 +396,179 @@ const RESEARCH_CATEGORY: Record<string, string> = {
   singularity:        'SINGULARITY TITAN',
 };
 
+function BoostCountdown({ node }: { node: any }) {
+  const now = useScreenNow();
+  const activeBoosts = useGameStore(s => s.activeBoosts);
+  const remaining = Math.max(0, (activeBoosts[node.id] ?? 0) - now);
+  const totalMs   = BOOST_DURATION_MS[node.tier];
+  const boostPct  = remaining / totalMs;
+
+  return (
+    <View>
+      <Bar3D value={boostPct} material="green" height={12} />
+      <Caption size={10} ink="good" style={s.mt4}>Boost active · expires in {fmtDuration(remaining)}</Caption>
+    </View>
+  );
+}
+
+const ResearchNodeCard = memo(function ResearchNodeCard({
+  node, prereqsMet, activeResearch, cost
+}: {
+  node: ResearchDef;
+  prereqsMet: boolean;
+  activeResearch: any;
+  cost: number;
+}) {
+  const activeBoosts = useGameStore(s => s.activeBoosts);
+  const completedResearch = useGameStore(s => s.completedResearch);
+  const startResearch = useGameStore(s => s.startResearch);
+  const toast = useToast();
+  // We can just use Date.now() here for checking if it's expired/boosted initially,
+  // but to update the UI when it expires, we DO need a ticking clock IF it's currently boosted.
+  const isBoostedRaw = (activeBoosts[node.id] ?? 0) > Date.now();
+  // We tick every 1s if boosted, else we don't tick!
+  const now = useScreenNow(isBoostedRaw ? 1000 : 60000);
+
+  const boosted    = (activeBoosts[node.id] ?? 0) > now;
+  const expired    = completedResearch.includes(node.id) && !boosted;
+  const isRunning  = activeResearch?.id === node.id;
+  const locked     = !prereqsMet;
+  const slotBusy   = !!activeResearch && !isRunning;
+
+  const canStart = useGameStore(s => {
+    const isAffordable = typeof s.money === 'number' ? s.money >= cost : (s.money as any).gte?.(cost) ?? false;
+    return !activeResearch && prereqsMet && isAffordable;
+  });
+
+  const material: MaterialName = locked ? 'dim'
+    : boosted ? 'green'
+    : expired ? 'red'
+    : isRunning ? 'blue'
+    : TIER_MATERIAL[node.tier];
+
+  let btnLabel = 'Start research';
+  if (locked)         btnLabel = 'Prerequisites needed';
+  else if (slotBusy)  btnLabel = 'Lab occupied';
+  else if (!canStart) btnLabel = 'Insufficient funds';
+  else if (boosted)   btnLabel = 'Refresh boost';
+  else if (expired)   btnLabel = 'Re-research';
+
+  return (
+    <Panel
+      padding={12}
+      bodyStyle={s.cardBody}
+      headerTone={material}
+      titleIcon={
+        <View style={s.band}>
+          <Icon3D
+            name={locked ? 'locked' : node.glyph}
+            size={18}
+            material={glyphOn(material)}
+          />
+          <T3D variant="label" size={9} stroke={0} numberOfLines={1} containerStyle={s.shrink}>
+            {RESEARCH_CATEGORY[node.id] ?? 'RESEARCH LAB'}
+          </T3D>
+        </View>
+      }
+      titleRight={
+        <>
+          {boosted   && <Chip label="BOOSTED" material="green" />}
+          {expired   && <Chip label="EXPIRED" material="red" />}
+          {isRunning && <Chip label="IN LAB" material="blue" />}
+          <Chip label={`T${node.tier}`} material={TIER_MATERIAL[node.tier]} />
+        </>
+      }
+    >
+      <Value size={16} numberOfLines={2}>{node.name}</Value>
+
+      <Well contentStyle={s.insetBox}>
+        <View style={s.insetRow}>
+          <Icon3D name="sparkle" size={13} material="green" flat />
+          <ValueSm size={12} ink="good" containerStyle={s.shrink} numberOfLines={2}>
+            {node.description}
+          </ValueSm>
+        </View>
+        <View style={s.insetSplit}>
+          <View style={s.insetRow}>
+            <Icon3D name="clock" size={12} material="slate" flat />
+            <Caption size={10}>{fmtDuration(node.durationSec * 1000)} to research</Caption>
+          </View>
+          <View style={s.insetRow}>
+            <Icon3D name="bolt" size={12} material="orange" flat />
+            <Caption size={10} ink="warn">{fmtDuration(BOOST_DURATION_MS[node.tier])} boost</Caption>
+          </View>
+        </View>
+      </Well>
+
+      {/* Prerequisites */}
+      {!boosted && !expired && !isRunning && node.requires.length > 0 && (
+        <View style={s.reqRow}>
+          <Caption size={10}>Requires:</Caption>
+          {node.requires.map(req => {
+            const r = RESEARCH_CATALOG.find(x => x.id === req);
+            const isMet = completedResearch.includes(req);
+            return (
+              <Chip
+                key={req}
+                label={r?.name ?? req}
+                material={isMet ? 'green' : 'slate'}
+              />
+            );
+          })}
+        </View>
+      )}
+
+      {/* Boost Countdown */}
+      {boosted && <BoostCountdown node={node} />}
+
+      {/* Start Action */}
+      {!isRunning && (
+        <Btn3D
+          label={btnLabel}
+          sublabel={canStart ? fmt(cost) : locked || slotBusy ? undefined : `Need ${fmt(cost)}`}
+          material={canStart ? (boosted ? 'green' : expired ? 'gold' : TIER_MATERIAL[node.tier]) : 'dim'}
+          size="md"
+          fullWidth
+          disabled={!canStart}
+          haptic="success"
+          onPress={() => {
+            if (!canStart) return;
+            const ok = startResearch(node.id);
+            if (ok) {
+              toast.show({
+                variant: 'success',
+                title: `Research Started: ${node.name}`,
+                subtitle: `Completes in ${fmtDuration(node.durationSec * 1000)} · boost lasts ${fmtDuration(BOOST_DURATION_MS[node.tier])}`,
+              });
+            }
+          }}
+        />
+      )}
+    </Panel>
+  );
+});
+
+function ActiveResearchPod({ activeResearch }: { activeResearch: any }) {
+  const now = useScreenNow();
+  const researchRemaining = Math.max(0, (activeResearch?.completesAt ?? 0) - now);
+  return (
+    <StatPod
+      material={activeResearch ? 'blue' : 'gold'}
+      glyph="research"
+      label="Lab status"
+      value={activeResearch ? fmtDuration(researchRemaining) : 'Idle'}
+    />
+  );
+}
+
 function ResearchTab() {
-  const money             = useGameStore(st => st.money);
   const completedResearch = useGameStore(st => st.completedResearch);
   const activeBoosts      = useGameStore(st => st.activeBoosts);
   const activeResearch    = useGameStore(st => st.activeResearch);
   const hiredAdvisors     = useGameStore(st => st.hiredAdvisors);
-  const startResearch     = useGameStore(st => st.startResearch);
   const cancelResearch    = useGameStore(st => st.cancelResearch);
-  const now   = useScreenNow();
+  const money             = useGameStore(st => st.money);
+  const now   = Date.now();
   const toast = useToast();
 
   const researchRemaining = Math.max(0, (activeResearch?.completesAt ?? 0) - now);
@@ -427,12 +597,7 @@ function ResearchTab() {
             Command board states ("`idle` is not a synonym for `ok`"). What
             shipped had it backwards: idle was GREEN, which reads as "all fine,
             nothing to do here". */}
-        <StatPod
-          material={activeResearch ? 'blue' : 'gold'}
-          glyph="research"
-          label="Lab status"
-          value={activeResearch ? fmtDuration(researchRemaining) : 'Idle'}
-        />
+        <ActiveResearchPod activeResearch={activeResearch} />
         <StatPod
           material={totalDiscount > 0 ? 'green' : 'slate'}
           glyph="ledger"
@@ -595,121 +760,14 @@ function ResearchTab() {
               const canStart   = !activeResearch && prereqsMet
                 && (typeof money === 'number' ? money >= cost : (money as any).gte?.(cost) ?? false);
 
-              const remaining = Math.max(0, (activeBoosts[node.id] ?? 0) - now);
-              const totalMs   = BOOST_DURATION_MS[node.tier];
-              const boostPct  = boosted ? remaining / totalMs : 0;
-
-              const material: MaterialName = locked ? 'dim'
-                : boosted ? 'green'
-                : expired ? 'red'
-                : isRunning ? 'blue'
-                : TIER_MATERIAL[node.tier];
-
-              let btnLabel = 'Start research';
-              if (locked)         btnLabel = 'Prerequisites needed';
-              else if (slotBusy)  btnLabel = 'Lab occupied';
-              else if (!canStart) btnLabel = 'Insufficient funds';
-              else if (boosted)   btnLabel = 'Refresh boost';
-              else if (expired)   btnLabel = 'Re-research';
-
               return (
-                <Panel
+                <ResearchNodeCard
                   key={node.id}
-                  padding={12}
-                  bodyStyle={s.cardBody}
-                  headerTone={material}
-                  titleIcon={
-                    <View style={s.band}>
-                      <Icon3D
-                        name={locked ? 'locked' : node.glyph}
-                        size={18}
-                        material={glyphOn(material)}
-                      />
-                      <T3D variant="label" size={9} stroke={0} numberOfLines={1} containerStyle={s.shrink}>
-                        {RESEARCH_CATEGORY[node.id] ?? 'RESEARCH LAB'}
-                      </T3D>
-                    </View>
-                  }
-                  titleRight={
-                    <>
-                      {boosted   && <Chip label="BOOSTED" material="green" />}
-                      {expired   && <Chip label="EXPIRED" material="red" />}
-                      {isRunning && <Chip label="IN LAB" material="blue" />}
-                      <Chip label={`T${node.tier}`} material={TIER_MATERIAL[node.tier]} />
-                    </>
-                  }
-                >
-                  <Value size={16} numberOfLines={2}>{node.name}</Value>
-
-                  <Well contentStyle={s.insetBox}>
-                    <View style={s.insetRow}>
-                      <Icon3D name="sparkle" size={13} material="green" flat />
-                      <ValueSm size={12} ink="good" containerStyle={s.shrink} numberOfLines={2}>
-                        {node.description}
-                      </ValueSm>
-                    </View>
-                    <View style={s.insetSplit}>
-                      <View style={s.insetRow}>
-                        <Icon3D name="clock" size={12} material="slate" flat />
-                        <Caption size={10}>{fmtDuration(node.durationSec * 1000)} to research</Caption>
-                      </View>
-                      <View style={s.insetRow}>
-                        <Icon3D name="bolt" size={12} material="orange" flat />
-                        <Caption size={10} ink="warn">{fmtDuration(BOOST_DURATION_MS[node.tier])} boost</Caption>
-                      </View>
-                    </View>
-                  </Well>
-
-                  {/* Prerequisites */}
-                  {!boosted && !expired && !isRunning && node.requires.length > 0 && (
-                    <View style={s.reqRow}>
-                      <Caption size={10}>Requires:</Caption>
-                      {node.requires.map(req => {
-                        const r = RESEARCH_CATALOG.find(x => x.id === req);
-                        const isMet = completedResearch.includes(req);
-                        return (
-                          <Chip
-                            key={req}
-                            label={r?.name ?? req}
-                            material={isMet ? 'green' : 'slate'}
-                          />
-                        );
-                      })}
-                    </View>
-                  )}
-
-                  {/* Boost Countdown */}
-                  {boosted && (
-                    <View>
-                      <Bar3D value={boostPct} material="green" height={12} />
-                      <Caption size={10} ink="good" style={s.mt4}>Boost active · expires in {fmtDuration(remaining)}</Caption>
-                    </View>
-                  )}
-
-                  {/* Start Action */}
-                  {!isRunning && (
-                    <Btn3D
-                      label={btnLabel}
-                      sublabel={canStart ? fmt(cost) : locked || slotBusy ? undefined : `Need ${fmt(cost)}`}
-                      material={canStart ? (boosted ? 'green' : expired ? 'gold' : TIER_MATERIAL[node.tier]) : 'dim'}
-                      size="md"
-                      fullWidth
-                      disabled={!canStart}
-                      haptic="success"
-                      onPress={() => {
-                        if (!canStart) return;
-                        const ok = startResearch(node.id);
-                        if (ok) {
-                          toast.show({
-                            variant: 'success',
-                            title: `Research Started: ${node.name}`,
-                            subtitle: `Completes in ${fmtDuration(node.durationSec * 1000)} · boost lasts ${fmtDuration(BOOST_DURATION_MS[node.tier])}`,
-                          });
-                        }
-                      }}
-                    />
-                  )}
-                </Panel>
+                  node={node}
+                  prereqsMet={prereqsMet}
+                  activeResearch={activeResearch}
+                  cost={cost}
+                />
               );
             })}
           </View>

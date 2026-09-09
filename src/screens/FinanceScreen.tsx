@@ -16,7 +16,7 @@ import { type StockDef } from '../data/stocks';
 import { VENTURES_LEVEL, BLACK_MARKET_LEVEL, AUCTION_LEVEL } from '../data/adBoosts';
 import {
   CONTRACT_SLOTS, CONTRACT_TIERS, STREAK_MAX,
-  contractPayout, contractProgress, formatContractAmount, requirementLabel, streakMultiplier,
+  contractPayout, contractProgress, formatContractAmount, requirementLabel, streakMultiplier, FACTION_CATALOG,
   type ActiveContract, type ContractMetric, type ContractOffer, type ContractResult, type ContractTier,
 } from '../data/contracts';
 import { type VentureSector } from '../data/ventures';
@@ -909,6 +909,8 @@ function ContractsTab() {
   useGameStore(st => st.activeRoutes);
   const metrics = contractMetrics(useGameStore.getState());
 
+  const factionRep = useGameStore(st => (st as any).factionReputation || {});
+
   const toast = useToast();
   const now   = Date.now();
   const [abandonTarget, setAbandonTarget] = useState<ActiveContract | null>(null);
@@ -924,34 +926,37 @@ function ContractsTab() {
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
-      {/* ── Client standing ─────────────────────────────────────────────── */}
+      {/* ── Faction Reputations ─────────────────────────────────────────────── */}
       <Panel padding={12} headerTone="gold">
         <View style={s.row}>
-          <Slot3D size={42} material="gold" icon={<Icons.award size={20} color="#FFFFFF" />} />
+          <Slot3D size={42} material="gold" icon={<Icon3D name="contract" size={20} material="steel" />} />
           <View style={s.shrink}>
-            <Value size={14} numberOfLines={1}>Client Standing</Value>
+            <Value size={14} numberOfLines={1}>Faction Reputation</Value>
             <Caption size={11} numberOfLines={2}>
-              {streak === 0
-                ? 'Complete contracts back-to-back to raise every payout'
-                : `${streak} in a row — every payout pays ${bonusPct}% more`}
+              Complete jobs for factions to build reputation and unlock permanent perks.
             </Caption>
           </View>
-          {/* +0% is a value you are building toward, not a locked control. */}
-          <Chip label={`+${bonusPct}%`} material={bonusPct > 0 ? 'green' : 'slate'} />
         </View>
 
-        <Bar3D
-          value={streakPct}
-          material={streak >= STREAK_MAX ? 'green' : 'gold'}
-          height={16}
-          style={s.mt8}
-          label={streak >= STREAK_MAX ? 'MAX STANDING' : `${streak} / ${STREAK_MAX} to max bonus`}
-        />
+        <View style={s.mt10}>
+          {Object.values(FACTION_CATALOG).map(faction => {
+            const rep = factionRep[faction.id] || 0;
+            return (
+              <View key={faction.id} style={[s.row, s.mt4]}>
+                <Slot3D size={28} material={rep > 0 ? 'green' : 'slate'} icon={<Icon3D name={faction.glyph as any} size={14} material={rep > 0 ? 'green' : 'slate'} flat />} />
+                <View style={s.shrink}>
+                  <Value size={13}>{faction.name}</Value>
+                  <Caption size={10}>{faction.perkDescription}</Caption>
+                </View>
+                <Chip label={`${rep}/100`} material={rep > 0 ? 'green' : 'slate'} />
+              </View>
+            );
+          })}
+        </View>
 
         <View style={s.tileRow}>
           <Cell value={String(completed)} label="Delivered" ink="good" />
           <Cell value={String(failedCount)} label="Missed" ink={failedCount > 0 ? 'bad' : 'muted'} />
-          <Cell value={`×${bestStreak}`} label="Best Run" />
           <Cell value={fmt(earnings)} label="Earned" ink="money" />
         </View>
 
@@ -991,24 +996,19 @@ function ContractsTab() {
 
         return (
           <Panel key={ac.id} padding={12} headerTone={material}>
-            <View style={s.row}>
-              {/* ⚠️ The medallion carries the JOB, not a company mascot.
-                  It was `<EmojiIcon emoji={ac.clientEmoji}>`, which resolves an
-                  emoji through `theme/icons` — so a board of four offers drew
-                  four unrelated PNGs (crown, briefcase, factory, trending) at
-                  2.4× their requested size in their own baked-in palettes, the
-                  compare-them-in-a-row failure in a literal vertical list. And
-                  a client mascot is flavour: what decides whether you take a
-                  contract is the tier (the material, already) and the METRIC.
-                  `clientEmoji` was deleted from the catalogue rather than left
-                  unrendered — `clientName` still prints beside this. */}
-              <Slot3D size={42} material={material} icon={<Icon3D name={METRIC_GLYPH[ac.metric]} size={20} material={glyphOn(material)} />} />
-              <View style={s.shrink}>
-                <Value size={14} numberOfLines={1}>{ac.title}</Value>
-                <Caption size={11} numberOfLines={1}>{ac.clientName}</Caption>
-              </View>
-              <Chip label={CONTRACT_TIERS[ac.tier].label} material={material} />
-            </View>
+            {(() => {
+              const faction = ac.factionId ? FACTION_CATALOG[ac.factionId] : undefined;
+              return (
+                <View style={s.row}>
+                  <Slot3D size={42} material={material} icon={<Icon3D name={(faction?.glyph || METRIC_GLYPH[ac.metric]) as any} size={20} material={glyphOn(material)} />} />
+                  <View style={s.shrink}>
+                    <Value size={14} numberOfLines={1}>{ac.title}</Value>
+                    <Caption size={11} numberOfLines={1}>{ac.clientName}</Caption>
+                  </View>
+                  <Chip label={CONTRACT_TIERS[ac.tier].label} material={material} />
+                </View>
+              );
+            })()}
 
             <View style={s.mt8}>
               <RequirementLine offer={ac} />
@@ -1073,11 +1073,12 @@ function ContractsTab() {
         const mins       = Math.round(offer.durationMs / 60_000);
         const termStr    = mins >= 60 ? `${Math.round(mins / 60)}h term` : `${mins}m term`;
 
+        const faction = offer.factionId ? FACTION_CATALOG[offer.factionId] : undefined;
+
         return (
           <Panel key={offer.id} padding={12}>
             <View style={s.row}>
-              {/* The metric, not a mascot — see the note on the active card. */}
-              <Slot3D size={40} material={material} icon={<Icon3D name={METRIC_GLYPH[offer.metric]} size={19} material={glyphOn(material)} />} />
+              <Slot3D size={40} material={material} icon={<Icon3D name={(faction?.glyph || METRIC_GLYPH[offer.metric]) as any} size={19} material={glyphOn(material)} />} />
               <View style={s.shrink}>
                 <ValueSm size={13} numberOfLines={1}>{offer.title}</ValueSm>
                 <Caption size={11} numberOfLines={1}>{offer.clientName}</Caption>
@@ -1092,7 +1093,7 @@ function ContractsTab() {
               <View style={s.termsRow}>
                 <Chip label={termStr} material="slate" />
                 <Chip label={`+${fmt(offer.rewardCash)}`} material="gold" />
-                <Chip label={`+${offer.rewardXP} XP`} material="blue" />
+                {faction && <Chip label="+10 Rep" material="blue" />}
                 {offer.incomeBoost > 1 && (
                   <Chip label={`+${Math.round((offer.incomeBoost - 1) * 100)}% income`} material="green" />
                 )}

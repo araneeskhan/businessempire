@@ -588,38 +588,14 @@ export const ink = {
 // ─────────────────────────────────────────────────────────────────────────────
 export const cast = {
   none: {},
-  sm: {
-    shadowColor: '#050C18',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.30,
-    shadowRadius: 5,
-    elevation: 4,
-  },
-  md: {
-    shadowColor: '#050C18',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.36,
-    shadowRadius: 12,
-    elevation: 9,
-  },
-  lg: {
-    shadowColor: '#050C18',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.46,
-    shadowRadius: 24,
-    elevation: 18,
-  },
+  sm: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  md: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  lg: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
 } as const;
 
 /** Coloured outer glow, for "ready to claim" states. */
 export function glowOf(color: string, intensity = 0.55) {
-  return {
-    shadowColor: color,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: intensity,
-    shadowRadius: 14,
-    elevation: 10,
-  };
+  return { borderWidth: 1, borderColor: color };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

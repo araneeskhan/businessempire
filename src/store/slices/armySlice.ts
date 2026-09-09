@@ -247,7 +247,13 @@ export interface ArmySlice {
   cancelBarracksUpgrade: () => boolean;
   cancelHospitalUpgrade: () => boolean;
   startMilitaryResearch: (id: string) => boolean;
-  cancelMilitaryResearch: () => boolean;
+  rushMilitaryResearch: () => boolean;
+  cancelMilitaryResearch: () => void;
+
+  rushBarracksUpgrade: () => boolean;
+  rushHospitalUpgrade: () => boolean;
+
+  recoverWounded: (count: number) => boolean;
   tickArmy: () => void;
   processOfflineArmy: (gapSeconds: number) => void;
   clearOfflineArmyReport: () => void;
@@ -591,6 +597,29 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     return true;
   },
 
+  rushBarracksUpgrade: () => {
+    const s = get();
+    if (!s.activeBarracksUpgrade) return false;
+    const next = nextBarracks(s.barracksLevel);
+    if (!next) return false;
+    const rushCost = next.upgradeCost * 3;
+    if (s.money.lt(rushCost)) return false;
+    const now = Date.now();
+    const remaining = s.activeBarracksUpgrade.completesAt - now;
+    if (remaining <= 0) return false;
+    set(st => ({
+      money: st.money.subtract(rushCost),
+      activeBarracksUpgrade: { ...st.activeBarracksUpgrade!, completesAt: now + remaining / 2 },
+    }));
+    return true;
+  },
+
+  cancelBarracksUpgrade: () => {
+    if (!get().activeBarracksUpgrade) return false;
+    set({ activeBarracksUpgrade: null });
+    return true;
+  },
+
   upgradeHospital: () => {
     const s = get();
     if (s.activeHospitalUpgrade) return false;
@@ -605,10 +634,20 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     return true;
   },
 
-  /** No refund — matches cancelMilitaryResearch. The money and the time are both gone. */
-  cancelBarracksUpgrade: () => {
-    if (!get().activeBarracksUpgrade) return false;
-    set({ activeBarracksUpgrade: null });
+  rushHospitalUpgrade: () => {
+    const s = get();
+    if (!s.activeHospitalUpgrade) return false;
+    const next = nextHospital(s.hospitalLevel);
+    if (!next) return false;
+    const rushCost = next.upgradeCost * 3;
+    if (s.money.lt(rushCost)) return false;
+    const now = Date.now();
+    const remaining = s.activeHospitalUpgrade.completesAt - now;
+    if (remaining <= 0) return false;
+    set(st => ({
+      money: st.money.subtract(rushCost),
+      activeHospitalUpgrade: { ...st.activeHospitalUpgrade!, completesAt: now + remaining / 2 },
+    }));
     return true;
   },
 
@@ -650,7 +689,26 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
         id, level: level + 1, completesAt: Date.now() + durationSec * 1000,
       },
     }));
-    get()._logTx('mil_research', `${def.name} Lv ${level + 1}`, -cost);
+    get()._logTx('research', `Research → ${def.name} Lv ${level + 1} (queued)`, -cost);
+    return true;
+  },
+
+  rushMilitaryResearch: () => {
+    const s = get();
+    if (!s.activeMilitaryResearch) return false;
+    const def = RESEARCH_BY_ID[s.activeMilitaryResearch.id];
+    if (!def) return false;
+    const level = s.activeMilitaryResearch.level - 1;
+    const cost = researchCost(def, level);
+    const rushCost = cost * 3;
+    if (s.money.lt(rushCost)) return false;
+    const now = Date.now();
+    const remaining = s.activeMilitaryResearch.completesAt - now;
+    if (remaining <= 0) return false;
+    set(st => ({
+      money: st.money.subtract(rushCost),
+      activeMilitaryResearch: { ...st.activeMilitaryResearch!, completesAt: now + remaining / 2 },
+    }));
     return true;
   },
 
@@ -658,6 +716,24 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   cancelMilitaryResearch: () => {
     if (!get().activeMilitaryResearch) return false;
     set({ activeMilitaryResearch: null });
+    return true;
+  },
+
+  recoverWounded: (count: number) => {
+    const s = get();
+    // Move wounded from hospital back to active troops (simplified recovery)
+    const totalWounded = Object.values(s.hospital).reduce((sum, n) => sum + n, 0);
+    if (totalWounded <= 0 || count <= 0) return false;
+    // Distribute recovery proportionally across classes
+    const ratio = Math.min(1, count / totalWounded);
+    const newHospital = { ...s.hospital };
+    const newTroops = { ...s.troops };
+    for (const [classId, wounded] of Object.entries(newHospital) as [CombatClassId, number][]) {
+      const recovered = Math.floor(wounded * ratio);
+      newHospital[classId] = wounded - recovered;
+      newTroops[classId as TroopClassId] = (newTroops[classId as TroopClassId] ?? 0) + recovered;
+    }
+    set({ hospital: newHospital, troops: newTroops });
     return true;
   },
 

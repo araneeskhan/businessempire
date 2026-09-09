@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
@@ -1009,7 +1009,13 @@ function TrainTroopsTab() {
   const net      = prod - upkeep;
 
   return (
-    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+    <FlatList
+      data={TROOP_CATALOG}
+      keyExtractor={(def: typeof TROOP_CATALOG[0]) => def.id}
+      contentContainerStyle={s.content}
+      showsVerticalScrollIndicator={false}
+      ListHeaderComponent={
+        <>
       {/*
         Logistics as three READOUTS plus one bar, not four label/value rows in
         three different formats. The numbers here answer three separate
@@ -1099,7 +1105,8 @@ function TrainTroopsTab() {
       </Panel>
 
       <SectionTitle title="Recruit" action={`up to ${batchCap.toLocaleString()} per batch`} />
-      {TROOP_CATALOG.map(def => {
+      </>}
+      renderItem={({ item: def }: { item: typeof TROOP_CATALOG[0] }) => {
         const unlocked = isTroopUnlocked(def.id);
         const reqLevel = unlockLevelFor(def.id);
         const n = counts[def.id] ?? 0;
@@ -1226,9 +1233,9 @@ function TrainTroopsTab() {
             )}
           </Panel>
         );
-      })}
-      <View style={s.bottomPad} />
-    </ScrollView>
+      }}
+      ListFooterComponent={<View style={s.bottomPad} />}
+    />
   );
 }
 

@@ -59,7 +59,7 @@ export function generateAuction(
       break;
     }
     case 'income_surge': {
-      const mult = 3 + Math.floor(rng(3) * 3);  // 3x-5x
+      const mult = 2;  // flat 2x
       const hours = 1 + Math.floor(rng(4) * 2); // 1-2 hours
       payload = (mult << 16) | (hours * 60);     // pack mult + minutes
       trueValue = ips * 3600 * hours * (mult - 1);
@@ -99,7 +99,7 @@ export function generateAuction(
       break;
     }
     case 'global_rush': {
-      const mult10 = 15 + Math.floor(rng(8) * 10); // 1.5x-2.5x (stored as ×10)
+      const mult10 = 12 + Math.floor(rng(8) * 4); // 1.2x-1.5x (stored as ×10)
       payload = mult10;
       const realMult = mult10 / 10;
       const hours = 2 + Math.floor(rng(9) * 3);

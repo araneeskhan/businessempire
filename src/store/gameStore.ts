@@ -133,13 +133,13 @@ export function calcOfflineIncome(
   for (const [id, owned] of Object.entries(ownedProperties)) {
     const def = PROPERTY_CATALOG.find(p => p.id === id);
     if (!def) continue;
-    const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.06 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.08 : 1.4;
+    const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.03 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.05 : 1.08;
     const upgradeMultiplier = Math.pow(upgBase, owned.upgradeLevel);
     const enterpriseBonus = enterprises.includes(id) ? 2 : 1;
     const rawMilestone = getMilestoneMultiplier(owned.count);
     const milestoneCap = PREMIUM_MEGA_TIERS.has(def.tier) ? 2 : PREMIUM_HIGH_TIERS.has(def.tier) ? 4 : Infinity;
     const milestoneBonus = Math.min(rawMilestone, milestoneCap);
-    const grossIncome = def.baseIncome * owned.count * upgradeMultiplier * (owned.hasManager ? 2 : 1) * enterpriseBonus * milestoneBonus;
+    const grossIncome = def.baseIncome * owned.count * upgradeMultiplier * (owned.hasManager ? 1.5 : 1) * enterpriseBonus * milestoneBonus;
     const maintenanceRate = getMaintenanceRate(def.tier as PropertyTier, owned.count);
     base += grossIncome * (1 - maintenanceRate);
   }
@@ -154,7 +154,7 @@ export function calcOfflineIncome(
     const rawMilestone = getMilestoneMultiplier(parentCount);
     const milestoneCap = parentTier && PREMIUM_HIGH_TIERS.has(parentTier) ? 4 : Infinity;
     const milestoneBonus = Math.min(rawMilestone, milestoneCap);
-    base += def.baseIncome * Math.pow(1.4, owned.level - 1) * parentCount * milestoneBonus;
+    base += def.baseIncome * Math.pow(1.08, owned.level - 1) * parentCount * milestoneBonus;
   }
   const globalMult = GLOBAL_UPGRADES
     .filter(u => purchasedUpgrades.includes(u.id))
@@ -309,6 +309,7 @@ export const useGameStore = create<GameState>()(
         contractBestStreak:     state.contractBestStreak,
         totalContractEarnings:  state.totalContractEarnings,
         contractResults:        state.contractResults,
+        factionReputation:      state.factionReputation,
         // Advisors & research
         hiredAdvisors:         state.hiredAdvisors,
         lastSalaryTick:        state.lastSalaryTick,

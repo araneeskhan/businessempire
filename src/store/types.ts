@@ -98,6 +98,7 @@ export interface GameState {
   contractRerollAt: number;
   contractsCompleted: number;
   contractsFailed: number;
+  factionReputation: Record<string, number>;
   contractStreak: number;
   contractBestStreak: number;
   totalContractEarnings: number;

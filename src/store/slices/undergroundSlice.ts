@@ -182,7 +182,10 @@ export const createUndergroundSlice: StateCreator<GameState, [], [], Underground
         const t = TERRITORY_CATALOG.find(x => x.id === id);
         return sum + (t?.heatDecayBonus ?? 0);
       }, 0);
-      const totalDecay = (baseDecay + territoryDecay) * ticksMissed;
+      const cartelRep = (state as any).factionReputation?.['cartel'] || 0;
+      const cartelBonus = cartelRep * 0.05; // Up to 5.0 extra heat decay per min
+      const totalDecay = (baseDecay + territoryDecay + cartelBonus) * ticksMissed;
+
       updates.heat = Math.max(0, state.heat - totalDecay);
       updates.lastHeatDecay = now - ((now - state.lastHeatDecay) % 60_000);
     }

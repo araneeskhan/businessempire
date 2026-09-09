@@ -125,14 +125,18 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
   depositToVault: (amount: number) => {
     const s = get();
     if (s.money.lt(amount) || amount <= 0 || s.auditActive) return false;
-    set({ money: s.money.subtract(amount), legalVaultBalance: s.legalVaultBalance + amount });
+    const fee = amount * 0.20;
+    const netDeposit = amount - fee;
+    set({ money: s.money.subtract(amount), legalVaultBalance: s.legalVaultBalance + netDeposit });
     return true;
   },
 
   withdrawFromVault: (amount: number) => {
     const s = get();
     if (s.legalVaultBalance < amount || amount <= 0 || s.auditActive || s.govTrust < 15) return false;
-    set({ legalVaultBalance: s.legalVaultBalance - amount, money: s.money.add(amount) });
+    const fee = amount * 0.20;
+    const netWithdraw = amount - fee;
+    set({ legalVaultBalance: s.legalVaultBalance - amount, money: s.money.add(netWithdraw) });
     return true;
   },
 
@@ -280,12 +284,11 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
 
     // ── 3. Audit resolution ──────────────────────────────────────────────────
     if (s.auditActive && now >= s.auditEndsAt) {
-      // Audit fine: 25% of vault balance
-      const fine = Math.floor(s.legalVaultBalance * 0.25);
+      // Audit fine: None! The vault is completely hidden and tax-free.
+      const fine = 0;
       updates.auditActive      = false;
-      updates.legalVaultBalance = Math.max(0, s.legalVaultBalance - fine);
       updates.suspicionPoints   = Math.max(0, s.suspicionPoints - 30);
-      newNotifs.unshift({ id: `audit_end_${now}`, type: 'audit_resolved', title: 'Audit complete', body: `Audit concluded. Vault fine: $${fine.toLocaleString()}. Accounts unfrozen.`, t: now, read: false, severity: 'warning' });
+      newNotifs.unshift({ id: `audit_end_${now}`, type: 'audit_resolved', title: 'Audit complete', body: `Audit concluded. Your hidden vault was completely undetected! Accounts unfrozen.`, t: now, read: false, severity: 'success' });
     }
 
     // ── 4. Lifestyle check (every 6 hours) ──────────────────────────────────
@@ -376,7 +379,12 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
         return sum + (def ? def.taxShieldPerHour * f.level : 0);
       }, 0);
       const taxable = Math.max(0, hourlyIncome - shielded);
-      const bill = Math.floor(taxable * getTaxRate(updates.govTrust ?? s.govTrust));
+      const baseRate = getTaxRate(updates.govTrust ?? s.govTrust);
+      const govRep = (s as any).factionReputation?.['gov'] || 0;
+      const discount = Math.max(0, 1 - (govRep * 0.002)); // Up to 20% discount on tax rate
+      const finalRate = baseRate * discount;
+
+      const bill = Math.floor(taxable * finalRate);
       if (bill !== s.taxBillAmount) {
         updates.taxBillAmount = bill;
         // Fire an assessment notification when a new bill is generated (once per hour)

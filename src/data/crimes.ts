@@ -288,7 +288,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     energyCost: 35,
     baseSuccessRate: 0.22,
     minStrength: 8, minIQ: 8, minAgility: 7, minCharisma: 5,
-    cashMin: 500_000, cashMax: 15_000_000,
+    cashMin: 500_000, cashMax: 5_000_000,
     dirtyMoneyRatio: 1.0,
     lootTable: [
       { itemId: 'gold_bars', chance: 0.70 },
@@ -316,7 +316,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     energyCost: 30,
     baseSuccessRate: 0.26,
     minStrength: 0, minIQ: 12, minAgility: 2, minCharisma: 3,
-    cashMin: 1_000_000, cashMax: 25_000_000,
+    cashMin: 1_000_000, cashMax: 8_000_000,
     dirtyMoneyRatio: 0.7,
     lootTable: [
       { itemId: 'encrypted_drive', chance: 0.80 },
@@ -341,7 +341,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     energyCost: 40,
     baseSuccessRate: 0.18,
     minStrength: 10, minIQ: 10, minAgility: 8, minCharisma: 8,
-    cashMin: 2_000_000, cashMax: 60_000_000,
+    cashMin: 2_000_000, cashMax: 15_000_000,
     dirtyMoneyRatio: 1.0,
     lootTable: [
       { itemId: 'offshore_account', chance: 0.60 },

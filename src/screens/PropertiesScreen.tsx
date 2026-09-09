@@ -1,5 +1,5 @@
 import React, { useState, useMemo, memo, useCallback, useRef, useEffect, RefObject } from 'react';
-import { View, StyleSheet, ScrollView, Pressable, Image } from 'react-native';
+import { View, StyleSheet, ScrollView, FlatList, Pressable, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { haptics } from '../theme/haptics';
 import { playSfx } from '../lib/audio';
@@ -40,8 +40,6 @@ interface CardProps {
   count: number;
   buyCost: number;
   income: number;
-  canAfford: boolean;
-  canAffordMulti: boolean;
   buyCount: number;
   multiCost: number;
   enterprises: string[];
@@ -53,15 +51,23 @@ interface CardProps {
 }
 
 const PropertyCard = memo(function PropertyCard({
-  def, owned, count, buyCost, income, canAfford, canAffordMulti, buyCount, multiCost,
+  def, owned, count, buyCost, income, buyCount, multiCost,
   enterprises, onPress, onBuy, outerRef, buyBtnRef,
 }: CardProps) {
+  const totalCost = buyCount > 1 ? multiCost : buyCost;
+  const canAfford = useGameStore(s => {
+    const m = s.money;
+    return typeof m === 'number' ? m >= buyCost : (m as any).gte?.(buyCost) ?? false;
+  });
+  const canAffordThis = useGameStore(s => {
+    const m = s.money;
+    return typeof m === 'number' ? m >= totalCost : (m as any).gte?.(totalCost) ?? false;
+  });
+
   const mileMult       = getMilestoneMultiplier(count);
   const nextMile       = nextMilestone(count);
   const isOwned        = !!owned;
   const isEnterprise   = enterprises.includes(def.id);
-  const totalCost      = buyCount > 1 ? multiCost : buyCost;
-  const canAffordThis  = buyCount > 1 ? canAffordMulti : canAfford;
   const milePct        = nextMile ? Math.min(count / nextMile, 1) : 0;
 
   const handlePress = useCallback(() => onPress(def.id), [onPress, def.id]);
@@ -168,6 +174,23 @@ const PropertyCard = memo(function PropertyCard({
   );
 });
 
+// ── Embedded Stats ────────────────────────────────────────────────────────────
+
+function AffordableStat() {
+  const count = useGameStore(s => {
+    let c = 0;
+    const money = s.money;
+    for (const def of PROPERTY_CATALOG) {
+      const owned = s.ownedProperties[def.id];
+      const cost = owned ? owned.nextCost : def.cost;
+      const canAfford = typeof money === 'number' ? money >= cost : (money as any).gte?.(cost) ?? false;
+      if (canAfford) c++;
+    }
+    return c;
+  });
+  return <StatCell value={String(count)} label="Affordable" />;
+}
+
 // ── Embeddable content (no SafeAreaView) ─────────────────────────────────────
 export function PropertiesContent() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -175,16 +198,15 @@ export function PropertiesContent() {
   const buyOpt   = BUY_OPTS.find(o => o.key === buyKey) ?? BUY_OPTS[0];
   const buyCount = buyOpt.n;
 
-  const money               = useGameStore(s => s.money).toNumber();
   const ownedProperties     = useGameStore(s => s.ownedProperties);
   const ownedSubBusinesses  = useGameStore(s => s.ownedSubBusinesses);
-  const incomePerSecond     = useGameStore(s => s.incomePerSecond);
   const enterprises         = useGameStore(s => s.enterprises);
   const buyProperty         = useGameStore(s => s.buyProperty);
   const buyPropertyMultiple = useGameStore(s => s.buyPropertyMultiple);
   const tutorialStep        = useGameStore(s => s.tutorialStep);
   const advanceTutorial     = useGameStore(s => s.advanceTutorial);
-  const ips = incomePerSecond().toNumber();
+  const tutorialMoney       = useGameStore(s => s.tutorialStep > 0 && s.tutorialStep < 4 ? s.money : 0);
+  const ips = useGameStore(s => s.incomePerSecond().toNumber());
 
   // Coachmark refs — registered globally so CoachmarkOverlay can measure them
   const buyBtnRef = useRef<View>(null);
@@ -207,11 +229,6 @@ export function PropertiesContent() {
     const owned = ownedProperties[def.id];
     return sum + (owned ? def.cost * owned.count : 0);
   }, 0), [ownedProperties]);
-  const affordable = useMemo(() => PROPERTY_CATALOG.filter(def => {
-    const owned = ownedProperties[def.id];
-    const cost  = owned ? owned.nextCost : def.cost;
-    return typeof money === 'number' ? money >= cost : (money as any).gte?.(cost) ?? false;
-  }).length, [ownedProperties, money]);
 
   const multiCost = useCallback((id: string, n: number): number => {
     const def       = PROPERTY_CATALOG.find(p => p.id === id)!;
@@ -233,14 +250,13 @@ export function PropertiesContent() {
     const owned   = ownedProperties[def.id];
     const count   = owned?.count ?? 0;
     const buyCost = owned ? owned.nextCost : def.cost;
-    const canAfford = typeof money === 'number' ? money >= buyCost : (money as any).gte?.(buyCost) ?? false;
     const mult    = getMilestoneMultiplier(count)
       * Math.pow(2, owned?.upgradeLevel ?? 0)
       * (owned?.hasManager ? 2 : 1)
       * (enterprises.includes(def.id) ? 25 : 1);
     const income  = owned ? def.baseIncome * count * mult : 0;
-    return { def, owned, count, buyCost, income, canAfford };
-  }), [ownedProperties, enterprises, money]);
+    return { def, owned, count, buyCost, income };
+  }), [ownedProperties, enterprises]);
 
   const handleBuy = useCallback((id: string, overrideCount?: number) => {
     const n  = overrideCount ?? buyCount;
@@ -268,37 +284,42 @@ export function PropertiesContent() {
           <View style={s.statsStrip}>
             <StatCell value={String(ownedTypes)}  label={`${totalProps} owned`} />
             <StatCell value={fmtIPS(ips)}         label="Income / sec" ink="good" />
-            <StatCell value={String(affordable)}  label="Affordable" />
+            <AffordableStat />
             <StatCell value={fmt(propValue)}      label="Prop value" ink="money" />
           </View>
         </Panel>
       </View>
 
       {/* ── List ── */}
-      <ScrollView contentContainerStyle={s.list} showsVerticalScrollIndicator={false}>
-        <MarketEventBanner />
-
-        {list.map(({ def, owned, count, buyCost, income, canAfford }, idx) => {
+      <FlatList
+        data={list}
+        keyExtractor={item => item.def.id}
+        contentContainerStyle={s.list}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={<MarketEventBanner />}
+        ListFooterComponent={<View style={s.bottomPad} />}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={5}
+        renderItem={({ item, index }) => {
+          const { def, owned, count, buyCost, income } = item;
           const isNextMode = buyCount === -1;
           const cardCount  = isNextMode
             ? (nextMilestone(count) !== null ? nextMilestone(count)! - count : 25)
             : buyCount;
           const cardMultiCost = cardCount > 1 ? multiCost(def.id, cardCount) : buyCost;
-          const cardCanAffordMulti = typeof money === 'number' ? money >= cardMultiCost : (money as any).gte?.(cardMultiCost) ?? false;
 
           // Step 2: BUY button on the first affordable unowned card
           const isFirstAffordable = tutorialStep === 2 && !owned
-            && canAfford
-            && list.slice(0, idx).every(x => x.owned || !x.canAfford);
+            && (typeof tutorialMoney === 'number' ? tutorialMoney >= buyCost : (tutorialMoney as any).gte?.(buyCost) ?? false)
+            && list.slice(0, index).every(x => x.owned || (typeof tutorialMoney === 'number' ? tutorialMoney < x.buyCost : !(tutorialMoney as any).gte?.(x.buyCost)));
           // Step 3: the first owned property card
           const isFirstOwned = tutorialStep === 3 && !!owned
-            && list.slice(0, idx).every(x => !x.owned);
+            && list.slice(0, index).every(x => !x.owned);
 
           return (
             <PropertyCard
-              key={def.id}
               def={def} owned={owned} count={count} buyCost={buyCost} income={income}
-              canAfford={canAfford} canAffordMulti={cardCanAffordMulti}
               buyCount={cardCount}
               multiCost={cardMultiCost}
               enterprises={enterprises}
@@ -308,10 +329,8 @@ export function PropertiesContent() {
               outerRef={isFirstOwned ? cardRef : undefined}
             />
           );
-        })}
-
-        <View style={s.bottomPad} />
-      </ScrollView>
+        }}
+      />
 
       {/* Lazily mounted — a closed detail sheet should cost nothing. */}
       {!!selectedId && (

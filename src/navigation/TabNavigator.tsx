@@ -41,7 +41,7 @@ export default function TabNavigator() {
   return (
     <Screen3D edges={[]} contentStyle={{ flex: 1 }}>
       <Tab.Navigator
-        detachInactiveScreens={false}
+        detachInactiveScreens={true}
         tabBar={props => <TabBar3D {...props} />}
         screenOptions={{
           headerShown: false,

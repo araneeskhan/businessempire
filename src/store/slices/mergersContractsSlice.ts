@@ -21,6 +21,7 @@ export interface MergersContractsSlice {
   contractRerollAt: number;
   contractsCompleted: number;
   contractsFailed: number;
+  factionReputation: Record<string, number>; // FactionId -> reputation (0-100)
   /** Consecutive completions. Drives the payout bonus; any failure zeroes it. */
   contractStreak: number;
   contractBestStreak: number;
@@ -69,6 +70,7 @@ export const createMergersContractsSlice: StateCreator<GameState, [], [], Merger
   contractRerollAt: 0,
   contractsCompleted: 0,
   contractsFailed: 0,
+  factionReputation: {},
   contractStreak: 0,
   contractBestStreak: 0,
   totalContractEarnings: 0,
@@ -146,16 +148,21 @@ export const createMergersContractsSlice: StateCreator<GameState, [], [], Merger
   abandonContract: (offerId) => {
     const target = get().activeContracts.find(c => c.id === offerId);
     if (!target) return;
-    set(s => ({
-      activeContracts: s.activeContracts.filter(c => c.id !== offerId),
-      contractStreak:  0,
-      contractsFailed: s.contractsFailed + 1,
-      contractResults: [{
-        id: target.id, title: target.title, clientName: target.clientName,
-        tier: target.tier,
-        outcome: 'abandoned' as const, payout: 0, at: Date.now(),
-      }, ...s.contractResults].slice(0, RESULT_LOG_CAP),
-    }));
+    set(s => {
+      const currentRep = s.factionReputation[target.factionId] || 0;
+      const newRep = Math.max(0, currentRep - 5); // Abandoning costs 5 rep
+      return {
+        activeContracts: s.activeContracts.filter(c => c.id !== offerId),
+        factionReputation: { ...s.factionReputation, [target.factionId]: newRep },
+        contractStreak:  0,
+        contractsFailed: s.contractsFailed + 1,
+        contractResults: [{
+          id: target.id, title: target.title, clientName: target.clientName, factionId: target.factionId,
+          tier: target.tier,
+          outcome: 'abandoned' as const, payout: 0, at: Date.now(),
+        }, ...s.contractResults].slice(0, RESULT_LOG_CAP),
+      };
+    });
   },
 
   // Deliberately cross-system by design — contracts track metrics spanning
@@ -172,35 +179,31 @@ export const createMergersContractsSlice: StateCreator<GameState, [], [], Merger
     let completed = 0;
     let failed = 0;
     let streak = state.contractStreak;
+    const repChanges: Record<string, number> = {};
 
     for (const ac of (state.activeContracts ?? [])) {
-      // Completion is checked BEFORE expiry, deliberately. While the app is
-      // open the tick fires often enough that this never masks a real miss —
-      // a met target pays on the next tick. It only matters across an offline
-      // gap, where progress genuinely accrued during the term and the player
-      // simply was not there to watch the bar fill. Failing them for that
-      // would punish closing the app, not missing the target.
       const done = contractProgress(ac, metrics) >= ac.target;
+      const fId = ac.factionId;
+      repChanges[fId] = repChanges[fId] || 0;
 
       if (done) {
-        // The standing bonus uses the streak as it stands going INTO this
-        // completion, then increments — so the first contract of a run pays
-        // flat and the bonus is visibly earned rather than granted up front.
         const payout = contractPayout(ac.rewardCash, streak);
         bonusCash += payout;
         bonusXp   += ac.rewardXP;
         completed += 1;
         streak    += 1;
+        repChanges[fId] += 10; // Completion grants +10 rep
         results.push({
-          id: ac.id, title: ac.title, clientName: ac.clientName,
+          id: ac.id, title: ac.title, clientName: ac.clientName, factionId: ac.factionId,
           tier: ac.tier,
           outcome: 'completed', payout, at: now,
         });
       } else if (now - ac.acceptedAt > ac.durationMs) {
         failed += 1;
         streak = 0;
+        repChanges[fId] -= 10; // Failure costs -10 rep
         results.push({
-          id: ac.id, title: ac.title, clientName: ac.clientName,
+          id: ac.id, title: ac.title, clientName: ac.clientName, factionId: ac.factionId,
           tier: ac.tier,
           outcome: 'failed', payout: 0, at: now,
         });
@@ -209,31 +212,37 @@ export const createMergersContractsSlice: StateCreator<GameState, [], [], Merger
       }
     }
 
-    // Board rotation shares this tick rather than owning a timer of its own —
-    // `useNow()` discipline: never create a second interval for a deadline.
     const boardStale = now >= state.contractBoardRefreshAt || state.contractBoard.length === 0;
     const board = boardStale ? generateContractBoard(metrics, newSeed()) : null;
 
     if (results.length === 0 && !board) return;
 
-    set(s => ({
-      ...(results.length > 0 ? {
-        activeContracts:       remaining,
-        contractsCompleted:    s.contractsCompleted + completed,
-        contractsFailed:       s.contractsFailed + failed,
-        contractStreak:        streak,
-        contractBestStreak:    Math.max(s.contractBestStreak, streak),
-        totalContractEarnings: s.totalContractEarnings + bonusCash,
-        money:                 s.money.add(bonusCash),
-        totalEarned:           s.totalEarned.add(bonusCash),
-        xp:                    s.xp + bonusXp,
-        contractResults:       [...results, ...s.contractResults].slice(0, RESULT_LOG_CAP),
-      } : {}),
-      ...(board ? {
-        contractBoard:          board,
-        contractBoardRefreshAt: now + BOARD_REFRESH_MS,
-      } : {}),
-    }));
+    set(s => {
+      const newRep = { ...s.factionReputation };
+      for (const [fId, delta] of Object.entries(repChanges)) {
+        newRep[fId] = Math.min(100, Math.max(0, (newRep[fId] || 0) + delta));
+      }
+
+      return {
+        ...(results.length > 0 ? {
+          activeContracts:       remaining,
+          contractsCompleted:    s.contractsCompleted + completed,
+          contractsFailed:       s.contractsFailed + failed,
+          factionReputation:     newRep,
+          contractStreak:        streak,
+          contractBestStreak:    Math.max(s.contractBestStreak, streak),
+          totalContractEarnings: s.totalContractEarnings + bonusCash,
+          money:                 s.money.add(bonusCash),
+          totalEarned:           s.totalEarned.add(bonusCash),
+          xp:                    s.xp + bonusXp,
+          contractResults:       [...results, ...s.contractResults].slice(0, RESULT_LOG_CAP),
+        } : {}),
+        ...(board ? {
+          contractBoard:          board,
+          contractBoardRefreshAt: now + BOARD_REFRESH_MS,
+        } : {}),
+      };
+    });
 
     if (bonusCash > 0) {
       const label = completed === 1
