@@ -175,7 +175,7 @@ export function LedgerTab() {
                 material={SEV_MATERIAL[b.severity]}
                 title={b.label}
                 detail={b.alreadyDeducted ? `Already inside your income · ${b.hint}` : b.hint}
-                right={`−${fmt(b.perSec)}/s`}
+                right={b.id.includes('maintenance') ? `−${fmt(b.perSec * 3600)}/hr` : `−${fmt(b.perSec)}/s`}
                 rightInk={b.alreadyDeducted ? 'muted' : 'bad'}
                 dim={b.alreadyDeducted}
               />

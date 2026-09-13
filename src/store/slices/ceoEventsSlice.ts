@@ -108,6 +108,9 @@ export function applyCeoEffects(
           0, (updates.influence as number ?? state.influence ?? 0) + e.amount,
         );
         break;
+      case 'valeSkimReduction':
+        updates.valePactEndsAt = Date.now() + e.minutes * 60_000;
+        break;
       default: {
         const kind: StandingKind = e.kind;
         standing[kind] += e.amount;
@@ -139,8 +142,22 @@ export const createCeoEventsSlice: StateCreator<GameState, [], [], CeoEventsSlic
     if (secsAgo < CEO_EVENT_MIN_INTERVAL_SEC) return;
     if (Math.random() > CEO_EVENT_FIRE_CHANCE) return;
 
-    const event = drawCeoEvent(state.completedCeoEventIds);
+    let event = drawCeoEvent(state.completedCeoEventIds);
     if (!event) return;
+
+    if (event.id === 'rival_opportunist_pact') {
+      const { RIVAL_CATALOG } = require('../../data/rivals');
+      const opportunists = RIVAL_CATALOG.filter((r: any) => r.personality === 'opportunist');
+      if (opportunists.length > 0) {
+        const r = opportunists[Math.floor(Math.random() * opportunists.length)];
+        event = {
+          ...event,
+          title: event.title.replace('{rivalName}', r.name),
+          situation: event.situation.replace('{rivalName}', r.name)
+        };
+      }
+    }
+
     set({ activeCeoEvent: event });
   },
 

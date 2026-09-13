@@ -20,6 +20,8 @@ import type { ActiveLoan } from '../data/loans';
 import type { ActiveContract, ContractOffer, ContractResult } from '../data/contracts';
 import type { SpinRewardDef } from '../data/dailySpin';
 import type { EconomicPhase } from '../data/research';
+import type { ForeclosureDeal } from './slices/economyReputationSlice';
+import type { StockShortPosition, StockWhisper } from '../data/stocks';
 import type { Affinity as AnalystAffinity, MoveCategory as AnalystCategory } from '../data/analyst';
 import type { CoinSinkId } from '../data/goldCoins';
 import type { BoostId, BoostUseState } from '../data/adBoosts';
@@ -29,8 +31,9 @@ import type { AuctionLot, Listing } from '../data/blackMarketFloor';
 import type { FloorResult } from './slices/blackMarketFloorSlice';
 import type { PowerCardDef } from '../data/powerCards';
 import type { NemesisMessage, GateSnapshot, GateProgress } from '../data/nemesis';
-import type { SeasonTierId, SeasonHistoryEntry } from '../data/season';
+import type { SeasonTierId, SeasonHistoryEntry, SeasonMutator, DivisionLeaderboardEntry } from '../data/season';
 import type { CeoEventDef } from '../data/ceoEvents';
+import type { ChronicleSlice } from './slices/chronicleSlice';
 import type { ActiveAuction } from '../data/auctions';
 import type { ChallengeDef, ActiveChallenge } from '../data/challenges';
 import type { TroopClassId, CombatClassId } from '../data/troops';
@@ -43,8 +46,16 @@ import type {
 } from './slices/armySlice';
 import type { HeroOwned, RecruitPool } from '../data/heroes';
 import type { HeroRecruitResult } from './slices/heroesSlice';
+import type { IndustrySlice } from './slices/industrySlice';
+import type { BoardroomSlice } from './slices/boardroomSlice';
+import type { PoliticsSlice } from './slices/politicsSlice';
+import type { MegaProjectsSlice } from './slices/megaProjectsSlice';
+import type { OffshoreSlice } from './slices/offshoreSlice';
+import type { CollectiblesSlice } from './slices/collectiblesSlice';
+import type { ExecutiveSlice } from './slices/executiveSlice';
 
-export interface GameState {
+export interface GameState extends
+  ChronicleSlice, IndustrySlice, BoardroomSlice, PoliticsSlice, MegaProjectsSlice, OffshoreSlice, CollectiblesSlice, ExecutiveSlice {
   saveVersion: number;
   analyticsConsent: boolean;  // gates both Sentry and analytics; default true; toggled from Settings
   // User preferences (persist through restarts)
@@ -84,6 +95,9 @@ export interface GameState {
   stockPrices: Record<string, { price: number; history: number[] }>;
   stockHoldings: Record<string, number>;
   stockAvgCost: Record<string, number>;   // average cost per share for each held stock
+  shortHoldings: Record<string, StockShortPosition>;
+  whispers: StockWhisper[];
+  lastWhisperRefresh: number;
   totalStockProfit: number;
   lastStockTick: number;
   lastDividendTick: number;
@@ -117,6 +131,7 @@ export interface GameState {
   // Economic cycle
   economicPhase: EconomicPhase;
   economicPhaseEndsAt: number;
+  foreclosureDeals: ForeclosureDeal[];
 
   // Reputation (0–100)
   reputation: number;
@@ -379,6 +394,7 @@ export interface GameState {
 
   incomePerSecond: () => Decimal;
   maintenanceCostPerSecond: () => number;
+  totalHourlyMaintenance: () => number;
   netWorth: () => number;
   /** netWorth() split into named asset buckets — never re-derive these by subtraction. */
   netWorthParts: () => import('./derived').NetWorthParts;
@@ -393,11 +409,15 @@ export interface GameState {
   buyGlobalUpgrade: (id: string) => boolean;
   buySubBusiness: (id: string) => boolean;
   upgradeSubBusiness: (id: string) => boolean;
+  refurbishProperty: (id: string) => boolean;
+  buyRenovation: (id: string, renovationId: string) => boolean;
+  tickPropertyCondition: () => void;
   takeLoan: (tierId: string) => boolean;
   repayLoan: (loanId: string) => boolean;
   claimDailyBonus: () => number;
   isDailyBonusReady: () => boolean;
   claimGoal: (goalId: string) => void;
+  claimAllGoals: () => { claimedCount: number; totalCash: number; totalXP: number };
   isDailySpinReady: () => boolean;
   shouldPromptDailySpin: () => boolean;
   markDailySpinPrompted: () => void;
@@ -457,7 +477,10 @@ export interface GameState {
   buyStock: (stockId: string, shares: number) => boolean;
   sellStock: (stockId: string, shares: number) => boolean;
   sellAllStocks: () => { revenue: number; profit: number };
+  shortStock: (stockId: string, shares: number) => boolean;
+  coverShort: (stockId: string, shares?: number) => { pnl: number; returnedCash: number } | null;
   tickStocks: () => void;
+  tickShorts: () => void;
   claimDividends: () => number;
 
   // Merger actions
@@ -468,6 +491,7 @@ export interface GameState {
   acceptContract: (offerId: string) => boolean;
   abandonContract: (offerId: string) => void;
   checkContracts: () => void;
+  claimAllContracts: () => number;
 
   // Advisor actions
   hireAdvisor: (advisorId: string) => boolean;
@@ -484,6 +508,7 @@ export interface GameState {
 
   // Economic cycle
   advanceEconomicPhase: () => void;
+  buyForeclosureDeal: (dealId: string) => boolean;
 
   // Reputation
   donateToCharity: (amount: number) => boolean;
@@ -567,6 +592,14 @@ export interface GameState {
   buyTransportUpgrade: (upgradeId: string) => boolean;
   buyFleetSubUpgrade: (fleetId: string, upgradeId: string) => boolean;
   toggleSmugRoute: (routeId: string) => boolean;
+  
+  routeMarketShare: Record<string, number>;
+  builtHubs: string[];
+  seizedFleets: string[];
+  fightPriceWar: (id: string) => boolean;
+  buildHub: (id: string) => boolean;
+  replaceSeizedFleet: (id: string) => boolean;
+
   tickTransport: () => void;
   transportIncomePerSec: () => number;
 
@@ -612,6 +645,7 @@ export interface GameState {
   nemesisStolen: number;
   nemesisLastGatePct: number;
   nemesisLastGateMetLogged: boolean;
+  valePactEndsAt: number | null;
 
   tickNemesis: () => void;
   nemesisGateSnapshot: () => GateSnapshot;
@@ -639,6 +673,8 @@ export interface GameState {
   claimSeasonTier: (tier: SeasonTierId) => boolean;
   seasonClaimable: () => SeasonTierId[];
   noteSeasonRank: (rank: number) => void;
+  getSeasonMutator: () => SeasonMutator;
+  getDivisionLeaderboard: () => DivisionLeaderboardEntry[];
 
   // Transaction log helper
   _logTx: (type: string, label: string, amount: number) => void;

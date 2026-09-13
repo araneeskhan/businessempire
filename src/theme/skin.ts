@@ -339,7 +339,7 @@ export function glyphOn(m: MaterialName | Material): MaterialName {
  * so a red figure never gets a blue mark.
  */
 export const INK_MATERIAL: Record<InkRole, MaterialName> = {
-  primary: 'slate', soft: 'slate', muted: 'slate',
+  primary: 'slate', soft: 'slate', muted: 'slate', ambient: 'slate',
   good: 'green', bad: 'red', warn: 'orange', money: 'gold',
 };
 
@@ -532,6 +532,7 @@ export const inkOnDark = {
   primary: '#FFFFFF',
   soft: '#BBD0EA',
   muted: '#8AA3C4',
+  ambient: '#627A9B',
   good: '#5EE07A',
   bad: '#FF7A6B',
   warn: '#FFD24A',
@@ -549,6 +550,7 @@ export const inkOnLight = {
   // on `paper` (#C2D8ED) but only managed ~3.4–3.9:1 on the brighter
   // `paperRaised` (#DCE9F7) that the light theme uses for panels.
   muted: '#56698A',
+  ambient: '#8EA1B9',
   good: '#0E6E31',
   bad: '#C42B1C',
   warn: '#8A5800',
@@ -559,7 +561,7 @@ export const inkOnLight = {
   strokeScale: 0,
 } as const;
 
-export type InkRole = 'primary' | 'soft' | 'muted' | 'good' | 'bad' | 'warn' | 'money';
+export type InkRole = 'primary' | 'soft' | 'muted' | 'ambient' | 'good' | 'bad' | 'warn' | 'money';
 
 export function inkFor(tone: Tone) {
   return tone === 'light' ? inkOnLight : inkOnDark;
@@ -580,6 +582,7 @@ export const ink = {
   bad: inkOnDark.bad,
   warn: inkOnDark.warn,
   money: inkOnDark.money,
+  ambient: inkOnDark.ambient,
   stroke: inkOnDark.stroke,
 } as const;
 

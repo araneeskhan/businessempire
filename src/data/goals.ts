@@ -374,3 +374,78 @@ export function getDailyReward(streak: number): { cash: number; label: string } 
   const item = base[day];
   return { ...item, cash: Math.floor(item.cash * multiplier), label: `Day ${streak}` };
 }
+
+// ─── Corporate Chapters Roadmap ─────────────────────────────────────────────
+
+export interface GoalChapter {
+  chapter: number;
+  title: string;
+  codename: string;
+  requiredClaims: number;
+  perkDescription: string;
+  glyph: string;
+  material: 'teal' | 'blue' | 'purple' | 'gold';
+}
+
+export const GOAL_CHAPTERS: GoalChapter[] = [
+  {
+    chapter: 1,
+    title: 'Chapter I: Bootstrap Syndicate',
+    codename: 'Ground Floor Tycoon',
+    requiredClaims: 6,
+    perkDescription: 'Ground Floor Charter · -5% fleet maintenance',
+    glyph: 'trending',
+    material: 'teal',
+  },
+  {
+    chapter: 2,
+    title: 'Chapter II: Sector Conglomerate',
+    codename: 'Cross-Market Expansion',
+    requiredClaims: 14,
+    perkDescription: 'Corporate Accreditation · +1 Active Contract Slot',
+    glyph: 'contract',
+    material: 'blue',
+  },
+  {
+    chapter: 3,
+    title: 'Chapter III: Syndicate Titan',
+    codename: 'Metropolitan Sovereign',
+    requiredClaims: 22,
+    perkDescription: 'Metropolitan Monopoly · -5% property maintenance',
+    glyph: 'property',
+    material: 'purple',
+  },
+  {
+    chapter: 4,
+    title: 'Chapter IV: Global Apex',
+    codename: 'World Hegemon',
+    requiredClaims: 30,
+    perkDescription: 'Global Hegemony · +15% contract payouts',
+    glyph: 'crown',
+    material: 'gold',
+  },
+];
+
+export function getCurrentChapter(claimedCount: number): {
+  current: GoalChapter;
+  next: GoalChapter | null;
+  progress: number;
+  unlockedChapters: GoalChapter[];
+} {
+  const unlocked = GOAL_CHAPTERS.filter(c => claimedCount >= c.requiredClaims);
+  const next = GOAL_CHAPTERS.find(c => claimedCount < c.requiredClaims) ?? null;
+  const current = unlocked.length > 0 ? unlocked[unlocked.length - 1] : GOAL_CHAPTERS[0];
+
+  const prevThreshold = current.chapter > 1 ? GOAL_CHAPTERS[current.chapter - 2].requiredClaims : 0;
+  const targetThreshold = next ? next.requiredClaims : GOAL_CHAPTERS[GOAL_CHAPTERS.length - 1].requiredClaims;
+  const progress = next
+    ? Math.min(1, Math.max(0, (claimedCount - prevThreshold) / Math.max(1, targetThreshold - prevThreshold)))
+    : 1;
+
+  return {
+    current,
+    next,
+    progress,
+    unlockedChapters: unlocked,
+  };
+}

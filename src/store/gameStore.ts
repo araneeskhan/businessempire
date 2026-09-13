@@ -37,6 +37,27 @@ import { createNemesisSlice } from './slices/nemesisSlice';
 import { createSeasonSlice } from './slices/seasonSlice';
 import { createGoldSlice } from './slices/goldSlice';
 import { createAdBoostSlice } from './slices/adBoostSlice';
+import { createIndustrySlice } from './slices/industrySlice';
+import { createBoardroomSlice } from './slices/boardroomSlice';
+import { createChronicleSlice } from './slices/chronicleSlice';
+import { createPoliticsSlice } from './slices/politicsSlice';
+import { createMegaProjectsSlice } from './slices/megaProjectsSlice';
+import { createOffshoreSlice } from './slices/offshoreSlice';
+import { createCollectiblesSlice } from './slices/collectiblesSlice';
+import { createExecutiveSlice } from './slices/executiveSlice';
+
+export { COLLECTIBLES_CATALOG, COLLECTIBLES_LIST, CLOUT_TIERS, VIP_RIVAL_BIDDERS, getCloutTier, BROKERAGE_BUY_PREMIUM, LIQUIDATION_DISCOUNT } from '../data/collectibles';
+export type { CollectibleCategory, CollectibleDef, CloutTierDef, VipAuctionLot, VipRivalBidder } from '../data/collectibles';
+export { OFFSHORE_HAVENS_CATALOG, OFFSHORE_HAVENS_LIST, COUNSEL_RETAINER_COST, NOMINEE_DIRECTORS_COST, INVESTIGATION_DURATION_MS } from '../data/offshoreHavens';
+export type { HavenId, OffshoreHavenDef } from '../data/offshoreHavens';
+export { MEGA_PROJECTS_CATALOG, MEGA_PROJECTS_LIST } from '../data/megaProjects';
+export type { MegaProjectDef, ProjectStageDef, MegaProjectBuffsDef } from '../data/megaProjects';
+export { INDUSTRY_FACILITIES, RAW_MATERIALS, FINISHED_GOODS, WAREHOUSE_TIERS } from '../data/industry';
+export type { RawMaterialId, FinishedGoodId, OutputRoute, FacilityDef } from '../data/industry';
+export { BOARDROOM_CATALOG, DIVIDEND_POLICIES } from '../data/boardrooms';
+export type { DividendPolicy, BoardroomDef } from '../data/boardrooms';
+export { LEGISLATIVE_BILLS, CANDIDATE_PAIRS, CAMPAIGN_DONATION_TIERS, ELECTION_CYCLE_MS } from '../data/politics';
+export type { LegislativeBillDef, CandidateDef } from '../data/politics';
 export { CHALLENGE_POOL } from '../data/challenges';
 export type { ChallengeDef, ActiveChallenge } from '../data/challenges';
 export { VENTURE_CATALOG } from '../data/ventures';
@@ -201,6 +222,14 @@ export const useGameStore = create<GameState>()(
   ...createHeroesSlice(set, get, api),
   ...createNemesisSlice(set, get, api),
   ...createSeasonSlice(set, get, api),
+  ...createIndustrySlice(set, get, api),
+  ...createBoardroomSlice(set, get, api),
+    ...createChronicleSlice(set, get, api),
+  ...createPoliticsSlice(set, get, api),
+  ...createMegaProjectsSlice(set, get, api),
+  ...createOffshoreSlice(set, get, api),
+  ...createCollectiblesSlice(set, get, api),
+  ...createExecutiveSlice(set, get, api),
   saveVersion: SAVE_VERSION,
 
   // Meta/settings — see slices/metaSlice.ts
@@ -294,6 +323,7 @@ export const useGameStore = create<GameState>()(
         stockPrices:           state.stockPrices,
         stockHoldings:         state.stockHoldings,
         stockAvgCost:          state.stockAvgCost,
+        shortHoldings:         state.shortHoldings,
         totalStockProfit:      state.totalStockProfit,
         lastStockTick:         state.lastStockTick,
         lastDividendTick:      state.lastDividendTick,
@@ -320,6 +350,7 @@ export const useGameStore = create<GameState>()(
         // Economic cycle
         economicPhase:              state.economicPhase,
         economicPhaseEndsAt:        state.economicPhaseEndsAt,
+        foreclosureDeals:           state.foreclosureDeals,
         // Reputation, regions, ops, prestige upgrades
         reputation:                 state.reputation,
         lastDonationAt:             state.lastDonationAt,
@@ -461,6 +492,38 @@ export const useGameStore = create<GameState>()(
         ownedHeroes:                state.ownedHeroes,
         activeHeroIds:              state.activeHeroIds,
         nextFreeRecruitAt:          state.nextFreeRecruitAt,
+        // Industry & Supply Chain
+        warehouseStock:             state.warehouseStock,
+        warehouseTier:              state.warehouseTier,
+        facilities:                 state.facilities,
+        totalIndustryEarned:        state.totalIndustryEarned,
+        // Boardrooms
+        boardrooms:                 state.boardrooms,
+        // Politics & Lobbying
+        activeElection:             state.activeElection,
+        enactedBills:               state.enactedBills,
+        lastElectionResult:         state.lastElectionResult,
+        politicalCapital:           state.politicalCapital,
+        exposure:                   state.exposure,
+        activeWaivers:              state.activeWaivers,
+        ownedWaivers:               state.ownedWaivers,
+        scandalCooldownEnd:         state.scandalCooldownEnd,
+        politicalFaction:           state.politicalFaction,
+        // Mega-Projects & City Concessions
+        megaProjects:               state.megaProjects,
+        // C-Suite Executives
+        hiredExecs:                 state.hiredExecs,
+        chronicle:                  state.chronicle,
+        valePactEndsAt:             state.valePactEndsAt,
+        activeDisagreement:         state.activeDisagreement,
+        // Offshore Havens & Shell Companies
+        incorporatedHavens:         state.incorporatedHavens,
+        globalSuspicion:            state.globalSuspicion,
+        interpolInvestigationEndsAt: state.interpolInvestigationEndsAt,
+        // Collectibles & Alternative Assets
+        ownedCollectibles:          state.ownedCollectibles,
+        activeVipAuction:           state.activeVipAuction,
+        lastVipAuctionEnd:          state.lastVipAuctionEnd,
       }),
       merge: (persisted: any, current: any) => {
         // Null-safety + Decimal round-trip live in normalizeSaveFields() so

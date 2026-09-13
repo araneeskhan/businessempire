@@ -14,6 +14,8 @@ export type RivalGlyph =
  * two may share a glyph. Cloud leaderboard rows are real players with no
  * industry, and get a plain `user` mark instead.
  */
+export type RivalPersonality = 'aggressive' | 'cautious' | 'opportunist' | 'balanced';
+
 export interface RivalDef {
   id: string;
   name: string;
@@ -23,6 +25,7 @@ export interface RivalDef {
   growthPerHour: number;  // linear NW added per real-time hour
   color: string;
   backstory: string;
+  personality: RivalPersonality;
 }
 
 export const RIVAL_CATALOG: RivalDef[] = [
@@ -31,42 +34,49 @@ export const RIVAL_CATALOG: RivalDef[] = [
     startNW: 500,          growthPerHour: 300,
     color: '#00D4AA',
     backstory: 'Started with nothing but a laptop and lucky penny stocks.',
+    personality: 'opportunist',
   },
   {
     id: 'victor', name: 'Victor Mallory', glyph: 'store', title: 'Mall King',
     startNW: 2_000,        growthPerHour: 2_000,
     color: '#6C63FF',
     backstory: 'Built a retail empire from a single kiosk in Eastwood Mall.',
+    personality: 'balanced',
   },
   {
     id: 'diana',  name: 'Diana Crown',    glyph: 'gem', title: 'Luxury Mogul',
     startNW: 10_000,       growthPerHour: 15_000,
     color: '#FF4DB8',
     backstory: 'Inherited a jewelry store. Turned it into a global luxury empire.',
+    personality: 'cautious',
   },
   {
     id: 'kai',    name: 'Kai Digital',    glyph: 'terminal', title: 'Tech Unicorn',
     startNW: 1_000,        growthPerHour: 80_000,
     color: '#38BDF8',
     backstory: 'College dropout who built a platform with 200M users.',
+    personality: 'opportunist',
   },
   {
     id: 'omar',   name: 'Omar Al-Rashid', glyph: 'bolt', title: 'Energy Baron',
     startNW: 50_000,       growthPerHour: 400_000,
     color: '#FBBF24',
     backstory: 'Controls oil fields across three continents and a fleet of tankers.',
+    personality: 'aggressive',
   },
   {
     id: 'sofia',  name: 'Sofia Krebs',    glyph: 'money', title: 'Banking Queen',
     startNW: 500_000,      growthPerHour: 4_000_000,
     color: '#34D399',
     backstory: 'Built the largest private bank from a currency exchange booth.',
+    personality: 'cautious',
   },
   {
     id: 'rex',    name: 'Rex Ironwood',   glyph: 'factory', title: 'Industrial Giant',
     startNW: 5_000_000,    growthPerHour: 50_000_000,
     color: '#FF6B35',
     backstory: 'Manufacturing empire spanning 40 countries. Ruthless and efficient.',
+    personality: 'aggressive',
   },
 ];
 

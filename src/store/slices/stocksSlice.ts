@@ -1,7 +1,11 @@
 import type { StateCreator } from 'zustand';
-import { STOCK_CATALOG, nextStockPrice } from '../../data/stocks';
+import {
+  STOCK_CATALOG, nextStockPrice, WHISPER_CATALOG,
+  type StockShortPosition, type StockWhisper,
+} from '../../data/stocks';
 import { ADVISOR_CATALOG } from '../../data/advisors';
-import { RESEARCH_CATALOG } from '../../data/research';
+import { RESEARCH_CATALOG, ECONOMIC_PHASES } from '../../data/research';
+import { track } from '../../lib/analytics';
 import type { GameState } from '../types';
 
 /** CDO's stockReturnBoost (permanent, additive) and market_algorithms/dark_pool
@@ -23,17 +27,29 @@ function stockReturnMult(state: GameState): number {
   return advisorMult * researchMult;
 }
 
+const INITIAL_WHISPERS: StockWhisper[] = [
+  { id: 'w_init_1', ticker: 'TECH', headline: 'Next-Gen AI architecture patent filed; institutional desks accumulating', sentiment: 'bullish', driftBias: 0.035, expiresAt: Date.now() + 240_000, source: 'Silicon Wire' },
+  { id: 'w_init_2', ticker: 'FINX', headline: 'Offshore wealth fiduciary expansion clears international regulatory hurdles', sentiment: 'bullish', driftBias: 0.030, expiresAt: Date.now() + 300_000, source: 'Wall St Journal' },
+  { id: 'w_init_3', ticker: 'MEGA', headline: 'Infrastructure mega-concession contract awarded for heavy structural steel', sentiment: 'bullish', driftBias: 0.030, expiresAt: Date.now() + 360_000, source: 'Industrial Insider' },
+];
+
 export interface StocksSlice {
   stockPrices: Record<string, { price: number; history: number[] }>;
   stockHoldings: Record<string, number>;
   stockAvgCost: Record<string, number>;   // average cost per share for each held stock
+  shortHoldings: Record<string, StockShortPosition>;
+  whispers: StockWhisper[];
+  lastWhisperRefresh: number;
   totalStockProfit: number;
   lastStockTick: number;
   lastDividendTick: number;
   buyStock: (stockId: string, shares: number) => boolean;
   sellStock: (stockId: string, shares: number) => boolean;
   sellAllStocks: () => { revenue: number; profit: number };
+  shortStock: (stockId: string, shares: number) => boolean;
+  coverShort: (stockId: string, shares?: number) => { pnl: number; returnedCash: number } | null;
   tickStocks: () => void;
+  tickShorts: () => void;
   claimDividends: () => number;
 }
 
@@ -41,6 +57,9 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
   stockPrices: Object.fromEntries(STOCK_CATALOG.map(s => [s.id, { price: s.basePrice, history: Array(20).fill(s.basePrice) }])),
   stockHoldings: {},
   stockAvgCost: {},
+  shortHoldings: {},
+  whispers: INITIAL_WHISPERS,
+  lastWhisperRefresh: Date.now(),
   totalStockProfit: 0,
   lastStockTick: Date.now(),
   lastDividendTick: Date.now(),
@@ -91,7 +110,6 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
       delete newAvgCost[stockId];
     } else {
       newHoldings[stockId] = newHeld;
-      // avg cost per share doesn't change on a partial sell
     }
 
     const stockDef2 = STOCK_CATALOG.find(s => s.id === stockId);
@@ -134,24 +152,198 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
     return { revenue, profit };
   },
 
+  shortStock: (stockId, shares) => {
+    const state = get();
+    const sp = state.stockPrices[stockId];
+    if (!sp || shares <= 0) return false;
+
+    const notional = sp.price * shares;
+    const collateral = Math.ceil(notional * 0.50); // 50% cash collateral
+    const borrowFee = Math.ceil(notional * 0.02);   // 2% origination fee
+    const totalCashRequired = collateral + borrowFee;
+
+    if (state.money.lt(totalCashRequired)) return false;
+
+    const prevShort = state.shortHoldings[stockId];
+    const newShares = (prevShort?.shares ?? 0) + shares;
+    const newCollateral = (prevShort?.collateral ?? 0) + collateral;
+    const newEntryPrice = prevShort
+      ? (prevShort.entryPrice * prevShort.shares + sp.price * shares) / newShares
+      : sp.price;
+
+    const updatedPosition: StockShortPosition = {
+      stockId,
+      shares: newShares,
+      entryPrice: newEntryPrice,
+      collateral: newCollateral,
+      borrowFeePaid: (prevShort?.borrowFeePaid ?? 0) + borrowFee,
+      openedAt: Date.now(),
+      marginCallWarning: false,
+    };
+
+    const stockDef = STOCK_CATALOG.find(s => s.id === stockId);
+    set(s => ({
+      money: s.money.subtract(totalCashRequired),
+      shortHoldings: { ...s.shortHoldings, [stockId]: updatedPosition },
+    }));
+
+    get()._logTx('stock_short', `Short Sold ${shares}× ${stockDef?.name ?? stockId}`, -totalCashRequired);
+    track('stock_short_opened', { stockId, shares, entryPrice: sp.price, collateral });
+    return true;
+  },
+
+  coverShort: (stockId, shares) => {
+    const state = get();
+    const pos = state.shortHoldings[stockId];
+    const sp = state.stockPrices[stockId];
+    if (!pos || !sp || pos.shares <= 0) return null;
+
+    const sharesToCover = Math.min(pos.shares, shares && shares > 0 ? shares : pos.shares);
+    const shareRatio = sharesToCover / pos.shares;
+    const collateralReleased = pos.collateral * shareRatio;
+
+    // Profit/Loss when covering: (entryPrice - currentPrice) * shares
+    const pnl = (pos.entryPrice - sp.price) * sharesToCover;
+    const returnedCash = Math.max(0, collateralReleased + pnl);
+
+    const remainingShares = pos.shares - sharesToCover;
+    const newShortHoldings = { ...state.shortHoldings };
+
+    if (remainingShares <= 0) {
+      delete newShortHoldings[stockId];
+    } else {
+      newShortHoldings[stockId] = {
+        ...pos,
+        shares: remainingShares,
+        collateral: pos.collateral - collateralReleased,
+      };
+    }
+
+    const stockDef = STOCK_CATALOG.find(s => s.id === stockId);
+    set(s => ({
+      money: s.money.add(returnedCash),
+      totalEarned: pnl > 0 ? s.totalEarned.add(pnl) : s.totalEarned,
+      totalStockProfit: s.totalStockProfit + pnl,
+      shortHoldings: newShortHoldings,
+    }));
+
+    get()._logTx('stock_cover', `Covered ${sharesToCover}× ${stockDef?.name ?? stockId}`, returnedCash);
+    track('stock_short_covered', { stockId, shares: sharesToCover, pnl, returnedCash });
+    return { pnl, returnedCash };
+  },
+
+  tickShorts: () => {
+    const state = get();
+    let updatedShorts = { ...state.shortHoldings };
+    let anyChange = false;
+
+    for (const [stockId, pos] of Object.entries(state.shortHoldings)) {
+      const sp = state.stockPrices[stockId];
+      if (!sp) continue;
+
+      const ratio = sp.price / pos.entryPrice;
+
+      // Margin Warning: price surged 40% above entry
+      if (ratio >= 1.40 && !pos.marginCallWarning) {
+        updatedShorts[stockId] = { ...pos, marginCallWarning: true };
+        anyChange = true;
+      } else if (ratio < 1.35 && pos.marginCallWarning) {
+        updatedShorts[stockId] = { ...pos, marginCallWarning: false };
+        anyChange = true;
+      }
+
+      // Forced Margin Liquidation: price surged 65% above entry!
+      if (ratio >= 1.65) {
+        const loss = (sp.price - pos.entryPrice) * pos.shares;
+        const salvage = Math.max(0, pos.collateral - loss);
+
+        delete updatedShorts[stockId];
+        anyChange = true;
+
+        const stockDef = STOCK_CATALOG.find(s => s.id === stockId);
+        if (salvage > 0) {
+          set(s => ({ money: s.money.add(salvage) }));
+        }
+        set(s => ({
+          totalStockProfit: s.totalStockProfit - loss,
+        }));
+        get()._logTx('stock_liquidation', `MARGIN LIQUIDATION: ${pos.shares}× ${stockDef?.name ?? stockId}`, salvage);
+        track('stock_margin_liquidation', { stockId, loss, salvage });
+      }
+    }
+
+    if (anyChange) {
+      set({ shortHoldings: updatedShorts });
+    }
+  },
+
   tickStocks: () => {
     const now = Date.now();
     const state = get();
-    if (now - state.lastStockTick < 30 * 1000) return; // every 30 seconds
+    // Use 29000 instead of 30000 to account for JS timer drift against the 30s game loop
+    if (now - state.lastStockTick < 29 * 1000) return; 
+
+    // 1. Refresh expired whispers every 3 minutes
+    let currentWhispers = state.whispers.filter(w => w.expiresAt > now);
+    if (currentWhispers.length < 2 && now - state.lastWhisperRefresh >= 120_000) {
+      const shuffled = [...WHISPER_CATALOG].sort(() => Math.random() - 0.5);
+      const chosen = shuffled.slice(0, 3).map((w, idx) => ({
+        ...w,
+        id: `w_${now}_${idx}`,
+        expiresAt: now + (180 + idx * 60) * 1000,
+      }));
+      currentWhispers = chosen;
+    }
+
+    // 2. Macroeconomic drift & safe haven bonuses
+    const phaseDef = ECONOMIC_PHASES[state.economicPhase];
+    const macroBias = phaseDef?.stockDriftBias ?? 0;
+    const safeHavenBonus = phaseDef?.safeHavenBonus ?? 1.0;
+
+    // 3. Heavy Industry domestic route linkages
+    const foundryDomestic = state.facilities?.['foundry']?.active && state.facilities?.['foundry']?.route === 'domestic';
+    const fabDomestic     = state.facilities?.['semiconductor_fab']?.active && state.facilities?.['semiconductor_fab']?.route === 'domestic';
+
     const newPrices: typeof state.stockPrices = {};
     for (const stock of STOCK_CATALOG) {
       const cur = state.stockPrices[stock.id] || { price: stock.basePrice, history: Array(20).fill(stock.basePrice) };
-      const newPrice = nextStockPrice(cur.price, stock.basePrice, stock.volatility);
+
+      // Sum whisper drift biases for this stock's ticker
+      const stockWhispers = currentWhispers.filter(w => w.ticker === stock.ticker);
+      const whisperBias = stockWhispers.reduce((acc, w) => acc + w.driftBias, 0);
+
+      // Industry synergy bias
+      let industryBias = 0;
+      if (stock.ticker === 'MEGA' && foundryDomestic) industryBias += 0.020;
+      if (stock.ticker === 'TECH' && fabDomestic)     industryBias += 0.020;
+
+      const totalDriftBias = macroBias + whisperBias + industryBias;
+
+      const newPrice = nextStockPrice(
+        cur.price,
+        stock.basePrice,
+        stock.volatility,
+        totalDriftBias,
+        safeHavenBonus,
+        stock.id === 'GOLD'
+      );
       const newHistory = [...cur.history.slice(1), newPrice];
       newPrices[stock.id] = { price: newPrice, history: newHistory };
     }
-    set({ stockPrices: newPrices, lastStockTick: now });
+
+    set({
+      stockPrices: newPrices,
+      whispers: currentWhispers,
+      lastWhisperRefresh: now,
+      lastStockTick: now,
+    });
   },
 
   claimDividends: () => {
     const state = get();
     const now = Date.now();
-    if (now - state.lastDividendTick < 30 * 1000) return 0; // every 30 seconds
+    // Use 29000 to prevent timer drift skips
+    if (now - state.lastDividendTick < 29 * 1000) return 0;
     const mult = stockReturnMult(state);
     let total = 0;
     for (const [id, shares] of Object.entries(state.stockHoldings)) {

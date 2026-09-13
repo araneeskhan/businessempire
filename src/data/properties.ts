@@ -163,7 +163,36 @@ export interface OwnedProperty {
   hasManager: boolean;
   upgradeCost: number;
   nextCost: number; // escalates +45% per purchase
+  condition?: number; // 0-100
+  renovationIds?: string[];
 }
+
+export interface DistrictDef {
+  id: string;
+  name: string;
+  requiredProperties: Partial<Record<PropertyTier, number>>;
+  synergyBonusPct: number;
+}
+
+export interface RenovationDef {
+  id: string;
+  name: string;
+  propertyTier: PropertyTier;
+  cost: number;
+  incomeBonusPct: number;
+}
+
+export const DISTRICTS: DistrictDef[] = [
+  { id: 'financial_hub', name: 'Financial Hub', requiredProperties: { office: 25, skyscraper: 5 }, synergyBonusPct: 0.15 },
+  { id: 'luxury_coast', name: 'Luxury Coast', requiredProperties: { hotel: 10, casino: 2, megayacht: 1 }, synergyBonusPct: 0.20 },
+  { id: 'tech_corridor', name: 'Tech Corridor', requiredProperties: { office: 50, tech_megacorp: 1 }, synergyBonusPct: 0.25 },
+];
+
+export const RENOVATIONS: RenovationDef[] = [
+  { id: 'rooftop_helipad', name: 'Rooftop Helipad', propertyTier: 'skyscraper', cost: 50_000_000, incomeBonusPct: 0.20 },
+  { id: 'high_roller_suites', name: 'High-Roller Suites', propertyTier: 'casino', cost: 5_000_000_000, incomeBonusPct: 0.25 },
+  { id: 'orbital_dock', name: 'Orbital Docking Bay', propertyTier: 'space_station', cost: 500_000_000_000, incomeBonusPct: 0.15 },
+];
 
 // ─── Catalog ──────────────────────────────────────────────────────────────────
 
@@ -240,6 +269,28 @@ export function getMaintenanceRate(tier: PropertyTier, count: number): number {
   if (count <= 20) return 0.05;
   if (count <= 50) return 0.08;
   return 0.10;
+}
+
+/** Returns the exact property maintenance cost per hour ($/hr). */
+export function getPropertyHourlyMaintenance(
+  def: PropertyDef,
+  count: number,
+  upgradeLevel: number = 0,
+  hasManager: boolean = false,
+  megaBuffDiscountPct: number = 0
+): number {
+  if (count <= 0) return 0;
+  const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.03 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.05 : 1.08;
+  const upgradeMultiplier = Math.pow(upgBase, upgradeLevel);
+  const managerBonus = hasManager ? 1.5 : 1;
+  const rawMilestone = getMilestoneMultiplier(count);
+  const milestoneCap = PREMIUM_MEGA_TIERS.has(def.tier) ? 2 : PREMIUM_HIGH_TIERS.has(def.tier) ? 4 : Infinity;
+  const milestoneBonus = Math.min(rawMilestone, milestoneCap);
+  const grossHourlyIncome = def.baseIncome * count * upgradeMultiplier * managerBonus * milestoneBonus * 3600;
+
+  const rawRate = getMaintenanceRate(def.tier, count);
+  const effectiveRate = megaBuffDiscountPct > 0 ? rawRate * (1 - megaBuffDiscountPct) : rawRate;
+  return Math.round(grossHourlyIncome * effectiveRate);
 }
 
 // Count-based price multiplier per purchase.

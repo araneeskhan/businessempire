@@ -28,9 +28,90 @@
  * treadmill into a game whose core loop is meant to run while you are away.
  */
 
+import type { GlyphName, MaterialName } from '../components/ui3d';
+
 /** 2024-01-01 was a Monday. Seasons start Monday 00:00 UTC. */
 export const SEASON_EPOCH = Date.UTC(2024, 0, 1);
 export const SEASON_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface SeasonMutator {
+  id: string;
+  name: string;
+  emoji: string;
+  glyph: GlyphName;
+  material: MaterialName;
+  tagline: string;
+  description: string;
+  modifierBadge: string;
+}
+
+export const SEASON_MUTATORS: SeasonMutator[] = [
+  {
+    id: 'bull_mania',
+    name: 'Bull Market Mania',
+    emoji: '🐂',
+    glyph: 'trending',
+    material: 'green',
+    tagline: 'High Equity Volatility & Cheap Trading',
+    description: 'Stock volatility increases by 50%, trading transaction fees slashed to 1%.',
+    modifierBadge: 'VOL +50% · FEES -50%',
+  },
+  {
+    id: 'supply_crunch',
+    name: 'Supply Chain Crunch',
+    emoji: '🚢',
+    glyph: 'plane',
+    material: 'orange',
+    tagline: 'Export Commodity Boom',
+    description: 'Heavy industry finished goods export prices +100%, input materials cost +40%.',
+    modifierBadge: 'EXPORTS 2× · INPUTS +40%',
+  },
+  {
+    id: 'deregulation',
+    name: 'The Deregulation Blitz',
+    emoji: '🏛️',
+    glyph: 'briefcase',
+    material: 'purple',
+    tagline: 'Political Influence & Offshore Haven Surge',
+    description: 'Offshore haven annual retainers slashed 40%; Political PAC bills last 50% longer.',
+    modifierBadge: 'HAVENS -40% · BILLS +50%',
+  },
+  {
+    id: 'gold_standard',
+    name: 'The Sovereign Gold Standard',
+    emoji: '🪙',
+    glyph: 'coins',
+    material: 'gold',
+    tagline: 'Safe Haven Bullion Hegemony',
+    description: 'Collectible vault trophies appreciate at 2× speed; $GOLD dividend doubled.',
+    modifierBadge: 'APPRAISAL 2× · GOLD 2×',
+  },
+  {
+    id: 'silicon_breakthrough',
+    name: 'Silicon Valley Breakthrough',
+    emoji: '💻',
+    glyph: 'terminal',
+    material: 'teal',
+    tagline: 'Deep Tech & Semiconductor Surge',
+    description: 'Tech Venture contract payouts +35%; Microchip factory output +50%.',
+    modifierBadge: 'VENTURES +35% · CHIPS +50%',
+  },
+  {
+    id: 'great_deflation',
+    name: 'The Great Deflation',
+    emoji: '📉',
+    glyph: 'target',
+    material: 'blue',
+    tagline: 'Cheaper Expansion, Tighter Margins',
+    description: 'Commercial property expansion cost reduced by 25%; global baseline income -15%.',
+    modifierBadge: 'PROPERTY -25% · INCOME -15%',
+  },
+];
+
+export function mutatorForSeason(seasonId: number): SeasonMutator {
+  const safeId = Math.max(1, Math.floor(seasonId));
+  return SEASON_MUTATORS[(safeId - 1) % SEASON_MUTATORS.length];
+}
 
 /** Which season a moment falls in. Season 1 begins at the epoch. */
 export function seasonIdAt(now: number): number {
@@ -142,10 +223,15 @@ export interface SeasonReward {
   material: string;
 }
 
+export const TIER_TROPHIES: Partial<Record<SeasonTierId, string>> = {
+  gold: 'trophy_sovereign_seal',
+  platinum: 'trophy_gilded_bull',
+  diamond: 'trophy_syndicate_cup',
+};
+
 /**
- * Everything a tier grants. Cosmetic by construction — this type has no field
- * that could carry money, a multiplier or an item, and it must not gain one.
- * See the rule in the header.
+ * Everything a tier grants. Cosmetic titles and trophy room clout by construction —
+ * no field that could carry money or income multipliers.
  */
 export function rewardsFor(tierId: SeasonTierId): SeasonReward | null {
   const t = SEASON_TIERS.find(x => x.id === tierId);
@@ -217,4 +303,101 @@ export function pushHistory(
 ): SeasonHistoryEntry[] {
   if (history.some(h => h.seasonId === entry.seasonId)) return history;
   return [entry, ...history].slice(0, MAX_SEASON_HISTORY);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Syndicate Rivals & Division Simulation
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface SyndicateRival {
+  id: string;
+  name: string;
+  title: string;
+  avatarGlyph: GlyphName;
+  material: MaterialName;
+  scoreMult: number;
+}
+
+export const SYNDICATE_RIVALS: SyndicateRival[] = [
+  { id: 'riv_1', name: 'Lord Sterling Vance', title: 'Mayfair Family Office', avatarGlyph: 'crown', material: 'gold', scoreMult: 1.15 },
+  { id: 'riv_2', name: 'Evelyn Cross', title: 'Manhattan Arbitrage Hedge', avatarGlyph: 'gem', material: 'teal', scoreMult: 1.05 },
+  { id: 'riv_3', name: 'Kazuo Takahashi', title: 'Ginza Robotics Venture', avatarGlyph: 'terminal', material: 'blue', scoreMult: 0.95 },
+  { id: 'riv_4', name: 'Sheikh Hamdan Al-Zayed', title: 'Gulf Sovereign Fund', avatarGlyph: 'trophy', material: 'orange', scoreMult: 0.90 },
+  { id: 'riv_5', name: 'Dmitri Volkov', title: 'Black Sea Maritime Transport', avatarGlyph: 'factory', material: 'steel', scoreMult: 0.85 },
+  { id: 'riv_6', name: 'Elena Rostova', title: 'Geneva Private Fiduciary', avatarGlyph: 'shield', material: 'purple', scoreMult: 0.78 },
+  { id: 'riv_7', name: 'Julian Drake', title: 'Vanguard Aerospace Capital', avatarGlyph: 'rocket', material: 'indigo', scoreMult: 0.72 },
+  { id: 'riv_8', name: 'Camilla Valenti', title: 'Milan Luxury Conglomerate', avatarGlyph: 'star', material: 'red', scoreMult: 0.65 },
+  { id: 'riv_9', name: 'Viktor Thorne', title: 'Zurich Offshore Trust', avatarGlyph: 'briefcase', material: 'slate', scoreMult: 0.58 },
+  { id: 'riv_10', name: 'Marcus Sterling', title: 'Belgravia Holdings', avatarGlyph: 'money', material: 'gold', scoreMult: 0.50 },
+  { id: 'riv_11', name: 'Chloe Dubois', title: 'Paris Private Equity', avatarGlyph: 'medal', material: 'steel', scoreMult: 0.44 },
+  { id: 'riv_12', name: 'Kenji Sato', title: 'Tokyo Autonomous Fleet', avatarGlyph: 'plane', material: 'blue', scoreMult: 0.38 },
+  { id: 'riv_13', name: 'Arthur Pendelton', title: 'Westminster Merchant Bank', avatarGlyph: 'property', material: 'teal', scoreMult: 0.32 },
+  { id: 'riv_14', name: 'Sophia Chen', title: 'Shenzhen Silicon Foundry', avatarGlyph: 'terminal', material: 'green', scoreMult: 0.28 },
+  { id: 'riv_15', name: 'Gabriel Santana', title: 'São Paulo Agro-Industrial', avatarGlyph: 'factory', material: 'orange', scoreMult: 0.22 },
+  { id: 'riv_16', name: 'Oliver Hayes', title: 'Boston Bio-Pharma Capital', avatarGlyph: 'sparkle', material: 'purple', scoreMult: 0.18 },
+  { id: 'riv_17', name: 'Nadia Petrova', title: 'Cyprus Shipping Syndicate', avatarGlyph: 'coins', material: 'gold', scoreMult: 0.14 },
+  { id: 'riv_18', name: 'Sebastian Meyer', title: 'Frankfurt Industrial Fiduciary', avatarGlyph: 'gear', material: 'slate', scoreMult: 0.10 },
+  { id: 'riv_19', name: 'Lucas Rossi', title: 'Monaco Private Wealth', avatarGlyph: 'crown', material: 'teal', scoreMult: 0.08 },
+];
+
+export interface DivisionLeaderboardEntry {
+  id: string;
+  name: string;
+  title: string;
+  avatarGlyph: GlyphName;
+  material: MaterialName;
+  score: number;
+  isPlayer: boolean;
+  rank: number;
+}
+
+function pseudoRandom(seed: number, salt: string): number {
+  let h = seed;
+  for (let i = 0; i < salt.length; i++) {
+    h = ((h << 5) - h + salt.charCodeAt(i)) | 0;
+  }
+  return Math.abs((Math.sin(h) * 10000) % 1);
+}
+
+export function simulateDivision(
+  seasonId: number,
+  playerScore: number,
+  now: number
+): DivisionLeaderboardEntry[] {
+  const window = seasonWindow(seasonId);
+  const elapsed = Math.max(0, Math.min(SEASON_MS, now - window.startsAt));
+  const weekProgress = elapsed / SEASON_MS;
+
+  const currentTier = tierFor(playerScore);
+  const benchmarkBase = Math.max(100_000, (currentTier.min || 100_000) * 1.2);
+
+  const rivalEntries: DivisionLeaderboardEntry[] = SYNDICATE_RIVALS.map(r => {
+    const variance = 0.85 + pseudoRandom(seasonId, r.id) * 0.30;
+    const progressFactor = Math.max(0.15, weekProgress);
+    const score = Math.round(benchmarkBase * r.scoreMult * variance * progressFactor);
+    return {
+      id: r.id,
+      name: r.name,
+      title: r.title,
+      avatarGlyph: r.avatarGlyph,
+      material: r.material,
+      score,
+      isPlayer: false,
+      rank: 0,
+    };
+  });
+
+  const playerEntry: DivisionLeaderboardEntry = {
+    id: 'player',
+    name: 'You (CEO)',
+    title: currentTier.title || 'Contender',
+    avatarGlyph: 'user',
+    material: (currentTier.id === 'unranked' ? 'teal' : currentTier.material) as MaterialName,
+    score: Math.round(playerScore),
+    isPlayer: true,
+    rank: 0,
+  };
+
+  const allEntries = [...rivalEntries, playerEntry].sort((a, b) => b.score - a.score);
+  return allEntries.map((e, idx) => ({ ...e, rank: idx + 1 }));
 }

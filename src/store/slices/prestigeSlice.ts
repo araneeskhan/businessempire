@@ -3,6 +3,7 @@ import { D } from '../../lib/num';
 import { track } from '../../lib/analytics';
 import { STOCK_CATALOG } from '../../data/stocks';
 import { PRESTIGE_UPGRADES } from '../../data/prestigeUpgrades';
+import { invalidateDerivedCaches } from '../derived';
 import type { GameState } from '../types';
 
 export interface PrestigeSlice {
@@ -67,10 +68,10 @@ export const createPrestigeSlice: StateCreator<GameState, [], [], PrestigeSlice>
 
     // Linear growth, not exponential: doubling every prestige (the old
     // `* 2`) compounds into billions-fold multipliers after ~30 runs and
-    // makes every number meaningless. +0.5x per prestige keeps each run
+    // makes every number meaningless. +0.1x per prestige keeps each run
     // feeling rewarded without the late-game blowout.
     const newPrestigeCount = state.prestigeCount + 1;
-    const newPrestigeMultiplier = 1 + newPrestigeCount * 0.5;
+    const newPrestigeMultiplier = 1 + newPrestigeCount * 0.1;
 
     // Dynasty Seed's starting bonus scales with the SAME linear curve as the
     // prestige multiplier — a flat $49,500 was worth less and less each run
@@ -78,7 +79,7 @@ export const createPrestigeSlice: StateCreator<GameState, [], [], PrestigeSlice>
     // costing the same 2 tokens as Bulk Buyer's permanent -15% cost discount.
     // Scaling it keeps the upgrade meaningful run after run instead of only
     // on the very first prestige.
-    const startingBonus = baseStartingBonus * (1 + newPrestigeCount * 0.5);
+    const startingBonus = baseStartingBonus * (1 + newPrestigeCount * 0.1);
 
     set({
       money: D(500 + startingBonus),
@@ -142,8 +143,14 @@ export const createPrestigeSlice: StateCreator<GameState, [], [], PrestigeSlice>
       activeMilitaryResearch: null,
       activeBarracksUpgrade: null,
       activeHospitalUpgrade: null,
+      // Clear offline earnings so they don't carry over to the new empire
+      offlineEarnings: null,
+      offlineSeconds: null,
+      offlineCrimeReport: null,
+      offlineArmyReport: null,
     });
     get()._checkAchievements();
+    invalidateDerivedCaches();
     if (state.prestigeCount === 0) track('first_prestige');
   },
 

@@ -30,6 +30,7 @@ export interface DailyGoalsSlice {
   isDailyBonusReady: () => boolean;
   claimDailyBonus: () => number;
   claimGoal: (goalId: string) => void;
+  claimAllGoals: () => { claimedCount: number; totalCash: number; totalXP: number };
   isDailySpinReady: () => boolean;
   /** Ready to spin AND not already offered this cycle. */
   shouldPromptDailySpin: () => boolean;
@@ -82,6 +83,33 @@ export const createDailyGoalsSlice: StateCreator<GameState, [], [], DailyGoalsSl
       claimedGoalIds: [...s.claimedGoalIds, goalId],
     }));
     get()._logTx('goal', `Goal: ${goal.title}`, goal.rewardCash);
+  },
+
+  claimAllGoals: () => {
+    const state = get();
+    const prog = goalProgressState(state);
+    const unclaimed = ALL_GOALS.filter(g => !state.claimedGoalIds.includes(g.id));
+    const ready = unclaimed.filter(g => getGoalProgress(g, prog) >= g.targetValue);
+    if (ready.length === 0) return { claimedCount: 0, totalCash: 0, totalXP: 0 };
+
+    let totalCash = 0;
+    let totalXP = 0;
+    const newClaimedIds: string[] = [];
+    for (const g of ready) {
+      totalCash += g.rewardCash;
+      totalXP += g.rewardXP;
+      newClaimedIds.push(g.id);
+    }
+
+    set(s => ({
+      money: s.money.add(totalCash),
+      totalEarned: s.totalEarned.add(totalCash),
+      xp: s.xp + totalXP,
+      claimedGoalIds: [...s.claimedGoalIds, ...newClaimedIds],
+    }));
+
+    get()._logTx('goal', `Claimed ${ready.length} goals`, totalCash);
+    return { claimedCount: ready.length, totalCash, totalXP };
   },
 
   isDailySpinReady: () => {

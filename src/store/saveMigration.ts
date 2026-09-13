@@ -15,7 +15,7 @@
 
 import { deserializeDecimal } from '../lib/num';
 
-export const SAVE_VERSION = 21;
+export const SAVE_VERSION = 23;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -620,6 +620,27 @@ export function migrateSave(
         s.xp = Math.floor(newCum + frac * newSpan);
       }
     }
+
+    // eslint-disable-next-line no-fallthrough
+    case v < 22: {
+      s.saveVersion = 22;
+      if (typeof s.politicalCapital !== 'number') s.politicalCapital = 0;
+      if (typeof s.exposure !== 'number') s.exposure = 0;
+      if (!Array.isArray(s.activeWaivers)) s.activeWaivers = [];
+      if (!Array.isArray(s.ownedWaivers)) s.ownedWaivers = [];
+      if (s.scandalCooldownEnd === undefined) s.scandalCooldownEnd = null;
+      if (s.politicalFaction === undefined) s.politicalFaction = null;
+    }
+
+    // eslint-disable-next-line no-fallthrough
+    case v < 23: {
+      s.saveVersion = 23;
+      if (!s.megaProjects) s.megaProjects = {};
+      if (!s.hiredExecs) s.hiredExecs = {};
+      if (s.activeDisagreement === undefined) s.activeDisagreement = null;
+      if (s.valePactEndsAt === undefined) s.valePactEndsAt = null;
+      if (!s.chronicle) s.chronicle = [];
+    }
   }
 
   s.saveVersion = SAVE_VERSION;
@@ -670,6 +691,7 @@ const OBJECT_FIELDS = [
   'fleetSubUpgrades',
   'heroShards', 'ownedHeroes', 'nextFreeRecruitAt',
   'boostUses',
+  'warehouseStock', 'facilities', 'boardrooms', 'enactedBills', 'megaProjects', 'incorporatedHavens', 'ownedCollectibles', 'hiredExecs',
 ] as const;
 
 export function normalizeSaveFields(

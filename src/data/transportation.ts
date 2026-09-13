@@ -603,6 +603,20 @@ export const TRANSPORT_DRIVERS: TransportDriverDef[] = [
   },
 ];
 
+export interface TransportHubDef {
+  id: string;
+  name: string;
+  description: string;
+  cost: number;
+  requiredFleets: string[]; // fleet IDs required
+  globalIncomeMult: number;
+}
+
+export const TRANSPORT_HUBS: TransportHubDef[] = [
+  { id: 'intermodal_port', name: 'Inter-Modal Cargo Port', description: 'Links Road, Rail, and Sea fleets for massive logistics efficiency.', cost: 1_000_000_000, requiredFleets: ['freight_rail', 'cargo_ship', 'longhaultrucks'], globalIncomeMult: 0.25 },
+  { id: 'global_aerohub', name: 'Global AeroHub', description: 'Connects Air and Road networks for rapid delivery worldwide.', cost: 50_000_000_000, requiredFleets: ['cargo_plane', 'delivery'], globalIncomeMult: 0.35 },
+];
+
 // ─── GLOBAL TRANSPORT UPGRADES ───────────────────────────────────────────────
 
 export const TRANSPORT_UPGRADES: TransportUpgradeDef[] = [
@@ -752,6 +766,28 @@ export function calcFleetIncome(
   const upgMult = fleet.upgradeMultipliers[level] ?? 1;
   const drv     = hasDriver ? driverMult : 1;
   return fleet.baseIncome * count * upgMult * drv * routeMult * globalMult * demandMult;
+}
+
+export const FLEET_MAINTENANCE_RATES: Record<FleetCategory, number> = {
+  road: 0.10,
+  rail: 0.12,
+  sea:  0.15,
+  air:  0.18,
+};
+
+/** Returns the fleet line's operating and maintenance burn per hour ($/hr). */
+export function fleetHourlyMaintenance(
+  fleet: FleetDef,
+  count: number,
+  level: number = 0,
+  discountPct: number = 0
+): number {
+  if (count <= 0) return 0;
+  const upgMult = fleet.upgradeMultipliers[level] ?? 1;
+  const grossHourly = fleet.baseIncome * count * upgMult * 3600;
+  const baseRate = FLEET_MAINTENANCE_RATES[fleet.category] ?? 0.12;
+  const effectiveRate = Math.max(0, baseRate * (1 - discountPct));
+  return Math.round(grossHourly * effectiveRate);
 }
 
 // ─── FLEET SUB-UPGRADES ───────────────────────────────────────────────────────

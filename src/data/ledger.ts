@@ -28,6 +28,8 @@
  * money actually landing in their balance, which is worse than showing nothing.
  */
 
+import { formatMoney } from '../utils/formatMoney';
+
 export type LedgerGlyph =
   | 'money' | 'locked' | 'property' | 'trending' | 'plane' | 'globe' | 'army'
   | 'store' | 'user' | 'spy' | 'legal' | 'coins' | 'crime' | 'warning' | 'clock';
@@ -182,7 +184,7 @@ export function buildLedger(s: LedgerSnapshot): Ledger {
     burn.push({
       id: 'maintenance', label: 'Property maintenance', glyph: 'store',
       perSec: n(s.maintenancePerSec), alreadyDeducted: true,
-      hint: 'Rises with count per tier — spread across tiers to soften it',
+      hint: `${formatMoney(n(s.maintenancePerSec) * 3600)}/hr · scales with count per tier`,
       severity: 'ok',
     });
   }

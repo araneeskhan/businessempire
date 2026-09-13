@@ -4,6 +4,7 @@ import {
   PROPERTY_CATALOG, PREMIUM_MEGA_TIERS, PREMIUM_HIGH_TIERS, getMaintenanceRate, getMilestoneMultiplier,
   type PropertyTier, type OwnedProperty,
 } from '../../data/properties';
+import { FLEET_CATALOG, fleetHourlyMaintenance } from '../../data/transportation';
 import {
   incomePerSecond as _computeIncomePerSecondCached,
   stockPortfolioValue as _computeStockPortfolioValueCached,
@@ -67,6 +68,7 @@ export interface MetaSlice {
   netWorthParts: () => NetWorthParts;
   canAfford: (cost: number) => boolean;
   maintenanceCostPerSecond: () => number;
+  totalHourlyMaintenance: () => number;
   tick: () => void;
   addMoney: (amount: number) => void;
   setEmpireNamee: (name: string) => void;
@@ -145,6 +147,29 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
       total += grossIncome * rate;
     }
     return total;
+  },
+
+  totalHourlyMaintenance: () => {
+    const s = get();
+    const propMaintPerSec = s.maintenanceCostPerSecond();
+    let fleetMaintPerHour = 0;
+    const ownedFleets = s.ownedFleets ?? {};
+    const megaBuffs = (s as any).getMegaProjectBuffs ? (s as any).getMegaProjectBuffs() : null;
+    let discount = megaBuffs?.groundTransportDiscountPct ?? 0;
+    
+    const activeWaivers = (s as any).activeWaivers || [];
+    if (activeWaivers.includes('labor_waiver')) {
+      discount += 0.15; // 15% labor wage reduction
+    }
+
+    for (const [fleetId, rawEntry] of Object.entries(ownedFleets)) {
+      const entry = rawEntry as { count: number; level: number };
+      if (!entry || entry.count < 1) continue;
+      const def = FLEET_CATALOG.find(f => f.id === fleetId);
+      if (!def) continue;
+      fleetMaintPerHour += fleetHourlyMaintenance(def, entry.count, entry.level, discount);
+    }
+    return Math.round(propMaintPerSec * 3600 + fleetMaintPerHour);
   },
 
   tick: () => {

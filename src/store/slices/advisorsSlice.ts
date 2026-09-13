@@ -18,9 +18,9 @@ export const createAdvisorsSlice: StateCreator<GameState, [], [], AdvisorsSlice>
     const state = get();
     if (state.hiredAdvisors.includes(advisorId)) return false;
     const def = ADVISOR_CATALOG.find(a => a.id === advisorId);
-    if (!def || state.money.lt(def.cost)) return false;
+    if (!def || D(state.money as any).lt(def.cost)) return false;
     set(s => ({
-      money: s.money.subtract(def.cost),
+      money: D(s.money as any).subtract(def.cost),
       hiredAdvisors: [...s.hiredAdvisors, advisorId],
     }));
     return true;
@@ -36,7 +36,7 @@ export const createAdvisorsSlice: StateCreator<GameState, [], [], AdvisorsSlice>
       return sum + (a?.monthlySalary ?? 0) * ticksPassed;
     }, 0);
     set(s => ({
-      money: Decimal.max(D(0), s.money.subtract(totalSalary)),
+      money: Decimal.max(D(0), D(s.money as any).subtract(totalSalary)),
       lastSalaryTick: now,
     }));
   },

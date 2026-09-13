@@ -61,6 +61,8 @@ export interface Surface3DProps {
    * content, which is what turned buttons and chips into full-height bars.
    */
   grow?: boolean;
+  /** On Android, caches this surface to an offscreen GPU hardware texture. */
+  hardwareTexture?: boolean;
   children?: React.ReactNode;
 }
 
@@ -75,6 +77,7 @@ function Surface3DBase({
   gloss,
   rim = true,
   grow = true,
+  hardwareTexture = false,
   children,
 }: Surface3DProps) {
   const m = resolveMaterial(material);
@@ -82,6 +85,7 @@ function Surface3DBase({
 
   return (
     <View
+      renderToHardwareTextureAndroid={hardwareTexture}
       style={[
         {
           backgroundColor: m.edge,
@@ -137,7 +141,7 @@ function Surface3DBase({
           />
         )}
 
-        <View style={[{ flexGrow: grow ? 1 : 0, flexShrink: 1, flexBasis: 'auto' }, contentStyle]}>
+        <View collapsable={true} style={[{ flexGrow: grow ? 1 : 0, flexShrink: 1, flexBasis: 'auto' }, contentStyle]}>
           <SurfaceProvider material={m}>{children}</SurfaceProvider>
         </View>
       </Animated.View>
@@ -203,7 +207,7 @@ function WellBase({
         style={[StyleSheet.absoluteFill, { bottom: '70%' }]}
         pointerEvents="none"
       />
-      <View style={contentStyle}>
+      <View collapsable={true} style={contentStyle}>
         <SurfaceProvider material={m}>{children}</SurfaceProvider>
       </View>
     </View>

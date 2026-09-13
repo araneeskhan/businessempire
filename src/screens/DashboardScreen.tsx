@@ -18,9 +18,11 @@ import SettingsScreen from './SettingsScreen';
 import { ToastPortal } from '../components/ui/Toast';
 import { MarketEventBanner } from '../components/MarketEventBanner';
 import { EmpireCity } from '../components/city';
+import { ExecutiveBoardCard } from '../components/executives/ExecutiveBoardCard';
 import { NemesisCard } from '../components/NemesisCard';
 import { SeasonCard } from '../components/SeasonCard';
 import { AnalystCard } from '../components/AnalystCard';
+import { TodaysBriefingCard } from '../components/TodaysBriefingCard';
 import { TurboBoostCard } from '../components/TurboBoostCard';
 import { GoldCoinsModal } from '../components/GoldCoinsModal';
 import { NotificationsPanel, useNotifBadge } from '../components/NotificationsPanel';
@@ -426,6 +428,10 @@ export default function DashboardScreen() {
         {/* ══ HERO — CASH ON HAND ═══════════════════════════════════════════ */}
         <HeroPanel />
 
+        <View style={{ paddingHorizontal: 16 }}>
+          <TodaysBriefingCard />
+        </View>
+
         {/* ══ THE ANALYST ═══════════════════════════════════════════════════
             Directly under the cash hero: the money, then the single best thing
             to do with it. Every other surface on this screen reports state;
@@ -452,6 +458,9 @@ export default function DashboardScreen() {
             Directly under the city on purpose: what you built, then the man
             taking a cut of it. Renders nothing until Vale introduces himself. */}
         <NemesisCard />
+
+            <View style={{ marginTop: 12 }} />
+            <ExecutiveBoardCard />
 
         {/* ══ WEEKLY SEASON ══════════════════════════════════════════════════ */}
         <SeasonCard />

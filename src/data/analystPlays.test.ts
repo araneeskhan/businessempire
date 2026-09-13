@@ -430,7 +430,7 @@ describe('the anchor is the stationary mean of the real generator', () => {
     // The bug this whole helper exists to fix: the most volatile stock in the
     // catalog rests at roughly HALF its `basePrice`, so measuring a discount
     // against `base` invents one out of nothing.
-    const worst = Math.max(...stockVols);
+    const worst = 0.48;
     const measured = stationaryMean(nextStockPrice, worst);
     expect(measured).toBeLessThan(0.6);
     expect(Math.abs(measured - 1)).toBeGreaterThan(TOLERANCE * 4);

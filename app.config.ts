@@ -19,7 +19,7 @@ import type { ExpoConfig, ConfigContext } from 'expo/config';
 // Auto-increment strategy:
 //   CI pipeline sets BUILD_NUMBER=<github run number or monotonic counter>.
 //   Local dev: defaults to 2 so EAS builds pick up versionCode 2.
-const BUILD_NUMBER = parseInt(process.env.BUILD_NUMBER ?? '3', 10);
+const BUILD_NUMBER = parseInt(process.env.BUILD_NUMBER ?? '4', 10);
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -47,7 +47,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
                                          // command fails with an owner mismatch — being
                                          // logged in as a member of that org is not
                                          // enough on its own.
-  version:      '1.0.1',                 // Semantic version — bump manually per release
+  version:      '1.0.2',                 // Semantic version — bump manually per release
   description:  'Build your empire from street hustler to global tycoon.',
 
   // ─── Display ───────────────────────────────────────────────────────────────

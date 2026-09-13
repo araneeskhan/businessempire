@@ -148,13 +148,13 @@ describe('analystCandidates', () => {
     expect(byId(cs, 'manager:hotel')!.gain).toBeGreaterThan(0);
   });
 
-  /** A manager doubles that line's income — the measurement must reflect it. */
+  /** A manager adds 50% to that line's income — the measurement must reflect it. */
   it('a manager is worth about the property line itself', () => {
     const st = makeState({ ownedProperties: owned('hotel') as never });
     const base = (st as unknown as { incomePerSecond: () => { toNumber(): number } })
       .incomePerSecond().toNumber();
     const gain = byId(analystCandidates(st), 'manager:hotel')!.gain;
-    expect(gain).toBeCloseTo(base, 5);
+    expect(gain).toBeCloseTo(base * 0.5, 5);
   });
 
   /**

@@ -139,6 +139,15 @@ function Btn3DBase({
       onPressOut={onPressOut}
       // Defer the depress so dragging over a card in a list never triggers it.
       unstable_pressDelay={PRESS_DELAY_MS}
+      android_ripple={
+        disabled
+          ? undefined
+          : {
+              color: m.tone === 'light' ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.16)',
+              borderless: false,
+              foreground: true,
+            }
+      }
       disabled={disabled}
       accessibilityRole={nestsInteractive ? undefined : 'button'}
       accessibilityState={{ disabled }}

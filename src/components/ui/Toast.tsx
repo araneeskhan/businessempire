@@ -154,8 +154,28 @@ let _portalSeq = 0;
  * Safe to mount unconditionally: it renders nothing unless it is the top
  * claimant AND there is something to show.
  */
+import { useGameStore } from '../../store/gameStore';
+
 export function ToastPortal() {
   const { toasts, dismiss, claim, release, top } = useContext(ToastRenderContext);
+  const { show } = useContext(ToastContext);
+  
+  const chronicleLength = useGameStore(s => s.chronicle?.length || 0);
+  const latestEvent = useGameStore(s => s.chronicle?.[0]);
+  const lastLenRef = useRef(chronicleLength);
+
+  useEffect(() => {
+    if (chronicleLength > lastLenRef.current && latestEvent) {
+      haptics.success();
+      show({
+        variant: 'info',
+        title: 'Chronicle Updated',
+        subtitle: latestEvent.message,
+      });
+    }
+    lastLenRef.current = chronicleLength;
+  }, [chronicleLength, latestEvent, show]);
+
   const idRef = useRef<number>(0);
   if (idRef.current === 0) idRef.current = ++_portalSeq;
 

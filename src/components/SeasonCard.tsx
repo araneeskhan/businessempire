@@ -36,12 +36,13 @@
  * **The header band wears the tier you hold.** Ranking up used to change a
  * caption; it now repaints the card.
  */
-import React, { memo, useCallback, useState } from 'react';
+import React, { memo, useCallback, useMemo, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 
 import { useGameStore } from '../store/gameStore';
 import {
   SEASON_TIERS, timeLeftMs, tierFor, nextTier, tierProgress,
+  mutatorForSeason, simulateDivision,
   type SeasonTier, type SeasonTierId,
 } from '../data/season';
 import { useScreenNow } from '../context/ClockContext';
@@ -165,6 +166,7 @@ function SeasonCardImpl() {
   const claimTier = useGameStore(st => st.claimSeasonTier);
   const claimableOf = useGameStore(st => st.seasonClaimable);
 
+  const [showDivision, setShowDivision] = useState(false);
   const [, forceTick] = useState(0);
 
   // Derived in the render body, not in a selector — see the header note.
@@ -177,6 +179,10 @@ function SeasonCardImpl() {
   const reached = RUNGS.filter(t => score >= t.min).length;
   // Whole rungs cleared plus the partial climb toward the next one.
   const railFill = Math.min(1, (reached + pct) / RUNGS.length);
+
+  const mutator = useMemo(() => mutatorForSeason(seasonId), [seasonId]);
+  const division = useMemo(() => simulateDivision(seasonId, score, Date.now()), [seasonId, score]);
+  const playerRank = division.find(d => d.isPlayer)?.rank ?? 1;
 
   const onClaim = useCallback(() => {
     const next = claimableOf()[0];
@@ -202,8 +208,24 @@ function SeasonCardImpl() {
         </View>
       }
     >
+      {/* ── Active Weekly Mutator ── */}
+      <Well material={mutator.material} style={s.mutatorWell} contentStyle={s.mutatorContent}>
+        <View style={s.mutatorIconWrap}>
+          <Icon3D name={mutator.glyph} size={20} material={mutator.material} />
+        </View>
+        <View style={s.mutatorDetails}>
+          <View style={s.mutatorHeaderRow}>
+            <BodyBold size={12}>{mutator.emoji} {mutator.name}</BodyBold>
+            <View style={s.mutatorBadge}>
+              <Label size={7} ink="primary">{mutator.modifierBadge}</Label>
+            </View>
+          </View>
+          <Caption size={10} numberOfLines={1}>{mutator.description}</Caption>
+        </View>
+      </Well>
+
       {/* ── Who you are this week ── */}
-      <View style={s.head}>
+      <View style={[s.head, s.mt10]}>
         <Surface3D
           material={accent}
           radius={28}
@@ -233,18 +255,18 @@ function SeasonCardImpl() {
       <Well style={s.mt10} contentStyle={s.stats}>
         <View style={s.cell}>
           <View style={s.statIconRow}>
-            <Icons.trophy size={12} color="#FBBF24" />
-            <Value size={14} ink={bestRank ? 'good' : 'muted'}>{bestRank ? `#${bestRank}` : '—'}</Value>
+            <Icons.users size={12} color="#38BDF8" />
+            <Value size={14} ink={playerRank <= 3 ? 'good' : 'primary'}>#{playerRank}</Value>
           </View>
-          <Label size={8} align="center">Best rank</Label>
+          <Label size={8} align="center">Syndicate rank</Label>
         </View>
         <CellDivider />
         <View style={s.cell}>
           <View style={s.statIconRow}>
-            <Icons.award size={12} color="#38BDF8" />
-            <Value size={14} ink="primary">{titleCount}</Value>
+            <Icons.trophy size={12} color="#FBBF24" />
+            <Value size={14} ink={bestRank ? 'good' : 'muted'}>{bestRank ? `#${bestRank}` : '—'}</Value>
           </View>
-          <Label size={8} align="center">Titles owned</Label>
+          <Label size={8} align="center">Best rank</Label>
         </View>
         <CellDivider />
         <View style={s.cell}>
@@ -298,7 +320,7 @@ function SeasonCardImpl() {
 
       {/* Cosmetic only — never cash, never a multiplier. See data/season.ts. */}
       <Btn3D
-        label={claimable.length ? `Claim ${claimable.length} title${claimable.length > 1 ? 's' : ''}` : 'Nothing to claim'}
+        label={claimable.length ? `Claim ${claimable.length} reward${claimable.length > 1 ? 's' : ''}` : 'Nothing to claim'}
         sublabel={claimable.length ? RUNGS.filter(t => claimable.includes(t.id)).map(t => t.title).join(' · ') : undefined}
         material={claimable.length ? 'green' : 'dim'}
         icon={claimable.length ? <Icons.sparkles size={16} color="#FFFFFF" /> : undefined}
@@ -309,8 +331,99 @@ function SeasonCardImpl() {
         style={s.mt10}
         onPress={onClaim}
       />
-      <Caption size={10} align="center" style={s.mt6}>
-        Titles only — a season never grants money or a multiplier
+
+      {/* ── Syndicate Division Toggle ── */}
+      <Btn3D
+        label={showDivision ? 'Hide Syndicate Division' : `Syndicate Division (Rank #${playerRank} of 20)`}
+        sublabel={playerRank <= 3 ? 'Promotion Zone 🔥' : playerRank >= 18 ? 'Relegation Zone ⚠️' : 'Mid-Table Standing'}
+        material={playerRank <= 3 ? 'gold' : 'slate'}
+        size="sm"
+        style={s.mt10}
+        icon={<Icons.users size={13} color={playerRank <= 3 ? '#F59E0B' : '#94A3B8'} />}
+        onPress={() => {
+          haptics.tap();
+          setShowDivision(v => !v);
+        }}
+      />
+
+      {showDivision && (
+        <Well style={s.mt10} contentStyle={s.divisionContent}>
+          <View style={s.divisionHeader}>
+            <BodyBold size={12}>Syndicate Group Alpha</BodyBold>
+            <Caption size={9}>20 Tycoons Division Ladder</Caption>
+          </View>
+          <View style={s.divisionList}>
+            {division.slice(0, 6).map(entry => {
+              const isP = entry.isPlayer;
+              const isPromote = entry.rank <= 3;
+              return (
+                <View
+                  key={entry.id}
+                  style={[s.divisionRow, isP && s.divisionRowPlayer]}
+                >
+                  <View style={[
+                    s.rankPill,
+                    entry.rank === 1 ? s.rankGold : entry.rank === 2 ? s.rankSilver : entry.rank === 3 ? s.rankBronze : s.rankNormal,
+                  ]}>
+                    <Label size={8} ink={entry.rank <= 3 ? 'primary' : 'muted'}>#{entry.rank}</Label>
+                  </View>
+                  <Slot3D
+                    size={26}
+                    material={entry.material}
+                    icon={<Icon3D name={entry.avatarGlyph} size={14} material={glyphOn(entry.material)} />}
+                  />
+                  <View style={s.divisionNameCol}>
+                    <BodyBold size={11} numberOfLines={1} ink={isP ? 'good' : 'primary'}>
+                      {entry.name} {isP ? '(You)' : ''}
+                    </BodyBold>
+                    <Caption size={9} numberOfLines={1}>{entry.title}</Caption>
+                  </View>
+                  <View style={s.divisionScoreCol}>
+                    <ValueSm size={11} ink={isP ? 'money' : 'primary'}>{fmt(entry.score)}</ValueSm>
+                    {isPromote && <Label size={7} ink="warn">PROMOTION</Label>}
+                  </View>
+                </View>
+              );
+            })}
+            {playerRank > 6 && (
+              <>
+                <View style={s.divisionEllipsis}>
+                  <Caption size={10}>• • •</Caption>
+                </View>
+                {(() => {
+                  const pEntry = division.find(e => e.isPlayer);
+                  if (!pEntry) return null;
+                  return (
+                    <View style={[s.divisionRow, s.divisionRowPlayer]}>
+                      <View style={[s.rankPill, s.rankNormal]}>
+                        <Label size={8}>#{pEntry.rank}</Label>
+                      </View>
+                      <Slot3D
+                        size={26}
+                        material={pEntry.material}
+                        icon={<Icon3D name={pEntry.avatarGlyph} size={14} material={glyphOn(pEntry.material)} />}
+                      />
+                      <View style={s.divisionNameCol}>
+                        <BodyBold size={11} numberOfLines={1} ink="good">
+                          {pEntry.name} (You)
+                        </BodyBold>
+                        <Caption size={9} numberOfLines={1}>{pEntry.title}</Caption>
+                      </View>
+                      <View style={s.divisionScoreCol}>
+                        <ValueSm size={11} ink="money">{fmt(pEntry.score)}</ValueSm>
+                        {pEntry.rank >= 18 && <Label size={7} ink="bad">RELEGATION</Label>}
+                      </View>
+                    </View>
+                  );
+                })()}
+              </>
+            )}
+          </View>
+        </Well>
+      )}
+
+      <Caption size={9} align="center" style={s.mt6}>
+        Titles & Luxury Vault trophies only (+Prestige Clout) — seasons never print money or compounding multipliers
       </Caption>
     </Panel>
   );
@@ -358,6 +471,52 @@ const s = StyleSheet.create({
   mt4: { marginTop: 4 },
   mt6: { marginTop: 6 },
   mt10: { marginTop: 10 },
+
+  // Mutator banner styles
+  mutatorWell: { marginTop: 4 },
+  mutatorContent: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 10 },
+  mutatorIconWrap: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  mutatorDetails: { flex: 1, minWidth: 0, gap: 2 },
+  mutatorHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  mutatorBadge: {
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+
+  // Division leaderboard styles
+  divisionContent: { paddingVertical: 8, paddingHorizontal: 8, gap: 8 },
+  divisionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
+  divisionList: { gap: 4 },
+  divisionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+    backgroundColor: 'rgba(0, 0, 0, 0.08)',
+  },
+  divisionRowPlayer: {
+    backgroundColor: 'rgba(16, 185, 129, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.35)',
+  },
+  rankPill: {
+    width: 26,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rankGold: { backgroundColor: '#F59E0B' },
+  rankSilver: { backgroundColor: '#94A3B8' },
+  rankBronze: { backgroundColor: '#B45309' },
+  rankNormal: { backgroundColor: 'rgba(255, 255, 255, 0.08)' },
+  divisionNameCol: { flex: 1, minWidth: 0, gap: 1 },
+  divisionScoreCol: { alignItems: 'flex-end', gap: 1 },
+  divisionEllipsis: { alignItems: 'center', paddingVertical: 2 },
 });
 
 

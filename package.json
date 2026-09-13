@@ -1,6 +1,6 @@
 {
   "name": "businessempire",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
@@ -20,6 +20,7 @@
     "@react-navigation/bottom-tabs": "^7.16.1",
     "@react-navigation/native": "^7.2.4",
     "@sentry/react-native": "~7.2.0",
+    "@shopify/flash-list": "2.0.2",
     "@shopify/react-native-skia": "2.2.12",
     "@supabase/supabase-js": "^2.106.1",
     "break_infinity.js": "^2.2.0",

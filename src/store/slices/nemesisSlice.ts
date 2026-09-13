@@ -222,25 +222,33 @@ export const createNemesisSlice: StateCreator<GameState, [], [], NemesisSlice> =
     const isFinal = ch.index >= FINAL_CHAPTER;
     const seq = s.nemesisSeq + 1;
 
-    set(st => ({
-      money: st.money.add(ch.reward.cash),
-      xp: st.xp + ch.reward.xp,
-      nemesisChapter: isFinal ? st.nemesisChapter : st.nemesisChapter + 1,
-      nemesisDefeated: isFinal,
-      // A cleared chapter resets the pressure — the arc should feel like
-      // relief, then a fresh squeeze, not one unbroken grind.
-      nemesisGrudge: 0,
-      nemesisBattleWon: false,
-      nemesisLastGatePct: 0,
-      nemesisLastGateMetLogged: false,
-      nemesisLastRaidAt: now,
-      nemesisSeq: seq,
-      nemesisStolen: st.nemesisStolen,
-      nemesisInbox: pushMessage(
-        st.nemesisInbox,
-        makeMessage(isFinal ? 'victory' : 'chapter', now, ch.index, ch.cleared, seq),
-      ),
-    } as Partial<GameState>));
+    set(st => {
+      st.logChronicleEvent({
+        message: isFinal ? `Defeated Cassian Vale for good.` : `Weathered Vale's Chapter ${ch.index} raid.`,
+        glyph: 'shield',
+        material: 'purple',
+        tab: 'Dashboard',
+      });
+      return {
+        money: st.money.add(ch.reward.cash),
+        xp: st.xp + ch.reward.xp,
+        nemesisChapter: isFinal ? st.nemesisChapter : st.nemesisChapter + 1,
+        nemesisDefeated: isFinal,
+        // A cleared chapter resets the pressure — the arc should feel like
+        // relief, then a fresh squeeze, not one unbroken grind.
+        nemesisGrudge: 0,
+        nemesisBattleWon: false,
+        nemesisLastGatePct: 0,
+        nemesisLastGateMetLogged: false,
+        nemesisLastRaidAt: now,
+        nemesisSeq: seq,
+        nemesisStolen: st.nemesisStolen,
+        nemesisInbox: pushMessage(
+          st.nemesisInbox,
+          makeMessage(isFinal ? 'victory' : 'chapter', now, ch.index, ch.cleared, seq),
+        ),
+      } as Partial<GameState>;
+    });
 
     get()._logTx('nemesis_chapter', ch.reward.note, ch.reward.cash);
     track('nemesis_chapter_cleared', { chapter: ch.index, final: isFinal });

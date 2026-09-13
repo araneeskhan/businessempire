@@ -468,16 +468,17 @@ interface BustCardProps {
   onLawyer: () => void;
 }
 
-function BustCard({
+const BustCard = memo(function BustCard({
   bustUntil, bustedCrimeDef, bailCost, lawyerCost, hasJudge, wantedLevel, onBail, onLawyer,
 }: BustCardProps) {
-  const money = useGameStore(s => s.money.toNumber());
+  const canBail = useGameStore(s => (typeof s.money === 'number' ? s.money : s.money.toNumber()) >= bailCost);
+  const canLawyer = useGameStore(s => (typeof s.money === 'number' ? s.money : s.money.toNumber()) >= lawyerCost);
   const now = useScreenNow();
   const remaining = Math.max(0, bustUntil - now);
+  if (remaining <= 0) return null;
+
   const remMins = Math.floor(remaining / 60_000);
   const remSecs = Math.floor((remaining % 60_000) / 1000);
-  const canBail = money >= bailCost;
-  const canLawyer = money >= lawyerCost;
   const tier = bustedCrimeDef?.tier ?? 'petty';
 
   const SEVERITY_LABEL = {
@@ -526,24 +527,25 @@ function BustCard({
       <Caption size={11} align="center" style={s.mt8}>Or wait it out — timer expires automatically</Caption>
     </Panel>
   );
-}
+});
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // OVERVIEW
 // ═══════════════════════════════════════════════════════════════════════════════
-function GoDarkButton({ heat }: { heat: number }) {
-  const moneyD = useGameStore(s => s.money);
-  const money = typeof moneyD === 'number' ? moneyD : (moneyD as any).toNumber?.() ?? 0;
+const GoDarkButton = memo(function GoDarkButton({ heat }: { heat: number }) {
+  const goDarkCost = Math.max(500_000, Math.floor(heat * 80_000));
+  const canAfford = useGameStore(s => {
+    const m = typeof s.money === 'number' ? s.money : (s.money as any).toNumber?.() ?? 0;
+    return m >= goDarkCost;
+  });
   const goDark = useGameStore(s => s.goDark);
   const toast = useToast();
-  const goDarkCost = Math.max(500_000, Math.floor(heat * 80_000));
-  const canAfford = money >= goDarkCost;
 
   return (
     <Btn3D
       icon={<Icon3D name="mask" size={18} material={canAfford ? 'red' : 'slate'} flat />}
-      label={canAfford ? 'Go Dark' : `Need ${fmt(goDarkCost - money)} more`}
-      sublabel={canAfford ? fmt(goDarkCost) : undefined}
+      label="Go Dark"
+      sublabel={fmt(goDarkCost)}
       material="red" size="md" fullWidth muted={!canAfford} haptic="success"
       style={s.mt10}
       onPress={() => {
@@ -556,9 +558,111 @@ function GoDarkButton({ heat }: { heat: number }) {
       }}
     />
   );
-}
+});
 
-function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
+const WitnessBanner = memo(function WitnessBanner({ crimeStats }: { crimeStats: { charisma: number; strength: number } }) {
+  const witnessWindow = useGameStore(s => s.witnessWindow);
+  const witnessCount = useGameStore(s => s.witnessCount);
+  const witnessPayout = useGameStore(s => s.witnessPayout);
+  const lastFreeWitnessPay = useGameStore(s => s.lastFreeWitnessPay);
+  const dealWithWitness = useGameStore(s => s.dealWithWitness);
+  const now = useScreenNow(1000);
+  const toast = useToast();
+
+  if (witnessWindow <= now || witnessCount <= 0) return null;
+
+  const silverTongueMult = crimeStats.charisma >= 5 ? 0.8 : 1;
+  const freeWitnessPayReady = crimeStats.charisma >= 10 && (now - lastFreeWitnessPay >= 24 * 3_600_000);
+  const payPerWitness = Math.max(100_000, Math.floor(witnessPayout * 0.5 * silverTongueMult));
+  const intimidatePerWitness = Math.max(25_000, Math.floor(witnessPayout * 0.15 * silverTongueMult));
+  const witnessPayCost = freeWitnessPayReady ? 0 : witnessCount * payPerWitness;
+  const witnessIntimidateCost = witnessCount * intimidatePerWitness;
+
+  return (
+    <Panel padding={12} headerTone="gold" title={`${witnessCount} Witness${witnessCount > 1 ? 'es' : ''} Spotted`}
+      titleIcon={<Icon3D name="eye" size={19} material="gold" flat />}>
+      <Caption size={12}>
+        Pay off (guaranteed) · Intimidate (risky, needs STR 8) · Ignore (no cost beyond a small wanted bump)
+      </Caption>
+      <Caption size={11} ink="warn" style={s.mt4}>
+        Window closes in {Math.ceil(Math.max(0, witnessWindow - now) / 60000)}m
+      </Caption>
+      <View style={s.actionRow}>
+        <Btn3D label="Pay" sublabel={freeWitnessPayReady ? 'FREE' : fmt(witnessPayCost)} material="blue" size="sm" style={s.flex1}
+          onPress={() => {
+            const money = useGameStore.getState().money.toNumber();
+            if (!freeWitnessPayReady && money < witnessPayCost) {
+              toast.show({ variant: 'error', title: 'Cannot pay', subtitle: `Need ${fmt(witnessPayCost)}` });
+              return;
+            }
+            dealWithWitness('pay');
+            toast.show(freeWitnessPayReady
+              ? { variant: 'success', title: 'Witnesses paid off — free', subtitle: 'Master Manipulator perk used' }
+              : { variant: 'success', title: 'Witnesses paid off', subtitle: 'They saw nothing — cost you' });
+          }}
+        />
+        <Btn3D label="Intimidate" sublabel={fmt(witnessIntimidateCost)} material="orange" size="sm" style={s.flex1}
+          onPress={() => {
+            const money = useGameStore.getState().money.toNumber();
+            if (money < witnessIntimidateCost) {
+              toast.show({ variant: 'error', title: 'Not enough money', subtitle: `Need ${fmt(witnessIntimidateCost)} to pull this off` });
+              return;
+            }
+            const strongEnough = crimeStats.strength >= 8;
+            dealWithWitness('intimidate');
+            toast.show(
+              strongEnough
+                ? { variant: 'success', title: 'Intimidation worked', subtitle: `Paid ${fmt(witnessIntimidateCost)} — they're silent` }
+                : { variant: 'error', title: 'Intimidation failed', subtitle: `Lost ${fmt(witnessIntimidateCost)} — they ran and talked` }
+            );
+          }}
+        />
+        <Btn3D label="Ignore" material="slate" size="sm"
+          onPress={() => {
+            dealWithWitness('ignore');
+            toast.show({ variant: 'warning', title: 'Witnesses talked', subtitle: 'Wanted level and reputation hit — costs you later, not now' });
+          }}
+        />
+      </View>
+    </Panel>
+  );
+});
+
+const TrainingInProgressPanel = memo(function TrainingInProgressPanel({ activeTraining }: { activeTraining: any }) {
+  const now = useScreenNow(1000);
+  const checkCrimeTraining = useGameStore(s => s.checkCrimeTraining);
+  const course = TRAINING_CATALOG.find(c => c.id === activeTraining.courseId);
+  const rem = activeTraining.completesAt - now;
+  const total = course ? course.durationMin * 60_000 : 1;
+  const isReady = rem <= 0;
+
+  return (
+    <>
+      <T3D variant="heading" size={15} style={s.sectionHead}>Training In Progress</T3D>
+      <Panel padding={12} headerTone={isReady ? 'green' : CRIME_MATERIAL}>
+        <View style={s.row}>
+          <Slot3D size={44} material={isReady ? 'green' : CRIME_MATERIAL}
+            icon={<Icon3D name={course ? STAT_GLYPH[course.stat] : 'dumbbell'} size={21}
+              material={isReady ? 'green' : CRIME_MATERIAL} />} />
+          <View style={s.shrink}>
+            <ValueSm size={14}>{course?.name}</ValueSm>
+            <Caption size={12} ink={isReady ? 'good' : 'muted'}>
+              {rem > 0 ? `${fmtCountdown(rem)} remaining` : 'Complete'}
+            </Caption>
+          </View>
+        </View>
+        <Bar3D value={Math.min(1, 1 - Math.max(0, rem) / total)} material={isReady ? 'green' : CRIME_MATERIAL} height={12} style={s.mt8} />
+        {isReady && (
+          <Btn3D label="Collect Training Bonus" material="green" size="md" fullWidth haptic="success" style={s.mt10}
+            onPress={() => checkCrimeTraining()}
+          />
+        )}
+      </Panel>
+    </>
+  );
+});
+
+const OverviewTab = memo(function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
   const crimeStats         = useGameStore(s => s.crimeStats);
   const crimeEnergy        = useGameStore(s => s.crimeEnergy);
   const crimeMaxEnergy     = useGameStore(s => s.crimeMaxEnergy);
@@ -568,42 +672,21 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
   const bustUntil          = useGameStore(s => s.bustUntil);
   const lastBustedCrimeId  = useGameStore(s => s.lastBustedCrimeId);
   const activeTraining     = useGameStore(s => s.activeTraining);
-  const witnessWindow      = useGameStore(s => s.witnessWindow);
-  const witnessCount       = useGameStore(s => s.witnessCount);
-  const witnessPayout      = useGameStore(s => s.witnessPayout);
-  const lastFreeWitnessPay = useGameStore(s => s.lastFreeWitnessPay);
   const bribedOfficials    = useGameStore(s => s.bribedOfficials);
   const crimeTimeline      = useGameStore(s => s.crimeTimeline);
-  const dealWithWitness    = useGameStore(s => s.dealWithWitness);
   const launderMoney       = useGameStore(s => s.launderMoney);
   const hiredCrew          = useGameStore(s => s.hiredCrew);
   const assignedCrew       = useGameStore(s => s.assignedCrew);
-  const crewLastRun        = useGameStore(s => s.crewLastRun);
   const heat               = useGameStore(s => s.heat);
-  const goDark              = useGameStore(s => s.goDark);
   const postBail            = useGameStore(s => s.postBail);
   const lawyerUp            = useGameStore(s => s.lawyerUp);
-  const checkCrimeTraining  = useGameStore(s => s.checkCrimeTraining);
-  const now = useScreenNow();
   const toast = useToast();
-  const isBusted = bustUntil > now;
   const heatInk: InkRole = heat > 70 ? 'bad' : heat > 40 ? 'warn' : 'good';
-  const goDarkCost = Math.max(500_000, Math.floor(heat * 80_000));
 
   const hasJudge = bribedOfficials.includes('judge');
   const bailCost = calcBailCost(lastBustedCrimeId, wantedLevel, hasJudge);
   const lawyerCost = calcLawyerCost(lastBustedCrimeId, wantedLevel, hasJudge);
   const bustedCrimeDef = CRIME_CATALOG.find(c => c.id === lastBustedCrimeId) ?? null;
-
-  // Locked to the crime that actually spotted these witnesses — not
-  // crimeTimeline[0], which can shift to an unrelated later crime while this
-  // window is still open.
-  const silverTongueMult = crimeStats.charisma >= 5 ? 0.8 : 1;
-  const freeWitnessPayReady = crimeStats.charisma >= 10 && (now - lastFreeWitnessPay >= 24 * 3_600_000);
-  const payPerWitness = Math.max(100_000, Math.floor(witnessPayout * 0.5 * silverTongueMult));
-  const intimidatePerWitness = Math.max(25_000, Math.floor(witnessPayout * 0.15 * silverTongueMult));
-  const witnessPayCost = freeWitnessPayReady ? 0 : witnessCount * payPerWitness;
-  const witnessIntimidateCost = witnessCount * intimidatePerWitness;
 
   const deployedCrew = hiredCrew
     .filter(id => (assignedCrew ?? {})[id])
@@ -616,7 +699,7 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-      {isBusted && (
+      {bustUntil > 0 && (
         <BustCard
           bustUntil={bustUntil}
           bustedCrimeDef={bustedCrimeDef}
@@ -637,54 +720,7 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
         />
       )}
 
-      {witnessWindow > now && witnessCount > 0 && (
-        <Panel padding={12} headerTone="gold" title={`${witnessCount} Witness${witnessCount > 1 ? 'es' : ''} Spotted`}
-          titleIcon={<Icon3D name="eye" size={19} material="gold" flat />}>
-          <Caption size={12}>
-            Pay off (guaranteed) · Intimidate (risky, needs STR 8) · Ignore (no cost beyond a small wanted bump)
-          </Caption>
-          <Caption size={11} ink="warn" style={s.mt4}>
-            Window closes in {Math.ceil(Math.max(0, witnessWindow - now) / 60000)}m
-          </Caption>
-          <View style={s.actionRow}>
-            <Btn3D label="Pay" sublabel={freeWitnessPayReady ? 'FREE' : fmt(witnessPayCost)} material="blue" size="sm" style={s.flex1}
-              onPress={() => {
-                const money = useGameStore.getState().money.toNumber();
-                if (!freeWitnessPayReady && money < witnessPayCost) {
-                  toast.show({ variant: 'error', title: 'Cannot pay', subtitle: `Need ${fmt(witnessPayCost)}` });
-                  return;
-                }
-                dealWithWitness('pay');
-                toast.show(freeWitnessPayReady
-                  ? { variant: 'success', title: 'Witnesses paid off — free', subtitle: 'Master Manipulator perk used' }
-                  : { variant: 'success', title: 'Witnesses paid off', subtitle: 'They saw nothing — cost you' });
-              }}
-            />
-            <Btn3D label="Intimidate" sublabel={fmt(witnessIntimidateCost)} material="orange" size="sm" style={s.flex1}
-              onPress={() => {
-                const money = useGameStore.getState().money.toNumber();
-                if (money < witnessIntimidateCost) {
-                  toast.show({ variant: 'error', title: 'Not enough money', subtitle: `Need ${fmt(witnessIntimidateCost)} to pull this off` });
-                  return;
-                }
-                const strongEnough = crimeStats.strength >= 8;
-                dealWithWitness('intimidate');
-                toast.show(
-                  strongEnough
-                    ? { variant: 'success', title: 'Intimidation worked', subtitle: `Paid ${fmt(witnessIntimidateCost)} — they're silent` }
-                    : { variant: 'error', title: 'Intimidation failed', subtitle: `Lost ${fmt(witnessIntimidateCost)} — they ran and talked` }
-                );
-              }}
-            />
-            <Btn3D label="Ignore" material="slate" size="sm"
-              onPress={() => {
-                dealWithWitness('ignore');
-                toast.show({ variant: 'warning', title: 'Witnesses talked', subtitle: 'Wanted level and reputation hit — costs you later, not now' });
-              }}
-            />
-          </View>
-        </Panel>
-      )}
+      <WitnessBanner crimeStats={crimeStats} />
 
       {/* KPI row */}
       <View style={s.tileRow}>
@@ -853,36 +889,7 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
         </>
       )}
 
-      {activeTraining && (() => {
-        const course = TRAINING_CATALOG.find(c => c.id === activeTraining.courseId);
-        const rem = activeTraining.completesAt - now;
-        const total = course ? course.durationMin * 60_000 : 1;
-        const isReady = rem <= 0;
-        return (
-          <>
-            <T3D variant="heading" size={15} style={s.sectionHead}>Training In Progress</T3D>
-            <Panel padding={12} headerTone={isReady ? 'green' : CRIME_MATERIAL}>
-              <View style={s.row}>
-                <Slot3D size={44} material={isReady ? 'green' : CRIME_MATERIAL}
-                  icon={<Icon3D name={course ? STAT_GLYPH[course.stat] : 'dumbbell'} size={21}
-                    material={isReady ? 'green' : CRIME_MATERIAL} />} />
-                <View style={s.shrink}>
-                  <ValueSm size={14}>{course?.name}</ValueSm>
-                  <Caption size={12} ink={isReady ? 'good' : 'muted'}>
-                    {rem > 0 ? `${fmtCountdown(rem)} remaining` : 'Complete'}
-                  </Caption>
-                </View>
-              </View>
-              <Bar3D value={Math.min(1, 1 - Math.max(0, rem) / total)} material={isReady ? 'green' : CRIME_MATERIAL} height={12} style={s.mt8} />
-              {isReady && (
-                <Btn3D label="Collect Training Bonus" material="green" size="md" fullWidth haptic="success" style={s.mt10}
-                  onPress={() => checkCrimeTraining()}
-                />
-              )}
-            </Panel>
-          </>
-        );
-      })()}
+      {activeTraining && <TrainingInProgressPanel activeTraining={activeTraining} />}
 
       {bribedOfficials.length > 0 && (
         <>
@@ -936,7 +943,7 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
                       <ValueSm size={13} numberOfLines={1}>{def?.name ?? entry.crimeId}</ValueSm>
                       <View style={s.titleRow}>
                         {!!def && <Chip label={TIER_LABEL[def.tier]} material={material} />}
-                        <Caption size={10}>{fmtCountdown(now - entry.t)} ago</Caption>
+                        <Caption size={10}>{fmtCountdown(Date.now() - entry.t)} ago</Caption>
                       </View>
                     </View>
                     <ValueSm size={13} ink={entry.success ? 'good' : 'bad'}>
@@ -954,25 +961,9 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
         <>
           <T3D variant="heading" size={15} style={s.sectionHead}>Auto-Running</T3D>
           <Panel flush>
-            {deployedCrew.map(({ id, member, crimeDef }, i) => {
-              const intervalMs = TIER_INTERVAL_MS[crimeDef.tier] ?? 5 * 60_000;
-              const lastRun = (crewLastRun ?? {})[id] || now;
-              const remaining = lastRun + intervalMs - now;
-              const pct = Math.max(0, Math.min(1, 1 - remaining / intervalMs));
-              return (
-                <Panel.Row key={id} first={i === 0}>
-                  <View style={s.row}>
-                    <Slot3D size={36} material={ROLE_MATERIAL[member.role]}
-                      icon={<Icon3D name={ROLE_GLYPH[member.role]} size={17} material={ROLE_MATERIAL[member.role]} />} />
-                    <View style={s.shrink}>
-                      <ValueSm size={13}>{member.name} — {crimeDef.name}</ValueSm>
-                      <Bar3D value={pct} material={CRIME_MATERIAL} height={8} style={s.mt4}
-                        label={remaining <= 0 ? 'Running now' : fmtCountdown(remaining)} />
-                    </View>
-                  </View>
-                </Panel.Row>
-              );
-            })}
+            {deployedCrew.map(({ id, member, crimeDef }, i) => (
+              <DeployedCrewRow key={id} id={id} member={member} crimeDef={crimeDef} first={i === 0} />
+            ))}
           </Panel>
         </>
       )}
@@ -981,12 +972,45 @@ function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
+
+const DeployedCrewRow = memo(function DeployedCrewRow({
+  id,
+  member,
+  crimeDef,
+  first,
+}: {
+  id: string;
+  member: (typeof CREW_CATALOG)[number];
+  crimeDef: (typeof CRIME_CATALOG)[number];
+  first: boolean;
+}) {
+  const crewLastRun = useGameStore(s => s.crewLastRun);
+  const now = useScreenNow(1000);
+  const intervalMs = TIER_INTERVAL_MS[crimeDef.tier] ?? 5 * 60_000;
+  const lastRun = (crewLastRun ?? {})[id] || now;
+  const remaining = lastRun + intervalMs - now;
+  const pct = Math.max(0, Math.min(1, 1 - remaining / intervalMs));
+
+  return (
+    <Panel.Row first={first}>
+      <View style={s.row}>
+        <Slot3D size={36} material={ROLE_MATERIAL[member.role]}
+          icon={<Icon3D name={ROLE_GLYPH[member.role]} size={17} material={ROLE_MATERIAL[member.role]} />} />
+        <View style={s.shrink}>
+          <ValueSm size={13}>{member.name} — {crimeDef.name}</ValueSm>
+          <Bar3D value={pct} material={CRIME_MATERIAL} height={8} style={s.mt4}
+            label={remaining <= 0 ? 'Running now' : fmtCountdown(remaining)} />
+        </View>
+      </View>
+    </Panel.Row>
+  );
+});
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CRIMES
 // ═══════════════════════════════════════════════════════════════════════════════
-function CrimesTab() {
+const CrimesTab = memo(function CrimesTab() {
   const crimeEnergy      = useGameStore(s => s.crimeEnergy);
   const crimeMaxEnergy   = useGameStore(s => s.crimeMaxEnergy);
   const bustUntil        = useGameStore(s => s.bustUntil);
@@ -995,21 +1019,21 @@ function CrimesTab() {
   const wantedLevel      = useGameStore(s => s.wantedLevel);
   const attemptCrime     = useGameStore(s => s.attemptCrime);
   const hiredCrew        = useGameStore(s => s.hiredCrew);
-  const now = useScreenNow();
   const xp = useGameStore(s => s.xp);
   const playerLevel = getPlayerLevel(xp);
   const [tierFilter, setTierFilter] = useState<TierFilter>('all');
   const [crimeResult, setCrimeResult] = useState<CrimeResult | null>(null);
   const toast = useToast();
   const boosted = useBoostedStats();
-  const isBusted = bustUntil > now;
+  const isBusted = bustUntil > Date.now();
   const isDark = useSkinThemeName() === 'dark';
 
   const filtered = CRIME_CATALOG.filter(c => tierFilter === 'all' || c.tier === tierFilter);
 
   function attempt(crimeId: string) {
-    if (isBusted) {
-      toast.show({ variant: 'error', title: "You're in custody", subtitle: `Release in ${fmtCountdown(bustUntil - now)}` });
+    const curNow = Date.now();
+    if (bustUntil > curNow) {
+      toast.show({ variant: 'error', title: "You're in custody", subtitle: `Release in ${fmtCountdown(bustUntil - curNow)}` });
       return;
     }
     // Your whole crew backs you up on every job you personally run — you're
@@ -1251,7 +1275,7 @@ function CrimesTab() {
       </ScrollView>
     </View>
   );
-}
+});
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TRAINING
@@ -1357,7 +1381,7 @@ const ConsumableRow = memo(function ConsumableRow({ item, first }: any) {
   );
 });
 
-function TrainingTab() {
+const TrainingTab = memo(function TrainingTab() {
   const crimeStats         = useGameStore(s => s.crimeStats);
   const activeTraining     = useGameStore(s => s.activeTraining);
   const crimeEnergy        = useGameStore(s => s.crimeEnergy);
@@ -1406,7 +1430,7 @@ function TrainingTab() {
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SHOP
@@ -1454,12 +1478,12 @@ const GearCard = memo(function GearCard({ gear, isOwned, crimeStats }: any) {
     </Panel>
   );
 });
-function MoneyCell() {
+const MoneyCell = memo(function MoneyCell() {
   const money = useGameStore(s => s.money.toNumber());
   return <Cell value={fmt(money)} label="Cash" ink="money" />;
-}
+});
 
-function ShopTab() {
+const ShopTab = memo(function ShopTab() {
   const infamy              = useGameStore(s => s.infamy);
   const ownedStreetGear     = useGameStore(s => s.ownedStreetGear);
   const unlockedInfamyPerks = useGameStore(s => s.unlockedInfamyPerks);
@@ -1534,7 +1558,7 @@ function ShopTab() {
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CREW
@@ -1622,32 +1646,140 @@ function CrimePicker({ crewId, onSelect, onClose }: { crewId: string; onSelect: 
   );
 }
 
-function CrewTab() {
+const CrewCountdown = memo(function CrewCountdown({
+  crewId,
+  intervalMs,
+}: {
+  crewId: string;
+  intervalMs: number;
+}) {
+  const now = useScreenNow(1000);
+  const crewLastRun = useGameStore(s => s.crewLastRun);
+  const lastRun = (crewLastRun ?? {})[crewId] || now;
+  const remaining = lastRun + intervalMs - now;
+  return (
+    <Caption size={11} ink="primary">
+      {remaining <= 0 ? 'Running now' : fmtCountdown(remaining)}
+    </Caption>
+  );
+});
+
+interface HiredCrewCardProps {
+  member: typeof CREW_CATALOG[number];
+  crimeId: string | undefined;
+  onAssign: (crewId: string) => void;
+  onFire: (crewId: string, name: string) => void;
+}
+
+const HiredCrewCard = memo(function HiredCrewCard({
+  member,
+  crimeId,
+  onAssign,
+  onFire,
+}: HiredCrewCardProps) {
+  const roleMaterial = ROLE_MATERIAL[member.role];
+  const crimeDef = crimeId ? CRIME_CATALOG.find(c => c.id === crimeId) : null;
+  const isDeployed = !!crimeId;
+  const intervalMs = crimeDef ? (TIER_INTERVAL_MS[crimeDef.tier] ?? 5 * 60_000) : 5 * 60_000;
+
+  return (
+    <Panel padding={12} headerTone={isDeployed ? CRIME_MATERIAL : 'steel'} style={s.mt10}>
+      <View style={s.row}>
+        <Slot3D size={44} material={roleMaterial}
+          icon={<Icon3D name={ROLE_GLYPH[member.role]} size={21} material={roleMaterial} />} />
+        <View style={s.shrink}>
+          <View style={s.titleRow}>
+            <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{member.name}</Value>
+            <Chip label={member.role} material={roleMaterial} />
+          </View>
+          {isDeployed && crimeDef ? (
+            <View style={s.row}>
+              <Caption size={11} ink="primary">{crimeDef.name} · </Caption>
+              <CrewCountdown crewId={member.id} intervalMs={intervalMs} />
+            </View>
+          ) : (
+            <Caption size={11}>Idle — not assigned</Caption>
+          )}
+        </View>
+      </View>
+
+      <View style={s.tileRow}>
+        <StatCol label="SUCCESS" value={`+${(member.successBonus * 100).toFixed(0)}%`} ink="good" />
+        <StatCol label="PAYOUT" value={`×${member.payoutMult.toFixed(2)}`} ink="money" />
+        <StatCol label="SALARY/WK" value={fmt(member.weeklySalary)} ink="bad" />
+      </View>
+
+      <View style={s.actionRow}>
+        <Btn3D label={isDeployed ? 'Change Job' : 'Assign'} material={CRIME_MATERIAL} size="md" style={s.flex1}
+          onPress={() => onAssign(member.id)}
+        />
+        <Btn3D label="Fire" material="red" size="md"
+          onPress={() => onFire(member.id, member.name)}
+        />
+      </View>
+    </Panel>
+  );
+});
+
+const AvailableCrewCard = memo(function AvailableCrewCard({
+  member,
+}: {
+  member: typeof CREW_CATALOG[number];
+}) {
+  const hireCrew = useGameStore(s => s.hireCrew);
+  const canAfford = useGameStore(s => {
+    return typeof s.money === 'number' ? s.money >= member.hiringCost : (s.money as any).gte?.(member.hiringCost) ?? false;
+  });
+  const toast = useToast();
+  const roleMaterial = ROLE_MATERIAL[member.role];
+
+  return (
+    <Panel key={member.id} padding={12} style={s.mt10}>
+      <View style={s.row}>
+        <Slot3D size={44} material={roleMaterial}
+          icon={<Icon3D name={ROLE_GLYPH[member.role]} size={21} material={roleMaterial} />} />
+        <View style={s.shrink}>
+          <View style={s.titleRow}>
+            <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{member.name}</Value>
+            <Chip label={member.role} material={roleMaterial} />
+          </View>
+          <Caption size={11}>{member.description}</Caption>
+        </View>
+      </View>
+
+      <View style={s.tileRow}>
+        <StatCol label="SUCCESS" value={`+${(member.successBonus * 100).toFixed(0)}%`} ink="good" />
+        <StatCol label="PAYOUT" value={`×${member.payoutMult.toFixed(2)}`} ink="money" />
+        <StatCol label="SALARY/WK" value={fmt(member.weeklySalary)} ink="bad" />
+      </View>
+
+      <Btn3D
+        label={canAfford ? `Hire · ${fmt(member.hiringCost)}` : 'Insufficient cash'}
+        sublabel={fmt(member.hiringCost)}
+        material={roleMaterial} size="md" fullWidth muted={!canAfford} haptic="success" style={s.mt10}
+        onPress={() => {
+          const ok = hireCrew(member.id);
+          if (ok) toast.show({ variant: 'success', title: `${member.name} hired`, subtitle: `${fmt(member.weeklySalary)}/wk salary` });
+          else toast.show({ variant: 'error', title: 'Cannot hire', subtitle: 'Insufficient funds' });
+        }}
+      />
+    </Panel>
+  );
+});
+
+const CrewTab = memo(function CrewTab() {
   const hiredCrew        = useGameStore(s => s.hiredCrew);
-  const hireCrew         = useGameStore(s => s.hireCrew);
   const fireCrew         = useGameStore(s => s.fireCrew);
   const assignedCrew     = useGameStore(s => s.assignedCrew);
   const assignCrewToCrime = useGameStore(s => s.assignCrewToCrime);
   const unassignCrew     = useGameStore(s => s.unassignCrew);
-  const crewLastRun      = useGameStore(s => s.crewLastRun);
-  const money = useGameStore(s => s.money.toNumber());
   const toast = useToast();
   const [pickerCrewId, setPickerCrewId] = useState<string | null>(null);
-  const now = useScreenNow();
 
   const totalSalary = CREW_CATALOG.filter(c => hiredCrew.includes(c.id)).reduce((sum, c) => sum + c.weeklySalary, 0);
   const deployedCount = Object.keys(assignedCrew ?? {}).filter(id => hiredCrew.includes(id)).length;
   const hiredMembers = CREW_CATALOG.filter(c => hiredCrew.includes(c.id));
   const availableMembers = CREW_CATALOG.filter(c => !hiredCrew.includes(c.id));
-
-  function nextRunLabel(crewId: string, crimeId: string): string {
-    const def = CRIME_CATALOG.find(c => c.id === crimeId);
-    if (!def) return '';
-    const intervalMs = TIER_INTERVAL_MS[def.tier] ?? 5 * 60_000;
-    const lastRun = (crewLastRun ?? {})[crewId] || now;
-    const remaining = lastRun + intervalMs - now;
-    return remaining <= 0 ? 'Running now' : fmtCountdown(remaining);
-  }
 
   return (
     <View style={s.flex1}>
@@ -1679,103 +1811,39 @@ function CrewTab() {
         {hiredMembers.length > 0 && (
           <>
             <T3D variant="heading" size={15} style={s.sectionHead}>Your Crew</T3D>
-            {hiredMembers.map(member => {
-              const roleMaterial = ROLE_MATERIAL[member.role];
-              const crimeId = (assignedCrew ?? {})[member.id];
-              const crimeDef = crimeId ? CRIME_CATALOG.find(c => c.id === crimeId) : null;
-              const isDeployed = !!crimeId;
-
-              return (
-                <Panel key={member.id} padding={12} headerTone={isDeployed ? CRIME_MATERIAL : 'steel'} style={s.mt10}>
-                  <View style={s.row}>
-                    <Slot3D size={44} material={roleMaterial}
-                      icon={<Icon3D name={ROLE_GLYPH[member.role]} size={21} material={roleMaterial} />} />
-                    <View style={s.shrink}>
-                      <View style={s.titleRow}>
-                        <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{member.name}</Value>
-                        <Chip label={member.role} material={roleMaterial} />
-                      </View>
-                      {isDeployed && crimeDef ? (
-                        <Caption size={11} ink="primary">{crimeDef.name} · {nextRunLabel(member.id, crimeId)}</Caption>
-                      ) : (
-                        <Caption size={11}>Idle — not assigned</Caption>
-                      )}
-                    </View>
-                  </View>
-
-                  <View style={s.tileRow}>
-                    <StatCol label="SUCCESS" value={`+${(member.successBonus * 100).toFixed(0)}%`} ink="good" />
-                    <StatCol label="PAYOUT" value={`×${member.payoutMult.toFixed(2)}`} ink="money" />
-                    <StatCol label="SALARY/WK" value={fmt(member.weeklySalary)} ink="bad" />
-                  </View>
-
-                  <View style={s.actionRow}>
-                    <Btn3D label={isDeployed ? 'Change Job' : 'Assign'} material={CRIME_MATERIAL} size="md" style={s.flex1}
-                      onPress={() => setPickerCrewId(member.id)}
-                    />
-                    <Btn3D label="Fire" material="red" size="md"
-                      onPress={() => {
-                        fireCrew(member.id);
-                        toast.show({ variant: 'warning', title: `${member.name} fired`, subtitle: 'Off the payroll' });
-                      }}
-                    />
-                  </View>
-                </Panel>
-              );
-            })}
+            {hiredMembers.map(member => (
+              <HiredCrewCard
+                key={member.id}
+                member={member}
+                crimeId={(assignedCrew ?? {})[member.id]}
+                onAssign={id => setPickerCrewId(id)}
+                onFire={(id, name) => {
+                  fireCrew(id);
+                  toast.show({ variant: 'warning', title: `${name} fired`, subtitle: 'Off the payroll' });
+                }}
+              />
+            ))}
           </>
         )}
 
         {availableMembers.length > 0 && (
           <>
             <T3D variant="heading" size={15} style={s.sectionHead}>Available For Hire</T3D>
-            {availableMembers.map(member => {
-              const canAfford = money >= member.hiringCost;
-              const roleMaterial = ROLE_MATERIAL[member.role];
-              return (
-                <Panel key={member.id} padding={12} style={s.mt10}>
-                  <View style={s.row}>
-                    <Slot3D size={44} material={roleMaterial}
-                      icon={<Icon3D name={ROLE_GLYPH[member.role]} size={21} material={roleMaterial} />} />
-                    <View style={s.shrink}>
-                      <View style={s.titleRow}>
-                        <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{member.name}</Value>
-                        <Chip label={member.role} material={roleMaterial} />
-                      </View>
-                      <Caption size={11}>{member.description}</Caption>
-                    </View>
-                  </View>
-
-                  <View style={s.tileRow}>
-                    <StatCol label="SUCCESS" value={`+${(member.successBonus * 100).toFixed(0)}%`} ink="good" />
-                    <StatCol label="PAYOUT" value={`×${member.payoutMult.toFixed(2)}`} ink="money" />
-                    <StatCol label="SALARY/WK" value={fmt(member.weeklySalary)} ink="bad" />
-                  </View>
-
-                  <Btn3D
-                    label={canAfford ? `Hire · ${fmt(member.hiringCost)}` : `Need ${fmt(member.hiringCost - money)} more`}
-                    material={roleMaterial} size="md" fullWidth muted={!canAfford} haptic="success" style={s.mt10}
-                    onPress={() => {
-                      const ok = hireCrew(member.id);
-                      if (ok) toast.show({ variant: 'success', title: `${member.name} hired`, subtitle: `${fmt(member.weeklySalary)}/wk salary` });
-                      else toast.show({ variant: 'error', title: 'Cannot hire', subtitle: 'Insufficient funds' });
-                    }}
-                  />
-                </Panel>
-              );
-            })}
+            {availableMembers.map(member => (
+              <AvailableCrewCard key={member.id} member={member} />
+            ))}
           </>
         )}
         <View style={s.bottomPad} />
       </ScrollView>
     </View>
   );
-}
+});
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // LOOT
 // ═══════════════════════════════════════════════════════════════════════════════
-function LootTab() {
+const LootTab = memo(function LootTab() {
   const crimeInventory = useGameStore(s => s.crimeInventory);
   const sellLootItem   = useGameStore(s => s.sellLootItem);
   const craftItems     = useGameStore(s => s.craftItems);
@@ -1864,7 +1932,7 @@ function LootTab() {
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CRIME HISTORY (formerly a side drawer — now a scrollable modal)

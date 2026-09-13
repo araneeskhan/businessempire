@@ -101,17 +101,25 @@ export const createHeroesSlice: StateCreator<GameState, [], [], HeroesSlice> = (
   },
 
   // ── Collection progression ──────────────────────────────────────────────────
-  recruitHeroFromShards: (heroId) => {
+    recruitHeroFromShards: (heroId) => {
     const s = get();
     const def = HERO_BY_ID[heroId];
     if (!def) return false;
     if (s.ownedHeroes[heroId]) return false;
     if ((s.heroShards[heroId] ?? 0) < RECRUIT_SHARD_COST) return false;
 
-    set(st => ({
-      heroShards: { ...st.heroShards, [heroId]: (st.heroShards[heroId] ?? 0) - RECRUIT_SHARD_COST },
-      ownedHeroes: { ...st.ownedHeroes, [heroId]: { level: 1, star: 0 } },
-    }));
+    set(st => {
+      st.logChronicleEvent({
+        message: `${def.name} joined the roster.`,
+        glyph: 'star',
+        material: 'gold',
+        tab: 'HQ',
+      });
+      return {
+        heroShards: { ...st.heroShards, [heroId]: (st.heroShards[heroId] ?? 0) - RECRUIT_SHARD_COST },
+        ownedHeroes: { ...st.ownedHeroes, [heroId]: { level: 1, star: 0 } },
+      };
+    });
     return true;
   },
 

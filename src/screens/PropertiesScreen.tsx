@@ -1,11 +1,13 @@
 import React, { useState, useMemo, memo, useCallback, useRef, useEffect, RefObject } from 'react';
-import { View, StyleSheet, ScrollView, FlatList, Pressable, Image } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Image } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { haptics } from '../theme/haptics';
 import { playSfx } from '../lib/audio';
 import {
   useGameStore, PROPERTY_CATALOG, getMilestoneMultiplier, nextMilestone, getPriceMult,
 } from '../store/gameStore';
+import { getPropertyHourlyMaintenance } from '../data/properties';
 import { PropertyDetailModal } from '../components/PropertyDetailModal';
 import { MarketEventBanner } from '../components/MarketEventBanner';
 import { useRegisterCoachmark } from '../context/CoachmarkContext';
@@ -69,6 +71,7 @@ const PropertyCard = memo(function PropertyCard({
   const isOwned        = !!owned;
   const isEnterprise   = enterprises.includes(def.id);
   const milePct        = nextMile ? Math.min(count / nextMile, 1) : 0;
+  const rawMaint       = isOwned ? getPropertyHourlyMaintenance(def, count, owned?.upgradeLevel, owned?.hasManager) : 0;
 
   const handlePress = useCallback(() => onPress(def.id), [onPress, def.id]);
   const handleBuy   = useCallback(() => onBuy(def.id, buyCount), [onBuy, def.id, buyCount]);
@@ -131,6 +134,15 @@ const PropertyCard = memo(function PropertyCard({
               </ValueSm>
             </View>
             <View style={s.statDivider} />
+            {isOwned && rawMaint > 0 && (
+              <>
+                <View style={s.statCol}>
+                  <Label size={9}>Maint / hr</Label>
+                  <ValueSm size={13} ink="bad">-{fmt(rawMaint)}</ValueSm>
+                </View>
+                <View style={s.statDivider} />
+              </>
+            )}
             <View style={s.statCol}>
               <Label size={9}>
                 {buyCount === -1
@@ -150,6 +162,28 @@ const PropertyCard = memo(function PropertyCard({
               label={`${count} / ${nextMile}  ·  ${mileMult}× at ${nextMile}`}
               style={s.bar}
             />
+          )}
+
+          {/* ── Condition ── */}
+          {isOwned && (
+            <View style={s.bar}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
+                <Label size={9}>CONDITION</Label>
+                <ValueSm size={10} ink={((owned as any).condition ?? 100) < 50 ? 'bad' : 'primary'}>
+                  {Math.round((owned as any).condition ?? 100)}%
+                </ValueSm>
+              </View>
+              <Bar3D
+                value={((owned as any).condition ?? 100) / 100}
+                material={((owned as any).condition ?? 100) < 50 ? 'red' : ((owned as any).condition ?? 100) < 80 ? 'orange' : 'green'}
+                height={8}
+              />
+              {((owned as any).condition ?? 100) < 80 && (
+                <Caption size={9} ink="bad" style={{ marginTop: 3 }}>
+                  Degraded — tap card to refurbish
+                </Caption>
+              )}
+            </View>
           )}
 
           {/* ── BUY ── */}
@@ -192,7 +226,7 @@ function AffordableStat() {
 }
 
 // ── Embeddable content (no SafeAreaView) ─────────────────────────────────────
-export function PropertiesContent() {
+export const PropertiesContent = memo(function PropertiesContent() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [buyKey,     setBuyKey]     = useState<string>('x1');
   const buyOpt   = BUY_OPTS.find(o => o.key === buyKey) ?? BUY_OPTS[0];
@@ -205,7 +239,7 @@ export function PropertiesContent() {
   const buyPropertyMultiple = useGameStore(s => s.buyPropertyMultiple);
   const tutorialStep        = useGameStore(s => s.tutorialStep);
   const advanceTutorial     = useGameStore(s => s.advanceTutorial);
-  const tutorialMoney       = useGameStore(s => s.tutorialStep > 0 && s.tutorialStep < 4 ? s.money : 0);
+  const tutorialMoney       = useGameStore(s => s.tutorialStep === 2 ? (typeof s.money === 'number' ? s.money : s.money.toNumber()) : 0);
   const ips = useGameStore(s => s.incomePerSecond().toNumber());
 
   // Coachmark refs — registered globally so CoachmarkOverlay can measure them
@@ -264,6 +298,36 @@ export function PropertiesContent() {
     if (ok) { haptics.success(); playSfx('success'); }
   }, [buyCount, buyProperty, buyPropertyMultiple]);
 
+  const renderItem = useCallback(({ item, index }: { item: typeof list[0]; index: number }) => {
+    const { def, owned, count, buyCost, income } = item;
+    const isNextMode = buyCount === -1;
+    const cardCount  = isNextMode
+      ? (nextMilestone(count) !== null ? nextMilestone(count)! - count : 25)
+      : buyCount;
+    const cardMultiCost = cardCount > 1 ? multiCost(def.id, cardCount) : buyCost;
+
+    // Step 2: BUY button on the first affordable unowned card
+    const isFirstAffordable = tutorialStep === 2 && !owned
+      && (typeof tutorialMoney === 'number' ? tutorialMoney >= buyCost : (tutorialMoney as any).gte?.(buyCost) ?? false)
+      && list.slice(0, index).every(x => x.owned || (typeof tutorialMoney === 'number' ? tutorialMoney < x.buyCost : !(tutorialMoney as any).gte?.(x.buyCost)));
+    // Step 3: the first owned property card
+    const isFirstOwned = tutorialStep === 3 && !!owned
+      && list.slice(0, index).every(x => !x.owned);
+
+    return (
+      <PropertyCard
+        def={def} owned={owned} count={count} buyCost={buyCost} income={income}
+        buyCount={cardCount}
+        multiCost={cardMultiCost}
+        enterprises={enterprises}
+        onPress={handleSelect}
+        onBuy={handleBuy}
+        buyBtnRef={isFirstAffordable ? buyBtnRef : undefined}
+        outerRef={isFirstOwned ? cardRef : undefined}
+      />
+    );
+  }, [buyCount, multiCost, tutorialStep, tutorialMoney, list, enterprises, handleSelect, handleBuy]);
+
   return (
     <View style={s.root}>
 
@@ -291,45 +355,14 @@ export function PropertiesContent() {
       </View>
 
       {/* ── List ── */}
-      <FlatList
+      <FlashList
         data={list}
         keyExtractor={item => item.def.id}
         contentContainerStyle={s.list}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={<MarketEventBanner />}
         ListFooterComponent={<View style={s.bottomPad} />}
-        initialNumToRender={6}
-        maxToRenderPerBatch={6}
-        windowSize={5}
-        renderItem={({ item, index }) => {
-          const { def, owned, count, buyCost, income } = item;
-          const isNextMode = buyCount === -1;
-          const cardCount  = isNextMode
-            ? (nextMilestone(count) !== null ? nextMilestone(count)! - count : 25)
-            : buyCount;
-          const cardMultiCost = cardCount > 1 ? multiCost(def.id, cardCount) : buyCost;
-
-          // Step 2: BUY button on the first affordable unowned card
-          const isFirstAffordable = tutorialStep === 2 && !owned
-            && (typeof tutorialMoney === 'number' ? tutorialMoney >= buyCost : (tutorialMoney as any).gte?.(buyCost) ?? false)
-            && list.slice(0, index).every(x => x.owned || (typeof tutorialMoney === 'number' ? tutorialMoney < x.buyCost : !(tutorialMoney as any).gte?.(x.buyCost)));
-          // Step 3: the first owned property card
-          const isFirstOwned = tutorialStep === 3 && !!owned
-            && list.slice(0, index).every(x => !x.owned);
-
-          return (
-            <PropertyCard
-              def={def} owned={owned} count={count} buyCost={buyCost} income={income}
-              buyCount={cardCount}
-              multiCost={cardMultiCost}
-              enterprises={enterprises}
-              onPress={handleSelect}
-              onBuy={handleBuy}
-              buyBtnRef={isFirstAffordable ? buyBtnRef : undefined}
-              outerRef={isFirstOwned ? cardRef : undefined}
-            />
-          );
-        }}
+        renderItem={renderItem}
       />
 
       {/* Lazily mounted — a closed detail sheet should cost nothing. */}
@@ -338,7 +371,7 @@ export function PropertiesContent() {
       )}
     </View>
   );
-}
+});
 
 /** One cell of the header stats strip. */
 function StatCell({ value, label, ink = 'primary' }: { value: string; label: string; ink?: InkRole }) {

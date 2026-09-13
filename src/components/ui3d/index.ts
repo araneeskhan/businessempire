@@ -46,6 +46,7 @@ export { Icon3D, GLYPHS } from './Icon3D';
 export type { Icon3DProps, GlyphName } from './Icon3D';
 
 export { HeroPortrait, PORTRAITS } from './HeroPortrait';
+export { ExecutivePortrait } from './ExecutivePortrait';
 export type { HeroPortraitProps, PortraitName, PortraitFlourish } from './HeroPortrait';
 export { AvatarEmblem, EMBLEMS } from './AvatarEmblem';
 export type { AvatarEmblemProps, EmblemName } from './AvatarEmblem';

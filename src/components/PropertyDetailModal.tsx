@@ -8,6 +8,7 @@ import {
 import { SYNERGIES } from '../data/synergies';
 import { SubBusinessDef, getSubsForProperty } from '../data/subBusinesses';
 import { formatMoney } from '../utils/formatMoney';
+import { getPropertyHourlyMaintenance, getMaintenanceRate } from '../data/properties';
 import { Icons } from '../theme/icons';
 import { TIER_GLYPH } from './glyphs';
 import { D } from '../lib/num';
@@ -92,6 +93,8 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
   const hireManager        = useGameStore(s => s.hireManager);
   const buySubBusiness     = useGameStore(s => s.buySubBusiness);
   const upgradeSubBusiness = useGameStore(s => s.upgradeSubBusiness);
+  const refurbishProperty  = useGameStore(s => s.refurbishProperty);
+  const buyRenovation      = useGameStore(s => s.buyRenovation);
 
   const subSectionRef = useRef<View>(null);
   useRegisterCoachmark('sub-businesses', subSectionRef);
@@ -103,6 +106,10 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
 
   if (!def || !propertyId) return null;
 
+  // Dynamic import to avoid circular dependency
+  const { RENOVATIONS } = require('../data/properties');
+  const availableRenovations = RENOVATIONS ? RENOVATIONS.filter((r: any) => r.propertyTier === def.tier) : [];
+
   const isEnterprise   = enterprises.includes(def.id);
   const buyCost        = owned ? owned.nextCost : def.cost;
   const canBuy         = (money as any).gte ? (money as any).gte(buyCost) : (money as any) >= buyCost;
@@ -110,6 +117,9 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
   const canHireManager = owned && !owned.hasManager
     ? ((money as any).gte ? (money as any).gte(def.managerCost) : (money as any) >= def.managerCost)
     : false;
+
+  const refurbishCost = def.cost * (owned?.count ?? 0) * 0.15;
+  const canRefurbish = owned && (money as any).gte ? (money as any).gte(refurbishCost) : (money as any) >= refurbishCost;
 
   const bd = buildIncomeBreakdown(def, owned, ownedProperties, purchasedUpgrades, prestigeMultiplier, isEnterprise);
 
@@ -123,6 +133,8 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
   const totalIncome = (bd?.total ?? 0) + subIncome;
 
   const count    = owned?.count ?? 0;
+  const maintRate   = getMaintenanceRate(def.tier, count);
+  const hourlyMaint = owned ? getPropertyHourlyMaintenance(def, count, owned.upgradeLevel, owned.hasManager) : 0;
   const nextMile = nextMilestone(count);
   const prevMile = (() => {
     const milestones = [0, 10, 25, 50, 100, 200, 300, 400];
@@ -277,6 +289,21 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
         </View>
       )}
 
+      {/* ── Maintenance ── */}
+      {owned && hourlyMaint > 0 && (
+        <Well contentStyle={s.roiRow}>
+          <View style={s.statCol}>
+            <Label size={9}>Maintenance / hr</Label>
+            <Value size={15} ink="ambient">-{formatMoney(hourlyMaint)}/hr</Value>
+          </View>
+          <View style={s.statDivider} />
+          <View style={s.statCol}>
+            <Label size={9}>Effective Rate</Label>
+            <ValueSm size={14} ink="warn">{(maintRate * 100).toFixed(0)}%</ValueSm>
+          </View>
+        </Well>
+      )}
+
       {/* ── Income breakdown ── */}
       {bd && (
         <Panel flush title="Income Breakdown" titleIcon={<Icons.chart size={18} color="#FFFFFF" />}>
@@ -289,6 +316,7 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
             {bd.globalMult > 1          && <BreakdownRow label={`Global upgrades ×${bd.globalMult.toFixed(2)}`}  value={`${formatMoney(bd.afterGlob)}/s`}  active />}
             {bd.prestigeMultiplier > 1  && <BreakdownRow label={`Prestige ×${bd.prestigeMultiplier}`}            value={`${formatMoney(bd.afterPrest)}/s`} active />}
             {bd.synergyMult > 1         && <BreakdownRow label={`Synergy bonus ×${bd.synergyMult.toFixed(1)}`}   value={`${formatMoney(bd.total)}/s`}      active />}
+            {hourlyMaint > 0            && <BreakdownRow label={`Operating Maintenance (${(maintRate * 100).toFixed(0)}%)`} value={`-${formatMoney(hourlyMaint)}/hr`} active />}
           </View>
 
           <Panel.Row>
@@ -305,15 +333,81 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
           <Slot3D size={38} material="green" icon={<Icons.manager size={18} color="#FFFFFF" />} />
           <View style={s.shrink}>
             <ValueSm size={13} ink="good">Manager hired</ValueSm>
-            <Caption size={11}>Auto-collects · ×2 income</Caption>
+            <Caption size={11}>Auto-collects • ×2 income</Caption>
           </View>
         </Well>
       )}
 
+      {/* ── Condition & Renovations ── */}
+      {owned && (
+        <View style={{ marginTop: 16 }}>
+          <T3D variant="heading" size={15} style={s.sectionHead}>Condition & Upkeep</T3D>
+          <Panel padding={12}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Label>Property Condition</Label>
+              <ValueSm size={13} ink={(owned.condition ?? 100) < 50 ? 'bad' : 'primary'}>{Math.round(owned.condition ?? 100)}%</ValueSm>
+            </View>
+            <Bar3D value={(owned.condition ?? 100) / 100} material={(owned.condition ?? 100) < 50 ? 'red' : 'green'} height={12} />
+            <Caption size={11} style={{ marginTop: 8 }}>
+              ⚠️ Properties degrade over time. Below 50% = income penalty!
+            </Caption>
+            {(owned.condition ?? 100) < 95 && (
+              <Caption size={10} ink="bad" style={{ marginTop: 4 }}>
+                Current penalty: -{Math.round(Math.max(0, 100 - (owned.condition ?? 100)) * 0.5)}% income
+              </Caption>
+            )}
+            <Btn3D
+              label={`🔧 Refurbish to 100%`}
+              sublabel={`${formatMoney(refurbishCost)} · Restores full income`}
+              material="blue"
+              size="md"
+              fullWidth
+              muted={!canRefurbish || (owned.condition ?? 100) >= 95}
+              onPress={() => refurbishProperty(def.id)}
+              style={{ marginTop: 12 }}
+            />
+          </Panel>
+
+          {availableRenovations.length > 0 && (
+            <>
+              <T3D variant="heading" size={15} style={[s.sectionHead, { marginTop: 16 }]}>Renovations</T3D>
+              {availableRenovations.map((ren: any) => {
+                const isOwnedRen = owned.renovationIds?.includes(ren.id);
+                const canAffordRen = (money as any).gte ? (money as any).gte(ren.cost) : (money as any) >= ren.cost;
+                return (
+                  <Panel key={ren.id} padding={12} style={{ marginBottom: 8 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <View>
+                        <Value size={14}>{ren.name}</Value>
+                        <Caption size={11}>+{Math.round(ren.incomeBonusPct * 100)}% income</Caption>
+                      </View>
+                      {isOwnedRen ? (
+                        <ValueSm size={13} ink="good">Installed</ValueSm>
+                      ) : (
+                        <Btn3D
+                          label="Renovate"
+                          sublabel={formatMoney(ren.cost)}
+                          material="gold"
+                          size="sm"
+                          muted={!canAffordRen}
+                          onPress={() => buyRenovation(def.id, ren.id)}
+                        />
+                      )}
+                    </View>
+                  </Panel>
+                );
+              })}
+            </>
+          )}
+        </View>
+      )}
+
       {/* ── Sub-businesses ── */}
       {subs.length > 0 && (
-        <View ref={subSectionRef} style={s.subSection}>
-          <Label>Sub-Businesses ({ownedSubCount}/{subs.length})</Label>
+        <View ref={subSectionRef} collapsable={false}>
+          <Label>
+            <T3D variant="heading" size={15} style={s.sectionHead}>Sub-businesses</T3D> ({ownedSubCount}/{subs.length})
+          </Label>
 
           {!owned ? (
             <Well contentStyle={s.lockedBox}>
@@ -450,6 +544,7 @@ function SubCard({
 const s = StyleSheet.create({
   flex1:  { flex: 1 },
   shrink: { flex: 1, minWidth: 0 },
+  sectionHead: { marginTop: 8, marginBottom: 8 },
 
   hero:      { flexDirection: 'row', alignItems: 'center', gap: 14 },
   heroIcon:  { width: 68, height: 68, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
@@ -463,6 +558,8 @@ const s = StyleSheet.create({
 
   roiRow:  { flexDirection: 'row', gap: 8 },
   roiCell: { alignItems: 'center', paddingVertical: 11, paddingHorizontal: 6, gap: 2 },
+  statCol: { flex: 1, alignItems: 'center', gap: 2 },
+  statDivider: { width: 1.5, height: 26, backgroundColor: 'rgba(255,255,255,0.12)' },
 
   breakdown: { paddingHorizontal: 14, paddingVertical: 8 },
   bdRow:     { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 5 },

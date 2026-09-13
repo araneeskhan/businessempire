@@ -126,6 +126,12 @@ const SAVE_KEYS = [
   // other field, so dropping it on a device change silently resets the
   // recommender to neutral with nothing on screen to say so.
   'analystAffinity',
+  // Industry, Boardrooms, Politics, MegaProjects & Offshore
+  'warehouseStock', 'warehouseTier', 'facilities', 'totalIndustryEarned',
+  'boardrooms', 'activeElection', 'enactedBills', 'lastElectionResult',
+  'politicalCapital', 'exposure', 'activeWaivers', 'ownedWaivers', 'scandalCooldownEnd', 'politicalFaction',
+  'megaProjects', 'incorporatedHavens', 'globalSuspicion', 'interpolInvestigationEndsAt',
+  'ownedCollectibles', 'activeVipAuction', 'lastVipAuctionEnd',
 ] as const;
 
 function extractSave(): Record<string, unknown> {

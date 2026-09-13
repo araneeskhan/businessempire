@@ -91,7 +91,14 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
       const def = FRONT_CATALOG.find((fd) => fd.id === id);
       return sum + (def ? def.taxShieldPerHour * f.level : 0);
     }, 0);
-    const nextBill = Math.floor(Math.max(0, hourlyIncome - shielded) * getTaxRate(newTrust));
+    const offshore = s.getOffshoreTaxShield ? s.getOffshoreTaxShield() : { totalShieldedPerHour: 0, effectiveTaxRateDiscount: 0 };
+    const totalShielded = shielded + offshore.totalShieldedPerHour;
+    const baseRate = getTaxRate(newTrust);
+    const govRep = (s as any).factionReputation?.['gov'] || 0;
+    const govDiscount = Math.max(0, 1 - (govRep * 0.002));
+    const havenDiscount = Math.max(0, 1 - offshore.effectiveTaxRateDiscount);
+    const finalRate = baseRate * govDiscount * havenDiscount;
+    const nextBill = Math.floor(Math.max(0, hourlyIncome - totalShielded) * finalRate);
     const notif = { id: `tax_paid_${Date.now()}`, type: 'tax_paid', title: 'Tax payment received', body: `$${paying.toLocaleString()} paid. Trust +${trustGain}. Next bill in 1h.`, t: Date.now(), read: false, severity: 'success' as const };
     set({ money: s.money.subtract(paying), totalTaxPaid: s.totalTaxPaid + paying, taxBillAmount: nextBill, taxDueAt: nextDue, taxStreak: streak, govTrust: newTrust, legalNotifications: [notif, ...s.legalNotifications].slice(0, 30) });
     return true;
@@ -175,12 +182,17 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
   },
 
   tickAuthorityInvestigation: () => {
-    const { nextAuthorityInvestigationAt, authorityInvestigationEndsAt, ownedProperties } = get();
+    const s = get();
+    const { nextAuthorityInvestigationAt, authorityInvestigationEndsAt, ownedProperties, activeWaivers } = s;
     const now = Date.now();
     // Only trigger if player owns at least one property tier >= airport
     const hasHighTier = ['airport','space_station','megayacht','private_island','oil_empire','tech_megacorp']
       .some(pid => ownedProperties[pid]);
     if (!hasHighTier) return;
+    
+    // SEC Shield protects from market manipulation audits (authority investigations)
+    if (activeWaivers?.includes('sec_shield')) return;
+
     // Clear expired investigation
     if (authorityInvestigationEndsAt > 0 && now >= authorityInvestigationEndsAt) {
       // 1–2 hr until next investigation
@@ -271,11 +283,14 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
           newNotifs.unshift({ id: `arrears_done_${now}`, type: 'tax_paid', title: 'Tax debt worked off', body: 'Garnishment lifted — your income is back to full.', t: now, read: false, severity: 'success' });
         } else if (arrearsTriggerAudit(left, updates.taxBillAmount ?? s.taxBillAmount)) {
           // The ceiling. Reaching it takes several ignored cycles, not one.
-          updates.auditActive     = true;
-          updates.auditEndsAt     = now + 8 * 60 * 60 * 1000;
-          updates.govTrust        = Math.max(0, s.govTrust - 25);
-          updates.suspicionPoints = Math.min(100, s.suspicionPoints + 40);
-          newNotifs.unshift({ id: `audit_tax_${now}`, type: 'audit_triggered', title: 'AUDIT TRIGGERED', body: `Tax debt reached $${Math.floor(left).toLocaleString()} — too many cycles unpaid. Accounts under full audit for 8 hours.`, t: now, read: false, severity: 'danger' });
+          const exempt = s.activeWaivers?.includes('audit_exemption');
+          if (!exempt) {
+            updates.auditActive     = true;
+            updates.auditEndsAt     = now + 8 * 60 * 60 * 1000;
+            updates.govTrust        = Math.max(0, s.govTrust - 25);
+            updates.suspicionPoints = Math.min(100, s.suspicionPoints + 40);
+            newNotifs.unshift({ id: `audit_tax_${now}`, type: 'audit_triggered', title: 'AUDIT TRIGGERED', body: `Tax debt reached $${Math.floor(left).toLocaleString()} - too many cycles unpaid. Accounts under full audit for 8 hours.`, t: now, read: false, severity: 'danger' });
+          }
         }
       } else if (s.lastTaxGarnishAt !== now && s.taxArrears > 0) {
         updates.lastTaxGarnishAt = now;
@@ -317,8 +332,9 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
       }
       // Audit trigger from high suspicion
       const newSusp = updates.suspicionPoints ?? s.suspicionPoints;
-      const inspectorBribed = s.bribedOfficials.includes('tax_inspector');
-      if (newSusp >= 85 && !s.auditActive && !inspectorBribed) {
+      const inspectorBribed = s.bribedOfficials?.includes('tax_inspector');
+      const exempt = s.activeWaivers?.includes('audit_exemption');
+      if (newSusp >= 85 && !s.auditActive && !inspectorBribed && !exempt) {
         updates.auditActive   = true;
         updates.auditEndsAt   = now + 8 * 60 * 60 * 1000;
         updates.govTrust      = Math.max(0, s.govTrust - 20);
@@ -378,11 +394,14 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
         const def = FRONT_CATALOG.find(fd => fd.id === id);
         return sum + (def ? def.taxShieldPerHour * f.level : 0);
       }, 0);
-      const taxable = Math.max(0, hourlyIncome - shielded);
+      const offshore = s.getOffshoreTaxShield ? s.getOffshoreTaxShield() : { totalShieldedPerHour: 0, effectiveTaxRateDiscount: 0 };
+      const totalShielded = shielded + offshore.totalShieldedPerHour;
+      const taxable = Math.max(0, hourlyIncome - totalShielded);
       const baseRate = getTaxRate(updates.govTrust ?? s.govTrust);
       const govRep = (s as any).factionReputation?.['gov'] || 0;
-      const discount = Math.max(0, 1 - (govRep * 0.002)); // Up to 20% discount on tax rate
-      const finalRate = baseRate * discount;
+      const govDiscount = Math.max(0, 1 - (govRep * 0.002)); // Up to 20% discount on tax rate
+      const havenDiscount = Math.max(0, 1 - offshore.effectiveTaxRateDiscount);
+      const finalRate = baseRate * govDiscount * havenDiscount;
 
       const bill = Math.floor(taxable * finalRate);
       if (bill !== s.taxBillAmount) {
@@ -390,7 +409,7 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
         // Fire an assessment notification when a new bill is generated (once per hour)
         const lastAssessNotif = newNotifs.find(n => n.type === 'tax_assessment');
         if (!lastAssessNotif && bill > 0 && now >= s.taxDueAt - 60 * 60 * 1000 + 5_000) {
-          newNotifs.unshift({ id: `assess_${now}`, type: 'tax_assessment', title: 'Tax assessment issued', body: `Empire earning $${hourlyIncome.toLocaleString()}/hr — $${shielded.toLocaleString()} sheltered. Tax bill: $${bill.toLocaleString()}.`, t: now, read: false, severity: 'info' });
+          newNotifs.unshift({ id: `assess_${now}`, type: 'tax_assessment', title: 'Tax assessment issued', body: `Empire earning $${hourlyIncome.toLocaleString()}/hr — $${totalShielded.toLocaleString()} sheltered. Tax bill: $${bill.toLocaleString()}.`, t: now, read: false, severity: 'info' });
         }
       }
     }

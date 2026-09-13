@@ -1,6 +1,6 @@
 import { getPlayerLevel } from '../data/properties';
-import React, { useState, useEffect, useRef } from 'react';
-import { View, StyleSheet, ScrollView, ActivityIndicator, Animated } from 'react-native';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { View, StyleSheet, ScrollView, ActivityIndicator, Animated, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   useGameStore, PROPERTY_CATALOG, ACHIEVEMENT_DEFS,
@@ -10,7 +10,7 @@ import { useAuthStore } from '../store/authStore';
 import { fetchLeaderboard, fetchMyRank, type LeaderboardRow } from '../hooks/useCloudSync';
 import {
   ALL_GOALS, formatGoalAmount, getActiveGoals, getClaimableGoals, getGoalProgress,
-  getSystemGoals, type GoalDef,
+  getSystemGoals, getCurrentChapter, GOAL_CHAPTERS, GOAL_SYSTEMS, type GoalDef, type GoalSystem,
 } from '../data/goals';
 import type { ChallengeType } from '../data/challenges';
 import { goalProgressState } from '../store/goalSelector';
@@ -20,10 +20,11 @@ import { LedgerTab } from '../components/LedgerTab';
 import { useRegisterCoachmark } from '../context/CoachmarkContext';
 import { useToast } from '../components/ui';
 import { TIER_GLYPH } from '../components/glyphs';
+import { ChronicleTab } from '../components/ChronicleTab';
 import {
   Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D,
   Icon3D, glyphOn,
-  T3D, Title, Value, ValueSm, Caption, Label,
+  T3D, Title, Value, ValueSm, BodyBold, Caption, Label,
   type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
 import { Icons } from '../theme/icons';
@@ -33,10 +34,10 @@ import { fmt, fmtIPS, fmtMult } from '../theme/tokens';
 const ACCENT: MaterialName = 'teal';
 
 // ── Types ────────────────────────────────────────────────────────────────────
-type Tab = 'goals' | 'challenges' | 'stats' | 'ledger' | 'rivals' | 'achievements';
+type Tab = 'goals' | 'challenges' | 'stats' | 'ledger' | 'rivals' | 'achievements' | 'chronicle';
 
 /** Which `NotifFocus` values name a tab on THIS screen. See useFocusSection. */
-const PORTFOLIO_FOCUS = new Set<string>(['goals', 'challenges', 'stats', 'ledger', 'rivals']);
+const PORTFOLIO_FOCUS = new Set<string>(['goals', 'challenges', 'stats', 'ledger', 'rivals', 'chronicle']);
 
 const DIFF_MATERIAL: Record<string, MaterialName> = {
   easy: 'blue',
@@ -151,21 +152,31 @@ function useChallengeSnapshot(): ChallengeSnapshot {
   };
 }
 
-// ── Badge counter hook ───────────────────────────────────────────────────────
-function usePortfolioBadges(): Partial<Record<Tab, number>> {
-  const claimedGoalIds        = useGameStore(s => s.claimedGoalIds);
-  const dailyChallenges       = useGameStore(s => s.dailyChallenges);
-  const activeChallenges      = useGameStore(s => s.activeChallenges);
-  const completedChallengeIds = useGameStore(s => s.completedChallengeIds);
-  const snap = useChallengeSnapshot();
+// ── Badge computation & counter hook ─────────────────────────────────────────
+function getChallengeSnapshotFromStore(): ChallengeSnapshot {
+  const st = useGameStore.getState();
+  return {
+    totalEarned:   st.totalEarned.toNumber(),
+    totalProps:    Object.values(st.ownedProperties ?? {}).reduce((sum, p) => sum + p.count, 0),
+    totalUpg:      st.totalUpgradesDone,
+    contractsDone: st.contractsCompleted,
+    totalShares:   Object.values(st.stockHoldings ?? {}).reduce((sum, n) => sum + n, 0),
+    ips:           st.incomePerSecond().toNumber(),
+    nw:            st.netWorth(),
+    dailyClaimed:  Date.now() - st.lastDailyBonus < 24 * 3600_000 && st.dailyStreak > 0,
+  };
+}
 
-  // One shared builder — see store/goalSelector.ts for why.
+function computePortfolioBadges(
+  claimedGoalIds: string[],
+  dailyChallenges: { id: string; type: string; target: number }[],
+  activeChallenges: { startValue: number }[],
+  completedChallengeIds: string[],
+): Partial<Record<Tab, number>> {
   const progState = goalProgressState(useGameStore.getState());
-
-  // ⚠️ The badge is the LENGTH OF THE LIST THE TAB DRAWS, never a second count.
-  // See getClaimableGoals().
   const goalsBadge = getClaimableGoals(claimedGoalIds, progState).length;
 
+  const snap = getChallengeSnapshotFromStore();
   let challengesBadge = 0;
   for (let i = 0; i < dailyChallenges.length; i++) {
     const def = dailyChallenges[i];
@@ -173,11 +184,36 @@ function usePortfolioBadges(): Partial<Record<Tab, number>> {
     if (getChallengeProgress(def, activeChallenges[i], snap) >= def.target) challengesBadge++;
   }
 
-  const prevRef = useRef<Partial<Record<Tab, number>>>({ goals: goalsBadge, challenges: challengesBadge });
-  if (prevRef.current.goals !== goalsBadge || prevRef.current.challenges !== challengesBadge) {
-    prevRef.current = { goals: goalsBadge, challenges: challengesBadge };
-  }
-  return prevRef.current;
+  return {
+    goals: goalsBadge > 0 ? goalsBadge : undefined,
+    challenges: challengesBadge > 0 ? challengesBadge : undefined,
+  };
+}
+
+function usePortfolioBadges(): Partial<Record<Tab, number>> {
+  const claimedGoalIds        = useGameStore(s => s.claimedGoalIds);
+  const dailyChallenges       = useGameStore(s => s.dailyChallenges);
+  const activeChallenges      = useGameStore(s => s.activeChallenges);
+  const completedChallengeIds = useGameStore(s => s.completedChallengeIds);
+
+  const [badges, setBadges] = useState<Partial<Record<Tab, number>>>(() =>
+    computePortfolioBadges(claimedGoalIds, dailyChallenges, activeChallenges, completedChallengeIds)
+  );
+
+  useEffect(() => {
+    const update = () => {
+      const next = computePortfolioBadges(claimedGoalIds, dailyChallenges, activeChallenges, completedChallengeIds);
+      setBadges(prev => {
+        if (prev.goals === next.goals && prev.challenges === next.challenges) return prev;
+        return next;
+      });
+    };
+    update();
+    const timer = setInterval(update, 5000);
+    return () => clearInterval(timer);
+  }, [claimedGoalIds, dailyChallenges, activeChallenges, completedChallengeIds]);
+
+  return badges;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -193,6 +229,7 @@ const INK_MATERIAL: Record<InkRole, MaterialName> = {
   bad:     'red',
   warn:    'orange',
   money:   'gold',
+  ambient: 'slate',
 };
 
 /**
@@ -285,7 +322,7 @@ function ClaimButton({ onPress }: { onPress: () => void }) {
  * Compact on purpose — it sits above the three featured goals and is a map of
  * "what does each part of the game want from me", not a third goal list.
  */
-function SystemGoalStrip({
+const SystemGoalStrip = React.memo(function SystemGoalStrip({
   claimed, progState,
 }: { claimed: string[]; progState: ReturnType<typeof goalProgressState> }) {
   const rows = getSystemGoals(claimed, progState);
@@ -327,7 +364,7 @@ function SystemGoalStrip({
       })}
     </Panel>
   );
-}
+});
 
 // ── Portfolio hero strip ─────────────────────────────────────────────────────
 const PortfolioHero = React.memo(function PortfolioHero() {
@@ -356,10 +393,48 @@ const PortfolioHero = React.memo(function PortfolioHero() {
   );
 });
 
+// ── Portfolio Tabs Bar ────────────────────────────────────────────────────────
+const PortfolioTabsBar = React.memo(function PortfolioTabsBar({
+  active,
+  onChange,
+  tabsRef,
+}: {
+  active: Tab;
+  onChange: (tab: Tab) => void;
+  tabsRef: React.RefObject<View | null>;
+}) {
+  const badges = usePortfolioBadges();
+  const heat        = useGameStore(st => st.heat);
+  const wantedLevel = useGameStore(st => st.wantedLevel);
+  const auditActive = useGameStore(st => st.auditActive);
+  const ledgerBadge = (heat >= 66 || wantedLevel >= 4 || auditActive) ? 1 : undefined;
+
+  const tabItems = useMemo(() => [
+    { key: 'goals',        label: 'Goals',    glyph: 'target'   as const, badge: badges.goals },
+    { key: 'challenges',   label: 'Daily',    glyph: 'clock'    as const, badge: badges.challenges },
+    { key: 'stats',        label: 'Stats',    glyph: 'trending' as const },
+    { key: 'ledger',       label: 'Ledger',   glyph: 'ledger'   as const, badge: ledgerBadge },
+    { key: 'rivals',       label: 'Rivals',   glyph: 'crown'    as const },
+    { key: 'chronicle',    label: 'Chronicle', glyph: 'globe'     as const },
+    { key: 'achievements', label: 'Trophies', glyph: 'trophy'   as const },
+  ], [badges.goals, badges.challenges, ledgerBadge]);
+
+  return (
+    <View style={s.tabsWrap} ref={tabsRef}>
+      <Tabs3D
+        tabs={tabItems}
+        active={active}
+        onChange={k => onChange(k as Tab)}
+        material={ACCENT}
+        scrollable
+      />
+    </View>
+  );
+});
+
 // ── Root screen ──────────────────────────────────────────────────────────────
 export default function PortfolioScreen() {
   const [active, setActive] = useState<Tab>('goals');
-  const badges = usePortfolioBadges();
 
   // "2 goals ready to claim" from the bell lands on Goals, not on whichever
   // tab was last open. Guarded rather than cast — `NotifFocus` spans every tab.
@@ -371,44 +446,20 @@ export default function PortfolioScreen() {
   const tabsRef = useRef<View>(null);
   useRegisterCoachmark('portfolio-highlight', tabsRef);
 
-  // PRIMITIVES only. The full ledger is a fresh object per call and cannot be
-  // selected directly — see the selector rule at the top of LedgerTab.tsx.
-  // This is just the badge: is something actively about to cost the player.
-  const heat        = useGameStore(st => st.heat);
-  const wantedLevel = useGameStore(st => st.wantedLevel);
-  const auditActive = useGameStore(st => st.auditActive);
-  const ledgerBadge = (heat >= 66 || wantedLevel >= 4 || auditActive) ? 1 : undefined;
-
-  const tabItems = [
-    { key: 'goals',        label: 'Goals',    glyph: 'target'   as const, badge: badges.goals },
-    { key: 'challenges',   label: 'Daily',    glyph: 'clock'    as const, badge: badges.challenges },
-    { key: 'stats',        label: 'Stats',    glyph: 'trending' as const },
-    { key: 'ledger',       label: 'Ledger',   glyph: 'ledger'   as const, badge: ledgerBadge },
-    { key: 'rivals',       label: 'Rivals',   glyph: 'crown'    as const },
-    { key: 'achievements', label: 'Trophies', glyph: 'trophy'   as const },
-  ];
-
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
       <Header3D eyebrow="Overview" title="Portfolio" />
 
       <PortfolioHero />
 
-      <View style={s.tabsWrap} ref={tabsRef}>
-        <Tabs3D
-          tabs={tabItems}
-          active={active}
-          onChange={k => setActive(k as Tab)}
-          material={ACCENT}
-          scrollable
-        />
-      </View>
+      <PortfolioTabsBar active={active} onChange={setActive} tabsRef={tabsRef} />
 
       {active === 'goals'        && <GoalsTab />}
       {active === 'challenges'   && <ChallengesTab />}
       {active === 'stats'        && <StatsTab />}
       {active === 'ledger'       && <LedgerTab />}
       {active === 'rivals'       && <RivalsTab />}
+      {active === 'chronicle'    && <ChronicleTab />}
       {active === 'achievements' && <AchievementsTab />}
     </SafeAreaView>
   );
@@ -418,7 +469,7 @@ export default function PortfolioScreen() {
 // GOALS TAB
 // ────────────────────────────────────────────────────────────────────────────
 /** One goal card. Shared by the ready-to-claim list and the rotation. */
-function GoalCard({ goal, progState }: { goal: GoalDef; progState: ReturnType<typeof goalProgressState> }) {
+const GoalCard = React.memo(function GoalCard({ goal, progState }: { goal: GoalDef; progState: ReturnType<typeof goalProgressState> }) {
   const claimGoal = useGameStore(st => st.claimGoal);
   const toast = useToast();
 
@@ -477,15 +528,185 @@ function GoalCard({ goal, progState }: { goal: GoalDef; progState: ReturnType<ty
       )}
     </Panel>
   );
+});
+
+function SynergyCountdownChip({ expiresAt }: { expiresAt: number }) {
+  const now = useScreenNow();
+  const remainMs  = Math.max(0, expiresAt - now);
+  const remainMin = Math.floor(remainMs / 60_000);
+  const remainSec = Math.floor((remainMs % 60_000) / 1000);
+  return <Chip label={`${remainMin}m ${remainSec}s`} ink="good" />;
 }
 
-function GoalsTab() {
-  const claimed          = useGameStore(st => st.claimedGoalIds);
-  const ownedProperties  = useGameStore(st => st.ownedProperties);
-  const activeSynergies  = useGameStore(st => st.activeSynergies);
-  const now              = useScreenNow();
+function SynergyProgressBar({ expiresAt, durationMin }: { expiresAt: number; durationMin: number }) {
+  const now = useScreenNow();
+  const remainMs = Math.max(0, expiresAt - now);
+  return (
+    <Bar3D
+      value={remainMs / (durationMin * 60_000)}
+      material="green"
+      height={14}
+      style={s.bar}
+    />
+  );
+}
 
-  const progState = goalProgressState(useGameStore.getState());
+const SynergyCard = React.memo(function SynergyCard({
+  syn,
+  ownedProperties,
+  expiresAt,
+}: {
+  syn: typeof SYNERGIES[number];
+  ownedProperties: Record<string, { count: number; tier?: number }>;
+  expiresAt: number;
+}) {
+  const ownedCount  = syn.requiredProperties.filter(pid => ownedProperties[pid]).length;
+  const allOwned    = ownedCount === syn.requiredProperties.length;
+  const isLocked    = ownedCount === 0;
+  const isBoosted   = expiresAt > Date.now();
+  /*
+    ⚠️ A synergy you own none of is a GOAL, not a locked control.
+    It shipped as `dim` inside a panel at `opacity: 0.45` — the doubled
+    fade that the hero roster and the Daily Bonus calendar both document,
+    and the reason the bottom of this list read as inert furniture rather
+    than as the things worth going and buying. The `0/3` chip and the pip
+    row below already say how far off it is.
+  */
+  const material: MaterialName = isBoosted ? 'green' : allOwned ? 'gold' : isLocked ? 'slate' : ACCENT;
+
+  return (
+    <Panel key={syn.id} padding={12}>
+      <View style={s.itemHead}>
+        <Slot3D
+          size={44}
+          material={material}
+          icon={<Icon3D name={syn.glyph} size={22} material={glyphOn(material)} />}
+        />
+
+        <View style={s.shrink}>
+          <View style={s.rowBetween}>
+            {/* Two lines: "Mega Logistics Conglomerate" is 200px of text
+                in a 187px column at 360dp once the chip beside it has
+                taken its width. */}
+            <Value size={15} numberOfLines={2} containerStyle={s.shrink}>{syn.name}</Value>
+            {isBoosted
+              ? <SynergyCountdownChip expiresAt={expiresAt} />
+              : !allOwned
+                ? <Chip label={isLocked ? 'Locked' : `${ownedCount}/${syn.requiredProperties.length}`} ink="muted" />
+                : null}
+          </View>
+          <Caption size={12} numberOfLines={2}>{syn.description}</Caption>
+
+          <View style={s.synRow}>
+            {syn.requiredProperties.map(pid => {
+              const owned = !!ownedProperties[pid];
+              const def   = PROPERTY_CATALOG.find(p => p.id === pid);
+              return (
+                <Slot3D
+                  key={pid}
+                  size={26}
+                  // A property you have not bought yet is `slate`: this
+                  // row is a shopping list, and every entry on it is
+                  // purchasable from the Empire tab right now.
+                  material={owned ? 'green' : 'slate'}
+                  icon={def
+                    ? <Icon3D name={TIER_GLYPH[def.tier]} size={13} material={glyphOn(owned ? 'green' : 'slate')} />
+                    : <T3D variant="caption" size={11} stroke={0}>?</T3D>}
+                />
+              );
+            })}
+          </View>
+        </View>
+
+        <Well radius={10} contentStyle={s.multBadge}>
+          <ValueSm size={15} ink={isBoosted ? 'good' : allOwned ? 'money' : 'primary'}>
+            {fmtMult(syn.incomeMultiplier)}
+          </ValueSm>
+          <Label size={8}>{syn.durationMin}min</Label>
+        </Well>
+      </View>
+
+      {isBoosted && (
+        <SynergyProgressBar expiresAt={expiresAt} durationMin={syn.durationMin} />
+      )}
+    </Panel>
+  );
+});
+
+const ChapterRoadmapPanel = React.memo(function ChapterRoadmapPanel({ claimedCount }: { claimedCount: number }) {
+  const chapterInfo = getCurrentChapter(claimedCount);
+  const current = chapterInfo.current;
+  const next = chapterInfo.next;
+
+  return (
+    <Panel padding={14} elevation="md" headerTone={current.material}>
+      <View style={s.itemHead}>
+        <Slot3D
+          size={44}
+          material={current.material}
+          icon={<Icon3D name={current.glyph as GlyphName} size={22} material={glyphOn(current.material)} />}
+        />
+        <View style={s.shrink}>
+          <View style={s.rowBetween}>
+            <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{current.title}</Value>
+            <Chip label={`Tier ${current.chapter}`} ink={current.material === 'gold' ? 'money' : 'soft'} />
+          </View>
+          <Caption size={12} numberOfLines={1}>{current.codename}</Caption>
+        </View>
+      </View>
+
+      <Well radius={10} contentStyle={s.perkWell} style={s.perkWrap}>
+        <Icon3D name="sparkle" size={16} material="gold" />
+        <View style={s.shrink}>
+          <Label size={9}>ACTIVE EXECUTIVE PERK</Label>
+          <BodyBold size={12} numberOfLines={1}>{current.perkDescription}</BodyBold>
+        </View>
+      </Well>
+
+      {next ? (
+        <View style={s.nextChapterSection}>
+          <View style={s.rowBetween}>
+            <Caption size={11}>Roadmap to {next.title.split(':')[0]}</Caption>
+            <ValueSm size={11} ink="soft">{claimedCount} / {next.requiredClaims} Goals</ValueSm>
+          </View>
+          <Bar3D
+            value={chapterInfo.progress}
+            material={next.material}
+            height={10}
+            style={s.bar}
+          />
+          <Caption size={10} ink="muted">Next Perk: {next.perkDescription}</Caption>
+        </View>
+      ) : (
+        <Caption size={11} ink="good" align="center" style={s.maxChapterNotice}>
+          Apex Syndicate Status Achieved — All Corporate Perks Active
+        </Caption>
+      )}
+    </Panel>
+  );
+});
+
+const GoalsTab = React.memo(function GoalsTab() {
+  const claimed             = useGameStore(st => st.claimedGoalIds);
+  const ownedProperties     = useGameStore(st => st.ownedProperties);
+  const activeSynergies     = useGameStore(st => st.activeSynergies);
+  const totalUpgradesDone   = useGameStore(st => st.totalUpgradesDone);
+  const contractsCompleted  = useGameStore(st => st.contractsCompleted);
+  const claimAllGoals       = useGameStore(st => st.claimAllGoals);
+  const toast               = useToast();
+
+  const [selectedSystem, setSelectedSystem] = useState<string>('all');
+
+  // Lazy refresh progState every 3s so goal bars advance smoothly without 1s thrashing
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setTick(t => t + 1), 3000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const progState = useMemo(() => {
+    return goalProgressState(useGameStore.getState());
+  }, [claimed, ownedProperties, totalUpgradesDone, contractsCompleted, tick]);
 
   /*
     ⚠️ THE BADGE AND THIS LIST ARE THE SAME ARRAY.
@@ -499,12 +720,24 @@ function GoalsTab() {
     could not see. Every claimable goal is now drawn, at the top, and the
     rotation below excludes them so nothing appears twice.
   */
-  const claimable = getClaimableGoals(claimed, progState);
-  const claimableIds = new Set(claimable.map(g => g.id));
-  const activeGoals = getActiveGoals(claimed).filter(g => !claimableIds.has(g.id));
+  const claimable = useMemo(() => getClaimableGoals(claimed, progState), [claimed, progState]);
+  const claimableIds = useMemo(() => new Set(claimable.map(g => g.id)), [claimable]);
+  const activeGoals = useMemo(() => getActiveGoals(claimed).filter(g => !claimableIds.has(g.id)), [claimed, claimableIds]);
+
+  const displayedGoals = useMemo(() => {
+    if (selectedSystem === 'all') return activeGoals;
+    const sys = GOAL_SYSTEMS.find(s => s.id === selectedSystem);
+    if (!sys) return activeGoals;
+    return ALL_GOALS.filter(g => sys.types.includes(g.targetType) && !claimed.includes(g.id) && !claimableIds.has(g.id));
+  }, [selectedSystem, activeGoals, claimed, claimableIds]);
+
+  const claimableTotalCash = useMemo(() => claimable.reduce((sum, g) => sum + g.rewardCash, 0), [claimable]);
+  const claimableTotalXP = useMemo(() => claimable.reduce((sum, g) => sum + g.rewardXP, 0), [claimable]);
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+
+      <ChapterRoadmapPanel claimedCount={claimed.length} />
 
       <View style={s.tileRow}>
         <Cell icon="target"  value={String(activeGoals.length)} label="Active" />
@@ -513,12 +746,36 @@ function GoalsTab() {
       </View>
 
       {claimable.length > 0 && (
-        <>
-          <T3D variant="heading" size={15}>
-            Ready to claim · {claimable.length}
-          </T3D>
+        <View style={s.claimableSection}>
+          <View style={s.batchClaimRow}>
+            <View style={s.shrink}>
+              <T3D variant="heading" size={15}>
+                Ready to claim · {claimable.length}
+              </T3D>
+              <Caption size={11} ink="good">
+                Bounty: +{fmt(claimableTotalCash)} · +{claimableTotalXP} XP
+              </Caption>
+            </View>
+            <Btn3D
+              label={`Claim All (${claimable.length})`}
+              material="green"
+              size="sm"
+              glow
+              haptic="success"
+              onPress={() => {
+                const res = claimAllGoals();
+                if (res.claimedCount > 0) {
+                  toast.show({
+                    variant: 'success',
+                    title: `Claimed ${res.claimedCount} Goals!`,
+                    subtitle: `+${fmt(res.totalCash)} · +${res.totalXP} XP`,
+                  });
+                }
+              }}
+            />
+          </View>
           {claimable.map(goal => <GoalCard key={goal.id} goal={goal} progState={progState} />)}
-        </>
+        </View>
       )}
 
       {/* One live objective per SYSTEM. The three featured goals above rotate by
@@ -527,112 +784,65 @@ function GoalsTab() {
           no matter how many exist. See getSystemGoals(). */}
       <SystemGoalStrip claimed={claimed} progState={progState} />
 
-      {activeGoals.length === 0 && claimable.length === 0 ? (
-        <Panel padding={22}>
+      {/* Category Filter Pills */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterScroll}>
+        <Pressable
+          onPress={() => setSelectedSystem('all')}
+          style={[s.filterPill, selectedSystem === 'all' && s.filterPillActive]}
+        >
+          <T3D variant="label" size={11} ink={selectedSystem === 'all' ? 'good' : 'soft'}>ALL</T3D>
+        </Pressable>
+        {GOAL_SYSTEMS.map(sys => {
+          const active = selectedSystem === sys.id;
+          return (
+            <Pressable
+              key={sys.id}
+              onPress={() => setSelectedSystem(sys.id)}
+              style={[s.filterPill, active && s.filterPillActive]}
+            >
+              <Icon3D name={sys.glyph as GlyphName} size={12} material={active ? 'teal' : 'slate'} flat />
+              <T3D variant="label" size={11} ink={active ? 'good' : 'soft'}>{sys.label.toUpperCase()}</T3D>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      {displayedGoals.length === 0 ? (
+        <Panel padding={20}>
           <View style={s.emptyBox}>
-            <Slot3D size={64} material="gold" icon={<Icons.trophy size={30} color="#FFFFFF" />} />
-            <Title align="center">All Goals Complete</Title>
-            <Caption align="center">You've conquered every mission. Legendary status achieved.</Caption>
+            <Slot3D size={48} material="gold" icon={<Icon3D name="crown" size={24} material="gold" />} />
+            <Title align="center">Sector Complete</Title>
+            <Caption align="center">
+              {selectedSystem === 'all'
+                ? "You've conquered every mission. Legendary status achieved."
+                : 'All goals in this sector completed! Switch categories to view more.'}
+            </Caption>
           </View>
         </Panel>
       ) : (
-        activeGoals.map(goal => <GoalCard key={goal.id} goal={goal} progState={progState} />)
+        displayedGoals.map(goal => <GoalCard key={goal.id} goal={goal} progState={progState} />)
       )}
 
       <T3D variant="heading" size={15} style={s.sectionGap}>Synergies</T3D>
 
-      {SYNERGIES.map(syn => {
-        const ownedCount  = syn.requiredProperties.filter(pid => ownedProperties[pid]).length;
-        const allOwned    = ownedCount === syn.requiredProperties.length;
-        const isLocked    = ownedCount === 0;
-        const expiresAt   = activeSynergies[syn.id] ?? 0;
-        const isBoosted   = expiresAt > now;
-        const remainMs    = Math.max(0, expiresAt - now);
-        const remainMin   = Math.floor(remainMs / 60_000);
-        const remainSec   = Math.floor((remainMs % 60_000) / 1000);
-        /*
-          ⚠️ A synergy you own none of is a GOAL, not a locked control.
-          It shipped as `dim` inside a panel at `opacity: 0.45` — the doubled
-          fade that the hero roster and the Daily Bonus calendar both document,
-          and the reason the bottom of this list read as inert furniture rather
-          than as the things worth going and buying. The `0/3` chip and the pip
-          row below already say how far off it is.
-        */
-        const material: MaterialName = isBoosted ? 'green' : allOwned ? 'gold' : isLocked ? 'slate' : ACCENT;
-
-        return (
-          <Panel key={syn.id} padding={12}>
-            <View style={s.itemHead}>
-              <Slot3D
-                size={44}
-                material={material}
-                icon={<Icon3D name={syn.glyph} size={22} material={glyphOn(material)} />}
-              />
-
-              <View style={s.shrink}>
-                <View style={s.rowBetween}>
-                  {/* Two lines: "Mega Logistics Conglomerate" is 200px of text
-                      in a 187px column at 360dp once the chip beside it has
-                      taken its width. */}
-                  <Value size={15} numberOfLines={2} containerStyle={s.shrink}>{syn.name}</Value>
-                  {isBoosted
-                    ? <Chip label={`${remainMin}m ${remainSec}s`} ink="good" />
-                    : !allOwned
-                      ? <Chip label={isLocked ? 'Locked' : `${ownedCount}/${syn.requiredProperties.length}`} ink="muted" />
-                      : null}
-                </View>
-                <Caption size={12} numberOfLines={2}>{syn.description}</Caption>
-
-                <View style={s.synRow}>
-                  {syn.requiredProperties.map(pid => {
-                    const owned = !!ownedProperties[pid];
-                    const def   = PROPERTY_CATALOG.find(p => p.id === pid);
-                    return (
-                      <Slot3D
-                        key={pid}
-                        size={26}
-                        // A property you have not bought yet is `slate`: this
-                        // row is a shopping list, and every entry on it is
-                        // purchasable from the Empire tab right now.
-                        material={owned ? 'green' : 'slate'}
-                        icon={def
-                          ? <Icon3D name={TIER_GLYPH[def.tier]} size={13} material={glyphOn(owned ? 'green' : 'slate')} />
-                          : <T3D variant="caption" size={11} stroke={0}>?</T3D>}
-                      />
-                    );
-                  })}
-                </View>
-              </View>
-
-              <Well radius={10} contentStyle={s.multBadge}>
-                <ValueSm size={15} ink={isBoosted ? 'good' : allOwned ? 'money' : 'primary'}>
-                  {fmtMult(syn.incomeMultiplier)}
-                </ValueSm>
-                <Label size={8}>{syn.durationMin}min</Label>
-              </Well>
-            </View>
-
-            {isBoosted && (
-              <Bar3D
-                value={remainMs / (syn.durationMin * 60_000)}
-                material="green"
-                height={14}
-                style={s.bar}
-              />
-            )}
-          </Panel>
-        );
-      })}
+      {SYNERGIES.map(syn => (
+        <SynergyCard
+          key={syn.id}
+          syn={syn}
+          ownedProperties={ownedProperties}
+          expiresAt={activeSynergies[syn.id] ?? 0}
+        />
+      ))}
 
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ────────────────────────────────────────────────────────────────────────────
 // CHALLENGES TAB
 // ────────────────────────────────────────────────────────────────────────────
-function ChallengesTab() {
+const ChallengesTab = React.memo(function ChallengesTab() {
   const dailyChallenges       = useGameStore(st => st.dailyChallenges);
   const activeChallenges      = useGameStore(st => st.activeChallenges);
   const completedChallengeIds = useGameStore(st => st.completedChallengeIds);
@@ -742,7 +952,7 @@ function ChallengesTab() {
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ────────────────────────────────────────────────────────────────────────────
 // STATS TAB
@@ -792,7 +1002,7 @@ function NWChart({ history }: { history: { t: number; v: number }[] }) {
   );
 }
 
-function StatsTab() {
+const StatsTab = React.memo(function StatsTab() {
   const money           = useGameStore(st => st.money).toNumber();
   const totalEarned     = useGameStore(st => st.totalEarned).toNumber();
   const ips             = useGameStore(st => st.incomePerSecond)().toNumber();
@@ -936,12 +1146,12 @@ function StatsTab() {
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ────────────────────────────────────────────────────────────────────────────
 // RIVALS TAB
 // ────────────────────────────────────────────────────────────────────────────
-function RivalsTab() {
+const RivalsTab = React.memo(function RivalsTab() {
   const nw            = useGameStore(st => st.netWorth)();
   const lastPrestigeAt = useGameStore(st => st.lastPrestigeAt);
   const ips           = useGameStore(st => st.incomePerSecond)().toNumber();
@@ -1146,12 +1356,12 @@ function RivalsTab() {
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ────────────────────────────────────────────────────────────────────────────
 // ACHIEVEMENTS TAB
 // ────────────────────────────────────────────────────────────────────────────
-function AchievementsTab() {
+const AchievementsTab = React.memo(function AchievementsTab() {
   const unlocked = useGameStore(st => st.unlockedAchievements);
   const pct      = unlocked.length / ACHIEVEMENT_DEFS.length;
 
@@ -1213,7 +1423,7 @@ function AchievementsTab() {
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ────────────────────────────────────────────────────────────────────────────
 // STYLES
@@ -1251,6 +1461,25 @@ const s = StyleSheet.create({
   sysBar: { marginTop: 4 },
   chipWrap: { alignSelf: 'flex-start' },
   chip:     { paddingHorizontal: 7, paddingVertical: 3 },
+
+  // Chapters & Goals 2.0
+  perkWrap: { marginTop: 8 },
+  perkWell: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8 },
+  nextChapterSection: { marginTop: 10, gap: 4 },
+  maxChapterNotice: { marginTop: 8 },
+  claimableSection: { gap: 8 },
+  batchClaimRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 4 },
+  filterScroll: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
+  filterPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 12, paddingVertical: 6,
+    borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)',
+  },
+  filterPillActive: {
+    backgroundColor: 'rgba(20,184,166,0.18)',
+    borderColor: '#14B8A6',
+  },
 
   // Synergies
   synRow:    { flexDirection: 'row', gap: 5, flexWrap: 'wrap', marginTop: 6 },

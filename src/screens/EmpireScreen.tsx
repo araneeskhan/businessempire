@@ -7,6 +7,7 @@ import { haptics } from '../theme/haptics';
 import { Icons } from '../theme/icons';
 import { useGameStore } from '../store/gameStore';
 import { CONTRACT_SLOTS } from '../data/contracts';
+import { WAREHOUSE_TIERS } from '../data/industry';
 import { useFocusSection } from '../lib/navFocus';
 import {
   Header3D, Panel, Well, Btn3D, Slot3D, IconBtn3D, Surface3D, resolveMaterial,
@@ -15,6 +16,9 @@ import {
 } from '../components/ui3d';
 import { PropertiesContent }     from './PropertiesScreen';
 import { TransportationContent } from './TransportationScreen';
+import { IndustryContent }       from './IndustryScreen';
+import { MegaProjectsContent }   from './MegaProjectsScreen';
+import { CollectiblesContent }   from './CollectiblesScreen';
 import {
   BlackMarketContent,
   StocksContent,
@@ -29,6 +33,9 @@ import {
 type EmpireSection =
   | 'properties'
   | 'transport'
+  | 'industry'
+  | 'megaprojects'
+  | 'collectibles'
   | 'blackmarket'
   | 'stocks'
   | 'contracts'
@@ -42,7 +49,12 @@ const SECTOR_GROUPS: { label: string; sub: string; ids: EmpireSection[] }[] = [
   {
     label: 'Core Business',
     sub: 'Real assets that generate passive income',
-    ids: ['properties', 'transport'],
+    ids: ['properties', 'transport', 'industry', 'megaprojects'],
+  },
+  {
+    label: 'Prestige & Luxury',
+    sub: 'Ultra-wealth alternative asset vaults & VIP auctions',
+    ids: ['collectibles'],
   },
   {
     label: 'Capital Markets',
@@ -100,6 +112,21 @@ const SECTORS: SectorDef[] = [
     material: 'teal',
   },
   {
+    id: 'industry', icon: 'gear', title: 'Heavy Industry', badge: 'Production',
+    desc: 'Foundries, labs & supply chains. Process materials.',
+    material: 'orange',
+  },
+  {
+    id: 'megaprojects', icon: 'empire', title: 'Mega-Projects', badge: 'Concessions',
+    desc: 'Build ports, maglevs & fusion grids. Permanent perks.',
+    material: 'gold',
+  },
+  {
+    id: 'collectibles', icon: 'trophy', title: 'Trophy Room', badge: 'Ultra-Wealth',
+    desc: 'Superyachts, classic cars, fine art & private islands.',
+    material: 'purple',
+  },
+  {
     id: 'stocks', icon: 'trending', title: 'Stock Market', badge: 'Trading',
     desc: 'Trade 8 companies and collect dividends.',
     material: 'green',
@@ -137,42 +164,35 @@ const SECTORS: SectorDef[] = [
 ];
 
 const SECTION_LABELS: Record<EmpireSection, string> = {
-  properties:  'Real Estate',
-  transport:   'Transportation',
-  blackmarket: 'Black Market',
-  stocks:      'Stocks',
-  contracts:   'Contracts',
-  ventures:    'Ventures',
-  mergers:     'Mergers',
-  auction:     'Auction House',
-  history:     'History',
+  properties:   'Real Estate',
+  transport:    'Transportation',
+  industry:     'Heavy Industry',
+  megaprojects: 'Mega-Projects',
+  collectibles: 'Trophy Room',
+  blackmarket:  'Black Market',
+  stocks:       'Stocks',
+  contracts:    'Contracts',
+  ventures:     'Ventures',
+  mergers:      'Mergers',
+  auction:      'Auction House',
+  history:      'History',
 };
 
 type Stat = { val: string; ink: InkRole; lbl: string };
 
 /** Which `NotifFocus` values name a sector on THIS screen. See useFocusSection. */
 const EMPIRE_FOCUS = new Set<string>([
-  'properties', 'transport', 'blackmarket', 'stocks',
+  'properties', 'transport', 'industry', 'megaprojects', 'collectibles', 'blackmarket', 'stocks',
   'contracts', 'ventures', 'mergers', 'auction',
 ]);
 
 // ─── Main screen ─────────────────────────────────────────────────────────────
-export default function EmpireScreen() {
-  const [active, setActive] = useState<EmpireSection | null>(null);
-
-  useFocusEffect(useCallback(() => {
-    return () => setActive(null);
-  }, []));
-
-  // A notification that says "3 contracts at risk" now lands ON Contracts
-  // rather than on the sector grid. `EMPIRE_FOCUS` is a runtime guard because
-  // `NotifFocus` spans every tab: the values that are not sectors here belong
-  // to Portfolio or Legal and must be ignored, not cast.
-  useFocusSection('Empire', f => {
-    if (EMPIRE_FOCUS.has(f)) setActive(f as EmpireSection);
-  });
-
-  // ── Store selectors (unchanged) ──
+const EmpireHubView = React.memo(function EmpireHubView({
+  onSelectSector,
+}: {
+  onSelectSector: (sector: EmpireSection) => void;
+}) {
+  // ── Store selectors ──
   const incomePerSecond       = useGameStore(s => s.incomePerSecond);
   const transportIncomePerSec = useGameStore(s => s.transportIncomePerSec);
   const ownedProperties       = useGameStore(s => s.ownedProperties);
@@ -192,26 +212,12 @@ export default function EmpireScreen() {
   const activeAuction         = useGameStore(s => s.activeAuction);
   const auctionWonCount       = useGameStore(s => s.auctionWonCount);
   const transactions          = useGameStore(s => s.transactions);
-
-  // ── Drill-down view ────────────────────────────────────────────────────────
-  if (active !== null) {
-    return (
-      <SafeAreaView style={s.safe} edges={['top']}>
-        <Header3D title={SECTION_LABELS[active]} onBack={() => setActive(null)} />
-        <View style={s.flex1}>
-          {active === 'properties'  && <PropertiesContent />}
-          {active === 'transport'   && <TransportationContent />}
-          {active === 'blackmarket' && <BlackMarketContent />}
-          {active === 'stocks'      && <StocksContent />}
-          {active === 'contracts'   && <ContractsContent />}
-          {active === 'ventures'    && <VenturesContent />}
-          {active === 'mergers'     && <MergersContent />}
-          {active === 'auction'     && <AuctionContent />}
-          {active === 'history'     && <HistoryContent />}
-        </View>
-      </SafeAreaView>
-    );
-  }
+  const facilities            = useGameStore(s => s.facilities) ?? {};
+  const warehouseStock        = useGameStore(s => s.warehouseStock) ?? {};
+  const warehouseTier         = useGameStore(s => s.warehouseTier) ?? 1;
+  const megaProjects          = useGameStore(s => s.megaProjects) ?? {};
+  const ownedCollectibles     = useGameStore(s => s.ownedCollectibles) ?? {};
+  const getCloutPerks         = useGameStore(s => s.getCloutPerks);
 
   const propIPS      = incomePerSecond().toNumber();
   const transIPS     = transportIncomePerSec();
@@ -221,8 +227,19 @@ export default function EmpireScreen() {
   const totalShares  = Object.values(stockHoldings).reduce((a: number, b: any) => a + b, 0);
   const heatInk: InkRole = heat >= 70 ? 'bad' : heat >= 40 ? 'warn' : 'good';
 
+  const activeFacCount = Object.values(facilities).filter((f: any) => f?.active).length;
+  const totalFacCount = Object.values(facilities).length;
+  const whUsed = Object.values(warehouseStock).reduce((a: number, b: any) => a + (Number(b) || 0), 0);
+  const whCap = WAREHOUSE_TIERS.find(t => t.tier === warehouseTier)?.capacity ?? 500;
+  const completedProjectsCount = Object.values(megaProjects).filter(p => p?.status === 'completed').length;
+  const constructingProjectsCount = Object.values(megaProjects).filter(p => p?.status === 'constructing').length;
+
+  const clout = getCloutPerks ? getCloutPerks().totalClout : 0;
+  const collectiblesVal = Object.values(ownedCollectibles).reduce((sum, c: any) => sum + (c?.currentAppraisal || 0), 0);
+  const collectiblesCount = Object.keys(ownedCollectibles).length;
+
   // ── Per-sector live stats ──
-  const sectionStats: Partial<Record<EmpireSection, Stat[]>> = {
+  const sectionStats: Record<EmpireSection, Stat[]> = {
     properties: [
       { val: `${fmt(propIPS)}/s`, ink: 'good',    lbl: 'Income' },
       { val: String(totalProps),  ink: 'primary', lbl: 'Props'  },
@@ -230,6 +247,19 @@ export default function EmpireScreen() {
     transport: [
       { val: `${fmt(transIPS)}/s`, ink: 'good',    lbl: 'Income' },
       { val: String(totalFleets),  ink: 'primary', lbl: 'Fleet'  },
+    ],
+    industry: [
+      { val: `${activeFacCount}/${totalFacCount}`, ink: activeFacCount > 0 ? 'good' : 'primary', lbl: 'Active' },
+      { val: `${whUsed}/${whCap}`, ink: whUsed >= whCap ? 'warn' : 'primary', lbl: 'Storage' },
+    ],
+    megaprojects: [
+      { val: `${completedProjectsCount}/5`, ink: completedProjectsCount > 0 ? 'good' : 'primary', lbl: 'Secured' },
+      { val: String(constructingProjectsCount), ink: constructingProjectsCount > 0 ? 'money' : 'muted', lbl: 'Underway' },
+    ],
+    collectibles: [
+      { val: fmt(collectiblesVal), ink: 'good', lbl: 'Vault' },
+      { val: `${collectiblesCount}/15`, ink: 'primary', lbl: 'Owned' },
+      { val: `${clout} Clout`, ink: 'money', lbl: 'Prestige' },
     ],
     blackmarket: [
       { val: `${Math.round(heat)}%`,           ink: heatInk,   lbl: 'Heat'   },
@@ -318,7 +348,7 @@ export default function EmpireScreen() {
                   key={def.id}
                   def={def}
                   stats={sectionStats[def.id] ?? []}
-                  onPress={() => setActive(def.id)}
+                  onPress={() => onSelectSector(def.id)}
                 />
               ))}
             </View>
@@ -329,6 +359,47 @@ export default function EmpireScreen() {
       </ScrollView>
     </SafeAreaView>
   );
+});
+
+export default function EmpireScreen() {
+  const [active, setActive] = useState<EmpireSection | null>(null);
+
+  useFocusEffect(useCallback(() => {
+    return () => setActive(null);
+  }, []));
+
+  // A notification that says "3 contracts at risk" now lands ON Contracts
+  // rather than on the sector grid. `EMPIRE_FOCUS` is a runtime guard because
+  // `NotifFocus` spans every tab: the values that are not sectors here belong
+  // to Portfolio or Legal and must be ignored, not cast.
+  useFocusSection('Empire', f => {
+    if (EMPIRE_FOCUS.has(f)) setActive(f as EmpireSection);
+  });
+
+  // ── Drill-down view ────────────────────────────────────────────────────────
+  if (active !== null) {
+    return (
+      <SafeAreaView style={s.safe} edges={['top']}>
+        <Header3D title={SECTION_LABELS[active]} onBack={() => setActive(null)} />
+        <View style={s.flex1}>
+          {active === 'properties'   && <PropertiesContent />}
+          {active === 'transport'    && <TransportationContent />}
+          {active === 'industry'     && <IndustryContent />}
+          {active === 'megaprojects' && <MegaProjectsContent />}
+          {active === 'collectibles' && <CollectiblesContent />}
+          {active === 'blackmarket'  && <BlackMarketContent />}
+          {active === 'stocks'      && <StocksContent />}
+          {active === 'contracts'   && <ContractsContent />}
+          {active === 'ventures'    && <VenturesContent />}
+          {active === 'mergers'     && <MergersContent />}
+          {active === 'auction'     && <AuctionContent />}
+          {active === 'history'     && <HistoryContent />}
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return <EmpireHubView onSelectSector={setActive} />;
 }
 
 // ─── Sector card ──────────────────────────────────────────────────────────────

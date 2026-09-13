@@ -6,11 +6,13 @@ Think AdVenture Capitalist meets GTA's criminal empire — numbers, passive inco
 
 ### Core Game Loops
 ```
-Loop 1 (Legit): Earn Money → Buy Property → Passive Income → Upgrade → Buy Bigger → Repeat
-Loop 2 (Crime): Train Stats → Commit Crimes → Earn Dirty Money → Launder → Repeat
-Loop 3 (Trade): Buy Stocks/Contraband Low → Sell High → Reinvest → Repeat
-Loop 4 (Logistics): Buy Fleet → Activate Routes → Transport Income → Upgrade → Repeat
-Loop 5 (War): Train Troops → Raid → Loot → Heal → Doctrine → Repeat
+Loop 1 (Legit): Earn Money → Buy Property → Passive Income → Upgrade → Balance $/hr Maint → Repeat
+Loop 2 (Crime): Train Stats → Commit Crimes → Earn Dirty Money → Launder Offshore → Clear Heat → Repeat
+Loop 3 (Trade & Boardrooms): Trade/Short Stocks → Act on Whispers → 51% Takeover → Enact Dividend Mandates → Repeat
+Loop 4 (Logistics & Industry): Buy Fleet → Transport Raw Materials → Refine Goods → Fulfill Routes → Repeat
+Loop 5 (War): Train Troops → Raid Rivals → Loot Vaults → Treat Wounded → Combat Doctrines → Repeat
+Loop 6 (Politics): Fund PACs → Lobby Officials → Pass Regulatory Waivers (SEC Shield, Tax Cuts) → Dodge Audits → Repeat
+Loop 7 (Prestige & High Society): VIP Auctions → Luxury Collectibles → Empire Clout → Mega-Projects → Advance Chapters → Repeat
 ```
 
 ---
@@ -20,12 +22,12 @@ Loop 5 (War): Train Troops → Raid → Loot → Heal → Doctrine → Repeat
 | Layer | Choice | Why |
 |---|---|---|
 | Framework | **Expo 54 (managed)** | Zero native config, fast iteration |
-| Game State | **Zustand 5 + persist** | Single store, AsyncStorage persistence |
+| Game State | **Zustand 5 + persist** | Single modular store, AsyncStorage persistence |
 | Cloud/Backend | **Supabase** | PostgreSQL, built-in auth, leaderboards |
 | Animations | **React Native Reanimated 4** | Smooth tab transitions, toast animations |
 | Haptics | **expo-haptics** | Tactile feedback on purchases |
 | Icons | **@expo/vector-icons + lucide-react-native** | Dual icon library |
-| Navigation | **React Navigation 7 (Bottom Tabs)** | 5 tabs: Home, Empire, Portfolio, HQ, Crime |
+| Navigation | **React Navigation 7 (Bottom Tabs)** | 5 main tabs: Home, Empire, Portfolio, HQ, Crime |
 | Gradients | **expo-linear-gradient** | Game-feel dark UI backgrounds |
 
 ---
@@ -34,18 +36,19 @@ Loop 5 (War): Train Troops → Raid → Loot → Heal → Doctrine → Repeat
 
 ```
 src/
-├── screens/       → Dashboard, Empire (hub), Portfolio, HQ, Crime, Transport, Finance, Leaderboard, Auth, Onboarding
+├── screens/       → Dashboard, Empire (hub), Portfolio, HQ, Crime, Transport, Finance, Leaderboard, Auth, Onboarding, Collectibles, MegaProjects, Industry
 ├── components/
+│   ├── ui3d/      → Tactical native 3D primitives (Panel, Well, Btn3D, Slot3D, Bar3D, Surface3D, Icon3D)
 │   ├── ds/        → Design system primitives (Btn, Card, Pill, ProgressBar, etc.)
 │   ├── ui/        → General UI (ScreenHeader, PressableScale, ConfirmDialog, InlineBanner, etc.)
-│   └── (root)     → Modals (Achievement, DailyBonus, Offline, Prestige, PowerCard, Profile, PropertyDetail)
-├── store/         → gameStore.ts (476 lines — composes 26 slices), slices/, authStore.ts
-├── theme/         → index.ts (legacy), tokens.ts (new), haptics.ts, icons.ts, motion.ts
-├── context/       → ClockContext (global timer), FloatingNumbersContext
-├── data/          → 26 game data catalogs (properties, crimes, transport, stocks, etc.)
-├── hooks/         → useGameLoop, useOfflineEarnings, useCloudSync, useTabBadges
+│   └── (root)     → Modals (Achievement, DailyBonus, Offline, Prestige, PowerCard, Profile, PropertyDetail, BoardroomModal)
+├── store/         → gameStore.ts (composes 32 modular slices), slices/, authStore.ts, types.ts
+├── theme/         → tokens.ts (primary), skin.ts (materials), skinTheme.ts, haptics.ts, icons.ts, motion.ts
+├── context/       → ClockContext (global monotonic timer), FloatingNumbersContext
+├── data/          → 32 game data catalogs (properties, crimes, transport, stocks, boardrooms, politics, collectibles, etc.)
+├── hooks/         → useGameLoop, useOfflineEarnings, useCloudSync, useTabBadges, useScreenNow
 ├── utils/         → formatMoney.ts
-├── navigation/    → TabNavigator
+├── navigation/    → TabNavigator, TabBar3D
 └── lib/           → supabase.ts
 ```
 
@@ -68,12 +71,13 @@ UI Style: **dark theme + neon accents + satisfying animations + premium glassmor
 ## Key Design Patterns
 
 1. **EmpireScreen hub:** Sector cards → drill-down into content components from other screens
-2. **Global clock:** `ClockContext` provides `useNow()` — one timer for all screens
+2. **Global clock:** `ClockContext` provides `useScreenNow()` — one timer for all screens
 3. **Stable refs in game loop:** `actionsRef.current` pattern prevents interval teardown
 4. **AppState pausing:** Game loop stops on background, offline earnings handle the gap
 5. **Dual theme system:** `theme/index.ts` (legacy) + `theme/tokens.ts` (new) — consolidation needed
 6. **Income surge array:** Multiple surge sources stack via MAX, not overwrite
 7. **Offline crew crimes:** Auto-processed during offline period with full success/payout simulation
+8. **Unified $/hr Maintenance:** All property and fleet maintenance standardized to `$/hr`
 
 ---
 
@@ -81,10 +85,11 @@ UI Style: **dark theme + neon accents + satisfying animations + premium glassmor
 
 | System | Data File(s) | Store Lines | Screen |
 |---|---|---|---|
-| Properties | (inline in store) | ~200 | PropertiesScreen → EmpireScreen |
+| Properties | properties.ts | ~200 | PropertiesScreen → EmpireScreen |
 | Sub-businesses | subBusinesses.ts | ~100 | PropertyDetailModal |
 | Stock Market | stocks.ts | ~200 | FinanceScreen → EmpireScreen |
-| Contracts | contracts.ts | ~200 | FinanceScreen → EmpireScreen |
+| **Boardrooms & Takeovers** | boardrooms.ts | ~150 | FinanceScreen → BoardroomModal (51% Control, Dividends) |
+| Contracts (2.0) | contracts.ts | ~220 | FinanceScreen → ContractsTab (Clauses, Escrow) |
 | Ventures | ventures.ts | ~100 | FinanceScreen → EmpireScreen |
 | Loans | loans.ts | ~80 | PortfolioScreen |
 | Advisors | advisors.ts | ~60 | PortfolioScreen |
@@ -96,11 +101,16 @@ UI Style: **dark theme + neon accents + satisfying animations + premium glassmor
 | Power Cards | powerCards.ts | ~80 | DashboardScreen + PowerCardModal |
 | CEO Events | ceoEvents.ts | ~120 | DashboardScreen |
 | Auctions | auctions.ts | ~80 | FinanceScreen → EmpireScreen |
+| **Collectibles & Vaults** | collectibles.ts | ~150 | CollectiblesScreen (Trophy Room, VIP Auctions) |
+| **Politics & PAC** | politics.ts | ~180 | HQScreen → PoliticsTab (Lobbying, Governors, SEC) |
+| **Offshore Banking** | offshoreHavens.ts | ~120 | FinanceScreen → OffshoreTab (Tax Havens, Vaults) |
+| **Mega-Projects** | megaProjects.ts | ~160 | MegaProjectsScreen (Orbital Tether, Fusion, Hyperloop) |
+| **Industry & Manufacturing**| industry.ts | ~150 | IndustryScreen (Supply chains, Refineries) |
 | Crime | crimes.ts, crimeItems.ts, crimeTraining.ts, crewMembers.ts, corruptOfficials.ts | ~800 | CrimeScreen |
 | Transportation | transportation.ts | ~200 | TransportationScreen → EmpireScreen |
 | Underground | contraband.ts, territories.ts | ~200 | FinanceScreen → EmpireScreen |
 | Challenges | challenges.ts | ~100 | DashboardScreen |
-| Goals | goals.ts | ~80 | PortfolioScreen |
+| **Goals (2.0)** | goals.ts | ~180 | PortfolioScreen (Chapters I-IV, Category Filter) |
 | Rivals | rivals.ts | ~40 | LeaderboardScreen |
 | Synergies | synergies.ts | ~20 | (passive) |
 | Market Events | (inline in store) | ~40 | DashboardScreen |
@@ -109,27 +119,18 @@ UI Style: **dark theme + neon accents + satisfying animations + premium glassmor
 ---
 
 ## Current Status
-- All core systems implemented and functional
-- 7-tab navigation: Dashboard, Empire, Portfolio, HQ, Crime, Army, Legal
-  (+ a `__DEV__`-only UI Kit tab). ⚠️ **No tab is level-gated any more** —
-  `TAB_UNLOCK_LEVEL` in `TabBar3D.tsx` is `{}`. The "Crime at 10 / Army at 15"
-  this file used to claim is stale; individual CRIMES still carry their own
-  `unlockLevel`, which is what a new player actually runs into. The real
-  surviving level gates are Ventures 20 · Black Market 35 · The Floor 35 ·
-  Auction 50, and they now live in one table (`LEVEL_UNLOCKS` in
-  `data/adBoosts.ts`) that the level-up celebration reads — see below.
-  ⚠️ 7 items is tight on a 360dp phone — labels start truncating. If it needs
-  fixing, hide *locked* tabs from the bar rather than shrinking every item.
-- Crime system fully built with stats, crew, loot, training, gear, infamy
-- Transportation system with 4 fleet categories, routes, drivers, smuggling
-- Underground economy with contraband trading, territories, heat/raids
-- Daily challenges system
-- Offline earnings with crew auto-crimes
-- **The City** — SVG diorama on the Dashboard, built from `ownedProperties`
-  (see "The City" below). The first surface that shows the empire as a place
-  rather than a number.
-- Multiple audit fixes applied (formatMoney, surge stacking, clock consolidation, etc.)
-- **Next:** Performance optimization, store splitting, theme consolidation
+- All core systems and advanced late-game expansions fully implemented and functional
+- 7-tab navigation: Dashboard, Empire, Portfolio, HQ, Crime, Army, Legal (+ a `__DEV__`-only UI Kit tab)
+- **Luxury Collectibles Trophy Room** with VIP auctions, Empire Clout bonuses, and hourly upkeep
+- **Political PAC & Lobbying System** with State Governors, Federal Senators, and SEC/Tax regulatory waivers
+- **Offshore Banking Havens** (Zurich, Caymans, Monaco, Panama) with anti-seizure wealth vaults
+- **Stock Market Boardrooms** with 51% hostile takeovers, Chairman perks, and hourly dividend policies
+- **Contracts 2.0** with high-stakes Syndicate Directives (Speed Rush, Escrow Bonds, High Stakes, Shadow Clauses)
+- **Strategic Goals 2.0** with Corporate Chapters I–IV, milestone perks, sector category filters, and batch claiming
+- **Unified Per-Hour ($/hr) Maintenance System** across Properties, Transportation, and Ledgers
+- **Mega-Projects & Industrial Manufacturing** chains
+- **5-Phase Macroeconomic Business Cycles** with balanced non-inflationary season mutators
+- Clean TypeScript compilation (`npx tsc --noEmit` code 0) and resolved BoardroomModal Rules of Hooks crash
 
 ---
 
@@ -2894,3 +2895,125 @@ whole gate inside the Army tab instead of splitting it across two screens.
 
 `__GAME_STORE__` on `globalThis` is a `__DEV__`-only store handle for driving the
 app from a debugger or a browser session. Stripped from release builds.
+
+---
+
+## Alternative Asset Vaults & Luxury Collectibles (Trophy Room)
+
+Prestige status symbols that anchor late-game wealth into inflation-proof tangible assets. Lives in `CollectiblesScreen.tsx` with data in `src/data/collectibles.ts` and state in `src/store/slices/collectiblesSlice.ts`.
+
+- **Trophy Assets:** 1962 Ferrari 250 GTO, Renaissance Masterpiece, Superyacht *Apex Leviathan*, Sovereign Pacific Atoll, and Mega-Mansions.
+- **Hourly Upkeep Sinks:** Every collectible burns recurring maintenance formatted as `$/hr`, providing late-game cash sinks.
+- **Empire Clout Points:** Trophy ownership confers Clout points. Reaching Clout tiers unlocks permanent empire-wide perks:
+  - **PAC Donation Discount:** Up to **-25% discount** on political lobbying donations.
+  - **Takeover Discount:** Requires up to **-10% fewer shares** to trigger a 51% controlling majority corporate takeover.
+- **Private VIP Auctions:** Timed high-stakes auctions with escalating NPC bidding wars.
+
+---
+
+### Political PAC, Lobbying & Government Influence (Loop 6)
+
+Lobbying and political influence system layered on the legal and corporate hierarchy. Lives in `PoliticsTab.tsx` (HQ Screen) with data in `src/data/politics.ts` and slice in `src/store/slices/politicsSlice.ts`.
+
+- **Political Capital & Upkeep:** Capital generates slowly (base 150 per 30s) and acts as the fuel for regulatory waivers. If Capital zeroes out, active waivers suspend automatically.
+- **Rival Blocs (Factions):** Governors and Senators split into **Reform** and **Establishment** blocs. Players must ally with one to access exclusive perks. Switching sides incurs a Capital penalty (-500) and suspends opposing waivers.
+- **Exposure Meter:** Activating highly suspicious combinations (e.g., SEC Shield + Audit Exemption simultaneously) fills the Exposure meter over time. If Exposure hits 100, a Scandal exposé fires, suspending all waivers and spiking Heat.
+- **Regulatory Waivers (Toggles):**
+  - **SEC Shield (Establishment):** Protects from market manipulation audits (50 Capital/hr upkeep).
+  - **Audit Exemption (Establishment):** Bypasses standard financial reviews (75 Capital/hr upkeep).
+  - **Green Tech Subsidy (Reform):** Lowers energy maintenance costs (40 Capital/hr upkeep).
+  - **Labor Regulation Waiver (Neutral):** Reduces wage overhead (20 Capital/hr upkeep).
+- **Officials Hierarchy:**
+  - **State Governors:** Commercial zoning, municipal government contracts, local tax cuts.
+  - **Federal Senators:** National corporate tax brackets, interstate commerce, deregulation.
+  - **Regulatory Agencies:** SEC, FTC, and IRS audit divisions.
+
+---
+
+## Offshore Banking & Sovereign Tax Havens
+
+Asset protection and wealth sheltering system. Lives in `OffshoreTab.tsx` (Finance Screen) with data in `src/data/offshoreHavens.ts` and slice in `src/store/slices/offshoreSlice.ts`.
+
+- **Jurisdictions:** Zurich (Switzerland), Cayman Islands, Monaco, Panama.
+- **Anti-Seizure Vault Sheltering:** Money held in Offshore Havens is **100% immune** to domestic IRS debt garnishment, lawsuit liens, and Nemesis raids.
+- **Transfer Limits & Wire Fees:** Tiered fees and cooldowns prevent instantaneous liquidity exploits.
+
+---
+
+## Corporate Boardrooms, Hostile Takeovers & Dividends (Loop 3)
+
+Transforms stock trading into corporate warfare and board control. Lives in `BoardroomModal.tsx` with data in `src/data/boardrooms.ts` and slice in `src/store/slices/boardroomSlice.ts`.
+
+- **Voting Equity Float:** Exact equity calculation: `(held / totalShares) * 100`.
+- **51% Hostile Takeover:** Once a player holds 51% of voting shares (discounted by Clout Perks), they can execute a takeover to claim **Chairman of the Board**.
+- **Chairman Corporate Perks:** Empire-wide industrial and financial bonuses (e.g., Tech R&D discounts, energy cost reductions).
+- **Dividend Policy Mandates:**
+  - **Aggressive Growth:** 0.50%/hr dividend; max stock capital appreciation.
+  - **Balanced Income:** 1.20%/hr steady cash dividend yield.
+  - **Cash Extraction Bleed:** 2.50%/hr maximum liquidation yield.
+- **Hourly Dividend Collection:** Dividends accrue passively every hour and are claimable with one tap.
+
+---
+
+## Contracts 2.0: High-Stakes Syndicate Directives
+
+Dynamic, risk-laden corporate and syndicate directives. Data in `src/data/contracts.ts` and slice in `src/store/slices/mergersContractsSlice.ts`.
+
+- **Four Special Clauses:**
+  - ⚡ **Speed Rush Clause:** Complete the contract in the first 50% of duration for **+50% Cash Express Bounty** and **+10 Faction Rep** (with live express countdown timer).
+  - 🔒 **Collateral Bond Clause:** Upfront refundable escrow deposit with **+35% escrow yield** on fulfillment.
+  - 💎 **High Stakes Clause:** Doubled targets with **2× Reputation Gains** and strict failure penalties.
+  - 🕶️ **Syndicate Shadow Clause:** High cash bounties that apply **+10 Heat** immediately upon signing.
+- **Contract Briefing Modal:** Interactive dossier showing lore, faction alignment, risk clause badges, and compensation breakdown.
+- **Batch Claiming:** Single-tap **"Claim Completed Contracts (N)"** button.
+
+---
+
+## Strategic Goals 2.0 & Corporate Chapter Roadmap
+
+Multi-sector roadmap progression. Data in `src/data/goals.ts`, slice in `src/store/slices/dailyGoalsSlice.ts`, rendered in `PortfolioScreen.tsx` (GoalsTab) and `CommandTab.tsx` (HQ Screen).
+
+- **Corporate Chapters I–IV:**
+  - **Chapter I: Bootstrap Syndicate** (6 Goals · Perk: -5% fleet maintenance).
+  - **Chapter II: Sector Conglomerate** (14 Goals · Perk: +1 Active Contract Slot).
+  - **Chapter III: Syndicate Titan** (22 Goals · Perk: -5% property maintenance).
+  - **Chapter IV: Global Apex** (30 Goals · Perk: +15% contract payouts).
+- **Sector Filtering:** Filter active goals across `All`, `Empire`, `Markets`, `Contracts`, `Transport`, `Army`, `Crime`, `Banking`, and `Legacy`.
+- **Batch Claiming:** Single-tap **"Claim All Ready (N)"** via `claimAllGoals()` action.
+- **HQ Operations Integration:** Tracks current chapter roadmap and active executive mandates on the Command Tab.
+
+---
+
+## Standardized Per-Hour ($/hr) Maintenance System
+
+Standardized every operational expense across the game to **`$/hr`** (per hour):
+
+- **Real Estate Maintenance:** Scaled by tier and upgrade count, displayed on cards, modals, and ledger as `-$X,XXX/hr`.
+- **Fleet Maintenance:** Operating rates categorized by vehicle class (Road: 10%, Rail: 12%, Sea: 15%, Air: 18% base cost/hr).
+- **Store Selector:** `totalHourlyMaintenance()` combines real estate (`perSec * 3600`) and fleet maintenance (`fleetHourlyMaintenance()`).
+
+---
+
+## Mega-Projects & Industrial Manufacturing
+
+- **Mega-Projects (`megaProjects.ts`):** Capital construction feats (Orbital Space Tether, Commercial Fusion Complex, Trans-Continental Hyperloop, Deep Sea Abyssal Mining Rig).
+- **Industrial Supply Chains (`industry.ts`):** Raw materials extraction (ore, petroleum) $\rightarrow$ Refineries $\rightarrow$ High-tech components, tied to fleet cargo capacity and export contracts.
+
+---
+
+## Macroeconomic 5-Stage Business Cycles
+
+Dynamic economic climate (`src/data/research.ts`):
+1. **Expansion (Growth)**: Strong property yields, steady stock appreciation.
+2. **Peak**: Maximum stock valuations, elevated loan interest.
+3. **Contraction (Slowdown)**: Compressing margins, short-selling opportunities.
+4. **Trough (Recession)**: Asset foreclosures, distress debt acquisition.
+5. **Recovery**: Rapid rebound in transportation and technology investments.
+
+---
+
+## React Rules of Hooks & Modal Guidelines
+
+⚠️ **Never declare React hooks after conditional returns.**
+In modal components (e.g. `BoardroomModal.tsx`), all `useGameStore`, `useToast`, and other hooks must be called **unconditionally at the top of the component**, before any `if (!id) return null;` statements. Conditionally executing hooks between renders causes React error `[Error: Rendered more hooks than during the previous render]`. Mount modals conditionally in the parent JSX (`{id && <Modal id={id} />}`) or ensure all internal hooks run unconditionally.
+

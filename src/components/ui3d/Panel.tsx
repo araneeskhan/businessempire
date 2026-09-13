@@ -80,6 +80,7 @@ function PanelBase({
       // as a seam right under the header.
       gloss={hasHeader ? 0 : undefined}
       rim={!hasHeader}
+      hardwareTexture={true}
       contentStyle={s.face}
     >
       {hasHeader && (
@@ -114,7 +115,7 @@ function PanelBase({
         </View>
       )}
 
-      <View style={[!flush && { padding }, bodyStyle]}>{children}</View>
+      <View collapsable={true} style={[!flush && { padding }, bodyStyle]}>{children}</View>
     </Surface3D>
   );
 }

@@ -1,6 +1,7 @@
 import { incomePerSecond, netWorth, netWorthParts, stockPortfolioValue, transportIncomePerSec } from './derived';
 import { D, Decimal } from '../lib/num';
 import { PROPERTY_CATALOG } from '../data/properties';
+import { ECONOMIC_PHASES } from '../data/research';
 import type { GameState } from './types';
 
 /**
@@ -72,7 +73,7 @@ describe('incomePerSecond', () => {
     // MULTIPLIER CHAIN, not the balance number, and pinning the literal here
     // made an ordinary income retune look like a broken selector.
     const apartmentIncome = PROPERTY_CATALOG.find(p => p.id === 'apartment')!.baseIncome;
-    expect(result.toNumber()).toBeCloseTo(apartmentIncome * 1.10, 5);
+    expect(result.toNumber()).toBeCloseTo(apartmentIncome * ECONOMIC_PHASES.expansion.incomeMult, 5);
   });
 
   it('applies the heat penalty above 20 heat', () => {

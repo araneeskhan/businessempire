@@ -221,6 +221,64 @@ export const FACTION_CATALOG: Record<FactionId, FactionDef> = {
   glu: { id: 'glu', name: 'GLU Logistics', glyph: 'truck', color: '#F59E0B', description: 'Worldwide shipping union.', perkDescription: 'More transport revenue per rep' },
 };
 
+export const FACTION_RIVALS: Record<FactionId, FactionId> = {
+  gov: 'cartel',
+  cartel: 'gov',
+  megatech: 'glu',
+  glu: 'megatech',
+};
+
+export type SpecialClause = 'speed_rush' | 'collateral_bond' | 'high_stakes' | 'syndicate_shadow';
+
+export interface ClauseDef {
+  id: SpecialClause;
+  label: string;
+  badge: string;
+  glyph: string;
+  color: string;
+  material: 'gold' | 'blue' | 'purple' | 'red';
+  description: string;
+}
+
+export const CLAUSE_CATALOG: Record<SpecialClause, ClauseDef> = {
+  speed_rush: {
+    id: 'speed_rush',
+    label: 'Speed Rush',
+    badge: '⚡ Speed Rush',
+    glyph: 'clock',
+    color: '#F59E0B',
+    material: 'gold',
+    description: 'Deliver in the first 50% of the term to claim a +50% Cash Express Bonus and +10 extra Faction Rep.',
+  },
+  collateral_bond: {
+    id: 'collateral_bond',
+    label: 'Collateral Bond',
+    badge: '🔒 Collateral Bond',
+    glyph: 'legal',
+    color: '#3B82F6',
+    material: 'blue',
+    description: 'Requires an escrow deposit. Returned with a +35% dividend upon delivery. Forfeited if failed or abandoned.',
+  },
+  high_stakes: {
+    id: 'high_stakes',
+    label: 'High Stakes',
+    badge: '💎 High Stakes',
+    glyph: 'trending',
+    color: '#8B5CF6',
+    material: 'purple',
+    description: 'Strict quota (+25% harder target), but pays 2× Cash Payout and 2× Faction Reputation upon completion.',
+  },
+  syndicate_shadow: {
+    id: 'syndicate_shadow',
+    label: 'Shadow Directive',
+    badge: '🕶️ Shadow Deal',
+    glyph: 'spy',
+    color: '#EF4444',
+    material: 'red',
+    description: 'Off-the-books syndicate operation. Zero advance payment, +25% cash bonus, but incurs +10 Heat upon signing.',
+  },
+};
+
 export interface ContractOffer {
   id: string;
   templateId: string;
@@ -239,6 +297,14 @@ export interface ContractOffer {
   incomeBoost: number;
   /** Advance payment required to sign. 0 = none. */
   upfrontCost: number;
+  /** Special clause providing unique mechanics. */
+  specialClause?: SpecialClause;
+  /** Express bonus cash for speed_rush clauses. */
+  speedBonusCash?: number;
+  /** Timestamp when a speed_rush contract gets poached and removed from the board if not accepted. */
+  poachedAt?: number;
+  /** Rival ID who is trying to poach it. */
+  poachedByRivalId?: string;
 }
 
 /**
@@ -250,6 +316,8 @@ export interface ContractOffer {
 export interface ActiveContract extends ContractOffer {
   acceptedAt: number;
   startValue: number;
+  /** Timestamp before which the speed bonus is awarded. */
+  speedBonusEligibleUntil?: number;
 }
 
 export interface ContractResult {
@@ -277,6 +345,8 @@ export interface ContractTemplate {
   tiers: ContractTier[];
   /** Advance payment, in minutes of income. Adds real risk to a contract. */
   upfrontMinutes?: number;
+  /** Special clause associated with this directive. */
+  specialClause?: SpecialClause;
   /** Gate — a haulage contract makes no sense with no fleet. */
   requires?: (m: ContractMetrics) => boolean;
 }
@@ -298,6 +368,11 @@ export const CONTRACT_TEMPLATES: ContractTemplate[] = [
     title: 'Urban Renewal', brief: 'We are revitalizing the downtown district. Buy up commercial properties and we will grant you a tax credit.',
     metric: 'buyProperties', tiers: ['bronze', 'silver'],
   },
+  {
+    id: 'gov_infrastructure', factionId: 'gov', clientName: 'Metropolitan Public Works',
+    title: 'Metropolitan Infrastructure Bond', brief: 'The municipal council issues high-yield bonds for commercial consortiums. Deposit collateral escrow to back civic works.',
+    metric: 'earn', tiers: ['silver', 'gold', 'platinum'], specialClause: 'collateral_bond', upfrontMinutes: 15,
+  },
 
   // ── MegaTech Conglomerate ──────────────────────────────────────────────────
   {
@@ -309,6 +384,11 @@ export const CONTRACT_TEMPLATES: ContractTemplate[] = [
     id: 'tech_stocks', factionId: 'megatech', clientName: 'MegaTech Ventures',
     title: 'Algorithmic Trading', brief: 'We need liquidity in the market to test our new trading algorithms. Realise trading profit to earn your cut.',
     metric: 'stockProfit', tiers: ['silver', 'gold', 'platinum'], requires: HAS_STOCKS, upfrontMinutes: 5,
+  },
+  {
+    id: 'tech_quantum', factionId: 'megatech', clientName: 'MegaTech Quantum Labs',
+    title: 'Quantum Neural Calibration', brief: 'Push your enterprise revenue run-rate to unprecedented peaks at breakneck speed to benchmark next-gen computational chips.',
+    metric: 'incomeGrowth', tiers: ['silver', 'gold', 'platinum'], specialClause: 'speed_rush',
   },
 
   // ── Global Logistics Union (GLU) ───────────────────────────────────────────
@@ -327,6 +407,11 @@ export const CONTRACT_TEMPLATES: ContractTemplate[] = [
     title: 'Route Development', brief: 'Expand your logistics network by opening new commercial routes.',
     metric: 'openRoutes', tiers: ['silver', 'gold', 'platinum'], requires: HAS_ROUTES, upfrontMinutes: 10,
   },
+  {
+    id: 'syndicate_corridor', factionId: 'glu', clientName: 'Interstate Freight Syndicate',
+    title: 'Autonomous Transit Corridor', brief: 'Rapidly deploy haulage capacity through your fleet. Complete in record time to secure the exclusive express bonus.',
+    metric: 'transportEarn', tiers: ['bronze', 'silver', 'gold', 'platinum'], requires: HAS_FLEET, specialClause: 'speed_rush',
+  },
 
   // ── The Cartel ─────────────────────────────────────────────────────────────
   {
@@ -338,7 +423,17 @@ export const CONTRACT_TEMPLATES: ContractTemplate[] = [
     id: 'cartel_growth', factionId: 'cartel', clientName: 'The Cartel',
     title: 'Syndicate Expansion', brief: 'The family is expanding. Grow your empire\'s income quickly to prove you can handle our investments.',
     metric: 'incomeGrowth', tiers: ['gold', 'platinum'], upfrontMinutes: 30,
-  }
+  },
+  {
+    id: 'syndicate_squeeze', factionId: 'cartel', clientName: 'Syndicate Trading Desk',
+    title: 'Wall Street Short Squeeze', brief: 'A predatory fund has overleveraged short positions. Squeeze them out in the open market to secure syndicate profits.',
+    metric: 'stockProfit', tiers: ['silver', 'gold', 'platinum'], requires: HAS_STOCKS, specialClause: 'high_stakes',
+  },
+  {
+    id: 'cartel_shadow', factionId: 'cartel', clientName: 'The Shadow Syndicate',
+    title: 'Black Budget Operation', brief: 'An off-the-books illicit operation. No formal advance payment and massive cash rewards, but police heat will spike upon signing.',
+    metric: 'earn', tiers: ['gold', 'platinum'], specialClause: 'syndicate_shadow',
+  },
 ];
 
 // ─── Target and reward maths ─────────────────────────────────────────────────
@@ -433,39 +528,8 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-export function buildOffer(
-  template: ContractTemplate, tier: ContractTier, m: ContractMetrics, uid: string,
-): ContractOffer {
-  const tdef = CONTRACT_TIERS[tier];
-  return {
-    id: uid,
-    templateId: template.id,
-    factionId: template.factionId,
-    tier,
-    clientName: template.clientName,
-    title: template.title,
-    brief: template.brief,
-    metric: template.metric,
-    target: computeTarget(template.metric, tdef, m),
-    durationMs: tdef.durationMs,
-    rewardCash: computeReward(tdef, m),
-    rewardXP: tdef.xp,
-    incomeBoost: tdef.incomeBoost,
-    upfrontCost: template.upfrontMinutes
-      ? Math.round(Math.max(tdef.minPay * 0.2, m.incomePerSec * 60 * template.upfrontMinutes))
-      : 0,
-  };
-}
-
-/**
- * Builds a fresh board of offers.
- *
- * `seed` makes generation reproducible, which is what stops a player from
- * re-rolling the board by force-quitting, and is what lets the tests assert on
- * exact output.
- */
 export function generateContractBoard(
-  m: ContractMetrics, seed: number, size: number = BOARD_SIZE,
+  m: ContractMetrics, seed: number, now: number, size: number = BOARD_SIZE,
 ): ContractOffer[] {
   const rng = mulberry32(seed);
   const eligible = CONTRACT_TEMPLATES.filter(t => !t.requires || t.requires(m));
@@ -486,8 +550,66 @@ export function generateContractBoard(
 
     const template = pool[Math.floor(rng() * pool.length) % pool.length];
     used.add(template.id);
-    offers.push(buildOffer(template, tier, m, `${template.id}-${seed}-${slot}`));
+    offers.push(buildOffer(template, tier, m, `${template.id}-${seed}-${slot}`, now));
   }
 
   return offers;
+}
+
+export function buildOffer(
+  template: ContractTemplate, tier: ContractTier, m: ContractMetrics, uid: string, now: number,
+): ContractOffer {
+  const tdef = CONTRACT_TIERS[tier];
+  let target = computeTarget(template.metric, tdef, m);
+  let rewardCash = computeReward(tdef, m);
+  let upfrontCost = template.upfrontMinutes
+    ? Math.min(
+        Math.floor(rewardCash * 0.8),
+        Math.round(Math.max(tdef.minPay * 0.2, m.incomePerSec * 60 * template.upfrontMinutes))
+      )
+    : 0;
+
+  const specialClause = template.specialClause;
+  if (specialClause === 'high_stakes') {
+    target = Math.round(target * 1.25);
+    rewardCash = Math.round(rewardCash * 2.0);
+  } else if (specialClause === 'collateral_bond') {
+    if (upfrontCost === 0) {
+      upfrontCost = Math.round(Math.max(tdef.minPay * 0.3, m.incomePerSec * 60 * 10));
+    }
+  } else if (specialClause === 'syndicate_shadow') {
+    rewardCash = Math.round(rewardCash * 1.25);
+    upfrontCost = 0;
+  }
+
+  const speedBonusCash = specialClause === 'speed_rush' ? Math.round(rewardCash * 0.5) : undefined;
+  let poachedAt: number | undefined;
+  let poachedByRivalId: string | undefined;
+
+  if (specialClause === 'speed_rush') {
+    poachedAt = now + Math.floor(tdef.durationMs * 0.5);
+    const { RIVAL_CATALOG } = require('./rivals');
+    const aggressives = RIVAL_CATALOG.filter((r: any) => r.personality === 'aggressive');
+    poachedByRivalId = aggressives[Math.floor(Math.random() * aggressives.length)]?.id;
+  }
+
+  return {
+    id: uid,
+    templateId: template.id,
+    factionId: template.factionId,
+    tier,
+    clientName: template.clientName,
+    title: template.title,
+    brief: template.brief,
+    metric: template.metric,
+    target,
+    durationMs: tdef.durationMs,
+    rewardCash,
+    rewardXP: tdef.xp,
+    incomeBoost: tdef.incomeBoost,
+    upfrontCost,
+    specialClause,
+    speedBonusCash,
+    poachedAt,
+  };
 }

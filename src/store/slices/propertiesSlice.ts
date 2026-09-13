@@ -7,13 +7,14 @@ import { GLOBAL_UPGRADES } from '../../data/globalUpgrades';
 import { MARKET_EVENTS, type ActiveMarketEvent } from '../../data/marketEvents';
 import { PRESTIGE_UPGRADES } from '../../data/prestigeUpgrades';
 import { ADVISOR_CATALOG } from '../../data/advisors';
-import { RESEARCH_CATALOG } from '../../data/research';
+import { RESEARCH_CATALOG, ECONOMIC_PHASES } from '../../data/research';
 import type { GameState } from '../types';
 
 /** Advisor costDiscount is permanent while hired; research costDiscount only
  * counts while its boost is active (activeBoosts expiry) — matches how every
  * other research bonus in this game works (see transportationSlice.ts's
- * identical pattern for fleetCostDiscount). */
+ * identical pattern for fleetCostDiscount).
+ * Also factors in the Macroeconomic phase property discount (e.g. 20% in trough). */
 export function propertyCostDiscount(state: GameState): number {
   const advisorDiscount = state.hiredAdvisors.reduce((d, id) => {
     const a = ADVISOR_CATALOG.find(x => x.id === id);
@@ -25,7 +26,8 @@ export function propertyCostDiscount(state: GameState): number {
     const r = RESEARCH_CATALOG.find(x => x.id === id);
     return d + (r?.costDiscount ?? 0);
   }, 0);
-  return advisorDiscount + researchDiscount;
+  const econDiscount = ECONOMIC_PHASES[state.economicPhase]?.propertyDiscount ?? 0;
+  return advisorDiscount + researchDiscount + econDiscount;
 }
 
 /** Same idea for upgradeProperty's cost — CFO advisor + Lean Operations/
@@ -56,6 +58,9 @@ export interface PropertiesSlice {
   hireManager: (id: string) => boolean;
   buyGlobalUpgrade: (id: string) => boolean;
   tryFireMarketEvent: () => void;
+  refurbishProperty: (id: string) => boolean;
+  buyRenovation: (id: string, renovationId: string) => boolean;
+  tickPropertyCondition: () => void;
 }
 
 export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSlice> = (set, get) => ({
@@ -228,5 +233,74 @@ export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSl
     if (Math.random() > 0.02) return;
     const ev = MARKET_EVENTS[Math.floor(Math.random() * MARKET_EVENTS.length)];
     set({ marketEvent: { def: ev, expiresAt: Date.now() + ev.durationMs } });
+  },
+
+  refurbishProperty: (propertyId: string) => {
+    const state = get();
+    const existing = state.ownedProperties[propertyId];
+    if (!existing) return false;
+    
+    // Cost to refurbish is a fixed percentage of current property income or base cost
+    const def = PROPERTY_CATALOG.find(p => p.id === propertyId);
+    if (!def) return false;
+    
+    // 15% of base cost * count — was 5% which made refurbishing trivially cheap
+    const cost = def.cost * existing.count * 0.15;
+    if (state.money.lt(cost)) return false;
+    
+    set(s => ({
+      money: s.money.subtract(cost),
+      ownedProperties: {
+        ...s.ownedProperties,
+        [propertyId]: { ...existing, condition: 100 }
+      }
+    }));
+    return true;
+  },
+
+  buyRenovation: (propertyId: string, renovationId: string) => {
+    const state = get();
+    const existing = state.ownedProperties[propertyId];
+    if (!existing) return false;
+    
+    // We import RENOVATIONS dynamically to avoid circular dependencies if any
+    const { RENOVATIONS } = require('../../data/properties');
+    const renDef = RENOVATIONS.find((r: any) => r.id === renovationId);
+    if (!renDef) return false;
+    
+    if (state.money.lt(renDef.cost)) return false;
+    
+    const currRen = existing.renovationIds || [];
+    if (currRen.includes(renovationId)) return false; // already own
+    
+    set(s => ({
+      money: s.money.subtract(renDef.cost),
+      ownedProperties: {
+        ...s.ownedProperties,
+        [propertyId]: { ...existing, renovationIds: [...currRen, renovationId] }
+      }
+    }));
+    return true;
+  },
+
+  tickPropertyCondition: () => {
+    set(s => {
+      let changed = false;
+      const newProps = { ...s.ownedProperties };
+      Object.keys(newProps).forEach(id => {
+        const prop = newProps[id];
+        // Only properties we own degrade
+        if (prop.count > 0) {
+          const oldCond = prop.condition ?? 100;
+          if (oldCond > 0) {
+            // degrade by 1% to 2% every tick (this tick runs every X seconds)
+            const decay = Math.random() * 2 + 1;
+            newProps[id] = { ...prop, condition: Math.max(0, oldCond - decay) };
+            changed = true;
+          }
+        }
+      });
+      return changed ? { ownedProperties: newProps } : {};
+    });
   },
 });

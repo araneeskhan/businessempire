@@ -15,10 +15,11 @@ import { View, ScrollView, StyleSheet } from 'react-native';
 import { useGameStore } from '../store/gameStore';
 import { selectCommandBoard } from '../store/commandSelector';
 import { needsAttention, type CommandState, type CommandGlyph } from '../data/command';
+import { getCurrentChapter } from '../data/goals';
 import { useScreenNow } from '../context/ClockContext';
 import { useSkinThemeName } from '../theme/skinTheme';
 import {
-  Panel, Well, Bar3D, Icon3D,
+  Panel, Well, Bar3D, Icon3D, Slot3D, glyphOn,
   T3D, Value, ValueSm, BodyBold, Caption, Label,
   type MaterialName, type InkRole, type GlyphName,
 } from './ui3d';
@@ -54,8 +55,48 @@ export function CommandTab() {
   const running = rows.filter(r => r.state === 'active').length;
   const urgent = rows.filter(r => r.state === 'bad').length;
 
+  const claimedGoalIds = useGameStore(st => st.claimedGoalIds);
+  const chapterInfo = getCurrentChapter(claimedGoalIds?.length ?? 0);
+
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+
+      {/* CEO Strategic Directives / Corporate Roadmap */}
+      <Panel padding={14} elevation="lg" headerTone={chapterInfo.current.material}>
+        <View style={s.chapterHead}>
+          <Slot3D
+            size={40}
+            material={chapterInfo.current.material}
+            icon={<Icon3D name={chapterInfo.current.glyph as GlyphName} size={20} material={glyphOn(chapterInfo.current.material)} />}
+          />
+          <View style={s.flex1}>
+            <View style={s.rowBetween}>
+              <BodyBold size={13}>{chapterInfo.current.title}</BodyBold>
+              <ValueSm size={11} ink="good">{claimedGoalIds?.length ?? 0} Goals</ValueSm>
+            </View>
+            <Caption size={10} ink="muted">{chapterInfo.current.codename}</Caption>
+          </View>
+        </View>
+
+        <Well radius={8} contentStyle={s.directiveWellContent} style={s.directiveWell}>
+          <Icon3D name="sparkle" size={14} material="gold" />
+          <View style={s.flex1}>
+            <Label size={8}>ACTIVE EXECUTIVE MANDATE</Label>
+            <BodyBold size={11} numberOfLines={1}>{chapterInfo.current.perkDescription}</BodyBold>
+          </View>
+        </Well>
+
+        {chapterInfo.next && (
+          <View style={s.nextDirectiveWrap}>
+            <View style={s.rowBetween}>
+              <Caption size={10}>Next: {chapterInfo.next.title.split(':')[0]}</Caption>
+              <Caption size={10} ink="soft">{claimedGoalIds?.length ?? 0} / {chapterInfo.next.requiredClaims}</Caption>
+            </View>
+            <Bar3D value={chapterInfo.progress} material={chapterInfo.next.material} height={8} style={s.directiveBar} />
+            <Caption size={9} ink="muted">Upcoming: {chapterInfo.next.perkDescription}</Caption>
+          </View>
+        )}
+      </Panel>
 
       <Panel padding={14} elevation="lg">
         <Label>Operations</Label>
@@ -154,6 +195,12 @@ const s = StyleSheet.create({
   cell: { alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 8 },
   flex1: { flex: 1 },
   footnote: { marginTop: 4 },
+  chapterHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  directiveWell: { marginTop: 8 },
+  directiveWellContent: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8 },
+  nextDirectiveWrap: { marginTop: 8, gap: 3 },
+  directiveBar: { marginVertical: 2 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   dividerDark:  { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: 'rgba(255,255,255,0.10)' },
   dividerLight: { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: 'rgba(0,0,0,0.10)' },
 });

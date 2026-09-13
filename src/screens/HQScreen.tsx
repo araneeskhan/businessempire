@@ -1,5 +1,6 @@
-import React, { useState, useRef, memo } from 'react';
-import { View, StyleSheet, ScrollView, FlatList } from 'react-native';
+import React, { useState, useRef, memo, useCallback, useMemo } from 'react';
+import { View, StyleSheet, ScrollView } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useScreenNow } from '../context/ClockContext';
 import { CommandTab } from '../components/CommandTab';
@@ -16,7 +17,7 @@ import { PrestigeUpgradeDef } from '../data/prestigeUpgrades';
 import { useToast } from '../components/ui';
 import {
   Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Icon3D,
-  T3D, Value, ValueSm, Caption, Label,
+  T3D, Value, ValueSm, BodyBold, Caption, Label,
   materialForColor, inkOnDark, glyphOn,
   type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
@@ -186,7 +187,7 @@ function SectionTitle({ title, action }: { title: string; action?: string }) {
 }
 
 // ── Hero ──────────────────────────────────────────────────────────────────────
-function HQHero() {
+const HQHero = memo(function HQHero() {
   const economicPhase   = useGameStore(st => st.economicPhase);
   const incomePerSecond = useGameStore(st => st.incomePerSecond);
   const reputation      = useGameStore(st => st.reputation);
@@ -214,7 +215,7 @@ function HQHero() {
       </Panel>
     </View>
   );
-}
+});
 
 // ── ADVISORS (C-SUITE) ────────────────────────────────────────────────────────
 /**
@@ -246,8 +247,74 @@ const ADVISOR_META: Record<string, { material: MaterialName; department: string 
 
 const ADVISOR_FALLBACK = { material: 'purple' as MaterialName, department: 'CORPORATE MANAGEMENT' };
 
-function AdvisorsTab() {
-  const money         = useGameStore(st => st.money);
+const AdvisorCard = memo(function AdvisorCard({
+  advisor,
+  hired,
+  onHire,
+}: {
+  advisor: (typeof ADVISOR_CATALOG)[number];
+  hired: boolean;
+  onHire: (advisor: (typeof ADVISOR_CATALOG)[number]) => void;
+}) {
+  const canAfford = useGameStore(st => {
+    const m = st.money;
+    return typeof m === 'number' ? m >= advisor.cost : (m as any).gte?.(advisor.cost) ?? false;
+  });
+  const meta = ADVISOR_META[advisor.id] ?? ADVISOR_FALLBACK;
+
+  return (
+    <Panel
+      key={advisor.id}
+      padding={12}
+      bodyStyle={s.cardBody}
+      headerTone={meta.material}
+      title={advisor.name}
+      titleIcon={<Icon3D name={advisor.glyph} size={20} material={glyphOn(meta.material)} />}
+      titleRight={hired ? <Chip label="HIRED" material="green" /> : undefined}
+    >
+      <View style={s.eyebrowRow}>
+        <Label size={8} ink="muted" numberOfLines={1} containerStyle={s.shrink}>{meta.department}</Label>
+        <Caption size={11} numberOfLines={1}>{advisor.title}</Caption>
+      </View>
+
+      <Well contentStyle={s.insetBox}>
+        <View style={s.insetRow}>
+          <Icon3D name="sparkle" size={13} material="green" flat />
+          <ValueSm size={12} ink="good" containerStyle={s.shrink} numberOfLines={2}>
+            {advisor.bonus}
+          </ValueSm>
+        </View>
+        <View style={s.insetSplit}>
+          <View style={s.insetRow}>
+            <Icon3D name="clock" size={12} material="red" flat />
+            <Label size={8} ink="bad">Salary</Label>
+          </View>
+          <ValueSm size={12} ink="bad">{fmt(advisor.monthlySalary)} / min</ValueSm>
+        </View>
+      </Well>
+
+      {hired ? (
+        <Well contentStyle={s.statusRow}>
+          <Icon3D name="crown" size={14} material="gold" flat />
+          <T3D variant="label" size={9} ink="good" stroke={0}>On the board · buffs active</T3D>
+        </Well>
+      ) : (
+        <Btn3D
+          label={`Hire ${advisor.name.split(' ').slice(-1)[0]}`}
+          sublabel={canAfford ? fmt(advisor.cost) : `Need ${fmt(advisor.cost)}`}
+          material={canAfford ? meta.material : 'dim'}
+          size="md"
+          fullWidth
+          muted={!canAfford}
+          haptic="success"
+          onPress={() => onHire(advisor)}
+        />
+      )}
+    </Panel>
+  );
+});
+
+const AdvisorsTab = memo(function AdvisorsTab() {
   const hiredAdvisors = useGameStore(st => st.hiredAdvisors);
   const hireAdvisor   = useGameStore(st => st.hireAdvisor);
   const toast         = useToast();
@@ -258,110 +325,62 @@ function AdvisorsTab() {
 
   const isFullBoard = hiredAdvisors.length === ADVISOR_CATALOG.length;
 
+  const handleHire = useCallback((advisor: (typeof ADVISOR_CATALOG)[number]) => {
+    if (hireAdvisor(advisor.id)) {
+      toast.show({
+        variant: 'success',
+        title: `${advisor.name} Hired!`,
+        subtitle: `${advisor.title} joined your executive board.`,
+      });
+    } else {
+      toast.show({ variant: 'error', title: 'Insufficient funds' });
+    }
+  }, [hireAdvisor, toast]);
+
+  const renderAdvisor = useCallback(({ item: advisor }: { item: (typeof ADVISOR_CATALOG)[number] }) => {
+    const hired = hiredAdvisors.includes(advisor.id);
+    return <AdvisorCard advisor={advisor} hired={hired} onHire={handleHire} />;
+  }, [hiredAdvisors, handleHire]);
+
   return (
-    <FlatList
+    <FlashList
       data={ADVISOR_CATALOG}
       keyExtractor={advisor => advisor.id}
       contentContainerStyle={s.content}
       showsVerticalScrollIndicator={false}
       ListHeaderComponent={
         <>
-      <View style={s.podRow}>
-        <StatPod
-          material={isFullBoard ? 'gold' : 'blue'}
-          glyph="user"
-          label="Board seats"
-          value={`${hiredAdvisors.length} / ${ADVISOR_CATALOG.length}`}
-        />
-        <StatPod
-          material={totalSalary > 0 ? 'red' : 'slate'}
-          glyph="money"
-          label="Payroll / min"
-          value={totalSalary > 0 ? `-${fmt(totalSalary)}` : '$0'}
-        />
-      </View>
-
-      {isFullBoard && (
-        <Surface3D material="gold" radius={10} depth={3} stroke={1.5} contentStyle={s.bannerBox}>
-          <Icon3D name="crown" size={20} material={glyphOn('gold')} />
-          <View style={s.shrink}>
-            <ValueSm size={12}>FULL C-SUITE ASSEMBLED</ValueSm>
-            <Caption size={10}>Every seat is filled — the board is running at maximum synergy.</Caption>
+          <View style={s.podRow}>
+            <StatPod
+              material={isFullBoard ? 'gold' : 'blue'}
+              glyph="user"
+              label="Board seats"
+              value={`${hiredAdvisors.length} / ${ADVISOR_CATALOG.length}`}
+            />
+            <StatPod
+              material={totalSalary > 0 ? 'red' : 'slate'}
+              glyph="money"
+              label="Payroll / min"
+              value={totalSalary > 0 ? `-${fmt(totalSalary)}` : '$0'}
+            />
           </View>
-        </Surface3D>
-      )}
-      </>}
-      renderItem={({ item: advisor }) => {
-        const hired = hiredAdvisors.includes(advisor.id);
-        const canAfford = typeof money === 'number'
-          ? money >= advisor.cost
-          : (money as any).gte?.(advisor.cost) ?? false;
 
-        const meta = ADVISOR_META[advisor.id] ?? ADVISOR_FALLBACK;
-
-        return (
-          <Panel
-            key={advisor.id}
-            padding={12}
-            bodyStyle={s.cardBody}
-            headerTone={meta.material}
-            title={advisor.name}
-            titleIcon={<Icon3D name={advisor.glyph} size={20} material={glyphOn(meta.material)} />}
-            titleRight={hired ? <Chip label="HIRED" material="green" /> : undefined}
-          >
-            <View style={s.eyebrowRow}>
-              <Label size={8} ink="muted" numberOfLines={1} containerStyle={s.shrink}>{meta.department}</Label>
-              <Caption size={11} numberOfLines={1}>{advisor.title}</Caption>
-            </View>
-
-            <Well contentStyle={s.insetBox}>
-              <View style={s.insetRow}>
-                <Icon3D name="sparkle" size={13} material="green" flat />
-                <ValueSm size={12} ink="good" containerStyle={s.shrink} numberOfLines={2}>
-                  {advisor.bonus}
-                </ValueSm>
+          {isFullBoard && (
+            <Surface3D material="gold" radius={10} depth={3} stroke={1.5} contentStyle={s.bannerBox}>
+              <Icon3D name="crown" size={20} material={glyphOn('gold')} />
+              <View style={s.shrink}>
+                <ValueSm size={12}>FULL C-SUITE ASSEMBLED</ValueSm>
+                <Caption size={10}>Every seat is filled — the board is running at maximum synergy.</Caption>
               </View>
-              <View style={s.insetSplit}>
-                <View style={s.insetRow}>
-                  <Icon3D name="clock" size={12} material="red" flat />
-                  <Label size={8} ink="bad">Salary</Label>
-                </View>
-                <ValueSm size={12} ink="bad">{fmt(advisor.monthlySalary)} / min</ValueSm>
-              </View>
-            </Well>
-
-            {hired ? (
-              <Well contentStyle={s.statusRow}>
-                <Icon3D name="crown" size={14} material="gold" flat />
-                <T3D variant="label" size={9} ink="good" stroke={0}>On the board · buffs active</T3D>
-              </Well>
-            ) : (
-              <Btn3D
-                label={`Hire ${advisor.name.split(' ').slice(-1)[0]}`}
-                sublabel={canAfford ? fmt(advisor.cost) : `Need ${fmt(advisor.cost)}`}
-                material={canAfford ? meta.material : 'dim'}
-                size="md"
-                fullWidth
-                disabled={!canAfford}
-                haptic="success"
-                onPress={() => {
-                  if (hireAdvisor(advisor.id)) {
-                    toast.show({
-                      variant: 'success',
-                      title: `${advisor.name} Hired!`,
-                      subtitle: `${advisor.title} joined your executive board.`,
-                    });
-                  }
-                }}
-              />
-            )}
-          </Panel>
-        );
-      }}
+            </Surface3D>
+          )}
+        </>
+      }
+      renderItem={renderAdvisor}
       ListFooterComponent={<View style={s.bottomPad} />}
     />
   );
-}
+});
 
 // ── RESEARCH (R&D) ───────────────────────────────────────────────────────────
 /**
@@ -561,13 +580,12 @@ function ActiveResearchPod({ activeResearch }: { activeResearch: any }) {
   );
 }
 
-function ResearchTab() {
+const ResearchTab = memo(function ResearchTab() {
   const completedResearch = useGameStore(st => st.completedResearch);
   const activeBoosts      = useGameStore(st => st.activeBoosts);
   const activeResearch    = useGameStore(st => st.activeResearch);
   const hiredAdvisors     = useGameStore(st => st.hiredAdvisors);
   const cancelResearch    = useGameStore(st => st.cancelResearch);
-  const money             = useGameStore(st => st.money);
   const now   = Date.now();
   const toast = useToast();
 
@@ -718,47 +736,21 @@ function ResearchTab() {
         />
       )}
 
-      {activeResearch && !isComplete && (
-        <Notice
-          icon="info"
-          material="blue"
-          title="Lab occupied — one research at a time"
-          subtitle="Cancel the current project to start another (cost is forfeited)"
-        />
-      )}
-
-      {totalDiscount > 0 && (
-        <Notice
-          icon="success"
-          material="green"
-          title={`${Math.round(totalDiscount * 100)}% research cost discount active`}
-          subtitle={`Advisors −${Math.round(advisorDiscount * 100)}% · Research −${Math.round(researchDiscount * 100)}%`}
-        />
-      )}
-
       {/* ── Tiers ── */}
       {([1, 2, 3] as const).map(tier => {
         const tierNodes   = RESEARCH_CATALOG.filter(r => r.tier === tier);
-        const activeCount = tierNodes.filter(r => boostedIds.includes(r.id)).length;
         const unlocked    = tierNodes.filter(r => completedResearch.includes(r.id)).length;
 
         return (
           <View key={tier} style={s.tierBlock}>
             <SectionTitle
               title={TIER_LABEL[tier]}
-              action={activeCount > 0 ? `${activeCount} active · ${unlocked}/${tierNodes.length} unlocked` : `${unlocked}/${tierNodes.length} unlocked`}
+              action={`${unlocked}/${tierNodes.length} unlocked`}
             />
 
             {tierNodes.map(node => {
-              const boosted    = boostedIds.includes(node.id);
-              const expired    = expiredIds.includes(node.id);
-              const isRunning  = activeResearch?.id === node.id;
               const prereqsMet = node.requires.every(req => completedResearch.includes(req));
               const cost       = effectiveCost(node);
-              const locked     = !prereqsMet;
-              const slotBusy   = !!activeResearch && !isRunning;
-              const canStart   = !activeResearch && prereqsMet
-                && (typeof money === 'number' ? money >= cost : (money as any).gte?.(cost) ?? false);
 
               return (
                 <ResearchNodeCard
@@ -776,29 +768,89 @@ function ResearchTab() {
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ── ECONOMY ───────────────────────────────────────────────────────────────────
-function ReputationPanel() {
-  const money            = useGameStore(st => st.money).toNumber();
+const CharityDonateButton = memo(function CharityDonateButton({
+  lastDonationAt,
+  donateGain,
+  donateToCharity,
+}: {
+  lastDonationAt: number;
+  donateGain: number;
+  donateToCharity: (amt: number) => boolean;
+}) {
+  const toast = useToast();
+  const isCoolingDown = Date.now() - lastDonationAt < 300_000;
+  const now = useScreenNow(isCoolingDown ? 1000 : 60_000);
+  const donateCooldownMs = Math.max(0, 300_000 - (now - lastDonationAt));
+  const canAfford = useGameStore(st => {
+    const m = st.money;
+    return typeof m === 'number' ? m >= 50_000 : (m as any).gte?.(50_000) ?? false;
+  });
+
+  return (
+    <Btn3D
+      label={donateCooldownMs > 0 ? fmtDuration(donateCooldownMs) : 'Donate $50K'}
+      sublabel={donateCooldownMs > 0 ? 'Recharging' : `+${donateGain} rep`}
+      material="blue"
+      size="sm"
+      style={s.flex1}
+      muted={!canAfford || donateCooldownMs > 0}
+      onPress={() => {
+        const ok = donateToCharity(50_000);
+        if (ok) toast.show({ variant: 'success', title: `+${donateGain} Reputation`, subtitle: 'Donation complete' });
+      }}
+    />
+  );
+});
+
+const PRCampaignButton = memo(function PRCampaignButton({
+  lastPRCampaignAt,
+  runPRCampaign,
+}: {
+  lastPRCampaignAt: number;
+  runPRCampaign: () => boolean;
+}) {
+  const toast = useToast();
+  const isCoolingDown = Date.now() - lastPRCampaignAt < 900_000;
+  const now = useScreenNow(isCoolingDown ? 1000 : 60_000);
+  const prCooldownMs = Math.max(0, 900_000 - (now - lastPRCampaignAt));
+  const canAfford = useGameStore(st => {
+    const m = st.money;
+    return typeof m === 'number' ? m >= 600_000 : (m as any).gte?.(600_000) ?? false;
+  });
+
+  return (
+    <Btn3D
+      label={prCooldownMs > 0 ? fmtDuration(prCooldownMs) : 'PR Campaign'}
+      sublabel={prCooldownMs > 0 ? 'Recharging' : '$600K · +20 rep'}
+      material="blue"
+      size="sm"
+      style={s.flex1}
+      muted={!canAfford || prCooldownMs > 0}
+      onPress={() => {
+        const ok = runPRCampaign();
+        if (ok) toast.show({ variant: 'success', title: '+20 Reputation', subtitle: 'PR campaign launched' });
+        else    toast.show({ variant: 'error', title: 'Cannot launch', subtitle: 'Need $600,000' });
+      }}
+    />
+  );
+});
+
+const ReputationPanel = memo(function ReputationPanel() {
   const reputation       = useGameStore(st => st.reputation);
   const lastDonationAt   = useGameStore(st => st.lastDonationAt);
   const lastPRCampaignAt = useGameStore(st => st.lastPRCampaignAt);
   const donateToCharity  = useGameStore(st => st.donateToCharity);
   const runPRCampaign    = useGameStore(st => st.runPRCampaign);
-  const toast            = useToast();
-  const now              = useScreenNow();
 
   const repInk: InkRole = reputation >= 70 ? 'good' : reputation >= 40 ? 'warn' : 'bad';
   const repLabel = reputation >= 80 ? 'Excellent' : reputation >= 60 ? 'Good' : reputation >= 40 ? 'Fair' : reputation >= 20 ? 'Poor' : 'Critical';
   const repMaterial: MaterialName = reputation >= 70 ? 'green' : reputation >= 40 ? 'gold' : 'red';
 
-  // Preview the diminishing-returns gain donateToCharity would actually apply
-  // right now, so the button label never lies about what you're about to get.
   const diminish = Math.max(0.1, 1 - reputation / 100);
   const donateGain = Math.round(Math.min(20, Math.floor(50_000 / 5_000)) * diminish * 10) / 10;
-  const donateCooldownMs = Math.max(0, 300_000 - (now - lastDonationAt));
-  const prCooldownMs = Math.max(0, 900_000 - (now - lastPRCampaignAt));
 
   return (
     <Panel padding={12} headerTone={repMaterial}>
@@ -814,48 +866,124 @@ function ReputationPanel() {
       </View>
       <Bar3D value={reputation / 100} material={repMaterial} height={16} style={s.mt10} />
       <View style={s.actionRow}>
-        <Btn3D
-          label={donateCooldownMs > 0 ? fmtDuration(donateCooldownMs) : 'Donate $50K'}
-          sublabel={donateCooldownMs > 0 ? 'Recharging' : `+${donateGain} rep`}
-          material="blue"
-          size="sm"
-          style={s.flex1}
-          muted={money < 50_000 || donateCooldownMs > 0}
-          onPress={() => {
-            const ok = donateToCharity(50_000);
-            if (ok) toast.show({ variant: 'success', title: `+${donateGain} Reputation`, subtitle: 'Donation complete' });
-          }}
+        <CharityDonateButton
+          lastDonationAt={lastDonationAt}
+          donateGain={donateGain}
+          donateToCharity={donateToCharity}
         />
-        <Btn3D
-          label={prCooldownMs > 0 ? fmtDuration(prCooldownMs) : 'PR Campaign'}
-          sublabel={prCooldownMs > 0 ? 'Recharging' : '$600K · +20 rep'}
-          material="blue"
-          size="sm"
-          style={s.flex1}
-          muted={money < 600_000 || prCooldownMs > 0}
-          onPress={() => {
-            const ok = runPRCampaign();
-            if (ok) toast.show({ variant: 'success', title: '+20 Reputation', subtitle: 'PR campaign launched' });
-            else    toast.show({ variant: 'error', title: 'Cannot launch', subtitle: 'Need $600,000' });
-          }}
+        <PRCampaignButton
+          lastPRCampaignAt={lastPRCampaignAt}
+          runPRCampaign={runPRCampaign}
         />
       </View>
     </Panel>
   );
-}
+});
 
-function EconomyTab() {
+const PhasePanel = memo(function PhasePanel({
+  economicPhase,
+  economicPhaseEndsAt,
+}: {
+  economicPhase: EconomicPhase;
+  economicPhaseEndsAt: number;
+}) {
+  const now = useScreenNow(1000);
+  const phaseRemaining = Math.max(0, economicPhaseEndsAt - now);
+  const phaseDef       = ECONOMIC_PHASES[economicPhase];
+  const nextPhaseDef   = ECONOMIC_PHASES[phaseDef.next];
+  const phaseMaterial = materialForColor(phaseDef.color, 'blue');
+  const phasePct = Math.max(0, phaseDef.durationSec * 1000 - phaseRemaining) / (phaseDef.durationSec * 1000);
+
+  return (
+    <Panel
+      title={phaseDef.label}
+      titleIcon={<Icon3D name={CYCLE_GLYPH[economicPhase]} size={20} material="paper" flat />}
+      headerTone={phaseMaterial}
+      padding={12}
+    >
+      <View style={s.row}>
+        <View style={s.shrink}>
+          <Label size={9}>Current phase</Label>
+          <Caption size={12} numberOfLines={2}>{phaseDef.description}</Caption>
+        </View>
+        <View style={s.alignEnd}>
+          <Label size={9}>Mult</Label>
+          <Value size={18} ink={phaseDef.incomeMult >= 1 ? 'good' : 'bad'}>
+            {phaseDef.incomeMult >= 1 ? '+' : ''}{Math.round((phaseDef.incomeMult - 1) * 100)}%
+          </Value>
+        </View>
+      </View>
+
+      <Bar3D
+        value={phasePct}
+        material={phaseMaterial}
+        height={18}
+        label={fmtDuration(phaseRemaining)}
+        style={s.mt10}
+      />
+
+      <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
+        <Well style={s.flex1} contentStyle={{ alignItems: 'center', paddingVertical: 4 }}>
+          <Label size={8}>Fed Rate</Label>
+          <ValueSm size={11} ink="primary">{(phaseDef.fedRate * 100).toFixed(1)}%</ValueSm>
+        </Well>
+        <Well style={s.flex1} contentStyle={{ alignItems: 'center', paddingVertical: 4 }}>
+          <Label size={8}>Property Mkdn</Label>
+          <ValueSm size={11} ink={phaseDef.propertyDiscount > 0 ? 'good' : 'muted'}>
+            {phaseDef.propertyDiscount > 0 ? `-${Math.round(phaseDef.propertyDiscount * 100)}%` : 'Standard'}
+          </ValueSm>
+        </Well>
+        <Well style={s.flex1} contentStyle={{ alignItems: 'center', paddingVertical: 4 }}>
+          <Label size={8}>Safe Haven</Label>
+          <ValueSm size={11} ink={phaseDef.safeHavenBonus > 1 ? 'good' : 'muted'}>
+            {phaseDef.safeHavenBonus > 1 ? `${phaseDef.safeHavenBonus.toFixed(1)}× Gold` : '1.0×'}
+          </ValueSm>
+        </Well>
+      </View>
+
+      <View style={s.nextRow}>
+        <Caption size={11}>Next:</Caption>
+        <Icon3D name={CYCLE_GLYPH[nextPhaseDef.id]} size={13}
+          material={materialForColor(nextPhaseDef.color, 'blue')} flat />
+        <Caption size={11}>{nextPhaseDef.label}</Caption>
+      </View>
+    </Panel>
+  );
+});
+
+const ResearchMultiplierRow = memo(function ResearchMultiplierRow({
+  completedResearch,
+  activeBoosts,
+}: {
+  completedResearch: string[];
+  activeBoosts: Record<string, number>;
+}) {
+  const now = useScreenNow(5000);
+  const activeBoostCount = completedResearch.filter(id => (activeBoosts[id] ?? 0) > now).length;
+  const researchIncomeMult = completedResearch.reduce((acc: number, id: string) => {
+    if ((activeBoosts[id] ?? 0) <= now) return acc;
+    const r = RESEARCH_CATALOG.find(x => x.id === id);
+    return acc * (r?.incomeMult ?? 1);
+  }, 1);
+
+  return (
+    <MultRow label={`Research (${activeBoostCount} active)`} value={fmtMult(researchIncomeMult)} active={researchIncomeMult > 1} />
+  );
+});
+
+const EconomyTab = memo(function EconomyTab() {
   const economicPhase       = useGameStore(st => st.economicPhase);
   const economicPhaseEndsAt = useGameStore(st => st.economicPhaseEndsAt);
   const incomePerSecond     = useGameStore(st => st.incomePerSecond);
   const hiredAdvisors       = useGameStore(st => st.hiredAdvisors);
   const completedResearch   = useGameStore(st => st.completedResearch);
   const activeBoosts        = useGameStore(st => st.activeBoosts);
+  const foreclosureDeals    = useGameStore(st => st.foreclosureDeals);
+  const buyForeclosureDeal  = useGameStore(st => st.buyForeclosureDeal);
+  const money               = useGameStore(st => st.money);
+  const toast               = useToast();
 
-  const now            = useScreenNow();
-  const phaseRemaining = useCountdown(economicPhaseEndsAt);
   const phaseDef       = ECONOMIC_PHASES[economicPhase];
-  const nextPhaseDef   = ECONOMIC_PHASES[phaseDef.next];
   const ips = incomePerSecond().toNumber();
 
   const CYCLE = [
@@ -869,15 +997,6 @@ function EconomyTab() {
     const a = ADVISOR_CATALOG.find(x => x.id === id);
     return acc * (a?.incomeMult ?? 1);
   }, 1);
-  const activeBoostCount = completedResearch.filter(id => (activeBoosts[id] ?? 0) > now).length;
-  const researchIncomeMult = completedResearch.reduce((acc: number, id: string) => {
-    if ((activeBoosts[id] ?? 0) <= now) return acc;
-    const r = RESEARCH_CATALOG.find(x => x.id === id);
-    return acc * (r?.incomeMult ?? 1);
-  }, 1);
-
-  const phaseMaterial = materialForColor(phaseDef.color, 'blue');
-  const phasePct = Math.max(0, phaseDef.durationSec * 1000 - phaseRemaining) / (phaseDef.durationSec * 1000);
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
@@ -886,40 +1005,48 @@ function EconomyTab() {
       <ReputationPanel />
 
       {/* Phase */}
-      <Panel
-        title={phaseDef.label}
-        titleIcon={<Icon3D name={CYCLE_GLYPH[economicPhase]} size={20} material="paper" flat />}
-        headerTone={phaseMaterial}
-        padding={12}
-      >
-        <View style={s.row}>
-          <View style={s.shrink}>
-            <Label size={9}>Current phase</Label>
-            <Caption size={12} numberOfLines={2}>{phaseDef.description}</Caption>
-          </View>
-          <View style={s.alignEnd}>
-            <Label size={9}>Mult</Label>
-            <Value size={18} ink={phaseDef.incomeMult >= 1 ? 'good' : 'bad'}>
-              {phaseDef.incomeMult >= 1 ? '+' : ''}{Math.round((phaseDef.incomeMult - 1) * 100)}%
-            </Value>
-          </View>
-        </View>
+      <PhasePanel economicPhase={economicPhase} economicPhaseEndsAt={economicPhaseEndsAt} />
 
-        <Bar3D
-          value={phasePct}
-          material={phaseMaterial}
-          height={18}
-          label={fmtDuration(phaseRemaining)}
-          style={s.mt10}
-        />
-
-        <View style={s.nextRow}>
-          <Caption size={11}>Next:</Caption>
-          <Icon3D name={CYCLE_GLYPH[nextPhaseDef.id]} size={13}
-            material={materialForColor(nextPhaseDef.color, 'blue')} flat />
-          <Caption size={11}>{nextPhaseDef.label}</Caption>
-        </View>
-      </Panel>
+      {/* Distressed Foreclosure Fire-Sales (Only during recession or if deals active) */}
+      {foreclosureDeals.length > 0 && (
+        <>
+          <SectionTitle title="🏛️ Distressed Foreclosure Fire-Sales" action="Recession Opportunity" />
+          {foreclosureDeals.map(deal => {
+            const canAfford = money.gte(deal.discountedCost);
+            return (
+              <Panel key={deal.id} padding={12} style={{ marginBottom: 8 }}>
+                <View style={s.row}>
+                  <View style={s.shrink}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <BodyBold size={13}>{deal.propertyName}</BodyBold>
+                      <Chip label={`-${Math.round(deal.discountPct * 100)}% OFF`} material="gold" />
+                    </View>
+                    <Caption size={11} style={s.mt4}>
+                      Mkt: {fmt(deal.originalCost)} · Deal: {fmt(deal.discountedCost)}
+                    </Caption>
+                  </View>
+                  <Btn3D
+                    material={deal.claimed ? 'slate' : canAfford ? 'gold' : 'dim'}
+                    size="sm"
+                    label={deal.claimed ? 'CLAIMED' : 'ACQUIRE'}
+                    disabled={deal.claimed || !canAfford}
+                    onPress={() => {
+                      const ok = buyForeclosureDeal(deal.id);
+                      if (ok) {
+                        toast.show({
+                          variant: 'success',
+                          title: `Acquired ${deal.propertyName}!`,
+                          subtitle: `Saved ${fmt(deal.originalCost - deal.discountedCost)} in distressed sale`,
+                        });
+                      }
+                    }}
+                  />
+                </View>
+              </Panel>
+            );
+          })}
+        </>
+      )}
 
       {/* Business cycle */}
       <SectionTitle title="Business Cycle" />
@@ -973,7 +1100,7 @@ function EconomyTab() {
       <Panel flush>
         <MultRow first label="Economic Cycle"                             value={fmtMult(phaseDef.incomeMult)} active />
         <MultRow       label={`Advisors (${hiredAdvisors.length} hired)`} value={fmtMult(advisorIncomeMult)}   active={advisorIncomeMult > 1} />
-        <MultRow       label={`Research (${activeBoostCount} active)`}    value={fmtMult(researchIncomeMult)}  active={researchIncomeMult > 1} />
+        <ResearchMultiplierRow completedResearch={completedResearch} activeBoosts={activeBoosts} />
         <Panel.Row>
           <View style={s.rowBetween}>
             <Label>Income / sec</Label>
@@ -985,7 +1112,7 @@ function EconomyTab() {
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 function MultRow({ label, value, active = true, first }: {
   label: string; value: string; active?: boolean; first?: boolean;
@@ -1059,11 +1186,85 @@ const UPGRADE_CATEGORY: Record<string, string> = {
   quantum_finance:    'QUANTUM SYSTEMS',
 };
 
-function UpgradesTab() {
-  const money     = useGameStore(st => st.money);
+const UpgradeCard = memo(function UpgradeCard({
+  u,
+  i,
+  done,
+  isNext,
+}: {
+  u: typeof GLOBAL_UPGRADES[0];
+  i: number;
+  done: boolean;
+  isNext: boolean;
+}) {
+  const buy   = useGameStore(st => st.buyGlobalUpgrade);
+  const toast = useToast();
+  const canBuy = useGameStore(st => {
+    if (!isNext) return false;
+    return typeof st.money === 'number' ? st.money >= u.cost : (st.money as any).gte?.(u.cost) ?? false;
+  });
+  const material: MaterialName = done ? 'green' : isNext ? 'blue' : 'dim';
+
+  return (
+    <Panel
+      key={u.id}
+      padding={12}
+      bodyStyle={s.cardBody}
+      headerTone={material}
+      title={u.name}
+      titleIcon={<Icon3D name={u.glyph} size={20} material={glyphOn(material)} />}
+      titleRight={
+        done ? <Chip label="OWNED" material="green" />
+          : isNext ? <Chip label="NEXT" material="blue" />
+          : <Chip label="LOCKED" material="dim" />
+      }
+    >
+      <View style={s.eyebrowRow}>
+        <Label size={8} ink="muted" numberOfLines={1} containerStyle={s.shrink}>
+          {UPGRADE_CATEGORY[u.id] ?? 'ENTERPRISE TECH'}
+        </Label>
+        <Caption size={11}>Step {i + 1} of {GLOBAL_UPGRADES.length}</Caption>
+      </View>
+
+      <Well contentStyle={s.insetBox}>
+        <View style={s.insetRow}>
+          <Icon3D name="sparkle" size={13} material="green" flat />
+          <ValueSm size={12} ink="good" containerStyle={s.shrink} numberOfLines={2}>
+            {fmtMult(u.multiplier)} to all income, permanently
+          </ValueSm>
+        </View>
+      </Well>
+
+      {done ? (
+        <Well contentStyle={s.statusRow}>
+          <Icon3D name="star" size={14} material="gold" flat />
+          <T3D variant="label" size={9} ink="good" stroke={0}>
+            Active permanently · {fmtMult(u.multiplier)} to all assets
+          </T3D>
+        </Well>
+      ) : (
+        <Btn3D
+          label={isNext ? 'Acquire upgrade' : 'Finish the previous step'}
+          sublabel={isNext ? (canBuy ? fmt(u.cost) : `Need ${fmt(u.cost)}`) : undefined}
+          material={canBuy ? 'blue' : 'dim'}
+          size="md"
+          fullWidth
+          disabled={!canBuy}
+          haptic="success"
+          onPress={() => {
+            if (!canBuy) return;
+            const ok = buy(u.id);
+            if (ok) toast.show({ variant: 'success', title: `${u.name} purchased`, subtitle: `${fmtMult(u.multiplier)} to all income, permanently` });
+            else    toast.show({ variant: 'error', title: 'Cannot buy', subtitle: 'Not enough money' });
+          }}
+        />
+      )}
+    </Panel>
+  );
+});
+
+const UpgradesTab = memo(function UpgradesTab() {
   const purchased = useGameStore(st => st.purchasedUpgrades);
-  const buy       = useGameStore(st => st.buyGlobalUpgrade);
-  const toast     = useToast();
   const totalDone = purchased.length;
   const maxed     = totalDone === GLOBAL_UPGRADES.length;
 
@@ -1088,70 +1289,12 @@ function UpgradesTab() {
         const isNext = !done && GLOBAL_UPGRADES.slice(0, i).every(
           (g: typeof GLOBAL_UPGRADES[0]) => purchased.includes(g.id),
         );
-        const canBuy = isNext && (typeof money === 'number' ? money >= u.cost : (money as any).gte?.(u.cost) ?? false);
-        const material: MaterialName = done ? 'green' : isNext ? 'blue' : 'dim';
-
-        return (
-          <Panel
-            key={u.id}
-            padding={12}
-            bodyStyle={s.cardBody}
-            headerTone={material}
-            title={u.name}
-            titleIcon={<Icon3D name={u.glyph} size={20} material={glyphOn(material)} />}
-            titleRight={
-              done ? <Chip label="OWNED" material="green" />
-                : isNext ? <Chip label="NEXT" material="blue" />
-                : <Chip label="LOCKED" material="dim" />
-            }
-          >
-            <View style={s.eyebrowRow}>
-              <Label size={8} ink="muted" numberOfLines={1} containerStyle={s.shrink}>
-                {UPGRADE_CATEGORY[u.id] ?? 'ENTERPRISE TECH'}
-              </Label>
-              <Caption size={11}>Step {i + 1} of {GLOBAL_UPGRADES.length}</Caption>
-            </View>
-
-            <Well contentStyle={s.insetBox}>
-              <View style={s.insetRow}>
-                <Icon3D name="sparkle" size={13} material="green" flat />
-                <ValueSm size={12} ink="good" containerStyle={s.shrink} numberOfLines={2}>
-                  {fmtMult(u.multiplier)} to all income, permanently
-                </ValueSm>
-              </View>
-            </Well>
-
-            {done ? (
-              <Well contentStyle={s.statusRow}>
-                <Icon3D name="star" size={14} material="gold" flat />
-                <T3D variant="label" size={9} ink="good" stroke={0}>
-                  Active permanently · {fmtMult(u.multiplier)} to all assets
-                </T3D>
-              </Well>
-            ) : (
-              <Btn3D
-                label={isNext ? 'Acquire upgrade' : 'Finish the previous step'}
-                sublabel={isNext ? (canBuy ? fmt(u.cost) : `Need ${fmt(u.cost)}`) : undefined}
-                material={canBuy ? 'blue' : 'dim'}
-                size="md"
-                fullWidth
-                disabled={!canBuy}
-                haptic="success"
-                onPress={() => {
-                  if (!canBuy) return;
-                  const ok = buy(u.id);
-                  if (ok) toast.show({ variant: 'success', title: `${u.name} purchased`, subtitle: `${fmtMult(u.multiplier)} to all income, permanently` });
-                  else    toast.show({ variant: 'error', title: 'Cannot buy', subtitle: 'Not enough money' });
-                }}
-              />
-            )}
-          </Panel>
-        );
+        return <UpgradeCard key={u.id} u={u} i={i} done={done} isNext={isNext} />;
       })}
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ── LEGACY (PRESTIGE) ─────────────────────────────────────────────────────────
 const PRESTIGE_CATEGORY: Record<string, string> = {
@@ -1168,7 +1311,7 @@ const PRESTIGE_CATEGORY: Record<string, string> = {
   endless_legacy:     'ENDLESS TRANSCENDENCE',
 };
 
-function LegacyTab() {
+const LegacyTab = memo(function LegacyTab() {
   const prestigeTokens = useGameStore(st => st.prestigeTokens);
   const purchased      = useGameStore(st => st.purchasedPrestigeUpgrades);
   const buy            = useGameStore(st => st.buyPrestigeUpgrade);
@@ -1204,62 +1347,47 @@ function LegacyTab() {
       {prestigeCount === 0 ? (
         <Notice
           icon="info"
-          material="gold"
-          title="Prestige once to earn tokens"
-          subtitle="Legacy upgrades unlock after your first reset."
+          material="blue"
+          title="Legacy unlocks after your first Prestige reset"
+          subtitle="Tokens earned from resetting your empire are spent here on permanent, game-changing passive bonuses."
         />
       ) : (
         <Notice
-          icon="success"
-          material="green"
-          title={`Next prestige grants ${prestigeCount + 3} tokens`}
+          icon="gem"
+          material="gold"
+          title={`Dynasty active · ${prestigeCount} Prestige Reset${prestigeCount > 1 ? 's' : ''}`}
+          subtitle="Purchased upgrades persist through all future resets."
         />
       )}
 
       {/* ── Tiers ── */}
       {([1, 2, 3, 4] as const).map(tier => {
-        const tierNodes = PRESTIGE_UPGRADES.filter(u => u.tier === tier);
-        const unlocked  = tierNodes.filter(u => purchased.includes(u.id)).length;
+        const tierNodes   = PRESTIGE_UPGRADES.filter(u => u.tier === tier);
+        const ownedCount  = tierNodes.filter(u => purchased.includes(u.id)).length;
 
         return (
           <View key={tier} style={s.tierBlock}>
             <SectionTitle
               title={PRESTIGE_TIER_LABEL[tier]}
-              action={`${unlocked}/${tierNodes.length} unlocked`}
+              action={`${ownedCount}/${tierNodes.length} acquired`}
             />
 
-            {tierNodes.map((node: PrestigeUpgradeDef) => {
-              const level      = purchased.filter(id => id === node.id).length;
-              const owned      = level > 0;
-              const prereqsMet = node.requires.every(req => purchased.includes(req));
-              const locked     = !prereqsMet;
-              const cost       = node.repeatable
-                ? Math.floor(node.tokenCost * Math.pow(node.costGrowth ?? 1, level))
-                : node.tokenCost;
-              const canAfford  = !locked && prestigeTokens >= cost && (node.repeatable || !owned);
-
-              const material: MaterialName = locked ? 'dim'
-                : owned ? 'gold'
-                : PRESTIGE_TIER_MATERIAL[node.tier];
+            {tierNodes.map(node => {
+              const count = purchased.filter(id => id === node.id).length;
+              const level = count;
+              const cost  = node.tokenCost;
+              const owned = count > 0;
+              const locked = !node.requires.every(req => purchased.includes(req));
+              const canAfford = prestigeTokens >= cost;
 
               return (
                 <Panel
                   key={node.id}
                   padding={12}
                   bodyStyle={s.cardBody}
-                  headerTone={material}
-                  titleIcon={
-                    <View style={s.band}>
-                      <Icon3D
-                        name={locked ? 'locked' : node.glyph}
-                        size={18}
-                        material={glyphOn(material)}
-                      />
-                      <T3D variant="label" size={9} stroke={0} numberOfLines={1} containerStyle={s.shrink}>
-                        {PRESTIGE_CATEGORY[node.id] ?? 'LEGACY POWER'}
-                      </T3D>
-                    </View>
-                  }
+                  headerTone={owned ? 'gold' : locked ? 'dim' : PRESTIGE_TIER_MATERIAL[node.tier]}
+                  title={node.name}
+                  titleIcon={<Icon3D name={node.glyph} size={20} material={glyphOn(owned ? 'gold' : PRESTIGE_TIER_MATERIAL[node.tier])} />}
                   titleRight={
                     node.repeatable && level > 0 ? <Chip label={`LV ${level} · ∞`} material="gold" />
                       : owned ? <Chip label="OWNED" material="gold" />
@@ -1267,16 +1395,14 @@ function LegacyTab() {
                       : <Chip label={`T${node.tier}`} material={PRESTIGE_TIER_MATERIAL[node.tier]} />
                   }
                 >
-                  <Value size={16} numberOfLines={2}>{node.name}</Value>
+                  <View style={s.eyebrowRow}>
+                    <Label size={8} ink="muted" numberOfLines={1} containerStyle={s.shrink}>
+                      {PRESTIGE_CATEGORY[node.id] ?? 'LEGACY BUFF'}
+                    </Label>
+                    <Caption size={11}>Tier {node.tier}</Caption>
+                  </View>
 
-                  <Well contentStyle={s.insetBox}>
-                    <View style={s.insetRow}>
-                      <Icon3D name="sparkle" size={13} material="gold" flat />
-                      <ValueSm size={12} ink="money" containerStyle={s.shrink} numberOfLines={2}>
-                        {node.description}
-                      </ValueSm>
-                    </View>
-                  </Well>
+                  <Value size={16} numberOfLines={2}>{node.description}</Value>
 
                   {/* Prerequisites */}
                   {locked && node.requires.length > 0 && (
@@ -1326,9 +1452,53 @@ function LegacyTab() {
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ── Main Screen ───────────────────────────────────────────────────────────────
+const HQTabsBar = memo(function HQTabsBar({
+  activeTab,
+  onChangeTab,
+  tabsRef,
+}: {
+  activeTab: Tab;
+  onChangeTab: (k: Tab) => void;
+  tabsRef: React.RefObject<View | null>;
+}) {
+  const activeResearch = useGameStore(st => st.activeResearch);
+  const auditActive    = useGameStore(st => st.auditActive);
+  const taxBill        = useGameStore(st => st.taxBillAmount);
+  const taxDueAt       = useGameStore(st => st.taxDueAt);
+  const now = useScreenNow(5000);
+
+  const researchBadge = (activeResearch && activeResearch.completesAt <= now) ? 1 : 0;
+  const noResearch    = !activeResearch;
+  const commandBadge =
+    (auditActive ? 1 : 0)
+    + (taxBill > 0 && taxDueAt <= now ? 1 : 0)
+    + (noResearch ? 1 : 0);
+
+  const tabs = useMemo(() => [
+    { key: 'command',  label: 'Command',  glyph: 'bolt'     as const, badge: commandBadge },
+    { key: 'economy',  label: 'Economy',  glyph: 'money'    as const },
+    { key: 'advisors', label: 'C-Suite',  glyph: 'user'     as const },
+    { key: 'research', label: 'R&D',      glyph: 'research' as const, badge: researchBadge },
+    { key: 'upgrades', label: 'Upgrades', glyph: 'upgrade'  as const },
+    { key: 'legacy',   label: 'Legacy',   glyph: 'gem'      as const },
+  ], [commandBadge, researchBadge]);
+
+  return (
+    <View style={s.tabsWrap} ref={tabsRef}>
+      <Tabs3D
+        tabs={tabs}
+        active={activeTab}
+        onChange={k => onChangeTab(k as Tab)}
+        material="blue"
+        scrollable
+      />
+    </View>
+  );
+});
+
 export default function HQScreen() {
   const [activeTab, setActiveTab] = useState<Tab>('economy');
 
@@ -1337,49 +1507,20 @@ export default function HQScreen() {
     if (HQ_FOCUS.has(f)) setActiveTab(f as Tab);
   });
 
-  const activeResearch = useGameStore(st => st.activeResearch);
-  const now = useScreenNow();
-  const researchBadge = (activeResearch && activeResearch.completesAt <= now) ? 1 : 0;
-
-  // PRIMITIVES only — the full board is a fresh array per call and cannot be
-  // selected directly (see the note at the top of CommandTab). These are the
-  // three states urgent enough to earn a badge on the tab itself.
-  const auditActive = useGameStore(st => st.auditActive);
-  const taxBill     = useGameStore(st => st.taxBillAmount);
-  const taxDueAt    = useGameStore(st => st.taxDueAt);
-  const noResearch  = !activeResearch;
-  const commandBadge =
-    (auditActive ? 1 : 0)
-    + (taxBill > 0 && taxDueAt <= now ? 1 : 0)
-    + (noResearch ? 1 : 0);
-
   // New-player tour step 8 — spotlights this whole sub-tab row.
   const tabsRef = useRef<View>(null);
   useRegisterCoachmark('hq-highlight', tabsRef);
-
-  const tabs = [
-    { key: 'command',  label: 'Command',  glyph: 'bolt'     as const, badge: commandBadge },
-    { key: 'economy',  label: 'Economy',  glyph: 'money'    as const },
-    { key: 'advisors', label: 'C-Suite',  glyph: 'user'     as const },
-    { key: 'research', label: 'R&D',      glyph: 'research' as const, badge: researchBadge },
-    { key: 'upgrades', label: 'Upgrades', glyph: 'upgrade'  as const },
-    { key: 'legacy',   label: 'Legacy',   glyph: 'gem'      as const },
-  ];
 
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
       <Header3D eyebrow="Headquarters" title="Empire HQ" />
       <HQHero />
 
-      <View style={s.tabsWrap} ref={tabsRef}>
-        <Tabs3D
-          tabs={tabs}
-          active={activeTab}
-          onChange={k => setActiveTab(k as Tab)}
-          material="blue"
-          scrollable
-        />
-      </View>
+      <HQTabsBar
+        activeTab={activeTab}
+        onChangeTab={setActiveTab}
+        tabsRef={tabsRef}
+      />
 
       {activeTab === 'command'  && <CommandTab />}
       {activeTab === 'economy'  && <EconomyTab />}

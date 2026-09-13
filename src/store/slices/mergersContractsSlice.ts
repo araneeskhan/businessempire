@@ -2,7 +2,7 @@ import type { StateCreator } from 'zustand';
 import { PROPERTY_CATALOG } from '../../data/properties';
 import {
   BOARD_REFRESH_MS, BOARD_REROLL_COOLDOWN_MS, CONTRACT_SLOTS, RESULT_LOG_CAP,
-  contractPayout, contractProgress, generateContractBoard, readMetric,
+  contractPayout, contractProgress, generateContractBoard, readMetric, FACTION_RIVALS,
   type ActiveContract, type ContractMetrics, type ContractOffer, type ContractResult,
 } from '../../data/contracts';
 import { contractIncomeMult } from '../derived';
@@ -33,6 +33,7 @@ export interface MergersContractsSlice {
   acceptContract: (offerId: string) => boolean;
   abandonContract: (offerId: string) => void;
   checkContracts: () => void;
+  claimAllContracts: () => number;
 }
 
 /**
@@ -105,11 +106,11 @@ export const createMergersContractsSlice: StateCreator<GameState, [], [], Merger
     const now = Date.now();
     if (force && now < state.contractRerollAt) return false;
 
-    const board = generateContractBoard(contractMetrics(state), newSeed());
+    const board = generateContractBoard(contractMetrics(state), newSeed(), now);
     set({
       contractBoard: board,
       contractBoardRefreshAt: now + BOARD_REFRESH_MS,
-      ...(force ? { contractRerollAt: now + BOARD_REROLL_COOLDOWN_MS } : {}),
+      contractRerollAt: force ? now + BOARD_REROLL_COOLDOWN_MS : state.contractRerollAt,
     });
     return true;
   },
@@ -123,18 +124,27 @@ export const createMergersContractsSlice: StateCreator<GameState, [], [], Merger
     if (!offer) return false;
     if (offer.upfrontCost > 0 && state.money.lt(offer.upfrontCost)) return false;
 
+    const now = Date.now();
+    const speedBonusEligibleUntil = offer.specialClause === 'speed_rush'
+      ? now + Math.floor(offer.durationMs * 0.5)
+      : undefined;
+
     // Terms are frozen here: the offer is stored inline, and the metric is
     // snapshotted so progress is measured purely from this moment forward.
     const active: ActiveContract = {
       ...offer,
-      acceptedAt: Date.now(),
+      acceptedAt: now,
       startValue: readMetric(offer.metric, contractMetrics(state)),
+      speedBonusEligibleUntil,
     };
+
+    const heatGain = offer.specialClause === 'syndicate_shadow' ? 10 : 0;
 
     set(s => ({
       money:           offer.upfrontCost > 0 ? s.money.subtract(offer.upfrontCost) : s.money,
       activeContracts: [...s.activeContracts, active],
       contractBoard:   s.contractBoard.filter(o => o.id !== offerId),
+      ...(heatGain > 0 ? { heat: Math.min(100, (s.heat || 0) + heatGain) } : {}),
     }));
     if (offer.upfrontCost > 0) get()._logTx('contract', `Advance paid — ${offer.title}`, -offer.upfrontCost);
     return true;
@@ -187,12 +197,34 @@ export const createMergersContractsSlice: StateCreator<GameState, [], [], Merger
       repChanges[fId] = repChanges[fId] || 0;
 
       if (done) {
-        const payout = contractPayout(ac.rewardCash, streak);
+        let payout = contractPayout(ac.rewardCash, streak);
+        let repGain = 10;
+
+        if (ac.specialClause === 'speed_rush' && ac.speedBonusEligibleUntil && now <= ac.speedBonusEligibleUntil) {
+          const speedBonus = ac.speedBonusCash ?? Math.round(ac.rewardCash * 0.5);
+          payout += speedBonus;
+          repGain += 10;
+        }
+
+        if (ac.specialClause === 'collateral_bond' && ac.upfrontCost > 0) {
+          payout += Math.round(ac.upfrontCost * 1.35);
+        }
+
+        if (ac.specialClause === 'high_stakes') {
+          repGain *= 2;
+        }
+
         bonusCash += payout;
         bonusXp   += ac.rewardXP;
         completed += 1;
         streak    += 1;
-        repChanges[fId] += 10; // Completion grants +10 rep
+        repChanges[fId] += repGain;
+
+        const rivalFid = FACTION_RIVALS[fId];
+        if (rivalFid) {
+          repChanges[rivalFid] = (repChanges[rivalFid] || 0) - 5; // Rivalry penalty
+        }
+
         results.push({
           id: ac.id, title: ac.title, clientName: ac.clientName, factionId: ac.factionId,
           tier: ac.tier,
@@ -212,8 +244,20 @@ export const createMergersContractsSlice: StateCreator<GameState, [], [], Merger
       }
     }
 
-    const boardStale = now >= state.contractBoardRefreshAt || state.contractBoard.length === 0;
-    const board = boardStale ? generateContractBoard(metrics, newSeed()) : null;
+    let currentBoard = state.contractBoard;
+    let boardModified = false;
+    
+    // Check for poached speed_rush contracts
+    const unpoachedBoard = currentBoard.filter(o => !o.poachedAt || now < o.poachedAt);
+    if (unpoachedBoard.length < currentBoard.length) {
+      const numPoached = currentBoard.length - unpoachedBoard.length;
+      const newOffers = generateContractBoard(metrics, newSeed(), now, numPoached);
+      currentBoard = [...unpoachedBoard, ...newOffers];
+      boardModified = true;
+    }
+
+    const boardStale = now >= state.contractBoardRefreshAt || currentBoard.length === 0;
+    const board = boardStale ? generateContractBoard(metrics, newSeed(), now) : (boardModified ? currentBoard : null);
 
     if (results.length === 0 && !board) return;
 
@@ -250,5 +294,10 @@ export const createMergersContractsSlice: StateCreator<GameState, [], [], Merger
         : `${completed} contracts paid`;
       get()._logTx('contract', label, bonusCash);
     }
+  },
+
+  claimAllContracts: () => {
+    get().checkContracts();
+    return get().contractsCompleted;
   },
 });

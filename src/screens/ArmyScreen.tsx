@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, FlatList } from 'react-native';
+import { View, StyleSheet, ScrollView } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
@@ -1009,7 +1010,7 @@ function TrainTroopsTab() {
   const net      = prod - upkeep;
 
   return (
-    <FlatList
+    <FlashList
       data={TROOP_CATALOG}
       keyExtractor={(def: typeof TROOP_CATALOG[0]) => def.id}
       contentContainerStyle={s.content}

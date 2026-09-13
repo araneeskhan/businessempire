@@ -78,6 +78,7 @@ export type CeoEffect =
   | { kind: 'xp';             amount: number }
   | { kind: 'prestigeTokens'; count: number }
   | { kind: 'influence';      amount: number }
+  | { kind: 'valeSkimReduction'; minutes: number }
   // ── Standing (all clamped by the reducer — see CEO_EFFECT_BOUNDS) ─────────
   | { kind: 'reputation';     amount: number }
   | { kind: 'govTrust';       amount: number }
@@ -169,6 +170,8 @@ export function describeCeoEffect(e: CeoEffect): { text: string; tone: EffectTon
       };
     case 'influence':
       return { text: `${signed(e.amount)} influence`, tone: e.amount >= 0 ? 'good' : 'bad' };
+    case 'valeSkimReduction':
+      return { text: `Halves Vale's skim for ${e.minutes}m`, tone: 'good' };
     case 'reputation':
       return { text: `${signed(e.amount)} reputation`, tone: e.amount >= 0 ? 'good' : 'bad' };
     case 'govTrust':
@@ -203,6 +206,14 @@ export const CEO_EFFECT_BOUNDS = {
 // ─── Catalogue ────────────────────────────────────────────────────────────────
 
 export const CEO_EVENTS: CeoEventDef[] = [
+  {
+    id: 'rival_opportunist_pact',
+    title: '{rivalName} Offers a Pact',
+    situation: '{rivalName} (Opportunist) suggests coordinating supply routes to confuse Cassian Vale\'s enforcers, temporarily reducing his skim.',
+    accept: { label: 'Coordinate', effects: [{ kind: 'valeSkimReduction', minutes: 60 }], flavour: 'Vale is thrown off the scent.' },
+    decline: { label: 'Ignore', effects: [], flavour: 'You refuse to cooperate.' },
+    weight: 4,
+  },
   {
     id: 'gov_contract',
     title: 'Government Contract',

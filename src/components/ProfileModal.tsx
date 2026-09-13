@@ -251,6 +251,8 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
   const hiredCrew          = useGameStore(s => s.hiredCrew);
   const ownedFleets        = useGameStore(s => s.ownedFleets);
   const activeRoutes       = useGameStore(s => s.activeRoutes);
+  const builtHubs          = useGameStore(s => (s as any).builtHubs) || [];
+  const seizedFleets       = useGameStore(s => (s as any).seizedFleets) || [];
   const totalTransportEarned = useGameStore(s => s.totalTransportEarned);
   const troops             = useGameStore(s => s.troops);
   const totalBattlesWon    = useGameStore(s => s.totalBattlesWon);
@@ -265,13 +267,19 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
   const level            = getPlayerLevel(xp);
   const xpPct            = xpLevelPct(xp);
   const xpToNext         = xpToNextLevel(xp);
-  const nextPrestigeMult = prestigeMultiplier * 2;
+  const nextPrestigeMult = 1 + (prestigeCount + 1) * 0.1;
 
   const currentTitle = [...TITLES].reverse().find(t => level >= t.minLevel) ?? TITLES[0];
 
   const totalProps  = Object.values(ownedProperties).reduce((sum, p) => sum + p.count, 0);
   const totalShares = Object.values(stockHoldings).reduce((sum, n) => sum + n, 0);
   const playTimeMs  = gameStartTime > 0 ? Date.now() - gameStartTime : 0;
+
+  const totalRenovations = Object.values(ownedProperties).reduce((sum, p: any) => sum + (p.renovationIds?.length || 0), 0);
+  const { SYNERGIES } = require('../data/synergies');
+  const activeSynergyCount = SYNERGIES.filter((syn: any) => syn.requiredProperties.every((pid: string) => ownedProperties[pid] && ownedProperties[pid].count > 0)).length;
+  const propsWithCondition = Object.values(ownedProperties).filter((p: any) => typeof p.condition === 'number');
+  const avgCondition = propsWithCondition.length > 0 ? propsWithCondition.reduce((sum: number, p: any) => sum + p.condition, 0) / propsWithCondition.length : 100;
 
   const totalFleet   = Object.values(ownedFleets).reduce((sum, f) => sum + f.count, 0);
   const totalTroops  = Object.values(troops).reduce((sum, n) => sum + n, 0);
@@ -651,6 +659,10 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
               )}
 
               {/* ══ CORE STATS ════════════════════════════════════════════════ */}
+              <View style={s.sectionRow}>
+                <Icon3D name="money" size={16} material="gold" flat />
+                <T3D variant="heading" size={15}>Financial Overview</T3D>
+              </View>
               <View style={s.grid}>
                 <Cell glyph="money"    material="gold"  value={fmt(nw)}                                        label="Net Worth"  ink="money" />
                 <Cell glyph="trending" material="green" value={fmtIPS(ipsNum)}                                 label="Per Sec"    ink="good" />
@@ -658,18 +670,32 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
                 <Cell glyph="clock"    material="blue"  value={playTimeMs > 0 ? fmtPlayTime(playTimeMs) : '—'} label="Play Time" />
               </View>
 
+              {/* ══ REAL ESTATE ═════════════════════════════════════════════ */}
+              {totalProps > 0 && (
+                <>
+                  <View style={s.sectionRow}>
+                    <Icon3D name="property" size={16} material="indigo" flat />
+                    <T3D variant="heading" size={15}>Real Estate</T3D>
+                  </View>
+                  <View style={s.grid}>
+                    <Cell glyph="property"  material="indigo" value={String(totalProps)}                    label="Properties" />
+                    <Cell glyph="store"     material="orange" value={String(Object.keys(ownedSubs).length)} label="Sub-Biz" />
+                    <Cell glyph="upgrade"   material="blue"   value={String(totalRenovations)}              label="Renovations" />
+                    <Cell glyph="star"      material="green"  value={String(activeSynergyCount)}            label="Synergies" />
+                    <Cell glyph="shield"    material={avgCondition < 50 ? 'red' : avgCondition < 80 ? 'orange' : 'green'} value={`${Math.round(avgCondition)}%`} label="Avg Condition" ink={avgCondition < 50 ? 'bad' : 'primary'} />
+                  </View>
+                </>
+              )}
+
               {/* ══ EMPIRE OVERVIEW ═══════════════════════════════════════════ */}
-              <T3D variant="heading" size={15} style={s.sectionHead}>Empire Overview</T3D>
+              <View style={s.sectionRow}>
+                <Icon3D name="hq" size={16} material="teal" flat />
+                <T3D variant="heading" size={15}>Empire Overview</T3D>
+              </View>
               <View style={s.grid}>
-                {/* The label used to append the distinct-type count, so an empty
-                    empire rendered "0" above "PROPS · 0" — two different zeros
-                    (total owned vs types owned) reading as one duplicated
-                    number. Every other cell here has a plain noun label. */}
-                <Cell glyph="property"  material="indigo" value={String(totalProps)}                    label="Properties" />
                 <Cell glyph="trending"  material="green"  value={fmt(ipsNum * 3600)}                     label="Income / hr" ink="good" />
                 <Cell glyph="star"      material="gold"   value={`${Math.round(reputation)}/100`}        label="Reputation"  ink={repInk} />
                 <Cell glyph="portfolio" material="teal"   value={fmt(totalShares)}                       label="Stocks"      ink="money" />
-                <Cell glyph="store"     material="orange" value={String(Object.keys(ownedSubs).length)}  label="Sub-Biz" />
                 <Cell glyph="globe"     material="teal"   value={String(unlockedRegions.length)}         label="Regions" />
                 <Cell glyph="user"      material="blue"   value={String(hiredAdvisors.length)}           label="Advisors" />
                 <Cell glyph="research"  material="purple" value={String(completedResearch.length)}       label="Research" />
@@ -678,7 +704,10 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
               {/* ══ UNDERWORLD ════════════════════════════════════════════════ */}
               {showUnderworld && (
                 <>
-                  <T3D variant="heading" size={15} style={s.sectionHead}>Underworld</T3D>
+                  <View style={s.sectionRow}>
+                    <Icon3D name="crime" size={16} material="purple" flat />
+                    <T3D variant="heading" size={15}>Underworld</T3D>
+                  </View>
                   <View style={s.grid}>
                     <Cell glyph="crime" material="purple" value={fmt(totalCrimeEarnings)} label="Crime Earned" ink="money" />
                     <Cell glyph="money" material="purple" value={fmt(dirtyMoney)}         label="Dirty Money"  ink="money" />
@@ -688,13 +717,20 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
                 </>
               )}
 
-              {/* ══ LOGISTICS ═════════════════════════════════════════════════ */}
+              {/* ── LOGISTICS ── */}
               {showLogistics && (
                 <>
-                  <T3D variant="heading" size={15} style={s.sectionHead}>Logistics</T3D>
+                  <View style={s.sectionRow}>
+                    <Icon3D name="globe" size={16} material="blue" flat />
+                    <T3D variant="heading" size={15}>Logistics</T3D>
+                  </View>
                   <View style={s.grid}>
                     <Cell glyph="empire"   material="blue"  value={String(totalFleet)}            label="Fleet Units" />
                     <Cell glyph="globe"    material="teal"  value={String(activeRoutes.length)}   label="Routes" />
+                    <Cell glyph="factory"  material="gold"  value={String(builtHubs.length)}      label="Hubs" />
+                    {seizedFleets.length > 0 && (
+                      <Cell glyph="warning" material="red" value={String(seizedFleets.length)} label="Seized" ink="bad" />
+                    )}
                     <Cell glyph="trending" material="green" value={fmt(totalTransportEarned)}     label="Hauled" ink="good" />
                   </View>
                 </>
@@ -703,7 +739,10 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
               {/* ══ WARFARE ═══════════════════════════════════════════════════ */}
               {showWarfare && (
                 <>
-                  <T3D variant="heading" size={15} style={s.sectionHead}>Warfare</T3D>
+                  <View style={s.sectionRow}>
+                    <Icon3D name="army" size={16} material="orange" flat />
+                    <T3D variant="heading" size={15}>Warfare</T3D>
+                  </View>
                   <View style={s.grid}>
                     <Cell glyph="army"   material="orange" value={String(totalTroops)}                  label="Troops" />
                     <Cell glyph="trophy" material="gold"   value={`${totalBattlesWon}/${totalBattles}`} label="Battles Won" />
@@ -716,7 +755,10 @@ export function ProfileModal({ visible, onClose, onOpenSettings }: Props) {
               )}
 
               {/* ══ ACTIONS ═══════════════════════════════════════════════════ */}
-              <T3D variant="heading" size={15} style={s.sectionHead}>Actions</T3D>
+              <View style={s.sectionRow}>
+                <Icon3D name="sparkle" size={16} material="gold" flat />
+                <T3D variant="heading" size={15}>Actions</T3D>
+              </View>
 
               <Btn3D material="steel" size="md" block fullWidth
                 onPress={() => setDailyOpen(true)} contentStyle={s.blockBody}>

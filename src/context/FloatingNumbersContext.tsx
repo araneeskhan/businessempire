@@ -13,7 +13,8 @@
  *     (`runOnJS(onDone)`) handles removal on the JS side.
  */
 import React, { createContext, useContext, useState, useCallback } from 'react';
-import { StyleSheet, Text, View, Dimensions } from 'react-native';
+import { StyleSheet, View, Dimensions } from 'react-native';
+import { T3D } from '../components/ui3d';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -102,7 +103,7 @@ const FloatBubble = React.memo(function FloatBubble({
 
   return (
     <Animated.View style={[ss.float, { left: x }, animStyle]}>
-      <Text style={ss.floatText}>+{formatMoney(amount)}</Text>
+      <T3D ink="ambient" size={14} style={ss.floatText}>+{formatMoney(amount)}</T3D>
     </Animated.View>
   );
 });

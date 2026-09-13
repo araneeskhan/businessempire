@@ -244,32 +244,41 @@ export interface EconomicPhaseDef {
   color: string;
   durationSec: number;
   next: EconomicPhase;
+  fedRate: number;            // Benchmark central bank interest rate (e.g. 0.045 = 4.5%)
+  propertyDiscount: number;   // Base property purchase discount during recession
+  stockDriftBias: number;     // Macro drift bias on stock prices (+0.02 = bullish, -0.02 = bearish)
+  safeHavenBonus: number;     // Multiplier for Gold mining stock and safe haven yields
 }
 
 export const ECONOMIC_PHASES: Record<EconomicPhase, EconomicPhaseDef> = {
   expansion: {
     id: 'expansion', label: 'Expansion', emoji: '📈', next: 'peak',
-    description: 'Economy growing steadily. Markets are bullish.',
-    incomeMult: 1.05, color: '#4ADE80', durationSec: 180,
+    description: 'Economy growing steadily. Markets are bullish, capital is moving.',
+    incomeMult: 1.05, color: '#4ADE80', durationSec: 480, // 8 min
+    fedRate: 0.045, propertyDiscount: 0, stockDriftBias: 0.015, safeHavenBonus: 1.0,
   },
   peak: {
     id: 'peak', label: 'Market Peak', emoji: '🚀', next: 'contraction',
-    description: 'Euphoric highs. Maximum income — but the turn is coming.',
-    incomeMult: 1.10, color: '#FACC15', durationSec: 60,
+    description: 'Euphoric highs. Maximum income, high benchmark rates, peak valuations.',
+    incomeMult: 1.10, color: '#FACC15', durationSec: 240, // 4 min
+    fedRate: 0.075, propertyDiscount: 0, stockDriftBias: 0.025, safeHavenBonus: 0.9,
   },
   contraction: {
     id: 'contraction', label: 'Contraction', emoji: '⚠️', next: 'trough',
-    description: 'Growth slowing. Brace for downturn — diversify now.',
-    incomeMult: 0.80, color: '#FBBF24', durationSec: 120,
+    description: 'Growth slowing. Credit tightens and earnings cool — diversify now.',
+    incomeMult: 0.80, color: '#FBBF24', durationSec: 360, // 6 min
+    fedRate: 0.050, propertyDiscount: 0.05, stockDriftBias: -0.015, safeHavenBonus: 1.25,
   },
   trough: {
     id: 'trough', label: 'Recession', emoji: '📉', next: 'recovery',
-    description: 'Deep recession. Income suppressed — ideal time to buy cheap.',
-    incomeMult: 0.50, color: '#F87171', durationSec: 120,
+    description: 'Deep recession. Slashed interest rates — distressed asset fire-sales spawn!',
+    incomeMult: 0.50, color: '#F87171', durationSec: 300, // 5 min
+    fedRate: 0.010, propertyDiscount: 0.20, stockDriftBias: -0.030, safeHavenBonus: 1.60,
   },
   recovery: {
     id: 'recovery', label: 'Recovery', emoji: '🌱', next: 'expansion',
-    description: 'Markets stabilising. Strong time to invest for the next peak.',
-    incomeMult: 1.02, color: '#2DD4BF', durationSec: 150,
+    description: 'Markets stabilising with low rates. Strong time to invest before the next boom.',
+    incomeMult: 1.02, color: '#2DD4BF', durationSec: 300, // 5 min
+    fedRate: 0.025, propertyDiscount: 0.05, stockDriftBias: 0.010, safeHavenBonus: 1.10,
   },
 };

@@ -3,8 +3,10 @@ import { track } from '../../lib/analytics';
 import { toNumberSafe } from '../../lib/num';
 import {
   seasonIdAt, seasonScore, tierFor, claimableTiers, checkRollover, pushHistory,
-  rewardsFor, type SeasonTierId, type SeasonHistoryEntry,
+  rewardsFor, mutatorForSeason, simulateDivision, TIER_TROPHIES,
+  type SeasonTierId, type SeasonHistoryEntry, type SeasonMutator, type DivisionLeaderboardEntry,
 } from '../../data/season';
+import { COLLECTIBLES_CATALOG } from '../../data/collectibles';
 import type { GameState } from '../types';
 
 export interface SeasonSlice {
@@ -27,6 +29,8 @@ export interface SeasonSlice {
   claimSeasonTier: (tier: SeasonTierId) => boolean;
   seasonClaimable: () => SeasonTierId[];
   noteSeasonRank: (rank: number) => void;
+  getSeasonMutator: () => SeasonMutator;
+  getDivisionLeaderboard: () => DivisionLeaderboardEntry[];
 }
 
 export const createSeasonSlice: StateCreator<GameState, [], [], SeasonSlice> = (set, get) => ({
@@ -48,6 +52,18 @@ export const createSeasonSlice: StateCreator<GameState, [], [], SeasonSlice> = (
   seasonClaimable: () => {
     const s = get();
     return claimableTiers(s.seasonScoreNow(), s.seasonClaimedTiers);
+  },
+
+  getSeasonMutator: () => {
+    const id = get().seasonId || seasonIdAt(Date.now());
+    return mutatorForSeason(id);
+  },
+
+  getDivisionLeaderboard: () => {
+    const s = get();
+    const id = s.seasonId || seasonIdAt(Date.now());
+    const score = s.seasonScoreNow();
+    return simulateDivision(id, score, Date.now());
   },
 
   /**
@@ -92,12 +108,9 @@ export const createSeasonSlice: StateCreator<GameState, [], [], SeasonSlice> = (
   },
 
   /**
-   * Claim a tier's cosmetic reward.
+   * Claim a tier's cosmetic reward and optional Trophy Room collectible.
    *
-   * ⚠️ Grants a TITLE and nothing else. If you are ever tempted to add cash or
-   * a multiplier here, read the rule at the top of `data/season.ts` first: a
-   * ladder that grants power makes every missed week a permanent, uncatchable
-   * deficit.
+   * ⚠️ Grants a TITLE and prestige TROPHY. Zero money or income multipliers.
    */
   claimSeasonTier: (tier) => {
     const s = get();
@@ -105,13 +118,31 @@ export const createSeasonSlice: StateCreator<GameState, [], [], SeasonSlice> = (
     const reward = rewardsFor(tier);
     if (!reward) return false;
 
+    let updatedCollectibles = s.ownedCollectibles;
+    const trophyId = TIER_TROPHIES[tier];
+    if (trophyId && !s.ownedCollectibles[trophyId]) {
+      const def = COLLECTIBLES_CATALOG[trophyId];
+      if (def) {
+        updatedCollectibles = {
+          ...s.ownedCollectibles,
+          [trophyId]: {
+            acquiredAt: Date.now(),
+            purchasePrice: 0,
+            currentAppraisal: 1_000_000,
+            condition: 100,
+          },
+        };
+      }
+    }
+
     set(st => ({
       seasonClaimedTiers: [...st.seasonClaimedTiers, tier],
       seasonTitles: st.seasonTitles.includes(reward.title)
         ? st.seasonTitles
         : [...st.seasonTitles, reward.title],
+      ownedCollectibles: updatedCollectibles,
     }));
-    track('season_tier_claimed', { tier, season: s.seasonId });
+    track('season_tier_claimed', { tier, season: s.seasonId, trophy: trophyId });
     return true;
   },
 

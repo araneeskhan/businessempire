@@ -6,6 +6,7 @@ import {
   FLEET_CATALOG, ROUTE_CATALOG, TRANSPORT_DRIVERS, TRANSPORT_UPGRADES, DEMAND_EVENTS,
   FLEET_SUB_UPGRADES,
   calcFleetCost, fleetUpgradeCost, FleetCategory, CATEGORY_COLOR,
+  fleetHourlyMaintenance, FLEET_MAINTENANCE_RATES,
 } from '../data/transportation';
 import type { OperationDef } from '../data/operations';
 import { fmt, fmtTime } from '../theme/tokens';
@@ -23,7 +24,7 @@ import { useScreenNow } from '../context/ClockContext';
 // ─── Constants ────────────────────────────────────────────────────────────────
 const TRANSPORT_ACCENT: MaterialName = 'teal';
 
-type SubTab = 'overview' | 'fleet' | 'routes' | 'drivers' | 'upgrades' | 'regions';
+type SubTab = 'overview' | 'fleet' | 'routes' | 'drivers' | 'upgrades' | 'regions' | 'hubs';
 const SUB_TABS = [
   { key: 'overview', label: 'Overview', glyph: 'trending' as const },
   { key: 'fleet',    label: 'Fleet',    glyph: 'truck'    as const },
@@ -31,6 +32,7 @@ const SUB_TABS = [
   { key: 'drivers',  label: 'Drivers',  glyph: 'user'     as const },
   { key: 'upgrades', label: 'Upgrades', glyph: 'upgrade'  as const },
   { key: 'regions',  label: 'Regions',  glyph: 'globe'    as const },
+  { key: 'hubs',     label: 'Hubs',     glyph: 'factory'  as const },
 ];
 
 const UPG_LEVEL_NAMES = ['Base', 'Standard', 'Premium', 'Elite'];
@@ -129,7 +131,26 @@ function LockChip({ label }: { label: string }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // OVERVIEW TAB
 // ═══════════════════════════════════════════════════════════════════════════════
-function OverviewTab() {
+function DemandEventBanner({ activeDemandEvent }: { activeDemandEvent: any }) {
+  const now = useScreenNow();
+  if (!activeDemandEvent || activeDemandEvent.expiresAt <= now) return null;
+  const demandDef = DEMAND_EVENTS.find(e => e.id === activeDemandEvent.eventId);
+  if (!demandDef) return null;
+  return (
+    <Panel padding={12} headerTone={demandDef.mult >= 1 ? 'green' : 'red'}
+      title={`${demandDef.name} ×${demandDef.mult}`}
+      titleIcon={<Icons.income size={17} color="#FFFFFF" />}>
+      <Caption size={12}>
+        {demandDef.description} Affects: {demandDef.category === 'all' ? 'all fleets' : demandDef.category}
+      </Caption>
+      <Caption size={11} ink="warn" style={s.mt4}>
+        Ends in {fmtDuration(activeDemandEvent.expiresAt - now)}
+      </Caption>
+    </Panel>
+  );
+}
+
+const OverviewTab = memo(function OverviewTab() {
   const ownedFleets           = useGameStore(s => s.ownedFleets);
   const activeRoutes          = useGameStore(s => s.activeRoutes);
   const hiredTransportDrivers = useGameStore(s => s.hiredTransportDrivers);
@@ -137,7 +158,6 @@ function OverviewTab() {
   const activeDemandEvent     = useGameStore(s => s.activeDemandEvent);
   const totalTransportEarned  = useGameStore(s => s.totalTransportEarned);
   const transportIncomePerSec = useGameStore(s => s.transportIncomePerSec);
-  const now = useScreenNow();
 
   const fleets     = ownedFleets           ?? {};
   const routes     = activeRoutes          ?? [];
@@ -145,8 +165,6 @@ function OverviewTab() {
   const smugRoutes = activeSmugRoutes      ?? [];
   const ips        = transportIncomePerSec();
   const totalUnits = Object.values(fleets).reduce((sum: number, e: any) => sum + (e?.count ?? 0), 0);
-  const demandLive = activeDemandEvent && activeDemandEvent.expiresAt > now;
-  const demandDef  = demandLive ? DEMAND_EVENTS.find(e => e.id === activeDemandEvent!.eventId) : null;
   const weeklyCost = drivers.reduce((sum, did) => sum + (TRANSPORT_DRIVERS.find(d => d.id === did)?.weeklySalary ?? 0), 0);
 
   // Compute raw (pre-global-multiplier) income per category, then scale by
@@ -167,21 +185,18 @@ function OverviewTab() {
     air:  catRaw.air  * scale,
   };
 
+  let totalFleetMaintPerHour = 0;
+  for (const [id, entry] of Object.entries(fleets)) {
+    const e = entry as any;
+    const def = FLEET_CATALOG.find(f => f.id === id);
+    if (!def || !e || e.count < 1) continue;
+    totalFleetMaintPerHour += fleetHourlyMaintenance(def, e.count, e.level ?? 0);
+  }
+
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
-      {demandLive && demandDef && (
-        <Panel padding={12} headerTone={demandDef.mult >= 1 ? 'green' : 'red'}
-          title={`${demandDef.name} ×${demandDef.mult}`}
-          titleIcon={<Icons.income size={17} color="#FFFFFF" />}>
-          <Caption size={12}>
-            {demandDef.description} Affects: {demandDef.category === 'all' ? 'all fleets' : demandDef.category}
-          </Caption>
-          <Caption size={11} ink="warn" style={s.mt4}>
-            Ends in {fmtDuration(activeDemandEvent!.expiresAt - now)}
-          </Caption>
-        </Panel>
-      )}
+      <DemandEventBanner activeDemandEvent={activeDemandEvent} />
 
       <View style={s.tileRow}>
         <Cell value={fmt(ips)} label="Income/sec" ink="good" />
@@ -198,6 +213,11 @@ function OverviewTab() {
           <Icons.trophy size={22} color={inkOnDark.money} />
         </View>
         {weeklyCost > 0 && <Caption size={11} style={s.mt8}>Driver payroll: {fmt(weeklyCost)} per week</Caption>}
+        {totalFleetMaintPerHour > 0 && (
+          <Caption size={11} ink="bad" style={s.mt4}>
+            Fleet maintenance: -{fmt(totalFleetMaintPerHour)}/hr
+          </Caption>
+        )}
       </Panel>
 
       <T3D variant="heading" size={15} style={s.sectionHead}>Fleet Breakdown</T3D>
@@ -259,7 +279,7 @@ function OverviewTab() {
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ─── Category filter bar ─────────────────────────────────────────────────────
 /*
@@ -363,6 +383,8 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
   const totalInc = incPerUnit * owned * subMult;
   const subs     = FLEET_SUB_UPGRADES.filter(u => u.fleetId === fleetId);
   const levelPct = fleet.maxLevel > 0 ? level / fleet.maxLevel : 0;
+  const hourlyMaint = isOwned ? fleetHourlyMaintenance(fleet, owned, level) : 0;
+  const maintRate   = FLEET_MAINTENANCE_RATES[fleet.category];
 
   return (
     <Modal3D
@@ -397,6 +419,20 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
         </T3D>
         {isOwned && subMult > 1 && <Caption size={11}>×{subMult.toFixed(2)} from upgrades</Caption>}
       </Well>
+
+      {isOwned && hourlyMaint > 0 && (
+        <Well contentStyle={s.statsRow}>
+          <View style={s.statCol}>
+            <Label size={9}>Maintenance / hr</Label>
+            <Value size={15} ink="bad">-{fmt(hourlyMaint)}/hr</Value>
+          </View>
+          <View style={s.statDivider} />
+          <View style={s.statCol}>
+            <Label size={9}>Operating Rate</Label>
+            <ValueSm size={14} ink="warn">{Math.round(maintRate * 100)}%</ValueSm>
+          </View>
+        </Well>
+      )}
 
       {isOwned && (
         <View>
@@ -517,13 +553,14 @@ interface FleetCardProps {
   material: MaterialName;
   buyCost: number;
   locked: boolean;
-  canAfford: boolean;
   incPerUnit: number;
   purchasedCount: number;
   subsCount: number;
   actualInc: number;
+  isSeized?: boolean;
   onSelect: (id: string) => void;
   onBuy: (id: string) => void;
+  onReplace?: () => void;
 }
 
 const FleetCard = memo(function FleetCard({
@@ -532,17 +569,24 @@ const FleetCard = memo(function FleetCard({
   material,
   buyCost,
   locked,
-  canAfford,
   incPerUnit,
   purchasedCount,
   subsCount,
   actualInc,
+  isSeized,
   onSelect,
   onBuy,
+  onReplace,
 }: FleetCardProps) {
+  const canAfford = useGameStore(s => {
+    if (locked) return false;
+    const m = s.money;
+    return typeof m === 'number' ? m >= buyCost : (m as any).gte?.(buyCost) ?? false;
+  });
   const owned = entry?.count ?? 0;
   const level = entry?.level ?? 0;
   const isOwned = owned > 0;
+  const hourlyMaint = isOwned ? fleetHourlyMaintenance(fleet, owned, level) : 0;
   const levelPct = fleet.maxLevel > 0 ? level / fleet.maxLevel : 0;
   const cardMat: MaterialName = isOwned ? material : locked ? 'slate' : canAfford ? material : 'slate';
 
@@ -586,6 +630,15 @@ const FleetCard = memo(function FleetCard({
             {isOwned && owned > 1 && <Caption size={9}>×{owned} · {fmt(actualInc / owned)}/ea</Caption>}
           </View>
           <View style={s.statDivider} />
+          {isOwned && hourlyMaint > 0 && (
+            <>
+              <View style={s.statCol}>
+                <Label size={9}>Maint / hr</Label>
+                <ValueSm size={13} ink="bad">-{fmt(hourlyMaint)}/hr</ValueSm>
+              </View>
+              <View style={s.statDivider} />
+            </>
+          )}
           <View style={s.statCol}>
             <Label size={9}>Next Unit</Label>
             <ValueSm size={13} ink={canAfford ? 'money' : 'muted'}>{fmt(buyCost)}</ValueSm>
@@ -608,6 +661,24 @@ const FleetCard = memo(function FleetCard({
             ) : (
               <Caption size={11} ink="muted">Tap card to upgrade</Caption>
             )}
+          </View>
+        )}
+
+        {isSeized && (
+          <View style={s.mt10}>
+            <Well contentStyle={{ backgroundColor: 'rgba(255, 0, 0, 0.1)', borderColor: 'rgba(255, 0, 0, 0.3)', borderWidth: 1, padding: 8, borderRadius: 4 }}>
+              <ValueSm size={14} ink="bad" style={{ textAlign: 'center' }}>🚨 FLEET SEIZED BY AUTHORITIES 🚨</ValueSm>
+              <Caption size={11} style={{ textAlign: 'center', marginTop: 4 }}>Smuggling bust! This fleet's routes are shut down.</Caption>
+            </Well>
+            <Btn3D
+              label="Bribe & Replace"
+              sublabel={fmt(fleet.baseCost * 10)}
+              material="red"
+              size="sm"
+              fullWidth
+              style={s.mt8}
+              onPress={onReplace}
+            />
           </View>
         )}
 
@@ -638,14 +709,14 @@ const FleetCard = memo(function FleetCard({
 // ═══════════════════════════════════════════════════════════════════════════════
 // FLEET TAB
 // ═══════════════════════════════════════════════════════════════════════════════
-function FleetTab() {
-  const moneyD               = useGameStore(s => s.money);
+const FleetTab = memo(function FleetTab() {
   const ownedFleets          = useGameStore(s => s.ownedFleets);
   const unlockedRegions      = useGameStore(s => s.unlockedRegions);
   const buyFleet             = useGameStore(s => s.buyFleet);
   const transportIncomePerSec = useGameStore(s => s.transportIncomePerSec);
-  const money = moneyD.toNumber();
   const fleetSubUpgrades = useGameStore(s => s.fleetSubUpgrades ?? {});
+  const seizedFleets = useGameStore(s => (s as any).seizedFleets || []);
+  const replaceSeizedFleet = useGameStore(s => (s as any).replaceSeizedFleet);
   const toast = useToast();
   const [catFilter, setCatFilter] = useState<CatKey>('all');
   const [selectedFleet, setSelectedFleet] = useState<string | null>(null);
@@ -676,13 +747,9 @@ function FleetTab() {
 
   const handleSelectFleet = useCallback((id: string) => setSelectedFleet(id), []);
   const handleBuyFleet = useCallback((id: string) => {
-    const f = FLEET_CATALOG.find(x => x.id === id);
-    const entry = fleets[id] as { count: number; level: number } | undefined;
-    const level = entry?.level ?? 0;
-    const incPerUnit = f ? f.baseIncome * (f.upgradeMultipliers[level] ?? 1) : 0;
     const ok = buyFleet(id);
     if (!ok) toast.show({ variant: 'error', title: 'Not enough money' });
-  }, [buyFleet, fleets, toast]);
+  }, [buyFleet, toast]);
 
   return (
     <View style={s.flex1}>
@@ -692,11 +759,6 @@ function FleetTab() {
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         {anyRegionLocked && (
           <Well contentStyle={s.noticeWell}>
-            {/* Was `Icons.globe size={16}` — a bitmap drawn at 16 x 2.4 = 38px
-                inside a 16px box, which is the oversized map graphic that was
-                bursting out of this banner. `blue` is kept because it is the
-                informational accent this notice already meant to wear, and a
-                saturated accent reads on a Well in either theme. */}
             <Icon3D name="globe" size={16} material="blue" flat />
             <Caption size={11} containerStyle={s.shrink}>
               Unlock additional regions in the Regions tab to expand your fleet catalog.
@@ -710,11 +772,11 @@ function FleetTab() {
           const material   = materialForColor(CATEGORY_COLOR[fleet.category], 'blue');
           const buyCost    = calcFleetCost(fleet, entry?.count ?? 0);
           const locked     = regionCount < fleet.requiresRegions;
-          const canAfford  = money >= buyCost && !locked;
           const incPerUnit = fleet.baseIncome * (fleet.upgradeMultipliers[level] ?? 1);
           const purchased  = fleetSubUpgrades[fleet.id] ?? [];
           const actualInc  = fleetIPS[fleet.id] ?? 0;
           const subs       = FLEET_SUB_UPGRADES.filter(u => u.fleetId === fleet.id);
+          const isSeized   = seizedFleets.includes(fleet.id);
 
           return (
             <FleetCard
@@ -724,13 +786,14 @@ function FleetTab() {
               material={material}
               buyCost={buyCost}
               locked={locked}
-              canAfford={canAfford}
               incPerUnit={incPerUnit}
               purchasedCount={purchased.length}
               subsCount={subs.length}
               actualInc={actualInc}
+              isSeized={isSeized}
               onSelect={handleSelectFleet}
               onBuy={handleBuyFleet}
+              onReplace={() => replaceSeizedFleet(fleet.id)}
             />
           );
         })}
@@ -738,13 +801,154 @@ function FleetTab() {
       </ScrollView>
     </View>
   );
-}
+});
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // ROUTES TAB
 // ═══════════════════════════════════════════════════════════════════════════════
-function RoutesTab() {
-  const moneyD           = useGameStore(s => s.money);
+interface RouteCardProps {
+  route: (typeof ROUTE_CATALOG)[number];
+  isActive: boolean;
+  isSmugOn: boolean;
+  hasFleet: boolean;
+  hasReg: boolean;
+  locked: boolean;
+  ips: number;
+  onActivate: (route: (typeof ROUTE_CATALOG)[number], locked: boolean) => void;
+  onToggleSmug: (id: string, isSmugOn: boolean) => void;
+  onRequestClose: (id: string) => void;
+}
+
+const RouteEtaChip = memo(function RouteEtaChip({ cost, ips }: { cost: number; ips: number }) {
+  const money = useGameStore(s => typeof s.money === 'number' ? s.money : (s.money as any).toNumber?.() ?? 0);
+  const etaStr = eta(cost, money, ips);
+  if (!etaStr) return null;
+  return (
+    <View style={s.mt8}><EtaChip label={`~${etaStr} to afford`} /></View>
+  );
+});
+
+const RouteCard = memo(function RouteCard({
+  route, isActive, isSmugOn, hasFleet, hasReg, locked, ips,
+  onActivate, onToggleSmug, onRequestClose,
+}: RouteCardProps) {
+  const routeMarketShare = useGameStore(s => (s as any).routeMarketShare);
+  const fightPriceWar = useGameStore(s => (s as any).fightPriceWar);
+  const money = useGameStore(s => s.money);
+
+  const share = Math.round(routeMarketShare?.[route.id] ?? 100);
+  const canFight = share < 100 && ((money as any).gte ? (money as any).gte(50000) : (money as any) >= 50000);
+
+  const canAct = useGameStore(s => {
+    if (locked || isActive) return false;
+    const m = s.money;
+    return typeof m === 'number' ? m >= route.activationCost : (m as any).gte?.(route.activationCost) ?? false;
+  });
+  const catMat: MaterialName = route.fleetCategory === 'all' ? TRANSPORT_ACCENT : materialForColor(CATEGORY_COLOR[route.fleetCategory as FleetCategory], 'blue');
+
+  return (
+    <Panel padding={12} style={locked && !isActive ? s.dim : undefined}>
+      <View style={s.row}>
+        <Slot3D size={44} material={isActive ? catMat : 'dim'} icon={<Icon3D name={(route.glyph || 'pin') as any} size={21} material="paper" flat />} />
+        <View style={s.shrink}>
+          <Value size={15} numberOfLines={1}>{route.name}</Value>
+          <Caption size={11} numberOfLines={2}>{route.description}</Caption>
+        </View>
+        {isActive && <Chip label="Live" material={catMat} />}
+      </View>
+
+      <Well style={s.mt10} contentStyle={s.statsRow}>
+        {route.flatIncomeBonus > 0 && (
+          <View style={s.statCol}>
+            <Label size={9}>Flat Income</Label>
+            <ValueSm size={13} ink="good">+{fmt(route.flatIncomeBonus)}/s</ValueSm>
+          </View>
+        )}
+        {route.fleetMult > 1 && (
+          <View style={s.statCol}>
+            <Label size={9}>{route.fleetCategory} Mult</Label>
+            <ValueSm size={13} ink="good">×{route.fleetMult}</ValueSm>
+          </View>
+        )}
+        {route.smuggling && (
+          <View style={s.statCol}>
+            <Label size={9}>Dirty/sec</Label>
+            <ValueSm size={13} ink="bad">+{fmt(route.smugDirtyPerSec)}</ValueSm>
+          </View>
+        )}
+        <View style={s.statCol}>
+          <Label size={9}>Cost</Label>
+          <ValueSm size={13} ink={canAct ? 'money' : 'muted'}>{fmt(route.activationCost)}</ValueSm>
+        </View>
+      </Well>
+
+      {route.smuggling && (
+        <Caption size={11} ink="bad" style={s.mt8}>
+          Smuggling route — generates dirty money and raises heat while enabled
+        </Caption>
+      )}
+
+      {isActive && (
+        <View style={s.mt10}>
+          <View style={s.rowBetween}>
+            <Label size={11}>Market Share (Drops over time)</Label>
+            <ValueSm size={12} ink={share < 75 ? 'bad' : 'good'}>{share}%</ValueSm>
+          </View>
+          <Bar3D value={share / 100} material={share < 75 ? 'red' : 'green'} height={12} style={s.mt8} />
+          {share < 100 && (
+            <Btn3D
+              label="Fight Price War"
+              sublabel="$50.0k"
+              material="gold"
+              size="sm"
+              muted={!canFight}
+              onPress={() => fightPriceWar(route.id)}
+              style={s.mt8}
+            />
+          )}
+        </View>
+      )}
+
+      {!hasFleet && route.requiresFleet && (
+        <View style={s.mt8}><LockChip label={`Requires ${FLEET_CATALOG.find(f => f.id === route.requiresFleet)?.name ?? route.requiresFleet}`} /></View>
+      )}
+      {!hasReg && <View style={s.mt8}><LockChip label={`Requires ${route.requiresRegions} unlocked regions`} /></View>}
+      {!canAct && !locked && !isActive && <RouteEtaChip cost={route.activationCost} ips={ips} />}
+
+      {!isActive ? (
+        <Btn3D
+          label="Activate Route"
+          sublabel={fmt(route.activationCost)}
+          material="blue"
+          size="md"
+          fullWidth
+          muted={!canAct}
+          haptic="success"
+          style={s.mt10}
+          onPress={() => onActivate(route, locked)}
+        />
+      ) : (
+        <View style={s.actionRow}>
+          {route.smuggling && (
+            <Btn3D
+              label={isSmugOn ? 'Smuggling On' : 'Enable Smuggling'}
+              material={isSmugOn ? 'red' : 'slate'}
+              size="sm"
+              style={s.flex1}
+              onPress={() => onToggleSmug(route.id, isSmugOn)}
+            />
+          )}
+          <Btn3D label="Close Route" material="red" size="sm" style={s.flex1} onPress={() => onRequestClose(route.id)} />
+        </View>
+      )}
+    </Panel>
+  );
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ROUTES TAB
+// ═══════════════════════════════════════════════════════════════════════════════
+const RoutesTab = memo(function RoutesTab() {
   const activeRoutes     = useGameStore(s => s.activeRoutes);
   const activeSmugRoutes = useGameStore(s => s.activeSmugRoutes);
   const ownedFleets      = useGameStore(s => s.ownedFleets);
@@ -753,7 +957,6 @@ function RoutesTab() {
   const deactivateRoute  = useGameStore(s => s.deactivateRoute);
   const toggleSmugRoute  = useGameStore(s => s.toggleSmugRoute);
   const incomePerSecond  = useGameStore(s => s.incomePerSecond);
-  const money = moneyD.toNumber();
   const toast = useToast();
   const [confirmClose, setConfirmClose] = useState<string | null>(null);
 
@@ -765,6 +968,23 @@ function RoutesTab() {
   const networkMult = 1 + routes.length * 0.1;
 
   const anyRouteRegionLocked = ROUTE_CATALOG.some(r => r.requiresRegions > regionCount);
+
+  const handleActivate = useCallback((route: (typeof ROUTE_CATALOG)[number], locked: boolean) => {
+    const ok = activateRoute(route.id);
+    if (ok) toast.show({ variant: 'success', title: `${route.name} activated`, subtitle: 'Route is now live' });
+    else    toast.show({ variant: 'error', title: 'Cannot activate', subtitle: locked ? 'Missing fleet or regions' : 'Not enough money' });
+  }, [activateRoute, toast]);
+
+  const handleToggleSmug = useCallback((id: string, isSmugOn: boolean) => {
+    toggleSmugRoute(id);
+    toast.show(isSmugOn
+      ? { variant: 'info', title: 'Smuggling paused', subtitle: 'Heat no longer rising' }
+      : { variant: 'success', title: 'Smuggling active', subtitle: '+dirty money' });
+  }, [toggleSmugRoute, toast]);
+
+  const handleRequestClose = useCallback((id: string) => {
+    setConfirmClose(id);
+  }, []);
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
@@ -807,113 +1027,114 @@ function RoutesTab() {
         const hasFleet = !route.requiresFleet || ((fleets[route.requiresFleet] as any)?.count > 0);
         const hasReg   = regionCount >= route.requiresRegions;
         const locked   = !hasFleet || !hasReg;
-        const canAct   = !locked && money >= route.activationCost && !isActive;
-        const catMat: MaterialName = route.fleetCategory === 'all' ? TRANSPORT_ACCENT : materialForColor(CATEGORY_COLOR[route.fleetCategory as FleetCategory], 'blue');
-        const etaStr   = !canAct && !locked && !isActive ? eta(route.activationCost, money, ips) : null;
 
         return (
-          <Panel key={route.id} padding={12} style={locked && !isActive ? s.dim : undefined}>
-            <View style={s.row}>
-              <Slot3D size={44} material={isActive ? catMat : 'dim'} icon={<Icon3D name={(route.glyph || 'pin') as any} size={21} material="paper" flat />} />
-              <View style={s.shrink}>
-                <Value size={15} numberOfLines={1}>{route.name}</Value>
-                <Caption size={11} numberOfLines={2}>{route.description}</Caption>
-              </View>
-              {isActive && <Chip label="Live" material={catMat} />}
-            </View>
-
-            <Well style={s.mt10} contentStyle={s.statsRow}>
-              {route.flatIncomeBonus > 0 && (
-                <View style={s.statCol}>
-                  <Label size={9}>Flat Income</Label>
-                  <ValueSm size={13} ink="good">+{fmt(route.flatIncomeBonus)}/s</ValueSm>
-                </View>
-              )}
-              {route.fleetMult > 1 && (
-                <View style={s.statCol}>
-                  <Label size={9}>{route.fleetCategory} Mult</Label>
-                  <ValueSm size={13} ink="good">×{route.fleetMult}</ValueSm>
-                </View>
-              )}
-              {route.smuggling && (
-                <View style={s.statCol}>
-                  <Label size={9}>Dirty/sec</Label>
-                  <ValueSm size={13} ink="bad">+{fmt(route.smugDirtyPerSec)}</ValueSm>
-                </View>
-              )}
-              <View style={s.statCol}>
-                <Label size={9}>Cost</Label>
-                <ValueSm size={13} ink={canAct ? 'money' : 'muted'}>{fmt(route.activationCost)}</ValueSm>
-              </View>
-            </Well>
-
-            {route.smuggling && (
-              <Caption size={11} ink="bad" style={s.mt8}>
-                Smuggling route — generates dirty money and raises heat while enabled
-              </Caption>
-            )}
-            {!hasFleet && route.requiresFleet && (
-              <View style={s.mt8}><LockChip label={`Requires ${FLEET_CATALOG.find(f => f.id === route.requiresFleet)?.name ?? route.requiresFleet}`} /></View>
-            )}
-            {!hasReg && <View style={s.mt8}><LockChip label={`Requires ${route.requiresRegions} unlocked regions`} /></View>}
-            {!!etaStr && <View style={s.mt8}><EtaChip label={`~${etaStr} to afford`} /></View>}
-
-            {!isActive ? (
-              <Btn3D
-                label="Activate Route"
-                sublabel={fmt(route.activationCost)}
-                material="blue"
-                size="md"
-                fullWidth
-                muted={!canAct}
-                haptic="success"
-                style={s.mt10}
-                onPress={() => {
-                  const ok = activateRoute(route.id);
-                  if (ok) toast.show({ variant: 'success', title: `${route.name} activated`, subtitle: 'Route is now live' });
-                  else    toast.show({ variant: 'error', title: 'Cannot activate', subtitle: locked ? 'Missing fleet or regions' : 'Not enough money' });
-                }}
-              />
-            ) : (
-              <View style={s.actionRow}>
-                {route.smuggling && (
-                  <Btn3D
-                    label={isSmugOn ? 'Smuggling On' : 'Enable Smuggling'}
-                    material={isSmugOn ? 'red' : 'slate'}
-                    size="sm"
-                    style={s.flex1}
-                    onPress={() => {
-                      toggleSmugRoute(route.id);
-                      toast.show(isSmugOn
-                        ? { variant: 'info', title: 'Smuggling paused', subtitle: 'Heat no longer rising' }
-                        : { variant: 'success', title: 'Smuggling active', subtitle: `+${fmt(route.smugDirtyPerSec)}/s dirty money` });
-                    }}
-                  />
-                )}
-                <Btn3D label="Close Route" material="red" size="sm" style={s.flex1} onPress={() => setConfirmClose(route.id)} />
-              </View>
-            )}
-          </Panel>
+          <RouteCard
+            key={route.id}
+            route={route}
+            isActive={isActive}
+            isSmugOn={isSmugOn}
+            hasFleet={hasFleet}
+            hasReg={hasReg}
+            locked={locked}
+            ips={ips}
+            onActivate={handleActivate}
+            onToggleSmug={handleToggleSmug}
+            onRequestClose={handleRequestClose}
+          />
         );
       })}
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
+
+const DriverCard = memo(function DriverCard({
+  driver, isHired, onHire, onFire,
+}: {
+  driver: (typeof TRANSPORT_DRIVERS)[number];
+  isHired: boolean;
+  onHire: (driver: (typeof TRANSPORT_DRIVERS)[number]) => void;
+  onFire: (id: string) => void;
+}) {
+  const canAfford = useGameStore(s => {
+    const m = s.money;
+    return typeof m === 'number' ? m >= driver.hiringCost : (m as any).gte?.(driver.hiringCost) ?? false;
+  });
+  const material = materialForColor(CATEGORY_COLOR[driver.specialty], 'blue');
+
+  return (
+    <Panel key={driver.id} padding={12}>
+      <View style={s.row}>
+        <Slot3D size={44} material={isHired ? material : 'dim'} icon={<Icon3D name={(driver.glyph || 'user') as any} size={21} material="paper" flat />} />
+        <View style={s.shrink}>
+          <View style={s.titleRow}>
+            <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{driver.name}</Value>
+            {isHired && <Chip label="Hired" material={material} />}
+          </View>
+          <Caption size={11}>{driver.role}</Caption>
+        </View>
+      </View>
+
+      <Well style={s.mt10} contentStyle={s.statsRow}>
+        <View style={s.statCol}>
+          <Label size={9}>Income Mult</Label>
+          <ValueSm size={13} ink="good">×{driver.incomeMult}</ValueSm>
+        </View>
+        <View style={s.statDivider} />
+        <View style={s.statCol}>
+          <Label size={9}>Specialty</Label>
+          <ValueSm size={13}>{driver.specialty}</ValueSm>
+        </View>
+        <View style={s.statDivider} />
+        <View style={s.statCol}>
+          <Label size={9}>Weekly Pay</Label>
+          <ValueSm size={13} ink="bad">{fmt(driver.weeklySalary)}</ValueSm>
+        </View>
+      </Well>
+
+      <Caption size={12} style={s.mt8}>{driver.description}</Caption>
+
+      {!isHired ? (
+        <Btn3D
+          label="Hire"
+          sublabel={fmt(driver.hiringCost)}
+          material="blue"
+          size="md"
+          fullWidth
+          muted={!canAfford}
+          haptic="success"
+          style={s.mt10}
+          onPress={() => onHire(driver)}
+        />
+      ) : (
+        <Btn3D label="Fire Driver" material="slate" size="md" fullWidth style={s.mt10} onPress={() => onFire(driver.id)} />
+      )}
+    </Panel>
+  );
+});
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // DRIVERS TAB
 // ═══════════════════════════════════════════════════════════════════════════════
-function DriversTab() {
-  const moneyD                = useGameStore(s => s.money);
+const DriversTab = memo(function DriversTab() {
   const hiredTransportDrivers = useGameStore(s => s.hiredTransportDrivers);
   const hireTransportDriver   = useGameStore(s => s.hireTransportDriver);
   const fireTransportDriver   = useGameStore(s => s.fireTransportDriver);
-  const money = moneyD.toNumber();
   const toast = useToast();
   const [confirmFire, setConfirmFire] = useState<string | null>(null);
   const hired = hiredTransportDrivers ?? [];
   const driverToFire = TRANSPORT_DRIVERS.find(d => d.id === confirmFire);
+
+  const handleHire = useCallback((driver: (typeof TRANSPORT_DRIVERS)[number]) => {
+    const ok = hireTransportDriver(driver.id);
+    if (ok) toast.show({ variant: 'success', title: `${driver.name} hired`, subtitle: `×${driver.incomeMult} on ${driver.specialty} fleets` });
+    else    toast.show({ variant: 'error', title: 'Cannot hire', subtitle: 'Not enough money' });
+  }, [hireTransportDriver, toast]);
+
+  const handleFire = useCallback((id: string) => {
+    setConfirmFire(id);
+  }, []);
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
@@ -938,153 +1159,122 @@ function DriversTab() {
 
       <Body ink="soft">Hire specialist operators to multiply income for their fleet category. Salaries are deducted weekly.</Body>
 
-      {TRANSPORT_DRIVERS.map(driver => {
-        const isHired   = hired.includes(driver.id);
-        const canAfford = money >= driver.hiringCost;
-        const material  = materialForColor(CATEGORY_COLOR[driver.specialty], 'blue');
-
-        return (
-          <Panel key={driver.id} padding={12}>
-            <View style={s.row}>
-              <Slot3D size={44} material={isHired ? material : 'dim'} icon={<Icon3D name={(driver.glyph || 'user') as any} size={21} material="paper" flat />} />
-              <View style={s.shrink}>
-                <View style={s.titleRow}>
-                  <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{driver.name}</Value>
-                  {isHired && <Chip label="Hired" material={material} />}
-                </View>
-                <Caption size={11}>{driver.role}</Caption>
-              </View>
-            </View>
-
-            <Well style={s.mt10} contentStyle={s.statsRow}>
-              <View style={s.statCol}>
-                <Label size={9}>Income Mult</Label>
-                <ValueSm size={13} ink="good">×{driver.incomeMult}</ValueSm>
-              </View>
-              <View style={s.statDivider} />
-              <View style={s.statCol}>
-                <Label size={9}>Specialty</Label>
-                <ValueSm size={13}>{driver.specialty}</ValueSm>
-              </View>
-              <View style={s.statDivider} />
-              <View style={s.statCol}>
-                <Label size={9}>Weekly Pay</Label>
-                <ValueSm size={13} ink="bad">{fmt(driver.weeklySalary)}</ValueSm>
-              </View>
-            </Well>
-
-            <Caption size={12} style={s.mt8}>{driver.description}</Caption>
-
-            {!isHired ? (
-              <Btn3D
-                label="Hire"
-                sublabel={fmt(driver.hiringCost)}
-                material="blue"
-                size="md"
-                fullWidth
-                muted={!canAfford}
-                haptic="success"
-                style={s.mt10}
-                onPress={() => {
-                  const ok = hireTransportDriver(driver.id);
-                  if (ok) toast.show({ variant: 'success', title: `${driver.name} hired`, subtitle: `×${driver.incomeMult} on ${driver.specialty} fleets` });
-                  else    toast.show({ variant: 'error', title: 'Cannot hire', subtitle: 'Not enough money' });
-                }}
-              />
-            ) : (
-              <Btn3D label="Fire Driver" material="slate" size="md" fullWidth style={s.mt10} onPress={() => setConfirmFire(driver.id)} />
-            )}
-          </Panel>
-        );
-      })}
+      {TRANSPORT_DRIVERS.map(driver => (
+        <DriverCard
+          key={driver.id}
+          driver={driver}
+          isHired={hired.includes(driver.id)}
+          onHire={handleHire}
+          onFire={handleFire}
+        />
+      ))}
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // UPGRADES TAB
 // ═══════════════════════════════════════════════════════════════════════════════
-function UpgradesTab() {
-  const moneyD            = useGameStore(s => s.money);
-  const transportUpgrades = useGameStore(s => s.transportUpgrades);
+const TransportUpgradeCard = memo(function TransportUpgradeCard({
+  upg, isPurchased, onBuy,
+}: {
+  upg: (typeof TRANSPORT_UPGRADES)[number];
+  isPurchased: boolean;
+  onBuy: (upg: (typeof TRANSPORT_UPGRADES)[number]) => void;
+}) {
+  const canAfford = useGameStore(s => {
+    const m = s.money;
+    return typeof m === 'number' ? m >= upg.cost : (m as any).gte?.(upg.cost) ?? false;
+  });
+  const material = EFFECT_MATERIAL[upg.effect] ?? TRANSPORT_ACCENT;
+
+  return (
+    <Panel key={upg.id} padding={12}>
+      <View style={s.row}>
+        <Slot3D size={44} material={isPurchased ? material : 'dim'} icon={<Icon3D name={(upg.glyph || 'wrench') as any} size={21} material="paper" flat />} />
+        <View style={s.shrink}>
+          <View style={s.titleRow}>
+            <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{upg.name}</Value>
+            {isPurchased && <Chip label="Active" material={material} />}
+          </View>
+          <Caption size={11} numberOfLines={2}>{upg.description}</Caption>
+        </View>
+      </View>
+
+      <Well style={s.mt10} contentStyle={s.statsRow}>
+        <View style={s.statCol}>
+          <Label size={9}>Multiplier</Label>
+          <ValueSm size={13} ink="good">×{upg.value}</ValueSm>
+        </View>
+        <View style={s.statDivider} />
+        <View style={s.statCol}>
+          <Label size={9}>Affects</Label>
+          <ValueSm size={13}>{EFFECT_LABEL[upg.effect]}</ValueSm>
+        </View>
+        <View style={s.statDivider} />
+        <View style={s.statCol}>
+          <Label size={9}>Cost</Label>
+          <ValueSm size={13} ink={isPurchased ? 'muted' : canAfford ? 'money' : 'muted'}>
+            {isPurchased ? 'Owned' : fmt(upg.cost)}
+          </ValueSm>
+        </View>
+      </Well>
+
+      {!isPurchased && (
+        <Btn3D
+          label="Install"
+          sublabel={fmt(upg.cost)}
+          material="blue"
+          size="md"
+          fullWidth
+          muted={!canAfford}
+          haptic="success"
+          style={s.mt10}
+          onPress={() => onBuy(upg)}
+        />
+      )}
+    </Panel>
+  );
+});
+
+const UpgradesTab = memo(function UpgradesTab() {
+  const transportUpgrades   = useGameStore(s => s.transportUpgrades);
   const buyTransportUpgrade = useGameStore(s => s.buyTransportUpgrade);
-  const money = moneyD.toNumber();
   const toast = useToast();
   const owned = transportUpgrades ?? [];
+
+  const handleBuy = useCallback((upg: (typeof TRANSPORT_UPGRADES)[number]) => {
+    const ok = buyTransportUpgrade(upg.id);
+    if (ok) toast.show({ variant: 'success', title: `${upg.name} installed`, subtitle: upg.description });
+    else    toast.show({ variant: 'error', title: 'Cannot buy', subtitle: 'Not enough money' });
+  }, [buyTransportUpgrade, toast]);
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
       <Body ink="soft">One-time global upgrades that permanently boost your entire transport network.</Body>
 
-      {TRANSPORT_UPGRADES.map(upg => {
-        const isPurchased = owned.includes(upg.id);
-        const canAfford   = money >= upg.cost;
-        const material    = EFFECT_MATERIAL[upg.effect] ?? TRANSPORT_ACCENT;
-
-        return (
-          <Panel key={upg.id} padding={12}>
-            <View style={s.row}>
-              <Slot3D size={44} material={isPurchased ? material : 'dim'} icon={<Icon3D name={(upg.glyph || 'wrench') as any} size={21} material="paper" flat />} />
-              <View style={s.shrink}>
-                <View style={s.titleRow}>
-                  <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{upg.name}</Value>
-                  {isPurchased && <Chip label="Active" material={material} />}
-                </View>
-                <Caption size={11} numberOfLines={2}>{upg.description}</Caption>
-              </View>
-            </View>
-
-            <Well style={s.mt10} contentStyle={s.statsRow}>
-              <View style={s.statCol}>
-                <Label size={9}>Multiplier</Label>
-                <ValueSm size={13} ink="good">×{upg.value}</ValueSm>
-              </View>
-              <View style={s.statDivider} />
-              <View style={s.statCol}>
-                <Label size={9}>Affects</Label>
-                <ValueSm size={13}>{EFFECT_LABEL[upg.effect]}</ValueSm>
-              </View>
-              <View style={s.statDivider} />
-              <View style={s.statCol}>
-                <Label size={9}>Cost</Label>
-                <ValueSm size={13} ink={isPurchased ? 'muted' : canAfford ? 'money' : 'muted'}>
-                  {isPurchased ? 'Owned' : fmt(upg.cost)}
-                </ValueSm>
-              </View>
-            </Well>
-
-            {!isPurchased && (
-              <Btn3D
-                label="Install"
-                sublabel={fmt(upg.cost)}
-                material="blue"
-                size="md"
-                fullWidth
-                muted={!canAfford}
-                haptic="success"
-                style={s.mt10}
-                onPress={() => {
-                  const ok = buyTransportUpgrade(upg.id);
-                  if (ok) toast.show({ variant: 'success', title: `${upg.name} installed`, subtitle: upg.description });
-                  else    toast.show({ variant: 'error', title: 'Cannot buy', subtitle: 'Not enough money' });
-                }}
-              />
-            )}
-          </Panel>
-        );
-      })}
+      {TRANSPORT_UPGRADES.map(upg => (
+        <TransportUpgradeCard
+          key={upg.id}
+          upg={upg}
+          isPurchased={owned.includes(upg.id)}
+          onBuy={handleBuy}
+        />
+      ))}
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // HERO
 // ═══════════════════════════════════════════════════════════════════════════════
-function HeroBar() {
-  const transportIncomePerSec = useGameStore(st => st.transportIncomePerSec);
-  const ips = transportIncomePerSec();
+// ═══════════════════════════════════════════════════════════════════════════════
+// HERO
+// ═══════════════════════════════════════════════════════════════════════════════
+const HeroBar = memo(function HeroBar() {
+  const ips = useGameStore(st => st.transportIncomePerSec());
 
   return (
     <View style={s.heroWrap}>
@@ -1099,7 +1289,7 @@ function HeroBar() {
       </Panel>
     </View>
   );
-}
+});
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // REGIONS TAB (Global Expansion + Special Operations)
@@ -1123,8 +1313,100 @@ function OpCountdown({ def, completesAt, payout }: { def: OperationDef; complete
   );
 }
 
-function RegionsTab() {
-  const money             = useGameStore(st => st.money).toNumber();
+const RegionCard = memo(function RegionCard({
+  region,
+  cost,
+  unlocked,
+  onUnlock,
+}: {
+  region: any;
+  cost: number;
+  unlocked: boolean;
+  onUnlock: (region: any, cost: number) => void;
+}) {
+  const canAfford = useGameStore(st => !unlocked && st.money.gte(cost));
+  const material  = materialForColor(region.color, 'blue');
+
+  return (
+    <Panel padding={12}>
+      <View style={s.row}>
+        <Slot3D size={44} material={material}
+          icon={<Icon3D name="globe" size={22} material={material} />} />
+        <View style={s.shrink}>
+          <View style={s.titleRow}>
+            <Value size={15} ink={unlocked ? 'good' : 'primary'} numberOfLines={1} containerStyle={s.shrink}>{region.name}</Value>
+            {unlocked && <Chip label="Active" material={material} />}
+          </View>
+          <Caption size={11}>{region.description}</Caption>
+          <ValueSm size={11} ink={unlocked ? 'good' : 'soft'}>{region.perks}</ValueSm>
+        </View>
+        {!unlocked && (
+          <Btn3D
+            label="Unlock"
+            sublabel={fmt(cost)}
+            material="blue"
+            size="sm"
+            muted={!canAfford}
+            haptic="success"
+            onPress={() => onUnlock(region, cost)}
+          />
+        )}
+      </View>
+    </Panel>
+  );
+});
+
+const SpecialOpCard = memo(function SpecialOpCard({
+  op,
+  isActive,
+  slotsFull,
+  onStart,
+}: {
+  op: any;
+  isActive: boolean;
+  slotsFull: boolean;
+  onStart: (op: any) => void;
+}) {
+  const canAfford = useGameStore(st => !isActive && !slotsFull && st.money.gte(op.cost));
+  const canStart  = !isActive && !slotsFull && canAfford;
+  const netGain   = Math.floor(op.cost * (op.payoutMult - 1));
+
+  return (
+    <Panel padding={12}>
+      <View style={s.row}>
+        <Slot3D size={40} material={isActive ? 'purple' : 'slate'} icon={<Icon3D name={(op.glyph || 'pin') as any} size={19} material="paper" flat />} />
+        <View style={s.shrink}>
+          <View style={s.titleRow}>
+            <ValueSm size={14} numberOfLines={1} containerStyle={s.shrink}>{op.name}</ValueSm>
+            <Chip label={op.category} material="slate" />
+          </View>
+          <Caption size={11}>{op.description}</Caption>
+          <View style={s.opStatsRow}>
+            <ValueSm size={11} ink="good">+{fmt(netGain)}</ValueSm>
+            <ValueSm size={11} ink="warn">{fmtDuration(op.durationSec * 1000)}</ValueSm>
+            <ValueSm size={11} ink="bad">{Math.round(op.riskPct * 100)}% risk</ValueSm>
+          </View>
+        </View>
+        {isActive ? (
+          <Chip label="Running" material="purple" />
+        ) : (
+          <Btn3D
+            label={slotsFull ? 'Slots Full' : 'Start'}
+            sublabel={slotsFull ? undefined : fmt(op.cost)}
+            material={slotsFull ? 'slate' : 'blue'}
+            size="sm"
+            muted={!canStart}
+            disabled={slotsFull}
+            haptic="success"
+            onPress={() => onStart(op)}
+          />
+        )}
+      </View>
+    </Panel>
+  );
+});
+
+const RegionsTab = memo(function RegionsTab() {
   const unlockedRegions   = useGameStore(st => st.unlockedRegions);
   const activeOps         = useGameStore(st => st.activeOperations);
   const purchasedPrestige = useGameStore(st => st.purchasedPrestigeUpgrades);
@@ -1136,7 +1418,20 @@ function RegionsTab() {
     const u = PRESTIGE_UPGRADES.find((x: any) => x.id === id);
     return acc + (u?.regionDiscount ?? 0);
   }, 0);
-  const effectiveCost = (cost: number) => Math.ceil(cost * (1 - Math.min(regionDiscount, 0.60)));
+  const effectiveCost = useCallback((cost: number) => Math.ceil(cost * (1 - Math.min(regionDiscount, 0.60))), [regionDiscount]);
+
+  const handleUnlock = useCallback((region: any, cost: number) => {
+    const ok = unlockRegion(region.id);
+    if (ok) toast.show({ variant: 'success', title: `${region.name} unlocked`, subtitle: region.perks });
+    else    toast.show({ variant: 'error', title: 'Cannot unlock', subtitle: `Need ${fmt(cost)}` });
+  }, [unlockRegion, toast]);
+
+  const handleStart = useCallback((op: any) => {
+    const ok = startOperation(op.id);
+    const netGain = Math.floor(op.cost * (op.payoutMult - 1));
+    if (ok) toast.show({ variant: 'success', title: `${op.name} started`, subtitle: `Potential: +${fmt(netGain)}` });
+    else    toast.show({ variant: 'error', title: 'Cannot start', subtitle: activeOps.length >= 3 ? 'Max 3 ops running' : `Need ${fmt(op.cost)}` });
+  }, [startOperation, toast, activeOps.length]);
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
@@ -1148,55 +1443,16 @@ function RegionsTab() {
       </View>
 
       {REGION_CATALOG.map((region: any) => {
-        const unlocked  = unlockedRegions.includes(region.id);
-        const cost      = effectiveCost(region.unlockCost);
-        const canAfford = money >= cost;
-        const material  = materialForColor(region.color, 'blue');
+        const unlocked = unlockedRegions.includes(region.id);
+        const cost     = effectiveCost(region.unlockCost);
         return (
-          <Panel key={region.id} padding={12}>
-            <View style={s.row}>
-              {/*
-                ⚠️ `region.flag` was a raw emoji rendered as TEXT, and the eight
-                are read down a scrolling list — the compare-them-in-a-row case
-                `Icon3D`'s header documents. Worse, they were not even the same
-                KIND of character: 🇪🇺 is a regional-indicator pair, which
-                platforms without flag support draw as the two letters "EU" in
-                boxes, sitting beside ordinary pictographs like 🧊 and 🌿.
-
-                One `globe` in the region's OWN material: identical size and
-                weight for all eight, colour carries which region it is, and
-                the name sits at 15px directly beside it. `dim` is gone for the
-                same reason the hero roster dropped it — a region you can buy
-                right now is not "locked", and the Unlock button already
-                carries affordability via `muted`.
-              */}
-              <Slot3D size={44} material={material}
-                icon={<Icon3D name="globe" size={22} material={material} />} />
-              <View style={s.shrink}>
-                <View style={s.titleRow}>
-                  <Value size={15} ink={unlocked ? 'good' : 'primary'} numberOfLines={1} containerStyle={s.shrink}>{region.name}</Value>
-                  {unlocked && <Chip label="Active" material={material} />}
-                </View>
-                <Caption size={11}>{region.description}</Caption>
-                <ValueSm size={11} ink={unlocked ? 'good' : 'soft'}>{region.perks}</ValueSm>
-              </View>
-              {!unlocked && (
-                <Btn3D
-                  label="Unlock"
-                  sublabel={fmt(cost)}
-                  material="blue"
-                  size="sm"
-                  muted={!canAfford}
-                  haptic="success"
-                  onPress={() => {
-                    const ok = unlockRegion(region.id);
-                    if (ok) toast.show({ variant: 'success', title: `${region.name} unlocked`, subtitle: region.perks });
-                    else    toast.show({ variant: 'error', title: 'Cannot unlock', subtitle: `Need ${fmt(cost)}` });
-                  }}
-                />
-              )}
-            </View>
-          </Panel>
+          <RegionCard
+            key={region.id}
+            region={region}
+            cost={cost}
+            unlocked={unlocked}
+            onUnlock={handleUnlock}
+          />
         );
       })}
 
@@ -1222,53 +1478,21 @@ function RegionsTab() {
       <T3D variant="heading" size={15} style={s.sectionHead}>Special Operations</T3D>
       {OPERATION_CATALOG.map((op: any) => {
         const isActive  = activeOps.some((a: any) => a.id === op.id);
-        const canAfford = money >= op.cost;
-        const canStart  = !isActive && activeOps.length < 3 && canAfford;
-        const netGain   = Math.floor(op.cost * (op.payoutMult - 1));
+        const slotsFull = activeOps.length >= 3;
         return (
-          <Panel key={op.id} padding={12}>
-            <View style={s.row}>
-              {/* An operation you can start right now is `slate`, not `dim` —
-                  the Start button already carries whether you can afford it. */}
-              <Slot3D size={40} material={isActive ? 'purple' : 'slate'} icon={<Icon3D name={(op.glyph || 'pin') as any} size={19} material="paper" flat />} />
-              <View style={s.shrink}>
-                <View style={s.titleRow}>
-                  <ValueSm size={14} numberOfLines={1} containerStyle={s.shrink}>{op.name}</ValueSm>
-                  <Chip label={op.category} material="slate" />
-                </View>
-                <Caption size={11}>{op.description}</Caption>
-                <View style={s.opStatsRow}>
-                  <ValueSm size={11} ink="good">+{fmt(netGain)}</ValueSm>
-                  <ValueSm size={11} ink="warn">{fmtDuration(op.durationSec * 1000)}</ValueSm>
-                  <ValueSm size={11} ink="bad">{Math.round(op.riskPct * 100)}% risk</ValueSm>
-                </View>
-              </View>
-              {isActive ? (
-                <Chip label="Running" material="purple" />
-              ) : (
-                <Btn3D
-                  label={activeOps.length >= 3 ? 'Slots Full' : 'Start'}
-                  sublabel={activeOps.length >= 3 ? undefined : fmt(op.cost)}
-                  material={activeOps.length >= 3 ? 'slate' : 'blue'}
-                  size="sm"
-                  muted={!canStart}
-                  disabled={activeOps.length >= 3}
-                  haptic="success"
-                  onPress={() => {
-                    const ok = startOperation(op.id);
-                    if (ok) toast.show({ variant: 'success', title: `${op.name} started`, subtitle: `Potential: +${fmt(netGain)}` });
-                    else    toast.show({ variant: 'error', title: 'Cannot start', subtitle: activeOps.length >= 3 ? 'Max 3 ops running' : `Need ${fmt(op.cost)}` });
-                  }}
-                />
-              )}
-            </View>
-          </Panel>
+          <SpecialOpCard
+            key={op.id}
+            op={op}
+            isActive={isActive}
+            slotsFull={slotsFull}
+            onStart={handleStart}
+          />
         );
       })}
       <View style={s.bottomPad} />
     </ScrollView>
   );
-}
+});
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SHELL
@@ -1288,13 +1512,14 @@ function TransportTabs() {
         />
       </View>
       <View style={s.flex1}>
-        {activeTab === 'overview' && <OverviewTab />}
-        {activeTab === 'fleet'    && <FleetTab />}
-        {activeTab === 'routes'   && <RoutesTab />}
-        {activeTab === 'drivers'  && <DriversTab />}
-        {activeTab === 'upgrades' && <UpgradesTab />}
-        {activeTab === 'regions'  && <RegionsTab />}
-      </View>
+          {activeTab === 'overview' && <OverviewTab />}
+          {activeTab === 'fleet'    && <FleetTab />}
+          {activeTab === 'routes'   && <RoutesTab />}
+          {activeTab === 'drivers'  && <DriversTab />}
+          {activeTab === 'upgrades' && <UpgradesTab />}
+          {activeTab === 'regions'  && <RegionsTab />}
+          {activeTab === 'hubs'     && <HubsTab />}
+        </View>
     </View>
   );
 }
@@ -1307,6 +1532,60 @@ export function TransportationContent() {
     </View>
   );
 }
+
+const HubsTab = memo(function HubsTab() {
+  const builtHubs = useGameStore(s => (s as any).builtHubs) || [];
+  const ownedFleets = useGameStore(s => s.ownedFleets);
+  const buildHub = useGameStore(s => (s as any).buildHub);
+  const money = useGameStore(s => s.money);
+  const { TRANSPORT_HUBS } = require('../data/transportation');
+
+  return (
+    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      {TRANSPORT_HUBS.map((hub: any) => {
+        const isBuilt = builtHubs.includes(hub.id);
+        const canAfford = (money as any).gte ? (money as any).gte(hub.cost) : (money as any) >= hub.cost;
+        let missingFleet = false;
+        for (const req of hub.requiredFleets) {
+          if (!ownedFleets[req] || ownedFleets[req].count < 1) missingFleet = true;
+        }
+        return (
+          <Panel key={hub.id} padding={12} headerTone="gold" title={hub.name} titleIcon={<Icons.factory size={17} color="#FFFFFF" />}>
+            <Caption size={12}>{hub.description}</Caption>
+            <View style={[s.rowBetween, s.mt8]}>
+              <Label>Global Transport Bonus</Label>
+              <ValueSm size={14} ink="good">+{Math.round(hub.globalIncomeMult * 100)}%</ValueSm>
+            </View>
+            <View style={s.mt10}>
+              <Label size={10} style={{ marginBottom: 4 }}>Required Networks</Label>
+              <View style={s.pillsRow}>
+                {hub.requiredFleets.map((fid: string) => {
+                  const hasIt = ownedFleets[fid] && ownedFleets[fid].count > 0;
+                  return <Chip key={fid} label={fid.replace('_', ' ')} material={hasIt ? 'green' : 'dim'} />;
+                })}
+              </View>
+            </View>
+            {!isBuilt ? (
+              <Btn3D
+                label="Construct Hub"
+                sublabel={fmt(hub.cost)}
+                material="blue"
+                size="md"
+                fullWidth
+                style={s.mt10}
+                muted={!canAfford || missingFleet}
+                onPress={() => buildHub(hub.id)}
+              />
+            ) : (
+              <Btn3D label="Constructed" material="green" size="md" fullWidth disabled style={s.mt10} />
+            )}
+          </Panel>
+        );
+      })}
+      <View style={s.bottomPad} />
+    </ScrollView>
+  );
+});
 
 /** Standalone screen — not registered in the tab bar, kept for direct navigation. */
 export default function TransportationScreen() {

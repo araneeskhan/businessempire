@@ -14,13 +14,16 @@ export interface TransportationSlice {
   activeRoutes: string[];
   hiredTransportDrivers: string[];
   transportUpgrades: string[];
-  fleetSubUpgrades: Record<string, string[]>;  // fleetId → purchased sub-upgrade ids
+  fleetSubUpgrades: Record<string, string[]>;  // fleetId -> purchased sub-upgrade ids
   activeSmugRoutes: string[];
   activeDemandEvent: { eventId: string; mult: number; category: string; expiresAt: number } | null;
   totalTransportEarned: number;
   lastTransportTick: number;
   lastTransportSalaryTick: number;
   lastDemandEventCheck: number;
+  builtHubs: string[];
+  routeMarketShare: Record<string, number>;
+  seizedFleets: string[];
 
   buyFleet: (fleetId: string) => boolean;
   upgradeFleet: (fleetId: string) => boolean;
@@ -31,6 +34,9 @@ export interface TransportationSlice {
   buyTransportUpgrade: (upgradeId: string) => boolean;
   buyFleetSubUpgrade: (fleetId: string, upgradeId: string) => boolean;
   toggleSmugRoute: (routeId: string) => boolean;
+  fightPriceWar: (routeId: string) => boolean;
+  buildHub: (hubId: string) => boolean;
+  replaceSeizedFleet: (fleetId: string) => boolean;
   tickTransport: () => void;
   transportIncomePerSec: () => number;
 }
@@ -47,6 +53,9 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
   lastTransportTick: Date.now(),
   lastTransportSalaryTick: Date.now(),
   lastDemandEventCheck: Date.now(),
+  builtHubs: [],
+  routeMarketShare: {},
+  seizedFleets: [],
 
   buyFleet: (fleetId: string) => {
     const state = get();
@@ -192,6 +201,57 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     return true;
   },
 
+  fightPriceWar: (routeId: string) => {
+    const state = get();
+    // E.g. cost 5% of current money or fixed amount based on route
+    const cost = 50_000;
+    if (state.money.lt(cost)) return false;
+    
+    set(s => ({
+      money: s.money.subtract(cost),
+      routeMarketShare: { ...s.routeMarketShare, [routeId]: 100 }
+    }));
+    return true;
+  },
+
+  buildHub: (hubId: string) => {
+    const state = get();
+    // Need to dynamically import to prevent circular deps
+    const { TRANSPORT_HUBS } = require('../../data/transportation');
+    const hubDef = TRANSPORT_HUBS?.find((h: any) => h.id === hubId);
+    if (!hubDef) return false;
+    if (state.builtHubs.includes(hubId)) return false;
+    if (state.money.lt(hubDef.cost)) return false;
+    
+    // Validate required fleets
+    for (const f of hubDef.requiredFleets) {
+      if (!state.ownedFleets[f] || state.ownedFleets[f].count < 1) return false;
+    }
+    
+    set(s => ({
+      money: s.money.subtract(hubDef.cost),
+      builtHubs: [...s.builtHubs, hubId]
+    }));
+    return true;
+  },
+
+  replaceSeizedFleet: (fleetId: string) => {
+    const state = get();
+    if (!state.seizedFleets.includes(fleetId)) return false;
+    const { FLEET_CATALOG } = require('../../data/transportation');
+    const def = FLEET_CATALOG?.find((f: any) => f.id === fleetId);
+    if (!def) return false;
+    // penalty cost 10x base cost
+    const cost = def.baseCost * 10;
+    if (state.money.lt(cost)) return false;
+    
+    set(s => ({
+      money: s.money.subtract(cost),
+      seizedFleets: s.seizedFleets.filter((f: string) => f !== fleetId)
+    }));
+    return true;
+  },
+
   transportIncomePerSec: () => _computeTransportIncomePerSecCached(get()),
 
   tickTransport: () => {
@@ -209,6 +269,45 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
       // Cash earnings and totalEarned are already credited every second via metaSlice.tick()'s
       // incomePerSecond() call. We do not add `earned` to moneyDelta here to avoid double crediting.
       updates.totalTransportEarned = (state.totalTransportEarned ?? 0) + earned;
+    }
+
+    // Market Share Drain (Rivals slowly take over routes)
+    const activeRoutes = state.activeRoutes || [];
+    if (activeRoutes.length > 0) {
+      const newShares = { ...(state.routeMarketShare || {}) };
+      let changedShare = false;
+      for (const routeId of activeRoutes) {
+        const curShare = newShares[routeId] ?? 100;
+        if (curShare > 50) { // drops to minimum 50%
+          newShares[routeId] = Math.max(50, curShare - (elapsed * 0.1)); // drain ~6% per minute
+          changedShare = true;
+        }
+      }
+      if (changedShare) updates.routeMarketShare = newShares;
+    }
+
+    // Smuggling busts
+    const activeSmugglingRoutes = state.activeSmugRoutes || [];
+    if (activeSmugglingRoutes.length > 0) {
+      const newSeized = [...(state.seizedFleets || [])];
+      let busted = false;
+      const { ROUTE_CATALOG } = require('../../data/transportation');
+      for (const routeId of activeSmugglingRoutes) {
+        const rDef = ROUTE_CATALOG.find((r: any) => r.id === routeId);
+        if (rDef && Math.random() < (0.005 * elapsed)) { // 0.5% chance per second of elapsed time
+          if (!newSeized.includes(rDef.requiresFleet)) {
+            newSeized.push(rDef.requiresFleet);
+            busted = true;
+          }
+        }
+      }
+      if (busted) {
+        updates.seizedFleets = newSeized;
+        updates.activeSmugRoutes = activeSmugglingRoutes.filter((rId: string) => {
+          const rDef = ROUTE_CATALOG.find((r: any) => r.id === rId);
+          return !newSeized.includes(rDef?.requiresFleet);
+        });
+      }
     }
 
     // Driver salaries — weeklySalary charged per 60s "week", same cadence as crew

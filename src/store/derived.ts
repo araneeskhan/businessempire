@@ -135,6 +135,25 @@ function _computeIncomePerSecond(state: GameState): Decimal {
 
     let propertyTotal = 0;
 
+    const { DISTRICTS, RENOVATIONS } = require('../data/properties');
+    const districtSynergies = new Map<string, number>();
+    if (DISTRICTS) {
+      for (const d of DISTRICTS) {
+        let meetsReqs = true;
+        for (const [tier, req] of Object.entries(d.requiredProperties)) {
+          if (!ownedProperties[tier] || ownedProperties[tier].count < (req as number)) {
+            meetsReqs = false;
+            break;
+          }
+        }
+        if (meetsReqs) {
+          for (const tier of Object.keys(d.requiredProperties)) {
+            districtSynergies.set(tier, Math.max(districtSynergies.get(tier) || 0, d.synergyBonusPct));
+          }
+        }
+      }
+    }
+
     for (const [id, owned] of Object.entries(ownedProperties) as [string, OwnedProperty][]) {
       const def = PROPERTY_CATALOG.find(p => p.id === id);
       if (!def) continue;
@@ -148,8 +167,41 @@ function _computeIncomePerSecond(state: GameState): Decimal {
       const milestoneBonus = Math.min(rawMilestone, milestoneCap) * prestigeMilestoneMult + researchMilestoneBoost;
       let grossIncome = def.baseIncome * owned.count * upgradeMultiplier * managerBonus * milestoneBonus;
       // Deduct maintenance from gross property income
-      const maintenanceRate = getMaintenanceRate(def.tier as PropertyTier, owned.count);
-      let income = grossIncome * (1 - maintenanceRate);
+      const rawMaintenanceRate = getMaintenanceRate(def.tier as PropertyTier, owned.count);
+      const megaBuffs = (state as any).getMegaProjectBuffs ? (state as any).getMegaProjectBuffs() : null;
+      const activeWaivers = (state as any).activeWaivers || [];
+      
+      let baseMaintDiscount = megaBuffs?.propertyMaintenanceDiscountPct || 0;
+      if (activeWaivers.includes('green_subsidy')) {
+        baseMaintDiscount += 0.15; // 15% discount for green tech subsidy
+      }
+      
+      const maintenanceRate = rawMaintenanceRate * (1 - baseMaintDiscount);
+
+      if (megaBuffs?.commercialIncomeBonusPct && (def.tier === 'office' || def.tier === 'mall' || def.tier === 'skyscraper' || def.tier === 'hotel')) {
+        grossIncome *= (1 + megaBuffs.commercialIncomeBonusPct);
+      }
+      if (megaBuffs?.residentialIncomeBonusPct && def.tier === 'apartment') {
+        grossIncome *= (1 + megaBuffs.residentialIncomeBonusPct);
+      }
+      
+      // 1. Condition penalty (up to -30% income when condition is 0)
+      const cond = owned.condition ?? 100;
+      const conditionMult = 1 - ( (100 - cond) / 100 ) * 0.30;
+      
+      // 2. Renovation bonuses
+      let renBonus = 0;
+      if (owned.renovationIds && RENOVATIONS) {
+        for (const rid of owned.renovationIds) {
+          const renDef = RENOVATIONS.find((r: any) => r.id === rid);
+          if (renDef) renBonus += renDef.incomeBonusPct;
+        }
+      }
+      
+      // 3. District Synergies
+      const synergy = districtSynergies.get(def.tier) || 0;
+      
+      let income = grossIncome * (1 - maintenanceRate) * conditionMult * (1 + renBonus + synergy);
 
       if (enterprises.includes(id)) income *= 2;
 
@@ -307,6 +359,7 @@ export interface NetWorthParts {
   properties: number;
   fleet: number;
   stocks: number;
+  collectibles: number;
   total: number;
 }
 
@@ -315,19 +368,23 @@ interface CachedNonCashAssets {
   ownedFleetsRef: any;
   stockHoldingsRef: any;
   stockPricesRef: any;
+  incorporatedHavensRef: any;
+  ownedCollectiblesRef: any;
   vaultBalance: number;
   properties: number;
   fleet: number;
   stocks: number;
   vault: number;
+  collectibles: number;
   nonCashTotal: number;
 }
 
 let _assetCache: CachedNonCashAssets | null = null;
 
 function _computeNetWorthParts(state: GameState): NetWorthParts {
-  const { money, ownedProperties, ownedFleets, stockHoldings, stockPrices, legalVaultBalance } = state;
-  const vaultVal = Math.max(0, legalVaultBalance ?? 0);
+  const { money, ownedProperties, ownedFleets, stockHoldings, stockPrices, legalVaultBalance, incorporatedHavens, ownedCollectibles } = state;
+  const offshoreVaultTotal = Object.values(incorporatedHavens ?? {}).reduce((sum, h) => sum + (h?.vaultBalance || 0), 0);
+  const vaultVal = Math.max(0, legalVaultBalance ?? 0) + offshoreVaultTotal;
 
   if (
     !_assetCache ||
@@ -335,6 +392,8 @@ function _computeNetWorthParts(state: GameState): NetWorthParts {
     _assetCache.ownedFleetsRef !== ownedFleets ||
     _assetCache.stockHoldingsRef !== stockHoldings ||
     _assetCache.stockPricesRef !== stockPrices ||
+    _assetCache.incorporatedHavensRef !== incorporatedHavens ||
+    _assetCache.ownedCollectiblesRef !== ownedCollectibles ||
     _assetCache.vaultBalance !== vaultVal
   ) {
     const properties = Object.entries(ownedProperties ?? {}).reduce((sum, [id, owned]) => {
@@ -352,18 +411,22 @@ function _computeNetWorthParts(state: GameState): NetWorthParts {
 
     const stocks = state.stockPortfolioValue();
     const vault  = vaultVal;
-    const nonCashTotal = vault + properties + fleet + stocks;
+    const collectibles = Object.values(ownedCollectibles ?? {}).reduce((sum, item) => sum + (item?.currentAppraisal || 0), 0);
+    const nonCashTotal = vault + properties + fleet + stocks + collectibles;
 
     _assetCache = {
       ownedPropertiesRef: ownedProperties,
       ownedFleetsRef: ownedFleets,
       stockHoldingsRef: stockHoldings,
       stockPricesRef: stockPrices,
+      incorporatedHavensRef: incorporatedHavens,
+      ownedCollectiblesRef: ownedCollectibles,
       vaultBalance: vaultVal,
       properties,
       fleet,
       stocks,
       vault,
+      collectibles,
       nonCashTotal,
     };
   }
@@ -375,6 +438,7 @@ function _computeNetWorthParts(state: GameState): NetWorthParts {
     properties: _assetCache.properties,
     fleet: _assetCache.fleet,
     stocks: _assetCache.stocks,
+    collectibles: _assetCache.collectibles,
     total: cash + _assetCache.nonCashTotal,
   };
 }
@@ -458,8 +522,9 @@ function _computeTransportIncomePerSec(state: GameState): number {
       const routeMult = activeRoutes.reduce((m: number, rid: string) => {
         const r = ROUTE_CATALOG.find(x => x.id === rid);
         if (!r) return m;
+        const marketShare = (state.routeMarketShare && state.routeMarketShare[rid]) ? state.routeMarketShare[rid] / 100 : 1;
         if (r.fleetCategory === def.category || r.fleetCategory === 'all')
-          return m * (1 + (r.fleetMult - 1) * routeBonusMult);
+          return m * (1 + (r.fleetMult - 1) * routeBonusMult) * marketShare;
         return m;
       }, 1);
 
@@ -483,8 +548,20 @@ function _computeTransportIncomePerSec(state: GameState): number {
     // Flat route income bonuses
     const flatTotal = activeRoutes.reduce((s: number, rid: string) => {
       const r = ROUTE_CATALOG.find(x => x.id === rid);
-      return s + (r?.flatIncomeBonus ?? 0);
+      const marketShare = (state.routeMarketShare && state.routeMarketShare[rid]) ? state.routeMarketShare[rid] / 100 : 1;
+      return s + ((r?.flatIncomeBonus ?? 0) * marketShare);
     }, 0);
+
+    // Apply hubs
+    const builtHubs = state.builtHubs || [];
+    let hubsMult = 1;
+    if (builtHubs.length > 0) {
+      const { TRANSPORT_HUBS } = require('../data/transportation');
+      for (const hid of builtHubs) {
+        const hubDef = TRANSPORT_HUBS?.find((h: any) => h.id === hid);
+        if (hubDef) hubsMult += hubDef.globalIncomeMult;
+      }
+    }
 
     // Apply all global multipliers to fleet income (flat bonuses excluded from
     // the per-fleet multiplier stack, but NOT from the contract boost — a
@@ -497,7 +574,7 @@ function _computeTransportIncomePerSec(state: GameState): number {
     return ((total * advisorFleetMult * researchFleetMult * synergyFleetMult
       * economicMult * reputationMult * regionBonus
       * prestigeMultiplier * prestigeIncomeMult
-      * surgeMult * heatPenalty * gluRepMult)
+      * surgeMult * heatPenalty * gluRepMult * hubsMult)
       + flatTotal) * contractIncomeMult(state);
 }
 

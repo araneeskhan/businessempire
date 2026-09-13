@@ -8,8 +8,8 @@ const TICK_MS = 1000;
 const INTERVALS = {
   marketEvent:    5,
   achievements:   10,
-  stocks:         1800, // every 30m (1800s)
-  dividends:      1800, // every 30m (1800s)
+  stocks:         30,   // every 30s
+  dividends:      60,   // every 60s
   contracts:      10,
   salaries:       60,
   research:       10,
@@ -40,6 +40,12 @@ const INTERVALS = {
   synergy:        300,  // auto-activate a random synergy every 5 min
   authority:      30,   // check authority investigation trigger/expiry every 30s
   army:           10,   // training/healing/marches/spies/supplies/raid rolls
+  industry:       1,    // manufacturing conversion tick
+  politics:       30,   // check election completion and bill expiry
+  boardroom:      60,   // hourly dividend accrual check
+  offshore:       60,   // offshore hourly retainers, yields and FinCEN checks
+  vipAuction:     5,    // VIP luxury collectible auction ticks & NPC counter-bids
+  collectibles:   60,   // collectibles upkeep and appreciation check
 } as const;
 
 export function useGameLoop() {
@@ -50,6 +56,7 @@ export function useGameLoop() {
     tryFireMarketEvent:   useGameStore.getState().tryFireMarketEvent,
     checkAchievements:    useGameStore.getState()._checkAchievements,
     tickStocks:           useGameStore.getState().tickStocks,
+    tickShorts:           useGameStore.getState().tickShorts,
     claimDividends:       useGameStore.getState().claimDividends,
     checkContracts:       useGameStore.getState().checkContracts,
     paySalaries:          useGameStore.getState().paySalaries,
@@ -74,6 +81,15 @@ export function useGameLoop() {
     tickArmy:                   useGameStore.getState().tickArmy,
     tickNemesis:                useGameStore.getState().tickNemesis,
     tickSeason:                 useGameStore.getState().tickSeason,
+    tickIndustry:               useGameStore.getState().tickIndustry,
+    tickPolitics:               useGameStore.getState().tickPolitics,
+    tickBoardrooms:             useGameStore.getState().tickBoardroomDividends,
+    tickMegaProjects:           useGameStore.getState().tickMegaProjects,
+    tickExecutives:             useGameStore.getState().tickExecutives,
+    tickOffshore:               useGameStore.getState().tickOffshore,
+    tickVipAuction:             useGameStore.getState().tickVipAuction,
+    tickCollectibles:           useGameStore.getState().tickCollectibles,
+    tickPropertyCondition:      useGameStore.getState().tickPropertyCondition,
   });
 
   // Zustand actions are permanently bound and stable; no subscribe needed.
@@ -98,33 +114,61 @@ export function useGameLoop() {
       tickCountRef.current++;
       const t = tickCountRef.current;
 
-      if (t % INTERVALS.marketEvent    === 0) a.tryFireMarketEvent();
-      if (t % INTERVALS.achievements   === 0) a.checkAchievements();
-      if (t % INTERVALS.stocks         === 0) a.tickStocks();
-      if (t % INTERVALS.dividends      === 0) a.claimDividends();
-      if (t % INTERVALS.contracts      === 0) a.checkContracts();
-      if (t % INTERVALS.salaries       === 0) a.paySalaries();
-      if (t % INTERVALS.research       === 0) a.checkResearch();
-      if (t % INTERVALS.economy        === 0) a.advanceEconomicPhase();
-      if (t % INTERVALS.operations     === 0) a.checkOperations();
-      if (t % INTERVALS.reputation     === 0) a.tickReputation();
-      if (t % INTERVALS.ventures       === 0) a.checkVentures();
-      if (t % INTERVALS.blackMarket    === 0) a.checkBlackMarket();
-      if (t % INTERVALS.powerCard      === 0) a.checkPowerCard();
-      if (t % INTERVALS.ceoEvent       === 0) a.tryFireCeoEvent();
-      if (t % INTERVALS.auction        === 0) a.checkAuction();
-      if (t % INTERVALS.challenges     === 0) a.checkChallenges();
-      if (t % INTERVALS.underground    === 0) a.tickUnderground();
-      if (t % INTERVALS.floor          === 0) a.tickFloor();
-      if (t % INTERVALS.crime          === 0) a.tickCrime();
-      if (t % INTERVALS.assignedCrew   === 0) a.tickAssignedCrew();
-      if (t % INTERVALS.transport      === 0) a.tickTransport();
-      if (t % INTERVALS.legal          === 0) a.processLegal();
-      if (t % INTERVALS.synergy        === 0) a.autoActivateSynergy();
-      if (t % INTERVALS.authority      === 0) a.tickAuthorityInvestigation();
-      if (t % INTERVALS.army           === 0) a.tickArmy();
-      if (t % INTERVALS.nemesis        === 0) a.tickNemesis();
-      if (t % INTERVALS.season         === 0) a.tickSeason();
+      // ── High-frequency / 1-second ticks ──────────────────────────────────────
+      a.tick();
+      a.checkLevelUp();
+      if (t % INTERVALS.floor === 0) a.tickFloor();
+
+      // ── 5-second cadence (staggered across seconds 0, 2, 4) ──────────────────
+      if (t % INTERVALS.marketEvent === 0) a.tryFireMarketEvent();
+      if ((t + 2) % INTERVALS.nemesis === 0) a.tickNemesis();
+      if ((t + 4) % INTERVALS.transport === 0) a.tickTransport();
+
+      // ── 10-second cadence (staggered across seconds 0..9 to prevent CPU spikes)
+      if (t % INTERVALS.achievements === 0) a.checkAchievements();
+      if ((t + 1) % INTERVALS.contracts === 0) a.checkContracts();
+      if ((t + 2) % INTERVALS.research === 0) a.checkResearch();
+      if ((t + 3) % INTERVALS.economy === 0) a.advanceEconomicPhase();
+      if ((t + 4) % INTERVALS.operations === 0) a.checkOperations();
+      if ((t + 5) % INTERVALS.ventures === 0) a.checkVentures();
+      if ((t + 6) % INTERVALS.powerCard === 0) a.checkPowerCard();
+      if ((t + 7) % INTERVALS.ceoEvent === 0) a.tryFireCeoEvent();
+      if ((t + 8) % INTERVALS.auction === 0) a.checkAuction();
+      if ((t + 9) % INTERVALS.underground === 0) a.tickUnderground();
+      if ((t + 3) % INTERVALS.crime === 0) a.tickCrime();
+      if ((t + 7) % INTERVALS.army === 0) a.tickArmy();
+      if ((t + 4) % INTERVALS.industry === 0) a.tickIndustry();
+
+      // Property Condition Decay (60s)
+      if ((t + 25) % 60 === 0) a.tickPropertyCondition();
+
+      // ── 30-second cadence (staggered) ────────────────────────────────────────
+      if ((t + 8) % INTERVALS.blackMarket === 0) a.checkBlackMarket();
+      if ((t + 16) % INTERVALS.assignedCrew === 0) a.tickAssignedCrew();
+      if ((t + 22) % INTERVALS.authority === 0) a.tickAuthorityInvestigation();
+      if ((t + 28) % INTERVALS.season === 0) a.tickSeason();
+      if ((t + 11) % INTERVALS.politics === 0) a.tickPolitics();
+      if ((t + 19) % INTERVALS.politics === 0) a.tickMegaProjects();
+      if ((t + 25) % INTERVALS.politics === 0) a.tickExecutives();
+
+      if ((t + 2) % INTERVALS.vipAuction === 0) a.tickVipAuction();
+
+      // ── 60-second cadence (staggered) ────────────────────────────────────────
+      if ((t + 14) % INTERVALS.salaries === 0) a.paySalaries();
+      if ((t + 29) % INTERVALS.reputation === 0) a.tickReputation();
+      if ((t + 41) % INTERVALS.challenges === 0) a.checkChallenges();
+      if ((t + 53) % INTERVALS.legal === 0) a.processLegal();
+      if ((t + 35) % INTERVALS.boardroom === 0) a.tickBoardrooms();
+      if ((t + 47) % INTERVALS.offshore === 0) a.tickOffshore();
+      if ((t + 57) % INTERVALS.collectibles === 0) a.tickCollectibles();
+
+      // ── Long intervals (30s, 60s & 300s) ────────────────────────────────────────
+      if ((t + 77) % INTERVALS.synergy === 0) a.autoActivateSynergy();
+      if (t % INTERVALS.stocks === 0) {
+        a.tickStocks();
+        a.tickShorts();
+      }
+      if (t % INTERVALS.dividends === 0) a.claimDividends();
     }, TICK_MS);
   };
 
