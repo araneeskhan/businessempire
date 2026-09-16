@@ -31,9 +31,9 @@ export function PrestigeModal({ visible, onClose }: Props) {
   // real prestige() call silently no-op.
   const netWorthNum = netWorth();
   const canPrestige    = netWorthNum >= THRESHOLD;
-  // Matches prestigeSlice.ts's linear formula (1 + prestigeCount*0.5), not
+  // Matches prestigeSlice.ts's linear formula (1 + prestigeCount*0.1), not
   // the old uncapped doubling this preview was still showing.
-  const nextMultiplier = 1 + (prestigeCount + 1) * 0.5;
+  const nextMultiplier = 1 + (prestigeCount + 1) * 0.1;
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
   const handleClose = () => { setConfirmed(false); onClose(); };
@@ -73,7 +73,7 @@ export function PrestigeModal({ visible, onClose }: Props) {
           />
           <Animated.View style={[s.flex2, { transform: [{ scale: pulseAnim }] }]}>
             <Btn3D
-              label={!canPrestige ? 'Not Ready' : confirmed ? 'Confirm Reset' : `Prestige → ${nextMultiplier}×`}
+              label={!canPrestige ? 'Not Ready' : confirmed ? 'Confirm Reset' : `Prestige → ${nextMultiplier.toFixed(1)}×`}
               material={confirmed ? 'red' : 'gold'}
               size="md"
               fullWidth
@@ -92,18 +92,18 @@ export function PrestigeModal({ visible, onClose }: Props) {
         <Body align="center">Sacrifice your empire for a permanent multiplier boost</Body>
       </View>
 
-      {/* Before → after */}
+      {/* Before -> after */}
       <View style={s.multRow}>
         <Well style={s.flex1} contentStyle={s.multCell}>
           <Label size={9}>Current</Label>
-          <T3D variant="hero" size={28}>{prestigeMultiplier}×</T3D>
+          <T3D variant="hero" size={28}>{prestigeMultiplier.toFixed(1)}×</T3D>
         </Well>
 
         <T3D variant="title" size={22} ink="muted">→</T3D>
 
         <Well style={s.flex1} contentStyle={s.multCell}>
           <Label size={9}>After</Label>
-          <T3D variant="hero" size={28} ink="money">{nextMultiplier}×</T3D>
+          <T3D variant="hero" size={28} ink="money">{nextMultiplier.toFixed(1)}×</T3D>
         </Well>
       </View>
 

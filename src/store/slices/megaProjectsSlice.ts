@@ -207,7 +207,7 @@ export const createMegaProjectsSlice: StateCreator<GameState, [], [], MegaProjec
           newProjects[id] = { 
             ...proj, 
             protestStatus: 'cleared',
-            stageStartedAt: proj.stageStartedAt + timePaused
+            stageStartedAt: proj.stageStartedAt + protestDef.delayMs
           };
           hasChanges = true;
         }

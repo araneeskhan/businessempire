@@ -25,6 +25,17 @@ export interface TransportationSlice {
   routeMarketShare: Record<string, number>;
   seizedFleets: string[];
 
+  // Fuel System
+  fuelReserve: number;
+  fuelCapacity: number;
+  currentFuelPrice: number;
+  buyFuel: (gallons: number) => boolean;
+  upgradeFuelCapacity: () => boolean;
+
+  // Ambush System
+  activeAmbush: { routeId: string; expiresAt: number } | null;
+  resolveAmbush: (choice: 'bribe' | 'mercenaries' | 'abandon') => void;
+
   buyFleet: (fleetId: string) => boolean;
   upgradeFleet: (fleetId: string) => boolean;
   hireTransportDriver: (driverId: string) => boolean;
@@ -56,6 +67,83 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
   builtHubs: [],
   routeMarketShare: {},
   seizedFleets: [],
+
+  fuelReserve: 100_000,
+  fuelCapacity: 100_000,
+  currentFuelPrice: 1.50,
+  activeAmbush: null,
+
+  buyFuel: (gallons: number) => {
+    const state = get();
+    if (gallons <= 0 || (state as any).fuelReserve >= (state as any).fuelCapacity) return false;
+    // Cap to available capacity
+    const actualGallons = Math.min(gallons, (state as any).fuelCapacity - (state as any).fuelReserve);
+    const cost = Math.floor(actualGallons * (state as any).currentFuelPrice);
+    if (state.money.lt(cost)) return false;
+    
+    set(s => ({
+      money: s.money.subtract(cost),
+      fuelReserve: (s as any).fuelReserve + actualGallons
+    }));
+    return true;
+  },
+
+  upgradeFuelCapacity: () => {
+    const state = get();
+    // Capacity upgrade costs base $100k scaling with current capacity
+    const cost = Math.floor(100_000 * ((state as any).fuelCapacity / 100_000));
+    if (state.money.lt(cost)) return false;
+    
+    set(s => ({
+      money: s.money.subtract(cost),
+      fuelCapacity: (s as any).fuelCapacity * 2
+    }));
+    return true;
+  },
+
+  resolveAmbush: (choice) => {
+    const state = get();
+    const ambush = (state as any).activeAmbush;
+    if (!ambush) return;
+
+    if (choice === 'bribe') {
+      const bribeCost = 5_000_000;
+      if (state.money.lt(bribeCost)) return; // can't afford
+      set(s => ({ money: s.money.subtract(bribeCost), activeAmbush: null }));
+    } else if (choice === 'mercenaries') {
+      const mercCost = 1_000_000;
+      if (state.money.lt(mercCost)) return; // can't afford
+      const success = Math.random() < 0.75;
+      if (success) {
+        set(s => ({ money: s.money.subtract(mercCost), activeAmbush: null }));
+      } else {
+        // Failed! Seize fleet
+        const def = ROUTE_CATALOG.find(r => r.id === ambush.routeId);
+        if (def) {
+          set(s => {
+            const nextRoutes = s.activeRoutes.filter(r => r !== ambush.routeId);
+            const seized = [...s.seizedFleets, def.requiresFleet];
+            return {
+              money: s.money.subtract(mercCost),
+              activeRoutes: nextRoutes,
+              seizedFleets: seized,
+              activeAmbush: null
+            };
+          });
+        }
+      }
+    } else {
+      // Abandon
+      const def = ROUTE_CATALOG.find(r => r.id === ambush.routeId);
+      if (def) {
+        set(s => ({
+          activeRoutes: s.activeRoutes.filter(r => r !== ambush.routeId),
+          seizedFleets: [...s.seizedFleets, def.requiresFleet],
+          activeAmbush: null
+        }));
+      }
+    }
+  },
 
   buyFleet: (fleetId: string) => {
     const state = get();
@@ -260,7 +348,39 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     const elapsed = (now - (state.lastTransportTick ?? now)) / 1000;
     if (elapsed < 1) return;
 
-    const updates: Partial<typeof state> = { lastTransportTick: now };
+    const updates: any = { lastTransportTick: now };
+
+    // --- FUEL SYSTEM TICK ---
+    let newFuelPrice = (state as any).currentFuelPrice + (Math.random() * 0.4 - 0.2);
+    if (newFuelPrice < 0.5) newFuelPrice = 0.5;
+    if (newFuelPrice > 5.0) newFuelPrice = 5.0;
+    updates.currentFuelPrice = newFuelPrice;
+
+    const activeRouteCount = state.activeRoutes?.length || 0;
+    if (activeRouteCount > 0) {
+      let totalVehicles = 0;
+      if (state.ownedFleets) {
+        Object.values(state.ownedFleets).forEach((f: any) => {
+          totalVehicles += f.count;
+        });
+      }
+      const consumption = Math.floor(totalVehicles * 1 * elapsed);
+      updates.fuelReserve = Math.max(0, (state as any).fuelReserve - consumption);
+    }
+
+    // --- AMBUSH SYSTEM TICK ---
+    if ((state as any).activeAmbush) {
+      if (now > (state as any).activeAmbush.expiresAt) {
+        (get() as any).resolveAmbush('abandon');
+      }
+    } else if (activeRouteCount > 0) {
+      const ambushChance = Math.min(0.05, 0.005 * activeRouteCount * elapsed);
+      if (Math.random() < ambushChance) {
+        const routeId = state.activeRoutes[Math.floor(Math.random() * state.activeRoutes.length)];
+        updates.activeAmbush = { routeId, expiresAt: now + 30_000 };
+      }
+    }
+
     const ips = (get() as any).transportIncomePerSec() as number;
 
     let moneyDelta = 0;

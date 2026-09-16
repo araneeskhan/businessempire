@@ -11,10 +11,10 @@ describe('getMilestoneMultiplier', () => {
   });
 
   it('steps up at each milestone threshold', () => {
-    expect(getMilestoneMultiplier(10)).toBe(2);
-    expect(getMilestoneMultiplier(24)).toBe(2);
-    expect(getMilestoneMultiplier(25)).toBe(4);
-    expect(getMilestoneMultiplier(400)).toBe(128);
+    expect(getMilestoneMultiplier(10)).toBe(1.2);
+    expect(getMilestoneMultiplier(24)).toBe(1.2);
+    expect(getMilestoneMultiplier(25)).toBe(1.5);
+    expect(getMilestoneMultiplier(400)).toBe(5.0);
   });
 });
 
@@ -25,7 +25,7 @@ describe('nextMilestone', () => {
   });
 
   it('returns null past the last milestone', () => {
-    expect(nextMilestone(500)).toBeNull();
+    expect(nextMilestone(1000)).toBeNull();
   });
 });
 

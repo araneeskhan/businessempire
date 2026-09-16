@@ -14,7 +14,7 @@ import {
 import { COMBAT_CLASSES } from './troops';
 
 const army = (o: Partial<ArmyComposition> = {}): ArmyComposition =>
-  ({ infantry: 0, ranged: 0, raider: 0, guard: 0, ...o });
+  ({ infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0, ...o });
 
 describe('threatFromRatio', () => {
   it('refuses to guess when the target has not been scouted', () => {
@@ -110,7 +110,7 @@ describe('the haul', () => {
 });
 
 describe('suggestForce', () => {
-  const held = { infantry: 1000, ranged: 1000, raider: 1000, guard: 1000 };
+  const held = { infantry: 1000, ranged: 1000, raider: 1000, guard: 1000, heavy: 0, air: 0 };
 
   it('leads with the counter to what the enemy fields', () => {
     const f = suggestForce(held, army({ infantry: 500 }), compositionPower, 1e9);
@@ -131,7 +131,7 @@ describe('suggestForce', () => {
   });
 
   it('never proposes troops the player does not have', () => {
-    const thin = { infantry: 7, ranged: 0, raider: 0, guard: 0 };
+    const thin = { infantry: 7, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 };
     const f = suggestForce(thin, army({ raider: 100 }), compositionPower, 1e9);
     for (const id of COMBAT_CLASSES) {
       expect(f[id]).toBeLessThanOrEqual(thin[id]);
@@ -147,13 +147,13 @@ describe('suggestForce', () => {
   });
 
   it('proposes SOMETHING whenever the player has any troops at all', () => {
-    const one = { infantry: 1, ranged: 0, raider: 0, guard: 0 };
+    const one = { infantry: 1, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 };
     const f = suggestForce(one, army({ raider: 10 }), compositionPower, 1e9);
     expect(COMBAT_CLASSES.reduce((n, id) => n + f[id], 0)).toBeGreaterThan(0);
   });
 
   it('proposes nothing when the barracks is empty', () => {
-    const none = { infantry: 0, ranged: 0, raider: 0, guard: 0 };
+    const none = { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 };
     const f = suggestForce(none, army({ raider: 10 }), compositionPower, 1e9);
     expect(COMBAT_CLASSES.reduce((n, id) => n + f[id], 0)).toBe(0);
   });

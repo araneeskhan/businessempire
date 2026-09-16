@@ -31,7 +31,7 @@ beforeEach(() => { jest.setSystemTime(T0); });
 const advance = (ms: number) => jest.setSystemTime(Date.now() + ms);
 
 /** Empty roster — the default for any test that lowers the barracks tier. */
-const NO_TROOPS = { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0 };
+const NO_TROOPS = { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0, heavy: 0, air: 0 };
 
 /** A fully deterministic baseline for each test. */
 function seedArmy(over: Record<string, unknown> = {}) {
@@ -43,7 +43,7 @@ function seedArmy(over: Record<string, unknown> = {}) {
     barracksLevel: 6,
     hospitalLevel: 6,
     troops: { infantry: 120, ranged: 40, raider: 25, guard: 30, spy: 5 },
-    hospital: { infantry: 0, ranged: 0, raider: 0, guard: 0 },
+    hospital: { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 },
     trainingQueue: [],
     activeHealing: [],
     activeMarch: null,
@@ -92,7 +92,7 @@ describe('legalVaultBalance is never lootable', () => {
         troops: { ...NO_TROOPS },
         activeMarch: {
           targetId: 'x', targetName: 'x', targetKind: 'npc',
-          army: { infantry: 50, ranged: 0, raider: 0, guard: 0 },
+          army: { infantry: 50, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 },
           returnsAt: Date.now() + 60_000, lootPool: 0,
         },
         legalVaultBalance: VAULT,
@@ -118,7 +118,7 @@ describe('legalVaultBalance is never lootable', () => {
         troops: { ...NO_TROOPS },
         activeMarch: {
           targetId: 'x', targetName: 'x', targetKind: 'npc',
-          army: { infantry: 50, ranged: 0, raider: 0, guard: 0 },
+          army: { infantry: 50, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 },
           returnsAt: Date.now() + 60_000, lootPool: 0,
         },
         lastArmyRaidCheck: Date.now() - (RAID_CHECK_SEC * 1000 + 1),
@@ -156,7 +156,7 @@ describe('tickArmy — idempotence', () => {
 
   it('never resolves the same training batch twice', () => {
     seedArmy({
-      troops: { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0 },
+      troops: { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0, heavy: 0, air: 0 },
       trainingQueue: [{ classId: 'infantry', count: 10, completesAt: Date.now() - 1 }],
     });
     store().tickArmy();
@@ -390,20 +390,20 @@ describe('invalid actions return false and change nothing', () => {
   it('rejects an attack with no troops', () => {
     seedArmy();
     const snapshot = JSON.stringify(store().troops);
-    expect(store().launchAttack('x', 'npc', { infantry: 0, ranged: 0, raider: 0, guard: 0 })).toBe(false);
+    expect(store().launchAttack('x', 'npc', { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 })).toBe(false);
     expect(JSON.stringify(store().troops)).toBe(snapshot);
     expect(store().activeMarch).toBeNull();
   });
 
   it('rejects an attack sending troops the player does not have', () => {
     seedArmy();
-    expect(store().launchAttack('scrapyard_kings', 'npc', { infantry: 99_999, ranged: 0, raider: 0, guard: 0 })).toBe(false);
+    expect(store().launchAttack('scrapyard_kings', 'npc', { infantry: 99_999, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 })).toBe(false);
     expect(store().activeMarch).toBeNull();
   });
 
   it('rejects a ghost attack with no snapshot to derive the army from', () => {
     seedArmy();
-    expect(store().launchAttack('ghost:x', 'ghost', { infantry: 10, ranged: 0, raider: 0, guard: 0 })).toBe(false);
+    expect(store().launchAttack('ghost:x', 'ghost', { infantry: 10, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 })).toBe(false);
   });
 
   it('rejects healing nobody', () => {
@@ -476,7 +476,7 @@ describe('battle and espionage resolution is seeded, not Math.random', () => {
   it('resolves an identical march identically, twice over', () => {
     const march = {
       targetId: 'scrapyard_kings', targetName: 'Scrapyard Kings', targetKind: 'npc' as const,
-      army: { infantry: 40, ranged: 10, raider: 5, guard: 5 },
+      army: { infantry: 40, ranged: 10, raider: 5, guard: 5, heavy: 0, air: 0 },
       returnsAt: Date.now() - 1, lootPool: 1_000_000,
     };
     const runOnce = () => {
@@ -553,7 +553,7 @@ describe('new-player shield', () => {
     });
     expect(store().isShielded()).toBe(true);
 
-    const launched = store().launchAttack('scrapyard_kings', 'npc', { infantry: 20, ranged: 0, raider: 0, guard: 0 });
+    const launched = store().launchAttack('scrapyard_kings', 'npc', { infantry: 20, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 });
     expect(launched).toBe(true);
     expect(store().armyShieldBroken).toBe(true);
     expect(store().isShielded()).toBe(false);
@@ -563,7 +563,7 @@ describe('new-player shield', () => {
   it('does NOT break the shield when sending a spy mission', () => {
     seedArmy({
       gameStartTime: T0, armyShieldBroken: false,
-      troops: { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 10 },
+      troops: { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0, spy: 10 },
       influence: 1_000,
     });
     const sent = store().launchSpyMission('scrapyard_kings', 5, 'npc');

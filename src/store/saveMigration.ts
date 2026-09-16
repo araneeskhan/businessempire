@@ -59,9 +59,9 @@ export function migrateSave(
       // player simply hasn't recruited anyone, which is exactly right.
       s.saveVersion = 2;
       if (!s.troops || typeof s.troops !== 'object' || Array.isArray(s.troops))
-        s.troops = { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0 };
+        s.troops = { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0, heavy: 0, air: 0 };
       if (!s.hospital || typeof s.hospital !== 'object' || Array.isArray(s.hospital))
-        s.hospital = { infantry: 0, ranged: 0, raider: 0, guard: 0 };
+        s.hospital = { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 };
       if (!Array.isArray(s.trainingQueue))  s.trainingQueue = [];
       if (!Array.isArray(s.activeHealing))  s.activeHealing = [];
       if (!Array.isArray(s.spyMissions))    s.spyMissions = [];
@@ -102,7 +102,7 @@ export function migrateSave(
       // NEW FIELD. Treated troops with no free bunk wait here instead of being
       // silently dropped, so every save needs the bucket to exist.
       if (!s.readyToReturn || typeof s.readyToReturn !== 'object' || Array.isArray(s.readyToReturn))
-        s.readyToReturn = { infantry: 0, ranged: 0, raider: 0, guard: 0 };
+        s.readyToReturn = { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 };
 
       // RENAMED RESEARCH NODES. The old ids are gone from MILITARY_RESEARCH, so
       // a level stored under one would be unreachable — the player would have

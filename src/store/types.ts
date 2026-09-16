@@ -333,6 +333,7 @@ export interface GameState extends
   totalBattlesLost: number;
   totalLooted: number;
   troopsLostTotal: number;
+  armyPresets: Record<string, ArmyComposition>;
   lastArmyRaidCheck: number;
   offlineArmyReport: OfflineArmyReport | null;
   armyShieldBroken: boolean;
@@ -359,6 +360,9 @@ export interface GameState extends
   dismissTroops: (classId: TroopClassId, count: number) => boolean;
   launchAttack: (targetId: string, kind: 'npc' | 'ghost', army: ArmyComposition, ghost?: GhostSource) => boolean;
   healTroops: (classId: CombatClassId, count: number) => boolean;
+  healAllWounded: () => boolean;
+  saveArmyPreset: (name: string, army: ArmyComposition) => void;
+  deleteArmyPreset: (name: string) => void;
   launchSpyMission: (targetId: string, spies: number, kind: 'npc' | 'ghost', ghost?: GhostSource) => boolean;
   upgradeBarracks: () => boolean;
   upgradeHospital: () => boolean;
@@ -374,6 +378,7 @@ export interface GameState extends
 
   // ── Heroes ──────────────────────────────────────────────────────────────
   heroShards: Record<string, number>;
+  heroXp: Record<string, number>;
   ownedHeroes: Record<string, HeroOwned>;
   activeHeroIds: string[];
   nextFreeRecruitAt: Record<RecruitPool, number>;

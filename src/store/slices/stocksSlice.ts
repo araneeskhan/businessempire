@@ -3,6 +3,7 @@ import {
   STOCK_CATALOG, nextStockPrice, WHISPER_CATALOG,
   type StockShortPosition, type StockWhisper,
 } from '../../data/stocks';
+import { getPlayerLevel } from '../../data/properties';
 import { ADVISOR_CATALOG } from '../../data/advisors';
 import { RESEARCH_CATALOG, ECONOMIC_PHASES } from '../../data/research';
 import { track } from '../../lib/analytics';
@@ -71,10 +72,17 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
     const cost = sp.price * shares * 1.02; // 2% transaction fee
     if (state.money.lt(cost)) return false;
 
+    // Apply level-based limit
+    const level = getPlayerLevel(state.xp);
+    const maxShares = level * 50;
+
     // Update weighted average cost basis
     const prevHeld = state.stockHoldings[stockId] || 0;
     const prevAvg  = state.stockAvgCost[stockId]  || sp.price;
     const newHeld  = prevHeld + shares;
+    
+    if (newHeld > maxShares) return false;
+
     const newAvg   = (prevAvg * prevHeld + sp.price * shares) / newHeld;
 
     const stockDef = STOCK_CATALOG.find(s => s.id === stockId);
@@ -91,7 +99,8 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
     const state = get();
     const sp   = state.stockPrices[stockId];
     const held = state.stockHoldings[stockId] || 0;
-    if (!sp || shares <= 0 || held < shares) return false;
+    const maxTransactionSize = getPlayerLevel(state.xp) * 50;
+    if (!sp || shares <= 0 || held < shares || shares > maxTransactionSize) return false;
 
     const revenue   = sp.price * shares * 0.98;                       // 2% fee
     const avgCost   = state.stockAvgCost[stockId] ?? sp.price;        // actual purchase price/share
@@ -127,17 +136,31 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
   sellAllStocks: () => {
     const state = get();
     const mult = stockReturnMult(state);
+    const maxTransactionSize = getPlayerLevel(state.xp) * 50;
     let revenue = 0;
     let profit  = 0;
+    const newHoldings = { ...state.stockHoldings };
+    const newAvgCost  = { ...state.stockAvgCost };
+    
     for (const [id, shares] of Object.entries(state.stockHoldings) as [string, number][]) {
       const sp = state.stockPrices[id];
       if (!sp || shares <= 0) continue;
-      const saleRevenue = sp.price * shares * 0.98; // 2% fee, same as sellStock
+      
+      const sharesToSell = Math.min(shares, maxTransactionSize);
+      
+      const saleRevenue = sp.price * sharesToSell * 0.98; // 2% fee, same as sellStock
       const avgCost     = state.stockAvgCost[id] ?? sp.price;
-      const rawProfit   = saleRevenue - avgCost * shares;
+      const rawProfit   = saleRevenue - avgCost * sharesToSell;
       const bonus       = rawProfit > 0 ? rawProfit * (mult - 1) : 0; // boost only applies to gains
       revenue += saleRevenue + bonus;
       profit  += rawProfit + bonus;
+      
+      if (sharesToSell >= shares) {
+        delete newHoldings[id];
+        delete newAvgCost[id];
+      } else {
+        newHoldings[id] -= sharesToSell;
+      }
     }
     if (revenue <= 0) return { revenue: 0, profit: 0 };
 
@@ -145,17 +168,18 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
       money:            s.money.add(revenue),
       totalEarned:      s.totalEarned.add(Math.max(0, profit)),
       totalStockProfit: s.totalStockProfit + profit,
-      stockHoldings:    {},
-      stockAvgCost:     {},
+      stockHoldings:    newHoldings,
+      stockAvgCost:     newAvgCost,
     }));
-    get()._logTx('stock_sell', 'Liquidated entire portfolio', revenue);
+    get()._logTx('stock_sell', 'Liquidated max allowed portfolio', revenue);
     return { revenue, profit };
   },
 
   shortStock: (stockId, shares) => {
     const state = get();
     const sp = state.stockPrices[stockId];
-    if (!sp || shares <= 0) return false;
+    const maxTransactionSize = getPlayerLevel(state.xp) * 50;
+    if (!sp || shares <= 0 || shares > maxTransactionSize) return false;
 
     const notional = sp.price * shares;
     const collateral = Math.ceil(notional * 0.50); // 50% cash collateral
@@ -199,6 +223,8 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
     if (!pos || !sp || pos.shares <= 0) return null;
 
     const sharesToCover = Math.min(pos.shares, shares && shares > 0 ? shares : pos.shares);
+    const maxTransactionSize = getPlayerLevel(state.xp) * 50;
+    if (sharesToCover <= 0 || sharesToCover > maxTransactionSize) return null;
     const shareRatio = sharesToCover / pos.shares;
     const collateralReleased = pos.collateral * shareRatio;
 

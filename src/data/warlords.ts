@@ -44,9 +44,9 @@ export const WARLORD_CATALOG: WarlordDef[] = [
     title: 'Street Crew',
     backstory: 'Forty guys with pipes and a grudge. They run the docks after midnight.',
     color: '#94A3B8', tier: 1,
-    army: { infantry: 60, ranged: 0, raider: 10, guard: 0 },
+    army: { infantry: 60, ranged: 0, raider: 10, guard: 0, heavy: 0, air: 0 },
     spies: 0,
-    lootPoolPct: 0.004, lootFloor: 25_000,
+    lootPoolPct: 0.002, lootFloor: 12_500,
     marchSec: 30, cooldownSec: 10 * 60,
   },
   {
@@ -56,9 +56,9 @@ export const WARLORD_CATALOG: WarlordDef[] = [
     title: 'Dockside Cartel',
     backstory: 'They own every container that moves through the east port. Nothing sails without their cut.',
     color: '#F87171', tier: 1,
-    army: { infantry: 140, ranged: 25, raider: 30, guard: 10 },
+    army: { infantry: 140, ranged: 25, raider: 30, guard: 10, heavy: 0, air: 0 },
     spies: 2,
-    lootPoolPct: 0.008, lootFloor: 120_000,
+    lootPoolPct: 0.004, lootFloor: 60_000,
     marchSec: 30, cooldownSec: 15 * 60,
   },
   {
@@ -68,9 +68,9 @@ export const WARLORD_CATALOG: WarlordDef[] = [
     title: 'Border Warlord',
     backstory: 'Ex-army, unpaid for three years, now billing themselves out to whoever holds the valley.',
     color: '#FB923C', tier: 2,
-    army: { infantry: 400, ranged: 120, raider: 90, guard: 60 },
+    army: { infantry: 400, ranged: 120, raider: 90, guard: 60, heavy: 0, air: 0 },
     spies: 6,
-    lootPoolPct: 0.015, lootFloor: 900_000,
+    lootPoolPct: 0.0075, lootFloor: 450_000,
     marchSec: 30, cooldownSec: 25 * 60,
   },
   {
@@ -80,9 +80,9 @@ export const WARLORD_CATALOG: WarlordDef[] = [
     title: 'Intelligence Broker',
     backstory: 'Sells your movements to your rivals. Fields few soldiers and an alarming number of operatives.',
     color: '#C084FC', tier: 2,
-    army: { infantry: 200, ranged: 260, raider: 40, guard: 120 },
+    army: { infantry: 200, ranged: 260, raider: 40, guard: 120, heavy: 0, air: 0 },
     spies: 40,
-    lootPoolPct: 0.018, lootFloor: 1_400_000,
+    lootPoolPct: 0.009, lootFloor: 700_000,
     marchSec: 30, cooldownSec: 30 * 60,
   },
   {
@@ -92,9 +92,9 @@ export const WARLORD_CATALOG: WarlordDef[] = [
     title: 'Fortress Order',
     backstory: 'They have never attacked anyone. They have also never lost a position they chose to hold.',
     color: '#60A5FA', tier: 3,
-    army: { infantry: 300, ranged: 200, raider: 50, guard: 700 },
+    army: { infantry: 300, ranged: 200, raider: 50, guard: 700, heavy: 0, air: 0 },
     spies: 15,
-    lootPoolPct: 0.030, lootFloor: 8_000_000,
+    lootPoolPct: 0.015, lootFloor: 4_000_000,
     marchSec: 150, cooldownSec: 40 * 60,
   },
   {
@@ -104,9 +104,9 @@ export const WARLORD_CATALOG: WarlordDef[] = [
     title: 'Raider Host',
     backstory: 'Two thousand bikes and no fixed address. By the time you find them, they have your payroll.',
     color: '#FBBF24', tier: 3,
-    army: { infantry: 250, ranged: 100, raider: 1_100, guard: 80 },
+    army: { infantry: 250, ranged: 100, raider: 1_100, guard: 80, heavy: 0, air: 0 },
     spies: 20,
-    lootPoolPct: 0.035, lootFloor: 14_000_000,
+    lootPoolPct: 0.0175, lootFloor: 7_000_000,
     marchSec: 150, cooldownSec: 40 * 60,
   },
   {
@@ -116,9 +116,9 @@ export const WARLORD_CATALOG: WarlordDef[] = [
     title: 'Mercenary Marksmen',
     backstory: 'Contract snipers. They will tell you the range they engaged from; you will not believe them.',
     color: '#2DD4BF', tier: 4,
-    army: { infantry: 400, ranged: 2_200, raider: 200, guard: 400 },
+    army: { infantry: 400, ranged: 2_200, raider: 200, guard: 400, heavy: 0, air: 0 },
     spies: 60,
-    lootPoolPct: 0.055, lootFloor: 90_000_000,
+    lootPoolPct: 0.0275, lootFloor: 45_000_000,
     marchSec: 150, cooldownSec: 60 * 60,
   },
   {
@@ -128,9 +128,9 @@ export const WARLORD_CATALOG: WarlordDef[] = [
     title: 'Shadow State',
     backstory: 'A government that does not appear on any map, with a standing army that does not appear in any budget.',
     color: '#A78BFA', tier: 5,
-    army: { infantry: 3_000, ranged: 2_400, raider: 1_800, guard: 3_400 },
+    army: { infantry: 3_000, ranged: 2_400, raider: 1_800, guard: 3_400, heavy: 0, air: 0 },
     spies: 250,
-    lootPoolPct: 0.090, lootFloor: 1_200_000_000,
+    lootPoolPct: 0.045, lootFloor: 600_000_000,
     marchSec: 150, cooldownSec: 90 * 60,
   },
 ];
@@ -206,7 +206,9 @@ export function deriveGhostArmy(row: GhostSource): GhostTarget {
     infantry: Math.floor(size * w[0]),
     ranged:   Math.floor(size * w[1]),
     raider:   Math.floor(size * w[2]),
-    guard:    Math.floor(size * w[3]),
+    guard: Math.floor(size * w[3]),
+    heavy: 0,
+    air: 0,
   };
 
   return {
@@ -216,7 +218,7 @@ export function deriveGhostArmy(row: GhostSource): GhostTarget {
     spies: Math.floor(size * 0.03) + ((h >>> 8) % 5),
     power: compositionPower(army),
     // Simulated: a slice of their PUBLIC net worth, never their real balance.
-    lootPool: Math.max(50_000, Math.floor(nw * 0.012)),
+    lootPool: Math.max(25_000, Math.floor(nw * 0.006)),
     marchSec: 150,   // far — 5 min round trip, same band as a tier 3+ warlord
     cooldownSec: 45 * 60,
   };

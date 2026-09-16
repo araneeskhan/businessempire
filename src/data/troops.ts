@@ -1,12 +1,12 @@
 import type { MaterialName } from '../theme/skin';
 import type { IconName } from '../theme/icons';
 
-export type TroopClassId = 'infantry' | 'ranged' | 'raider' | 'guard' | 'spy';
+export type TroopClassId = 'infantry' | 'ranged' | 'raider' | 'guard' | 'spy' | 'heavy' | 'air';
 
 /** The four classes that actually fight. Spies resolve separately (see combat.ts). */
 export type CombatClassId = Exclude<TroopClassId, 'spy'>;
 
-export const COMBAT_CLASSES: CombatClassId[] = ['infantry', 'ranged', 'raider', 'guard'];
+export const COMBAT_CLASSES: CombatClassId[] = ['infantry', 'ranged', 'raider', 'guard', 'heavy', 'air'];
 
 export interface TroopClassDef {
   id: TroopClassId;
@@ -67,10 +67,12 @@ export const COUNTER_PENALTY = 0.75;
 export const COUNTER_EVEN   = 1.0;
 
 export const COUNTER_MATRIX: Record<CombatClassId, Record<CombatClassId, number>> = {
-  infantry: { infantry: COUNTER_EVEN,    ranged: COUNTER_PENALTY, raider: COUNTER_BONUS,   guard: COUNTER_EVEN },
-  ranged:   { infantry: COUNTER_BONUS,   ranged: COUNTER_EVEN,    raider: COUNTER_PENALTY, guard: COUNTER_EVEN },
-  raider:   { infantry: COUNTER_PENALTY, ranged: COUNTER_BONUS,   raider: COUNTER_EVEN,    guard: COUNTER_EVEN },
-  guard:    { infantry: COUNTER_EVEN,    ranged: COUNTER_EVEN,    raider: COUNTER_EVEN,    guard: COUNTER_EVEN },
+  infantry: { infantry: COUNTER_EVEN,    ranged: COUNTER_PENALTY, raider: COUNTER_BONUS,   guard: COUNTER_EVEN,    heavy: COUNTER_PENALTY, air: COUNTER_EVEN },
+  ranged:   { infantry: COUNTER_BONUS,   ranged: COUNTER_EVEN,    raider: COUNTER_PENALTY, guard: COUNTER_EVEN,    heavy: COUNTER_PENALTY, air: COUNTER_BONUS },
+  raider:   { infantry: COUNTER_PENALTY, ranged: COUNTER_BONUS,   raider: COUNTER_EVEN,    guard: COUNTER_EVEN,    heavy: COUNTER_BONUS,   air: COUNTER_PENALTY },
+  guard:    { infantry: COUNTER_EVEN,    ranged: COUNTER_EVEN,    raider: COUNTER_EVEN,    guard: COUNTER_EVEN,    heavy: COUNTER_EVEN,    air: COUNTER_BONUS },
+  heavy:    { infantry: COUNTER_BONUS,   ranged: COUNTER_BONUS,   raider: COUNTER_PENALTY, guard: COUNTER_EVEN,    heavy: COUNTER_EVEN,    air: COUNTER_PENALTY },
+  air:      { infantry: COUNTER_EVEN,    ranged: COUNTER_PENALTY, raider: COUNTER_BONUS,   guard: COUNTER_PENALTY, heavy: COUNTER_BONUS,   air: COUNTER_EVEN },
 };
 
 /**
@@ -86,6 +88,8 @@ export const TROOP_IMAGES: Record<TroopClassId, any> = {
   raider:   require('../../assets/images/troops/troop_raider.png'),
   guard:    require('../../assets/images/troops/troop_warden.png'),
   spy:      require('../../assets/images/troops/troop_operative.png'),
+  heavy:    require('../../assets/images/troops/troop_warden.png'),
+  air:      require('../../assets/images/troops/troop_operative.png'),
 };
 
 export const TROOP_CATALOG: TroopClassDef[] = [
@@ -170,6 +174,38 @@ export const TROOP_CATALOG: TroopClassDef[] = [
     trainSecPerUnit: 105,
     upkeepSuppliesPerSec: perMin(1.5),
     hospitalRate: 0,
+  },
+  {
+    id: 'heavy',
+    name: 'Juggernauts',
+    description: 'Heavily armored shock troops. Devastates infantry and marksmen, but outmaneuvered by raiders and drones.',
+    flavour: 'Walking tanks.',
+    icon: 'resilience',
+    image: TROOP_IMAGES.heavy,
+    material: 'slate',
+    attack: 35, health: 180, defense: 30, speed: 2, range: 1,
+    carryCapacity: 3000,
+    trainCostMoney: 35_000,
+    trainCostSupplies: 45,
+    trainSecPerUnit: 120,
+    upkeepSuppliesPerSec: perMin(2.5),
+    hospitalRate: 0.60,
+  },
+  {
+    id: 'air',
+    name: 'Drones',
+    description: 'Unmanned combat aerial vehicles. Rains fire on juggernauts and raiders, but easily shot down by marksmen and wardens.',
+    flavour: 'Death from above.',
+    icon: 'plane',
+    image: TROOP_IMAGES.air,
+    material: 'blue',
+    attack: 55, health: 35, defense: 5, speed: 18, range: 4,
+    carryCapacity: 1500,
+    trainCostMoney: 55_000,
+    trainCostSupplies: 15,
+    trainSecPerUnit: 95,
+    upkeepSuppliesPerSec: perMin(1.8),
+    hospitalRate: 0.25,
   },
 ];
 

@@ -158,9 +158,9 @@ function _computeIncomePerSecond(state: GameState): Decimal {
       const def = PROPERTY_CATALOG.find(p => p.id === id);
       if (!def) continue;
       // Premium tiers scale far more slowly per upgrade to prevent runaway income
-      const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.03 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.05 : 1.08;
+      const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.01 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.02 : 1.04;
       const upgradeMultiplier = Math.pow(upgBase, owned.upgradeLevel);
-      const managerBonus = owned.hasManager ? 1.5 : 1;
+      const managerBonus = owned.hasManager ? 1.25 : 1;
       // Cap milestone bonus for premium tiers so buying 100+ doesn't explode income
       const rawMilestone = getMilestoneMultiplier(owned.count);
       const milestoneCap = PREMIUM_MEGA_TIERS.has(def.tier) ? 2 : PREMIUM_HIGH_TIERS.has(def.tier) ? 4 : Infinity;
@@ -169,7 +169,9 @@ function _computeIncomePerSecond(state: GameState): Decimal {
       // Deduct maintenance from gross property income
       const rawMaintenanceRate = getMaintenanceRate(def.tier as PropertyTier, owned.count);
       const megaBuffs = (state as any).getMegaProjectBuffs ? (state as any).getMegaProjectBuffs() : null;
+      const industryBuffs = (state as any).getDomesticIndustryBuffs ? (state as any).getDomesticIndustryBuffs() : null;
       const activeWaivers = (state as any).activeWaivers || [];
+      const activeAdCampaigns = (state as any).activeAdCampaigns || {};
       
       let baseMaintDiscount = megaBuffs?.propertyMaintenanceDiscountPct || 0;
       if (activeWaivers.includes('green_subsidy')) {
@@ -178,11 +180,22 @@ function _computeIncomePerSecond(state: GameState): Decimal {
       
       const maintenanceRate = rawMaintenanceRate * (1 - baseMaintDiscount);
 
+      // Ad campaign provides a massive 3x multiplier to gross income
+      if (activeAdCampaigns[id] && activeAdCampaigns[id] > Date.now()) {
+        grossIncome *= 3;
+      }
+
       if (megaBuffs?.commercialIncomeBonusPct && (def.tier === 'office' || def.tier === 'mall' || def.tier === 'skyscraper' || def.tier === 'hotel')) {
         grossIncome *= (1 + megaBuffs.commercialIncomeBonusPct);
       }
       if (megaBuffs?.residentialIncomeBonusPct && def.tier === 'apartment') {
         grossIncome *= (1 + megaBuffs.residentialIncomeBonusPct);
+      }
+      if (industryBuffs?.officeBonus && (def.tier === 'office' || def.tier === 'skyscraper')) {
+        grossIncome *= (1 + industryBuffs.officeBonus);
+      }
+      if (industryBuffs?.retailBonus && def.tier === 'mall') {
+        grossIncome *= (1 + industryBuffs.retailBonus);
       }
       
       // 1. Condition penalty (up to -30% income when condition is 0)
@@ -232,12 +245,13 @@ function _computeIncomePerSecond(state: GameState): Decimal {
       const rawMilestone = getMilestoneMultiplier(parentCount);
       const milestoneCap = parentTier && PREMIUM_HIGH_TIERS.has(parentTier) ? 4 : Infinity;
       const milestoneBonus = Math.min(rawMilestone, milestoneCap);
-      subTotal += def.baseIncome * Math.pow(1.08, owned.level - 1) * parentCount * milestoneBonus;
+      subTotal += def.baseIncome * Math.pow(1.04, owned.level - 1) * parentCount * milestoneBonus;
     }
 
+    const industryBuffs = (state as any).getDomesticIndustryBuffs ? (state as any).getDomesticIndustryBuffs() : null;
     const globalMult = GLOBAL_UPGRADES
       .filter(u => purchasedUpgrades.includes(u.id))
-      .reduce((acc, u) => acc * u.multiplier, 1);
+      .reduce((acc, u) => acc * u.multiplier, 1) + (industryBuffs?.allRevenueBonus || 0);
 
     const now = Date.now();
     const { activeSynergies: activeSynMap } = state;
@@ -444,6 +458,8 @@ function _computeNetWorthParts(state: GameState): NetWorthParts {
 }
 
 function _computeTransportIncomePerSec(state: GameState): number {
+    if ((state as any).fuelReserve <= 0) return 0;
+
     const activeRoutes    = state.activeRoutes ?? [];
     const hiredDrivers    = state.hiredTransportDrivers ?? [];
     const upgrades        = state.transportUpgrades ?? [];
@@ -461,13 +477,16 @@ function _computeTransportIncomePerSec(state: GameState): number {
     const driverBonusMult = upgrades.includes('driver_academy') ? 1.20 : 1;
     const networkMult     = 1 + activeRoutes.length * 0.10;
 
-    // ── Advisor fleet bonuses ──────────────────────────────────────────────
+    // ── Advisor & Industry fleet bonuses ──────────────────────────────────────
     const advisorFleetMult = state.hiredAdvisors.reduce((m: number, id: string) => {
       const a = ADVISOR_CATALOG.find(x => x.id === id);
       return a?.fleetIncomeMult ? m * a.fleetIncomeMult : m;
     }, 1);
 
-    // ── Research fleet bonuses (only while boost active) ──────────────────
+    const industryBuffs = (state as any).getDomesticIndustryBuffs ? (state as any).getDomesticIndustryBuffs() : null;
+    const industryFleetMult = 1 + (industryBuffs?.fleetRevenueBonus || 0);
+
+    // ── Research fleet bonuses (only while boost active) ──────────────────────
     const _boostNow = Date.now();
     const researchFleetMult = state.completedResearch.reduce((m: number, id: string) => {
       if ((state.activeBoosts[id] ?? 0) <= _boostNow) return m;
@@ -571,7 +590,7 @@ function _computeTransportIncomePerSec(state: GameState): number {
     const gluRep = (state as any).factionReputation?.['glu'] || 0;
     const gluRepMult = 1 + (gluRep * 0.005); // Up to +50% transport rev
 
-    return ((total * advisorFleetMult * researchFleetMult * synergyFleetMult
+    return ((total * advisorFleetMult * researchFleetMult * synergyFleetMult * industryFleetMult
       * economicMult * reputationMult * regionBonus
       * prestigeMultiplier * prestigeIncomeMult
       * surgeMult * heatPenalty * gluRepMult * hubsMult)
@@ -632,9 +651,10 @@ function _computeArmyUpkeepPerSec(state: GameState): number {
 
 function _computeArmyPower(state: GameState): number {
   const lv = state.militaryResearchLevels ?? {};
+  const industryBuffs = (state as any).getDomesticIndustryBuffs ? (state as any).getDomesticIndustryBuffs() : null;
   // Same additive hero bonuses ownSideMods() applies in actual combat, so the
   // power score shown to the player matches what a real battle would use.
-  const atk = 1 + researchTargetTotal(lv, 'attack')  + state.heroAttackBonus();
+  const atk = 1 + researchTargetTotal(lv, 'attack')  + state.heroAttackBonus() + (industryBuffs?.armyAttackBonus || 0);
   const hp  = 1 + researchTargetTotal(lv, 'health')  + state.heroHealthBonus();
   const def = 1 + researchTargetTotal(lv, 'defense') + state.heroDefenseBonus();
   // SPD is a pure class stat — no research targets it. Forced March reduces

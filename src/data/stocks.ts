@@ -11,16 +11,16 @@ export interface StockDef {
 }
 
 export const STOCK_CATALOG: StockDef[] = [
-  { id: 'BIZX', name: 'BizCorp',       ticker: 'BIZX', sector: 'Business',    emoji: '🏛️', basePrice: 50,    volatility: 0.05, dividendPct: 0.00015, color: '#00D97E' },
-  { id: 'REAI', name: 'RealCo',        ticker: 'REAI', sector: 'Real Estate', emoji: '🏘️', basePrice: 120,   volatility: 0.03, dividendPct: 0.00020, color: '#3DC8FF' },
-  { id: 'FINX', name: 'FinBank',       ticker: 'FINX', sector: 'Finance',     emoji: '🏦', basePrice: 200,   volatility: 0.04, dividendPct: 0.00025, color: '#FFD700' },
-  { id: 'LUXE', name: 'LuxuryGroup',   ticker: 'LUXE', sector: 'Consumer',    emoji: '💎', basePrice: 350,   volatility: 0.09, dividendPct: 0.00012, color: '#FF4DB8' },
-  { id: 'MEGA', name: 'MegaCorp',      ticker: 'MEGA', sector: 'Industrial',  emoji: '🏭', basePrice: 800,   volatility: 0.07, dividendPct: 0.00018, color: '#FFAA33' },
-  { id: 'TECH', name: 'TechVenture',   ticker: 'TECH', sector: 'Technology',  emoji: '💻', basePrice: 1500,  volatility: 0.13, dividendPct: 0.00010, color: '#00D4FF' },
-  { id: 'GOLD', name: 'GoldMine Co',   ticker: 'GOLD', sector: 'Mining',      emoji: '⛏️', basePrice: 450,   volatility: 0.10, dividendPct: 0.00020, color: '#FFD700' },
-  { id: 'SKYH', name: 'SkyHigh Air',   ticker: 'SKYH', sector: 'Aviation',    emoji: '✈️', basePrice: 600,   volatility: 0.11, dividendPct: 0.00012, color: '#00E5C4' },
-  { id: 'STRS', name: 'StarSpace',     ticker: 'STRS', sector: 'Aerospace',   emoji: '🚀', basePrice: 2500,  volatility: 0.14, dividendPct: 0.00010, color: '#A78BFA' },
-  { id: 'XBIT', name: 'CryptoBit',     ticker: 'XBIT', sector: 'Crypto',      emoji: '₿',  basePrice: 80,    volatility: 0.15, dividendPct: 0.00005, color: '#F97316' },
+  { id: 'BIZX', name: 'BizCorp',       ticker: 'BIZX', sector: 'Business',    emoji: '🏢', basePrice: 1500,    volatility: 0.05, dividendPct: 0.0015, color: '#00D97E' },
+  { id: 'REAI', name: 'RealCo',        ticker: 'REAI', sector: 'Real Estate', emoji: '🏗️', basePrice: 4000,   volatility: 0.03, dividendPct: 0.0020, color: '#3DC8FF' },
+  { id: 'FINX', name: 'FinBank',       ticker: 'FINX', sector: 'Finance',     emoji: '🏛', basePrice: 7500,   volatility: 0.04, dividendPct: 0.0030, color: '#FFD700' },
+  { id: 'LUXE', name: 'LuxuryGroup',   ticker: 'LUXE', sector: 'Consumer',    emoji: '🛍', basePrice: 12000,  volatility: 0.09, dividendPct: 0.0015, color: '#FF4DB8' },
+  { id: 'MEGA', name: 'MegaCorp',      ticker: 'MEGA', sector: 'Industrial',  emoji: '🏭', basePrice: 25000,  volatility: 0.07, dividendPct: 0.0025, color: '#FFAA33' },
+  { id: 'TECH', name: 'TechVenture',   ticker: 'TECH', sector: 'Technology',  emoji: '💻', basePrice: 50000,  volatility: 0.13, dividendPct: 0.0012, color: '#00D4FF' },
+  { id: 'GOLD', name: 'GoldMine Co',   ticker: 'GOLD', sector: 'Mining',      emoji: '⛏️', basePrice: 15000,  volatility: 0.10, dividendPct: 0.0025, color: '#FFD700' },
+  { id: 'SKYH', name: 'SkyHigh Air',   ticker: 'SKYH', sector: 'Aviation',    emoji: '✈️', basePrice: 22500,  volatility: 0.11, dividendPct: 0.0015, color: '#00E5C4' },
+  { id: 'STRS', name: 'StarSpace',     ticker: 'STRS', sector: 'Aerospace',   emoji: '🚀', basePrice: 100000, volatility: 0.14, dividendPct: 0.0010, color: '#A78BFA' },
+  { id: 'XBIT', name: 'CryptoBit',     ticker: 'XBIT', sector: 'Crypto',      emoji: '🪙', basePrice: 2500,   volatility: 0.15, dividendPct: 0.0005, color: '#F97316' },
 ];
 
 export interface StockShortPosition {

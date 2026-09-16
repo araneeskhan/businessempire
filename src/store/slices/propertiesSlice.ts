@@ -1,7 +1,7 @@
 import type { StateCreator } from 'zustand';
 import { track } from '../../lib/analytics';
 import {
-  PROPERTY_CATALOG, getPriceMult, getPlayerLevel, type OwnedProperty,
+  PROPERTY_CATALOG, getPriceMult, getPlayerLevel, getMilestoneMultiplier, type OwnedProperty,
 } from '../../data/properties';
 import { GLOBAL_UPGRADES } from '../../data/globalUpgrades';
 import { MARKET_EVENTS, type ActiveMarketEvent } from '../../data/marketEvents';
@@ -52,6 +52,7 @@ export interface PropertiesSlice {
   purchasedUpgrades: string[];
   totalUpgradesDone: number;
   marketEvent: ActiveMarketEvent | null;
+  activeAdCampaigns: Record<string, number>;
   buyProperty: (id: string) => boolean;
   buyPropertyMultiple: (id: string, count: number) => number;
   upgradeProperty: (id: string) => boolean;
@@ -60,7 +61,25 @@ export interface PropertiesSlice {
   tryFireMarketEvent: () => void;
   refurbishProperty: (id: string) => boolean;
   buyRenovation: (id: string, renovationId: string) => boolean;
+  runAdCampaign: (id: string) => boolean;
+  sellProperty: (id: string, qty: number) => boolean;
+  propertySales: { count: number; windowStart: number };
   tickPropertyCondition: () => void;
+}
+
+function estimatePropertyIncome(def: any, existing: any, state: any) {
+  const base = def.baseIncome;
+  const count = existing.count;
+  const upgradeMult = Math.pow(2, existing.upgradeLevel || 0);
+  const managerMult = existing.hasManager ? 2 : 1;
+  const milestoneMult = getMilestoneMultiplier(count);
+  
+  const prestigeMilestoneMult = (state.purchasedPrestigeUpgrades || []).includes('milestone_boost_1') ? 1.5 : 1;
+  const globalMult = state.purchasedUpgrades ? GLOBAL_UPGRADES
+    .filter((u: any) => state.purchasedUpgrades.includes(u.id))
+    .reduce((acc: number, u: any) => acc * u.multiplier, 1) : 1;
+    
+  return base * count * upgradeMult * managerMult * milestoneMult * prestigeMilestoneMult * globalMult;
 }
 
 export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSlice> = (set, get) => ({
@@ -68,6 +87,82 @@ export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSl
   purchasedUpgrades: [],
   totalUpgradesDone: 0,
   marketEvent: null,
+  activeAdCampaigns: {},
+  propertySales: { count: 0, windowStart: 0 },
+
+  runAdCampaign: (propertyId: string) => {
+    const state = get();
+    const def = PROPERTY_CATALOG.find(p => p.id === propertyId);
+    const existing = state.ownedProperties[propertyId];
+    if (!def || !existing) return false;
+    
+    // Ad campaign costs at least 1 minute of income
+    const ips = estimatePropertyIncome(def, existing, state);
+    const cost = Math.floor(ips * 60); 
+    if (state.money.lt(cost)) return false;
+
+    // 1 minute duration (60_000 ms)
+    set(s => ({
+      money: s.money.subtract(cost),
+      activeAdCampaigns: {
+        ...((s as any).activeAdCampaigns || {}),
+        [propertyId]: Date.now() + 60_000,
+      }
+    }));
+    return true;
+  },
+
+  sellProperty: (propertyId, qty) => {
+    const state = get();
+    const def = PROPERTY_CATALOG.find(p => p.id === propertyId);
+    const existing = state.ownedProperties[propertyId];
+    if (!def || !existing || qty <= 0) return false;
+
+    const level = getPlayerLevel(state.xp);
+    // Limit: sell max (level * 5) properties per transaction
+    const maxSales = Math.max(1, Math.floor(level * 5));
+    
+    // Cap the quantity they are trying to sell by their transaction limit and their actual count
+    const actualQty = Math.min(qty, maxSales, existing.count);
+    if (actualQty <= 0) return false;
+
+    let totalValue = 0;
+    let currentCost = existing.nextCost;
+    const tierIndex = PROPERTY_CATALOG.indexOf(def);
+    
+    for (let i = 0; i < actualQty; i++) {
+        const costOfThisOne = Math.ceil(currentCost / getPriceMult(tierIndex, existing.count - 1 - i));
+        totalValue += costOfThisOne;
+        currentCost = costOfThisOne;
+    }
+
+    const upgradeSpend = existing.upgradeLevel > 0 ? (existing.upgradeCost * 2) : 0;
+    const proportionalUpgradeSpend = upgradeSpend * (actualQty / existing.count);
+    const refund = Math.floor((totalValue + proportionalUpgradeSpend) * 0.80);
+
+    const newCount = existing.count - actualQty;
+    
+    set(s => {
+      const nextOwned = { ...s.ownedProperties };
+      if (newCount <= 0) {
+        delete nextOwned[propertyId];
+      } else {
+        nextOwned[propertyId] = {
+          ...existing,
+          count: newCount,
+          nextCost: currentCost,
+        };
+      }
+      return {
+        money: s.money.add(refund),
+        ownedProperties: nextOwned,
+        propertySales: (s as any).propertySales // leave unmodified as we removed timer
+      };
+    });
+    
+    track('property_sold', { item: propertyId, qty: actualQty, refund });
+    return true;
+  },
 
   buyProperty: (propertyId) => {
     const state = get();
@@ -240,12 +335,12 @@ export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSl
     const existing = state.ownedProperties[propertyId];
     if (!existing) return false;
     
-    // Cost to refurbish is a fixed percentage of current property income or base cost
     const def = PROPERTY_CATALOG.find(p => p.id === propertyId);
     if (!def) return false;
     
-    // 15% of base cost * count — was 5% which made refurbishing trivially cheap
-    const cost = def.cost * existing.count * 0.15;
+    // Refurbish costs 15% base cost or 5 minutes of income
+    const ips = estimatePropertyIncome(def, existing, state);
+    const cost = Math.floor(ips * 300);
     if (state.money.lt(cost)) return false;
     
     set(s => ({

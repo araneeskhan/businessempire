@@ -174,8 +174,8 @@ export default function SettingsScreen({ onBack }: Props) {
       loans: [], dailyStreak: 0, lastDailyBonus: 0, lastDailySpinAt: 0,
       claimedGoalIds: [], xp: 0, reputation: 50,
       // Army & warfare — a full reset wipes doctrines too, unlike prestige.
-      troops: { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0 },
-      hospital: { infantry: 0, ranged: 0, raider: 0, guard: 0 },
+      troops: { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0, heavy: 0, air: 0 },
+      hospital: { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 },
       armyShieldBroken: false, armyIntroSeen: false,
       trainingQueue: [], activeHealing: [], activeMarch: null, spyMissions: [],
       intelDossiers: {}, battleReports: [], targetCooldowns: {},

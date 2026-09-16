@@ -99,7 +99,9 @@ const TROOP_GLYPH: Record<TroopClassId, GlyphName> = {
   ranged:   'crosshair',
   raider:   'dagger',
   guard:    'shield',
-  spy:      'spy',
+  spy: 'spy',
+  heavy: 'shield',
+  air: 'plane',
 };
 
 /** A troop-class glyph at any size, always from the class's own material. */
@@ -956,7 +958,7 @@ function ShieldBanner() {
 // SECTION 1 — BARRACKS
 // ═════════════════════════════════════════════════════════════════════════════
 function BarracksSection() {
-  const [tab, setTab] = useState<'train' | 'upgrade'>('train');
+  const [tab, setTab] = useState<'train' | 'upgrade' | 'discharge'>('train');
   const trainingQueue = useGameStore(st => st.trainingQueue);
   const now = useScreenNow(5_000);
   const readyBadge = trainingQueue.filter(b => b.completesAt <= now).length;
@@ -970,11 +972,11 @@ function BarracksSection() {
             { key: 'upgrade', label: 'Upgrade Barracks' },
           ]}
           active={tab}
-          onChange={k => setTab(k as 'train' | 'upgrade')}
+          onChange={k => setTab(k as 'train' | 'upgrade' | 'discharge')}
           material="blue"
         />
       </View>
-      {tab === 'train' ? <TrainTroopsTab /> : <BarracksUpgradeTab />}
+      {tab === 'train' ? <TrainTroopsTab /> : tab === 'discharge' ? <DischargeTroopsTab /> : <BarracksUpgradeTab />}
     </View>
   );
 }
@@ -1240,6 +1242,52 @@ function TrainTroopsTab() {
   );
 }
 
+
+function DischargeTroopsTab() {
+  const troops = useGameStore(st => st.troops);
+  const dismissTroops = useGameStore(st => st.dismissTroops);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const toast = useToast();
+
+  return (
+    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      <Panel padding={12} title="Discharge Troops" headerTone="red">
+        <Caption size={11}>
+          Discharging troops instantly removes them from your roster. Use this to manage your upkeep if supplies are running low.
+        </Caption>
+      </Panel>
+      {COMBAT_CLASSES.map(id => {
+        const def = TROOP_BY_ID[id];
+        const held = troops[id] ?? 0;
+        if (held <= 0) return null;
+        
+        const n = counts[id] ?? 0;
+        return (
+          <Panel key={id} padding={12} headerTone="red" title={def.name}>
+             <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12}}>
+               <Chip label={`${held.toLocaleString()} HELD`} material="slate" />
+               <Btn3D label="Max" size="sm" material="gold" onPress={() => setCounts(c => ({...c, [id]: held}))} />
+             </View>
+             <View style={s.stepper}>
+                <IconBtn3D icon={<Icons.minus size={14} color="#FFFFFF" />} size={30} material="slate" onPress={() => setCounts(c => ({ ...c, [id]: Math.max(0, (c[id]??0) - 100) }))} />
+                <Bar3D value={held > 0 ? n / held : 0} material="red" height={16} style={s.flex1} label={`${n.toLocaleString()} / ${held.toLocaleString()}`} />
+                <IconBtn3D icon={<Icons.plus size={14} color="#FFFFFF" />} size={30} material="blue" onPress={() => setCounts(c => ({ ...c, [id]: Math.min(held, (c[id]??0) + 100) }))} />
+             </View>
+             <Btn3D label={n > 0 ? `Discharge ${n.toLocaleString()}` : "Discharge"} material={n > 0 ? "red" : "dim"} disabled={n <= 0} fullWidth style={s.mt8} onPress={() => {
+                const ok = dismissTroops(id as any, n);
+                if (ok) {
+                   toast.show({ variant: 'success', title: 'Troops Discharged' });
+                   setCounts(c => ({...c, [id]: 0}));
+                }
+             }} />
+          </Panel>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+
 function BarracksUpgradeTab() {
   const toast = useToast();
   const money           = useGameStore(st => st.money);
@@ -1467,6 +1515,25 @@ function TreatWoundedTab() {
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      {wounded > 0 && (
+        <Btn3D
+          label="Heal All Wounded"
+          sublabel="Instantly queue max affordable"
+          material="green"
+          size="md"
+          glow
+          fullWidth
+          style={{ marginBottom: 8 }}
+          onPress={() => {
+             const ok = (useGameStore.getState() as any).healAllWounded();
+             if (ok) {
+               toast.show({ variant: 'success', title: 'Mass Heal Initiated', subtitle: 'Wounded troops added to queue' });
+             } else {
+               toast.show({ variant: 'error', title: 'Cannot afford healing' });
+             }
+          }}
+        />
+      )}
       <Panel padding={12} title="Ward status">
         <Bar3D
           value={cap > 0 ? wounded / cap : 0}
@@ -2122,6 +2189,10 @@ function AttackPlanner({
   onLaunch: (army: ArmyComposition) => void;
 }) {
   const [force, setForce] = useState<ArmyComposition>(emptyComposition());
+    const armyPresets = useGameStore(st => (st as any).armyPresets) || {};
+    const saveArmyPreset = useGameStore(st => (st as any).saveArmyPreset);
+    const deleteArmyPreset = useGameStore(st => (st as any).deleteArmyPreset);
+    const toast = useToast();
 
   const total = compositionTotal(force);
   const supplyCost = marchSupplyCost(force);
@@ -2233,6 +2304,16 @@ function AttackPlanner({
       </Well>
 
       <SectionTitle title="Choose your force" action={`${total.toLocaleString()} marching`} />
+        {Object.keys(armyPresets).length > 0 && (
+           <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8}}>
+             {Object.keys(armyPresets).map(presetName => (
+               <Btn3D key={presetName} label={presetName} material="gold" size="sm" onPress={() => setForce(armyPresets[presetName])} onLongPress={() => {
+                 deleteArmyPreset(presetName);
+                 toast.show({ variant: 'info', title: 'Preset deleted' });
+               }} />
+             ))}
+           </View>
+        )}
 
       {/*
         One tap instead of four steppers.
@@ -2249,9 +2330,19 @@ function AttackPlanner({
           onPress={() => setForce(suggestForce(troops, target.army, compositionPower, Infinity))}
         />
         <Btn3D
-          label="Clear" size="sm" material="slate" style={s.flex1}
-          onPress={() => setForce(emptyComposition())}
-        />
+            label="Clear" size="sm" material="slate" style={s.flex1}
+            onPress={() => setForce(emptyComposition())}
+          />
+          <Btn3D
+            label="Save Preset" size="sm" material="green" style={s.flex1} disabled={total === 0}
+            onPress={() => {
+               // A hacky prompt workaround since react-native doesn't have a prompt.
+               // We will just save it as "Preset {n}"
+               const num = Object.keys(armyPresets).length + 1;
+               saveArmyPreset(`Preset ${num}`, force);
+               toast.show({ variant: 'success', title: 'Preset saved', subtitle: 'Long press preset to delete' });
+            }}
+          />
       </View>
 
       {COMBAT_CLASSES.map(id => {
@@ -3561,6 +3652,7 @@ function HeroesSection() {
 function HeroRosterTab() {
   const toast = useToast();
   const heroShards      = useGameStore(st => st.heroShards);
+  const heroXp = useGameStore(st => (st as any).heroXp) || {};
   const ownedHeroes     = useGameStore(st => st.ownedHeroes);
   const activeHeroIds   = useGameStore(st => st.activeHeroIds);
   const money           = useGameStore(st => st.money);
@@ -3720,6 +3812,8 @@ function HeroRosterTab() {
       {owned.map(def => {
         const o = ownedHeroes[def.id]!;
         const stats = heroStatsAt(def, o.level, o.star);
+        const xp = heroXp[def.id] ?? 0;
+        const vetLevel = Math.floor(xp / 100);
         const power = heroPower(def.id);
         const cap = LEVEL_CAP_BY_STAR[o.star];
         const atCap = o.level >= cap;
@@ -3761,6 +3855,7 @@ function HeroRosterTab() {
                   <Caption size={11} numberOfLines={1} containerStyle={s.shrink}>{def.title}</Caption>
                 </View>
                 <StarRow star={o.star} />
+                  <Caption size={10} style={{marginTop: 4}}>XP: {xp} / {(vetLevel + 1) * 100}</Caption>
               </View>
             </View>
 

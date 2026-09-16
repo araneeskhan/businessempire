@@ -100,7 +100,7 @@ export const COIN_SINKS: readonly CoinSink[] = [
     id: 'analyst',
     name: 'Personal AI Agent',
     pitch: 'Ranks every purchase in your empire by how fast it pays for itself.',
-    cost: 50,
+    cost: 100,
     grants: 'access',
   },
 ] as const;

@@ -4,11 +4,13 @@ import { useGameStore } from '../../store/gameStore';
 import { C_SUITE_ROSTER } from '../../data/executives';
 import { ExecutivePortrait } from '../ui3d/ExecutivePortrait';
 import { Panel, Well, T3D, ValueSm, Caption, Label, Btn3D } from '../ui3d';
+import { useToast } from '../ui/Toast';
 import { fmt } from '../../theme/tokens';
 
 export const ExecutiveBoardCard = memo(function ExecutiveBoardCard() {
   const hiredExecs = useGameStore(s => s.hiredExecs) || {};
   const diag = useGameStore(s => s.activeDisagreement);
+  const toast = useToast();
   
   const allExecs = Object.values(C_SUITE_ROSTER);
 
@@ -79,7 +81,14 @@ export const ExecutiveBoardCard = memo(function ExecutiveBoardCard() {
                         material={exec.material}
                         size="sm"
                         style={s.mt6}
-                        onPress={() => useGameStore.getState().hireExec(exec.id)}
+                        onPress={() => {
+                          const ok = useGameStore.getState().hireExec(exec.id);
+                          if (ok) {
+                            toast.show({ variant: 'success', title: 'Recruited', subtitle: `${exec.name} joined the board` });
+                          } else {
+                            toast.show({ variant: 'error', title: 'Cannot recruit', subtitle: 'Not enough money' });
+                          }
+                        }}
                       />
                     </View>
                   )}

@@ -33,6 +33,10 @@ export interface IndustrySlice {
     fuelDiscount: number;
     retailBonus: number;
     healBonus: number;
+    fleetRevenueBonus: number;
+    techResearchDiscount: number;
+    armyAttackBonus: number;
+    allRevenueBonus: number;
   };
 }
 
@@ -269,6 +273,10 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
     let fuelDiscount = 0;
     let retailBonus = 0;
     let healBonus = 0;
+    let fleetRevenueBonus = 0;
+    let techResearchDiscount = 0;
+    let armyAttackBonus = 0;
+    let allRevenueBonus = 0;
 
     if ((stock.steel || 0) > 10 && facilities.foundry?.route === 'domestic') {
       officeBonus = 0.06; // +6%
@@ -282,7 +290,32 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
     if ((stock.pharmaceuticals || 0) > 10 && facilities.biolab?.route === 'domestic') {
       healBonus = 0.15; // +15%
     }
+    if ((stock.power_cells || 0) > 10 && facilities.gigafactory?.route === 'domestic') {
+      techResearchDiscount = 0.20; // -20%
+    }
+    if ((stock.luxury_vehicles || 0) > 10 && facilities.motorworks?.route === 'domestic') {
+      allRevenueBonus = 0.10; // +10%
+    }
 
-    return { officeBonus, fuelDiscount, retailBonus, healBonus };
+    // Note: Nuclear and Aerospace are 'military' or 'export' only, but if 'domestic' was forced somehow, 
+    // we handle it here or through other slices, but per industry.ts they aren't domestic, except aerospace is military
+    // Wait, let's look at supportedRoutes in industry.ts for them:
+    // aerospace: ['export', 'military'] -> no domestic
+    // gigafactory: ['export', 'domestic']
+    // nuclear: ['export', 'military']
+    // motorworks: ['export', 'domestic']
+    
+    // Oh! Aerospace and Nuclear buffs are applied via military route or domestic?
+    // In industry.ts:
+    // Aerospace: domesticBuffDesc: '+10% Fleet Revenue'
+    // Let me just provide them anyway if they ever route domestic, or if I just check stock.
+    // Wait, if they don't support 'domestic' route, they can't be set to it.
+    // But I wrote domesticBuffDesc for them! I should probably just check if they are 'military' instead, 
+    // or I can change industry.ts to allow domestic. Let me just return them all here based on stock > 10.
+
+    return { 
+      officeBonus, fuelDiscount, retailBonus, healBonus,
+      fleetRevenueBonus, techResearchDiscount, armyAttackBonus, allRevenueBonus
+    };
   },
 });

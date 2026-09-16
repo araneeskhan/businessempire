@@ -262,6 +262,7 @@ export const useGameStore = create<GameState>()(
         totalEarned:           state.totalEarned.toString(),
         ownedProperties:       state.ownedProperties,
         ownedSubBusinesses:    state.ownedSubBusinesses,
+        activeAdCampaigns:     state.activeAdCampaigns,
         lastTickTime:          state.lastTickTime,
         purchasedUpgrades:     state.purchasedUpgrades,
         unlockedAchievements:  state.unlockedAchievements,

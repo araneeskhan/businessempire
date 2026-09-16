@@ -406,11 +406,13 @@ export function deriveValeArmy(chapterIndex: number, playerTroops: number): Army
   const garrison = ch?.garrison ?? 120;
   const size = Math.floor(garrison + Math.max(0, playerTroops) * VALE_PLAYER_SCALE);
   return {
-    infantry: Math.floor(size * 0.40),
-    ranged:   Math.floor(size * 0.25),
-    raider:   Math.floor(size * 0.20),
-    guard:    Math.floor(size * 0.15),
-  };
+      infantry: Math.floor(size * 0.30),
+      ranged:   Math.floor(size * 0.20),
+      raider:   Math.floor(size * 0.15),
+      guard:    Math.floor(size * 0.15),
+      heavy:    Math.floor(size * 0.10),
+      air:      Math.floor(size * 0.10),
+    };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

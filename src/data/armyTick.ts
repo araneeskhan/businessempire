@@ -44,7 +44,7 @@ export const DESERTION_BUCKET_SEC = 60;
 export const MAX_DESERTION_BUCKETS = 1_440;
 
 const emptyRoster = (): TroopRoster =>
-  ({ infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0 });
+  ({ infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0, heavy: 0, air: 0 });
 
 /**
  * Classes in desertion order — cheapest to replace walks first.
@@ -234,7 +234,7 @@ export function admitCasualties(
   input: AdmissionInputs,
   rng: () => number = Math.random,
 ): AdmissionOutcome {
-  const wounded: ArmyComposition = { infantry: 0, ranged: 0, raider: 0, guard: 0 };
+  const wounded: ArmyComposition = { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 };
   let dead = 0;
   let bledOut = 0;
   let bedsLeft = Math.max(0, Math.floor(input.freeBeds));

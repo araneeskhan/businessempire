@@ -1,13 +1,16 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, StyleSheet, Image } from 'react-native';
 import { useRegisterCoachmark } from '../context/CoachmarkContext';
+import { playSfx } from '../lib/audio';
 import {
   useGameStore, PROPERTY_CATALOG, GLOBAL_UPGRADES,
   OwnedSubBusiness, getMilestoneMultiplier, nextMilestone,
+  getPriceMult, getPlayerLevel,
 } from '../store/gameStore';
 import { SYNERGIES } from '../data/synergies';
 import { SubBusinessDef, getSubsForProperty } from '../data/subBusinesses';
 import { formatMoney } from '../utils/formatMoney';
+import { ConfirmDialog } from './ui';
 import { getPropertyHourlyMaintenance, getMaintenanceRate } from '../data/properties';
 import { Icons } from '../theme/icons';
 import { TIER_GLYPH } from './glyphs';
@@ -81,6 +84,7 @@ function formatETA(seconds: number): string {
 }
 
 export function PropertyDetailModal({ propertyId, onClose }: Props) {
+  const [confirmSell, setConfirmSell] = useState<{id: string, qty: number} | null>(null);
   const money              = useGameStore(s => s.money);
   const ownedProperties    = useGameStore(s => s.ownedProperties);
   const ownedSubBusinesses = useGameStore(s => s.ownedSubBusinesses);
@@ -95,6 +99,11 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
   const upgradeSubBusiness = useGameStore(s => s.upgradeSubBusiness);
   const refurbishProperty  = useGameStore(s => s.refurbishProperty);
   const buyRenovation      = useGameStore(s => s.buyRenovation);
+  const runAdCampaign      = useGameStore(s => (s as any).runAdCampaign);
+  const sellProperty       = useGameStore(s => (s as any).sellProperty);
+  const activeAdCampaigns  = useGameStore(s => (s as any).activeAdCampaigns || {});
+  const propertySales      = useGameStore(s => (s as any).propertySales || { count: 0, windowStart: 0 });
+  const playerLevel        = useGameStore(s => getPlayerLevel(s.xp));
 
   const subSectionRef = useRef<View>(null);
   useRegisterCoachmark('sub-businesses', subSectionRef);
@@ -368,6 +377,32 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
             />
           </Panel>
 
+          <View style={{ marginTop: 16 }}>
+            <T3D variant="heading" size={15} style={s.sectionHead}>Marketing & Engagement</T3D>
+            <Panel padding={12}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <Label>Ad Campaign</Label>
+                {activeAdCampaigns[def.id] && activeAdCampaigns[def.id] > Date.now() ? (
+                  <ValueSm size={13} ink="good">ACTIVE</ValueSm>
+                ) : (
+                  <ValueSm size={13} ink="muted">INACTIVE</ValueSm>
+                )}
+              </View>
+              <Caption size={11} style={{ marginBottom: 12 }}>
+                Run an aggressive ad campaign to temporarily 3x this property tier's income for 1 minute!
+              </Caption>
+              <Btn3D
+                label="Launch Ad Campaign"
+                sublabel={formatMoney(Math.floor(def.cost * 0.1))}
+                material="pink"
+                size="md"
+                fullWidth
+                muted={((money as any).gte ? !(money as any).gte(Math.floor(def.cost * 0.1)) : (money as any) < Math.floor(def.cost * 0.1)) || (activeAdCampaigns[def.id] && activeAdCampaigns[def.id] > Date.now())}
+                onPress={() => runAdCampaign(def.id)}
+              />
+            </Panel>
+          </View>
+
           {availableRenovations.length > 0 && (
             <>
               <T3D variant="heading" size={15} style={[s.sectionHead, { marginTop: 16 }]}>Renovations</T3D>
@@ -402,6 +437,43 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
         </View>
       )}
 
+      {owned && (
+        <View style={{ marginTop: 16 }}>
+          <T3D variant="heading" size={15} style={s.sectionHead}>Portfolio Management</T3D>
+          <Panel padding={12}>
+            <Caption size={11} style={{ marginBottom: 12 }}>
+              Liquidate assets for an immediate cash injection (80% value return). Max {playerLevel * 5} sales per click.
+            </Caption>
+            <View style={s.rowBetween}>
+              <Btn3D
+                label="Sell x1"
+                material="red"
+                size="sm"
+                style={s.flex1}
+                muted={owned.count < 1}
+                onPress={() => setConfirmSell({id: def.id, qty: 1})}
+              />
+              <Btn3D
+                label="Sell x5"
+                material="red"
+                size="sm"
+                style={s.flex1}
+                muted={owned.count < 5}
+                onPress={() => setConfirmSell({id: def.id, qty: 5})}
+              />
+              <Btn3D
+                label="Sell Max"
+                material="red"
+                size="sm"
+                style={s.flex1}
+                muted={owned.count < 1}
+                onPress={() => setConfirmSell({id: def.id, qty: owned.count})}
+              />
+            </View>
+          </Panel>
+        </View>
+      )}
+
       {/* ── Sub-businesses ── */}
       {subs.length > 0 && (
         <View ref={subSectionRef} collapsable={false}>
@@ -428,6 +500,18 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
             ))
           )}
         </View>
+      )}
+      {confirmSell && (
+        <ConfirmDialog
+          visible={true}
+          title="Confirm Sale"
+          description={`Are you sure you want to sell ${confirmSell.qty}x ${def?.name}? You will receive 80% of the total cost spent on these specific properties.`}
+          onConfirm={() => {
+            sellProperty(confirmSell.id, confirmSell.qty);
+            setConfirmSell(null);
+          }}
+          onCancel={() => setConfirmSell(null)}
+        />
       )}
     </Modal3D>
   );

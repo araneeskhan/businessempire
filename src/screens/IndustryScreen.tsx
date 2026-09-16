@@ -328,9 +328,17 @@ const FacilityCard = memo(function FacilityCard({ def }: { def: FacilityDef }) {
         })}
       </View>
 
-      <Caption size={10} ink="primary" style={s.mt4}>
-        {currentRoute === 'domestic' ? def.domesticBuffDesc : currentRoute === 'export' ? `Auto-sells output for +${fmt((outputDef?.baseExportValue ?? 50) * def.outputQtyPerTick * level)} per cycle` : 'Directly converts output into military defense supplies'}
-      </Caption>
+      <Well style={{ marginTop: 12, backgroundColor: 'rgba(0, 255, 128, 0.05)', borderColor: 'rgba(0, 255, 128, 0.2)', borderWidth: 1 }} contentStyle={{ padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Icon3D name={currentRoute === 'domestic' ? 'upgrade' : currentRoute === 'export' ? 'money' : 'shield'} size={24} material={currentRoute === 'domestic' ? 'green' : currentRoute === 'export' ? 'gold' : 'red'} />
+        <View style={{ flex: 1 }}>
+          <ValueSm size={12} ink={currentRoute === 'domestic' ? 'good' : currentRoute === 'export' ? 'money' : 'bad'}>
+            {currentRoute === 'domestic' ? 'Domestic Buff Active' : currentRoute === 'export' ? 'Export Revenue Active' : 'Military Supply Active'}
+          </ValueSm>
+          <Caption size={11}>
+            {currentRoute === 'domestic' ? def.domesticBuffDesc : currentRoute === 'export' ? `Auto-sells output for +${fmt((outputDef?.baseExportValue ?? 50) * def.outputQtyPerTick * level)} per cycle` : 'Directly converts output into military defense supplies'}
+          </Caption>
+        </View>
+      </Well>
 
       {/* Upgrade row */}
       <Btn3D
@@ -378,10 +386,16 @@ export function IndustryContent() {
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, marginBottom: 2 }}>
             <Icon3D name="gear" size={16} material="orange" flat />
-            <T3D variant="heading" size={15}>Industrial Facilities</T3D>
+            <T3D variant="heading" size={15}>Global Manufacturing Hub</T3D>
           </View>
-          <Caption size={12} ink="muted">
-            Buy raw materials, build factories, and manufacture finished goods. Each facility converts inputs into valuable outputs every production cycle.
+          <Caption size={12} ink="muted" style={{ marginBottom: 4 }}>
+            Build massive industrial facilities and supply them with raw materials from your warehouse. 
+          </Caption>
+          <Caption size={12} ink="muted" style={{ marginBottom: 8 }}>
+            You can dynamically route their production:
+            • Export: Sells automatically for passive income.
+            • Domestic: Retains goods to unlock massive permanent empire buffs.
+            • Military: Converts goods directly into defense supplies.
           </Caption>
 
           {INDUSTRY_FACILITIES.map(def => (

@@ -34,12 +34,12 @@ const SAVE_KEYS = [
   'reducedMotion', 'tutorialStep', 'notificationsEnabled',
   'empireNamee', 'avatarId', 'playerBio',
   // Core economy
-  'money', 'totalEarned', 'ownedProperties', 'ownedSubBusinesses',
+  'money', 'totalEarned', 'ownedProperties', 'ownedSubBusinesses', 'activeAdCampaigns',
   'lastTickTime', 'purchasedUpgrades', 'unlockedAchievements',
   'totalUpgradesDone', 'prestigeMultiplier', 'prestigeCount', 'lastPrestigeAt', 'xp',
   'loans', 'dailyStreak', 'lastDailyBonus', 'lastDailySpinAt', 'lastSpinPromptAt', 'notifSnoozes', 'claimedGoalIds',
   // Stock market
-  'stockPrices', 'stockHoldings', 'stockAvgCost', 'totalStockProfit',
+  'stockPrices', 'stockHoldings', 'stockAvgCost', 'shortHoldings', 'totalStockProfit',
   'lastStockTick', 'lastDividendTick',
   // Mergers & contracts
   'enterprises', 'activeContracts', 'contractBoard', 'contractBoardRefreshAt',
@@ -98,9 +98,9 @@ const SAVE_KEYS = [
   'barracksLevel', 'hospitalLevel', 'activeBarracksUpgrade', 'activeHospitalUpgrade',
   'militaryResearchLevels', 'activeMilitaryResearch',
   'totalBattlesWon', 'totalBattlesLost', 'totalLooted', 'troopsLostTotal',
-  'lastArmyRaidCheck', 'armyShieldBroken', 'armyIntroSeen',
+  'lastArmyRaidCheck', 'armyShieldBroken', 'armyIntroSeen', 'armyPresets',
   // Heroes
-  'heroShards', 'ownedHeroes', 'activeHeroIds', 'nextFreeRecruitAt',
+  'heroShards', 'ownedHeroes', 'activeHeroIds', 'nextFreeRecruitAt', 'heroXp',
 
   // ⚠️ GOLD COINS AND THE ACCESS THEY BOUGHT. These were persisted locally and
   // omitted from this list, which meant a reinstall or a second device pulled a

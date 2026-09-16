@@ -129,8 +129,8 @@ export const createPrestigeSlice: StateCreator<GameState, [], [], PrestigeSlice>
       // is cleared just like activeMilitaryResearch already was — the level
       // you've reached carries over, the thing you happened to be doing when
       // you prestiged does not.
-      troops: { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0 },
-      hospital: { infantry: 0, ranged: 0, raider: 0, guard: 0 },
+      troops: { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0, heavy: 0, air: 0 },
+      hospital: { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 },
       trainingQueue: [],
       activeHealing: [],
       activeMarch: null,

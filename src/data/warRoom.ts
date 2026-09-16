@@ -146,7 +146,7 @@ export function suggestForce(
   powerOf: (army: ArmyComposition) => number,
   targetPower: number,
 ): ArmyComposition {
-  const out: ArmyComposition = { infantry: 0, ranged: 0, raider: 0, guard: 0 };
+  const out: ArmyComposition = { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 };
 
   // ── Weight the MIX, don't just order it ──────────────────────────────────
   // Filling the counter class first and then topping up with everything else

@@ -263,10 +263,10 @@ export interface ArmySlice {
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 const emptyTroops = (): Record<TroopClassId, number> =>
-  ({ infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0 });
+  ({ infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0, heavy: 0, air: 0 });
 
 const emptyHospital = (): Record<CombatClassId, number> =>
-  ({ infantry: 0, ranged: 0, raider: 0, guard: 0 });
+  ({ infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 });
 
 function makeReportId(): string {
   return `br_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -870,8 +870,19 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       );
       const victory = result.outcome === 'attacker_win';
       const loot = victory
-        ? Math.floor(Math.min(march.lootPool * result.marginOfVictory, result.lootCapacity))
-        : 0;
+          ? Math.floor(Math.min(march.lootPool * result.marginOfVictory, result.lootCapacity))
+          : 0;
+          
+        if (victory) {
+          // Heroes gain XP
+          const activeHeroes = s.activeHeroIds;
+          if (activeHeroes && activeHeroes.length > 0) {
+            updates.heroXp = { ...s.heroXp };
+            for (const hid of activeHeroes) {
+              updates.heroXp[hid] = (updates.heroXp[hid] ?? 0) + Math.floor(10 + result.marginOfVictory * 50);
+            }
+          }
+        }
 
       // Survivors come home; the fallen face the survive → find-a-bed → bleed-out
       // sequence in admitCasualties().

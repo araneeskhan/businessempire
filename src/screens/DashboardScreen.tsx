@@ -242,6 +242,7 @@ export default function DashboardScreen() {
   const activeResearch     = useGameStore(s => s.activeResearch);
   const claimedGoalIds     = useGameStore(s => s.claimedGoalIds);
   const loans              = useGameStore(s => s.loans);
+    const exposure           = useGameStore(s => s.exposure || 0);
   const claimDailyBonus    = useGameStore(s => s.claimDailyBonus);
   const isDailyBonusReady  = useGameStore(s => s.isDailyBonusReady);
   const isDailySpinReady   = useGameStore(s => s.isDailySpinReady);
@@ -465,6 +466,53 @@ export default function DashboardScreen() {
         {/* ══ WEEKLY SEASON ══════════════════════════════════════════════════ */}
         <SeasonCard />
 
+
+        {/* ══ DAILY STREAK ══════════════════════════════════════════════════ */}
+        {dailyStreak > 0 && (
+          <Panel padding={12}>
+            <View style={s.streakRow}>
+              <Slot3D size={44} material="gold" icon={<Icon3D name="sparkle" size={22} material={glyphOn('gold')} />} />
+              <View style={s.shrink}>
+                <Value size={15}>{dailyStreak}-Day Streak</Value>
+                <Caption size={11}>Log in daily for bigger rewards</Caption>
+              </View>
+              {dailyReady && (
+                <Btn3D
+                  label="CLAIM"
+                  material="green"
+                  size="sm"
+                  glow
+                  haptic="success"
+                  onPress={() => claimDailyBonus()}
+                />
+              )}
+            </View>
+          </Panel>
+        )}
+
+        {/* ══ DAILY SPIN ════════════════════════════════════════════════════ */}
+        <Panel padding={12}>
+          <View style={s.streakRow}>
+            <Slot3D size={44} material="purple" icon={<Icon3D name="dice" size={22} material="paper" />} />
+            <View style={s.shrink}>
+              <Value size={15}>Daily Spin</Value>
+              <Caption size={11}>
+                {spinReady ? 'One free spin — cash, XP, or a rare prestige token' : 'Come back tomorrow for another spin'}
+              </Caption>
+            </View>
+            {spinReady && (
+              <Btn3D
+                label="SPIN"
+                material="green"
+                size="sm"
+                glow
+                haptic="success"
+                onPress={() => setSpinModalOpen(true)}
+              />
+            )}
+          </View>
+        </Panel>
+
         {/* ══ ALERT BANNERS ═════════════════════════════════════════════════ */}
         {authorityInvestigationEndsAt > now && (
           <AlertPanel
@@ -533,8 +581,11 @@ export default function DashboardScreen() {
             <StatCell icon="trendingDown" value={fmt(maintenance)}               label="Maintenance" ink="bad"     />
           )}
           <StatCell icon="star"         value={String(Math.round(reputation))}   label="Reputation"
-            ink={reputation >= 70 ? 'good' : reputation >= 40 ? 'warn' : 'bad'} />
-        </View>
+              ink={reputation >= 70 ? 'good' : reputation >= 40 ? 'warn' : 'bad'} />
+            {loans.length > 0 && (
+              <StatCell icon="warning" value={fmt(loans.reduce((sum, l) => sum + l.totalDue, 0))} label="Active Debt" ink="bad" />
+            )}
+          </View>
 
         {/* ══ STATUS ROW ════════════════════════════════════════════════════ */}
         <View style={s.statusRow}>
@@ -672,52 +723,6 @@ export default function DashboardScreen() {
             body="Repay in Portfolio → Loans to stop the interest drain"
           />
         )}
-
-        {/* ══ DAILY STREAK ══════════════════════════════════════════════════ */}
-        {dailyStreak > 0 && (
-          <Panel padding={12}>
-            <View style={s.streakRow}>
-              <Slot3D size={44} material="gold" icon={<Icon3D name="sparkle" size={22} material={glyphOn('gold')} />} />
-              <View style={s.shrink}>
-                <Value size={15}>{dailyStreak}-Day Streak</Value>
-                <Caption size={11}>Log in daily for bigger rewards</Caption>
-              </View>
-              {dailyReady && (
-                <Btn3D
-                  label="CLAIM"
-                  material="green"
-                  size="sm"
-                  glow
-                  haptic="success"
-                  onPress={() => claimDailyBonus()}
-                />
-              )}
-            </View>
-          </Panel>
-        )}
-
-        {/* ══ DAILY SPIN ════════════════════════════════════════════════════ */}
-        <Panel padding={12}>
-          <View style={s.streakRow}>
-            <Slot3D size={44} material="purple" icon={<Icon3D name="dice" size={22} material="paper" />} />
-            <View style={s.shrink}>
-              <Value size={15}>Daily Spin</Value>
-              <Caption size={11}>
-                {spinReady ? 'One free spin — cash, XP, or a rare prestige token' : 'Come back tomorrow for another spin'}
-              </Caption>
-            </View>
-            {spinReady && (
-              <Btn3D
-                label="SPIN"
-                material="green"
-                size="sm"
-                glow
-                haptic="success"
-                onPress={() => setSpinModalOpen(true)}
-              />
-            )}
-          </View>
-        </Panel>
 
         {/* ══ ARMY ══════════════════════════════════════════════════════════ */}
         <ArmyStatusPanel />

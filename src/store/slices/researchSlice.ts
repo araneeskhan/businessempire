@@ -32,10 +32,11 @@ export const createResearchSlice: StateCreator<GameState, [], [], ResearchSlice>
     // description text — e.g. Market Research's "-15% property buy costs" —
     // it does NOT discount future research; that was this function reusing
     // the wrong field. costDiscount is wired into propertiesSlice.ts instead.)
+    const industryBuffs = (state as any).getDomesticIndustryBuffs ? (state as any).getDomesticIndustryBuffs() : null;
     const discount = state.hiredAdvisors.reduce((acc, id) => {
       const a = ADVISOR_CATALOG.find(x => x.id === id);
       return acc + (a?.researchDiscount ?? 0);
-    }, 0);
+    }, 0) + (industryBuffs?.techResearchDiscount || 0);
     const totalDiscount = Math.min(discount, 0.80);
     const cost = Math.floor(def.cost * (1 - totalDiscount));
     if (state.money.lt(cost)) return false;

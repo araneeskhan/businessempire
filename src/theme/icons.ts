@@ -98,6 +98,7 @@ const iconMappings = {
   // ── Extended (v2) ──────────────────────────────────────────────────────────
   ship:        'ship',
   car:         'car',
+  train:       'train',
   hammer:      'hammer',
   gift:        'gift',
   palette:     'palette',

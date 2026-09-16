@@ -154,7 +154,7 @@ describe('analystCandidates', () => {
     const base = (st as unknown as { incomePerSecond: () => { toNumber(): number } })
       .incomePerSecond().toNumber();
     const gain = byId(analystCandidates(st), 'manager:hotel')!.gain;
-    expect(gain).toBeCloseTo(base * 0.5, 5);
+    expect(gain).toBeCloseTo(base * 0.25, 5);
   });
 
   /**

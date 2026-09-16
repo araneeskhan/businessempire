@@ -131,18 +131,45 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
   canAfford: (cost) => get().money.gte(cost),
 
   maintenanceCostPerSecond: () => {
-    const { ownedProperties } = get();
+    const state = get();
+    const { ownedProperties } = state;
     let total = 0;
     for (const [id, owned] of Object.entries(ownedProperties) as [string, OwnedProperty][]) {
       const def = PROPERTY_CATALOG.find(p => p.id === id);
       if (!def) continue;
-      const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.06 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.08 : 1.4;
+      const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.03 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.05 : 1.08;
       const upgradeMultiplier = Math.pow(upgBase, owned.upgradeLevel);
-      const managerBonus = owned.hasManager ? 2 : 1;
+      const managerBonus = owned.hasManager ? 1.5 : 1;
+      
+      const prestigeMilestoneMult = (state.purchasedPrestigeUpgrades || []).includes('milestone_boost_1') ? 1.5 : 1;
+      const researchMilestoneBoost = (state.completedResearch || []).includes('synergy_mapping') ? 1.0 : 0.0;
       const rawMilestone = getMilestoneMultiplier(owned.count);
       const milestoneCap = PREMIUM_MEGA_TIERS.has(def.tier) ? 2 : PREMIUM_HIGH_TIERS.has(def.tier) ? 4 : Infinity;
-      const milestoneBonus = Math.min(rawMilestone, milestoneCap);
-      const grossIncome = def.baseIncome * owned.count * upgradeMultiplier * managerBonus * milestoneBonus;
+      const milestoneBonus = Math.min(rawMilestone, milestoneCap) * prestigeMilestoneMult + researchMilestoneBoost;
+      
+      let grossIncome = def.baseIncome * owned.count * upgradeMultiplier * managerBonus * milestoneBonus;
+      
+      const activeAdCampaigns = (state as any).activeAdCampaigns || {};
+      if (activeAdCampaigns[id] && activeAdCampaigns[id] > Date.now()) {
+        grossIncome *= 3;
+      }
+      
+      const megaBuffs = (state as any).getMegaProjectBuffs ? (state as any).getMegaProjectBuffs() : null;
+      if (megaBuffs?.commercialIncomeBonusPct && (def.tier === 'office' || def.tier === 'mall' || def.tier === 'skyscraper' || def.tier === 'hotel')) {
+        grossIncome *= (1 + megaBuffs.commercialIncomeBonusPct);
+      }
+      if (megaBuffs?.residentialIncomeBonusPct && def.tier === 'apartment') {
+        grossIncome *= (1 + megaBuffs.residentialIncomeBonusPct);
+      }
+      
+      const industryBuffs = (state as any).getIndustryBuffs ? (state as any).getIndustryBuffs() : null;
+      if (industryBuffs?.officeBonus && (def.tier === 'office' || def.tier === 'skyscraper')) {
+        grossIncome *= (1 + industryBuffs.officeBonus);
+      }
+      if (industryBuffs?.retailBonus && def.tier === 'mall') {
+        grossIncome *= (1 + industryBuffs.retailBonus);
+      }
+      
       const rate = getMaintenanceRate(def.tier as PropertyTier, owned.count);
       total += grossIncome * rate;
     }
@@ -174,8 +201,39 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
 
   tick: () => {
     const now = Date.now();
-    const { lastTickTime, incomePerSecond, drawnCard, lastNetWorthSnap, netWorthHistory, wantedLevel, bustUntil } = get();
-    // Cap foreground-tick delta at 5s — anything larger belongs to offline earnings
+    const state = get();
+    const { lastTickTime, incomePerSecond, drawnCard, lastNetWorthSnap, netWorthHistory, wantedLevel, bustUntil } = state;
+    const loans = (state as any).loans || [];
+    const legalNotifications = (state as any).legalNotifications || [];
+    
+    // Process loans penalty
+    if (loans.length > 0) {
+      const oneHour = 60 * 60 * 1000;
+      let updatedLoans = [...loans];
+      let updatedNotifs = [...legalNotifications];
+      let modified = false;
+      
+      for (let i = 0; i < updatedLoans.length; i++) {
+        const l = updatedLoans[i];
+        if (now > l.takenAt + oneHour && l.totalDue < l.principal * 2) {
+          updatedLoans[i] = { ...l, totalDue: l.principal * 2 };
+          updatedNotifs.unshift({
+            id: 'loan_overdue_' + l.id + '_' + now,
+            timestamp: now,
+            type: 'warning',
+            title: 'Loan Overdue Penalty!',
+            message: 'A loan has exceeded the 1-hour term. The total due has doubled to $' + (l.principal * 2).toLocaleString() + '!',
+            read: false,
+          });
+          modified = true;
+        }
+      }
+      if (modified) {
+        set({ loans: updatedLoans, legalNotifications: updatedNotifs.slice(0, 30) } as any);
+      }
+    }
+
+    // Cap foreground-tick delta at 5s - anything larger belongs to offline earnings
     const elapsedMs  = Math.min(now - lastTickTime, 5_000);
     const elapsed    = elapsedMs / 1000;
     const earned     = incomePerSecond().toNumber() * elapsed;

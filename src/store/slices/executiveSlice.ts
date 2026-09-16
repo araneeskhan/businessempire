@@ -1,4 +1,5 @@
 import { StateCreator } from 'zustand';
+import { D } from '../../lib/num';
 import type { GameState } from '../types';
 import { C_SUITE_ROSTER } from '../../data/executives';
 
@@ -35,10 +36,12 @@ export const createExecutiveSlice: StateCreator<GameState, [], [], ExecutiveSlic
     if (!def) return false;
     const s = get();
     if (s.hiredExecs[id]) return false;
-    if (s.money.lt(def.baseSalary)) return false;
+    
+    const money = D(s.money as any);
+    if (money.lt(def.baseSalary)) return false;
 
     set(state => ({
-      money: state.money.subtract(def.baseSalary),
+      money: D(state.money as any).subtract(def.baseSalary),
       hiredExecs: { ...state.hiredExecs, [id]: { id, loyalty: 70 } },
     }));
     return true;

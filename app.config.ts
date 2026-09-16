@@ -47,7 +47,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
                                          // command fails with an owner mismatch — being
                                          // logged in as a member of that org is not
                                          // enough on its own.
-  version:      '1.0.2',                 // Semantic version — bump manually per release
+  version:      '1.0.3',                 // Semantic version — bump manually per release
   description:  'Build your empire from street hustler to global tycoon.',
 
   // ─── Display ───────────────────────────────────────────────────────────────
@@ -146,6 +146,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.MODIFY_AUDIO_SETTINGS',
       'android.permission.FOREGROUND_SERVICE',
       'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+      'android.permission.ACCESS_BACKGROUND_LOCATION',
+      'android.permission.ACCESS_FINE_LOCATION',
+      'android.permission.ACCESS_COARSE_LOCATION'
     ],
 
     // Edge-to-edge + predictive back (Android 15+)

@@ -102,7 +102,7 @@ export const VOLLEY_RANGE_MIN = 2;
 
 // ── Composition helpers ─────────────────────────────────────────────────────
 export function emptyComposition(): ArmyComposition {
-  return { infantry: 0, ranged: 0, raider: 0, guard: 0 };
+  return { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 };
 }
 
 export function compositionTotal(c: ArmyComposition): number {

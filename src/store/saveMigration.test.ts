@@ -31,8 +31,8 @@ describe('migrateSave', () => {
   it('fills every army field when upgrading a v1 save', () => {
     const result = migrateSave({ saveVersion: 1, money: '1000' }, 1);
     expect(result.saveVersion).toBe(SAVE_VERSION);
-    expect(result.troops).toEqual({ infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0 });
-    expect(result.hospital).toEqual({ infantry: 0, ranged: 0, raider: 0, guard: 0 });
+    expect(result.troops).toEqual({ infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0, heavy: 0, air: 0 });
+    expect(result.hospital).toEqual({ infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 });
     expect(result.trainingQueue).toEqual([]);
     expect(result.activeHealing).toEqual([]);
     expect(result.spyMissions).toEqual([]);
@@ -72,8 +72,8 @@ describe('migrateSave', () => {
       troops: null, hospital: null, trainingQueue: null,
       militaryResearchLevels: null, supplies: null,
     }, 1);
-    expect(result.troops).toEqual({ infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0 });
-    expect(result.hospital).toEqual({ infantry: 0, ranged: 0, raider: 0, guard: 0 });
+    expect(result.troops).toEqual({ infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0, heavy: 0, air: 0 });
+    expect(result.hospital).toEqual({ infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 });
     expect(result.trainingQueue).toEqual([]);
     expect(result.militaryResearchLevels).toEqual({});
     expect(result.supplies).toBe(0);
@@ -211,7 +211,7 @@ describe('migrateSave — v4 → v5 barracks/hospital pacing rebalance', () => {
   it('deletes readyToReturn — there is no roster cap left for it to guard', () => {
     const result = migrateSave({
       saveVersion: 4,
-      readyToReturn: { infantry: 3, ranged: 0, raider: 0, guard: 0 },
+      readyToReturn: { infantry: 3, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 },
     }, 4);
     expect(result.readyToReturn).toBeUndefined();
   });

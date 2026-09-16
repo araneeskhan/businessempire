@@ -475,10 +475,11 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
       const intervalMs = TIER_INTERVAL_MS[def.tier] ?? 5 * 60_000;
       // Unseeded timer (old saves) starts now; cap missed runs at the 4h offline window
       const lastRun = crewLastRun[crewId] || now;
-      const ticksMissed = Math.min(Math.floor((now - lastRun) / intervalMs), Math.ceil(4 * 3_600_000 / intervalMs));
-      if (ticksMissed <= 0) { if (!crewLastRun[crewId]) crewLastRun[crewId] = now; continue; }
+      const totalTicksPassed = Math.floor((now - lastRun) / intervalMs);
+      if (totalTicksPassed <= 0) { if (!crewLastRun[crewId]) crewLastRun[crewId] = now; continue; }
 
-      crewLastRun[crewId] = lastRun + ticksMissed * intervalMs;
+      crewLastRun[crewId] = lastRun + totalTicksPassed * intervalMs;
+      const ticksMissed = Math.min(totalTicksPassed, Math.ceil(1 * 3_600_000 / intervalMs));
 
       const cm = CREW_CATALOG.find(c => c.id === crewId);
       const isSpecial = cm?.specialTiers.includes(def.tier) ?? false;
@@ -625,7 +626,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     const payPerWitness        = Math.max(100_000, Math.floor(witnessPayout * 0.50 * silverTongueMult));
     const intimidatePerWitness = Math.max(25_000,  Math.floor(witnessPayout * 0.15 * silverTongueMult));
     // Master Manipulator (charisma 10+): one free "pay off the witnesses" per day.
-    const freeWitnessPayReady = state.crimeStats.charisma >= 10 && (now - state.lastFreeWitnessPay >= 24 * 3_600_000);
+    const freeWitnessPayReady = state.crimeStats.charisma >= 10 && (now - state.lastFreeWitnessPay >= 21 * 3_600_000);
     const usingFreeWitnessPay = method === 'pay' && freeWitnessPayReady;
     const cost = usingFreeWitnessPay ? 0
       : method === 'pay'

@@ -1,4 +1,4 @@
-import { Audio } from 'expo-av';
+import { createAudioPlayer, AudioPlayer, setIsAudioActiveAsync, setAudioModeAsync } from 'expo-audio';
 import { useGameStore } from '../store/gameStore';
 
 export type SfxKey = 'success' | 'fail' | 'notification';
@@ -10,47 +10,32 @@ const SFX_ASSETS: Record<SfxKey, any> = {
   notification: require('../music/notification_alert.mp3'),
 };
 
-// ─── State ────────────────────────────────────────────────────────────────────
-
-let bgSound: Audio.Sound | null = null;
-let loading = false; // prevents concurrent loads
-
-// ─── Init ─────────────────────────────────────────────────────────────────────
+let bgSound: AudioPlayer | null = null;
+let loading = false;
 
 export async function initAudio() {
   try {
-    await Audio.setAudioModeAsync({
-      playsInSilentModeIOS:    true,
-      staysActiveInBackground: false,
-      shouldDuckAndroid:       true,
+    await setAudioModeAsync({
+      playsInSilentMode: true,
+      shouldPlayInBackground: false,
+      interruptionMode: 'duckOthers',
     });
+    await setIsAudioActiveAsync(true);
   } catch {}
 }
 
-// ─── Music ────────────────────────────────────────────────────────────────────
-
 export async function playMusic() {
-  // Check intent before we do any async work
   if (!useGameStore.getState().musicEnabled) return;
-  if (loading) return; // already loading, let it finish
   if (bgSound) {
-    // already loaded — just resume
-    try { await bgSound.setStatusAsync({ shouldPlay: true }); } catch {}
+    bgSound.play();
     return;
   }
   loading = true;
   try {
-    const { sound } = await Audio.Sound.createAsync(
-      BG_MUSIC,
-      { isLooping: true, volume: 0.4, shouldPlay: false },
-    );
-    // Re-check after the async load — user may have toggled off while we were loading
-    if (!useGameStore.getState().musicEnabled) {
-      await sound.unloadAsync().catch(() => {});
-      return;
-    }
-    bgSound = sound;
-    await bgSound.setStatusAsync({ shouldPlay: true });
+    bgSound = createAudioPlayer(BG_MUSIC);
+    bgSound.loop = true;
+    bgSound.volume = 0.4;
+    bgSound.play();
   } catch {
     bgSound = null;
   } finally {
@@ -60,39 +45,35 @@ export async function playMusic() {
 
 export async function stopMusic() {
   const s = bgSound;
-  bgSound = null; // clear ref first so any concurrent playMusic() check bails
+  bgSound = null;
   if (!s) return;
   try {
-    await s.setStatusAsync({ shouldPlay: false });
-    await s.unloadAsync();
+    s.pause();
+    s.release();
   } catch {}
 }
 
-/** Wired to the Settings music toggle. */
 export async function setMusicActive(enabled: boolean) {
   if (enabled) {
     await playMusic();
   } else {
-    await stopMusic(); // fully unload — cannot silently fail like pauseAsync
+    await stopMusic();
   }
 }
-
-// ─── SFX ──────────────────────────────────────────────────────────────────────
 
 export async function playSfx(key: SfxKey) {
   if (!useGameStore.getState().sfxEnabled) return;
   try {
-    const { sound } = await Audio.Sound.createAsync(
-      SFX_ASSETS[key],
-      { shouldPlay: true, volume: 0.85 },
-    );
-    sound.setOnPlaybackStatusUpdate(status => {
-      if (status.isLoaded && status.didJustFinish) {
-        sound.unloadAsync().catch(() => {});
+    const player = createAudioPlayer(SFX_ASSETS[key]);
+    player.volume = 0.85;
+    player.play();
+    
+    player.addListener('playbackStatusUpdate', (status) => {
+      if (status.didJustFinish) {
+        player.release();
       }
     });
   } catch {}
 }
 
-// pauseMusic alias (used by AppState background handler in App.tsx)
 export const pauseMusic = stopMusic;

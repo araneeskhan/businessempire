@@ -43,17 +43,37 @@ export const createHeroesSlice: StateCreator<GameState, [], [], HeroesSlice> = (
   nextFreeRecruitAt: { standard: Date.now(), premium: Date.now() },
   lastHeroRecruitResult: null,
 
-  heroAttackBonus:  () => { const s = get(); return _heroAttackBonus(s.activeHeroIds, s.ownedHeroes); },
+  heroAttackBonus:  () => { 
+    const s = get(); 
+    let base = _heroAttackBonus(s.activeHeroIds, s.ownedHeroes);
+    // Apply Veterancy (+1% per 100 XP)
+    let vetMult = 0;
+    for (const hid of s.activeHeroIds) {
+       vetMult += Math.floor((s.heroXp[hid] ?? 0) / 100) * 0.01;
+    }
+    return base * (1 + vetMult);
+  },
   heroDefenseBonus: () => { const s = get(); return _heroDefenseBonus(s.activeHeroIds, s.ownedHeroes); },
-  heroHealthBonus:  () => { const s = get(); return _heroHealthBonus(s.activeHeroIds, s.ownedHeroes); },
+  heroHealthBonus:  () => { 
+    const s = get(); 
+    let base = _heroHealthBonus(s.activeHeroIds, s.ownedHeroes);
+    // Apply Veterancy (+1% per 100 XP)
+    let vetMult = 0;
+    for (const hid of s.activeHeroIds) {
+       vetMult += Math.floor((s.heroXp[hid] ?? 0) / 100) * 0.01;
+    }
+    return base * (1 + vetMult);
+  },
 
   heroPower: (heroId) => {
-    const s = get();
-    const def = HERO_BY_ID[heroId];
-    const owned = s.ownedHeroes[heroId];
-    if (!def || !owned) return 0;
-    return heroPowerOf(heroStatsAt(def, owned.level, owned.star));
-  },
+      const s = get();
+      const def = HERO_BY_ID[heroId];
+      const owned = s.ownedHeroes[heroId];
+      if (!def || !owned) return 0;
+      let power = heroPowerOf(heroStatsAt(def, owned.level, owned.star));
+      const vetLevel = Math.floor((s.heroXp[heroId] ?? 0) / 100);
+      return power * (1 + vetLevel * 0.01);
+    },
 
   totalActiveHeroPower: () => {
     const s = get();

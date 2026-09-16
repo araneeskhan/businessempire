@@ -227,6 +227,7 @@ const StockCard = React.memo(function StockCard({
   onSelectQty, onBuy, onSell, onShort, onCover, onOpenBoardroom,
 }: StockCardProps) {
   const canBuy = useGameStore(s => {
+    if (buyQty <= 0) return false;
     return typeof s.money === 'number' ? s.money >= buyCost : (s.money as any).gte?.(buyCost) ?? false;
   });
   const shortNotional = sp.price * buyQty;
@@ -364,32 +365,36 @@ const StockCard = React.memo(function StockCard({
       {/* Action Buttons */}
       <View style={[s.actionRow, { gap: 6 }]}>
         <Btn3D
-          label={canBuy ? `Buy ×${buyQty}` : 'Need Cash'}
+          label={buyQty > 0 ? (canBuy ? `Buy ×${buyQty}` : 'Need Cash') : 'Limit Reached'}
           sublabel={fmt(buyCost)}
-          material={canBuy ? 'green' : 'dim'}
+          material={buyQty > 0 && canBuy ? 'green' : 'dim'}
           size="sm"
           style={s.flex1}
-          muted={!canBuy}
+          muted={buyQty === 0 || !canBuy}
           haptic="success"
           onPress={() => onBuy(stock.id, buyQty, buyCost, stock.ticker)}
         />
-        {held > 0 && (
-          <Btn3D
-            label={`Sell ×${Math.min(buyQty, held)}`}
-            material="red"
-            size="sm"
-            style={s.flex1}
-            haptic="success"
-            onPress={() => onSell(stock.id, Math.min(buyQty, held), sp.price, avgCost, stock.ticker)}
-          />
-        )}
+        {held > 0 && (() => {
+          const rawReq = qtySel === 'max' ? held : (parseInt(qtySel.replace('x', ''), 10) || 1);
+          const sellQty = Math.min(rawReq, held);
+          return (
+            <Btn3D
+              label={`Sell ×${sellQty}`}
+              material="red"
+              size="sm"
+              style={s.flex1}
+              haptic="success"
+              onPress={() => onSell(stock.id, sellQty, sp.price, avgCost, stock.ticker)}
+            />
+          );
+        })()}
         <Btn3D
-          label={`Short ×${buyQty}`}
-          sublabel={`${fmt(shortCollateral)} margin`}
-          material={canShort ? 'orange' : 'dim'}
+          label={buyQty > 0 ? `Short ×${buyQty}` : 'Limit Reached'}
+          sublabel={buyQty > 0 ? `${fmt(shortCollateral)} margin` : ''}
+          material={buyQty > 0 && canShort ? 'orange' : 'dim'}
           size="sm"
           style={s.flex1}
-          muted={!canShort}
+          muted={buyQty === 0 || !canShort}
           haptic="heavy"
           onPress={() => onShort(stock.id, buyQty, stock.ticker)}
         />
@@ -500,13 +505,20 @@ const StocksTab = memo(function StocksTab() {
     r.changePct < 0
   );
 
-  function qtyFor(stockId: string, price: number): number {
+  function qtyFor(stockId: string, price: number, held: number): number {
+    const state = useGameStore.getState();
+    const maxShares = getPlayerLevel(state.xp) * 50;
+    const remainingCap = Math.max(0, maxShares - held);
     const sel = qtySel[stockId] ?? 'x1';
+    let requested = 1;
+    
     if (sel === 'max') {
-      const curMoney = useGameStore.getState().money.toNumber();
-      return Math.max(1, Math.floor(curMoney / (price * 1.02)));
+      const curMoney = state.money.toNumber();
+      requested = Math.max(1, Math.floor(curMoney / (price * 1.02)));
+    } else {
+      requested = parseInt(sel.replace('x', ''), 10) || 1;
     }
-    return parseInt(sel.replace('x', ''), 10) || 1;
+    return Math.min(requested, remainingCap);
   }
 
   const handleSelectQty = useCallback((stockId: string, v: string) => {
@@ -641,6 +653,23 @@ const StocksTab = memo(function StocksTab() {
         </View>
       )}
 
+      {/* Market Guide */}
+      <Panel padding={12} style={{ marginBottom: 4 }}>
+        <T3D variant="heading" size={14} style={{ marginBottom: 4 }}>Global Stock Market</T3D>
+        <Caption size={11} style={{ marginBottom: 6 }}>
+          Buy, hold, or short shares to build your wealth.
+        </Caption>
+        <Caption size={11} ink="muted">
+          • Max Ownership: Limited to {useGameStore.getState().xp ? (Math.floor(Math.sqrt(useGameStore.getState().xp / 100)) + 1) * 50 : 50} shares per stock (Level × 50).
+        </Caption>
+        <Caption size={11} ink="muted">
+          • Dividends: Paid automatically every 1 hour on owned shares.
+        </Caption>
+        <Caption size={11} ink="muted">
+          • Shorting: Requires a 50% margin collateral. You profit if the stock price goes down!
+        </Caption>
+      </Panel>
+
       {/* Filter tabs */}
       <Tabs3D
         tabs={[
@@ -657,7 +686,7 @@ const StocksTab = memo(function StocksTab() {
       />
 
       {filtered.map(({ stock, sp, held, avgCost, changePct, unrealized, holdVal }) => {
-        const buyQty  = qtyFor(stock.id, sp.price);
+        const buyQty  = qtyFor(stock.id, sp.price, held);
         const buyCost = sp.price * buyQty * 1.02;
         const whisper = whispers.find(w => w.ticker === stock.ticker);
 

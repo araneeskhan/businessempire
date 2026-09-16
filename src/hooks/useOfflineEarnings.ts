@@ -8,7 +8,7 @@ import { CRIME_CATALOG, calcSuccessRate } from '../data/crimes';
 import { CREW_CATALOG } from '../data/crewMembers';
 
 const MIN_OFFLINE_SECONDS = 30;
-const MAX_OFFLINE_SECONDS = 1 * 3600;    // 1-hour cap
+const MAX_OFFLINE_SECONDS = 30 * 60;     // 30-min cap
 const OFFLINE_EFFICIENCY  = 0.0125;      // earn 1.25% of online rate while away
 const MAX_SANITY_SECONDS  = 30 * 86400;  // 30 days — anything larger = device clock tamper, clamp hard
 
@@ -87,12 +87,13 @@ export function useOfflineEarnings() {
       if (!def) continue;
 
       const intervalS  = TIER_INTERVAL_S[def.tier] ?? 5 * 60;
-      // `||` (not `??`) so a legacy 0 timestamp also falls back; cap runs at the 1h offline window
+      // `||` (not `??`) so a legacy 0 timestamp also falls back; cap runs at the offline window
       const lastRun    = (newCrewLastRun[crewId] || (now - gapSeconds * 1000)) / 1000;
-      const runCount   = Math.min(Math.floor((now / 1000 - lastRun) / intervalS), Math.ceil(MAX_OFFLINE_SECONDS / intervalS));
-      if (runCount <= 0) continue;
+      const totalRuns = Math.floor((now / 1000 - lastRun) / intervalS);
+      if (totalRuns <= 0) continue;
 
-      newCrewLastRun[crewId] = (lastRun + runCount * intervalS) * 1000;
+      newCrewLastRun[crewId] = (lastRun + totalRuns * intervalS) * 1000;
+      const runCount = Math.min(totalRuns, Math.ceil((1 * 3600) / intervalS));
 
       const cm = CREW_CATALOG.find(c => c.id === crewId);
       const isSpecial = cm?.specialTiers.includes(def.tier) ?? false;

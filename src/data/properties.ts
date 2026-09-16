@@ -189,6 +189,9 @@ export const DISTRICTS: DistrictDef[] = [
 ];
 
 export const RENOVATIONS: RenovationDef[] = [
+  { id: 'luxury_amenities', name: 'Luxury Amenities', propertyTier: 'apartment', cost: 1_000_000, incomeBonusPct: 0.05 },
+  { id: 'fiber_optic_network', name: 'Fiber Optic Network', propertyTier: 'office', cost: 10_000_000, incomeBonusPct: 0.07 },
+  { id: 'arcade_expansion', name: 'VR Arcade Expansion', propertyTier: 'mall', cost: 25_000_000, incomeBonusPct: 0.08 },
   { id: 'rooftop_helipad', name: 'Rooftop Helipad', propertyTier: 'skyscraper', cost: 50_000_000, incomeBonusPct: 0.20 },
   { id: 'high_roller_suites', name: 'High-Roller Suites', propertyTier: 'casino', cost: 5_000_000_000, incomeBonusPct: 0.25 },
   { id: 'orbital_dock', name: 'Orbital Docking Bay', propertyTier: 'space_station', cost: 500_000_000_000, incomeBonusPct: 0.15 },
@@ -280,9 +283,9 @@ export function getPropertyHourlyMaintenance(
   megaBuffDiscountPct: number = 0
 ): number {
   if (count <= 0) return 0;
-  const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.03 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.05 : 1.08;
+  const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.01 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.02 : 1.04;
   const upgradeMultiplier = Math.pow(upgBase, upgradeLevel);
-  const managerBonus = hasManager ? 1.5 : 1;
+  const managerBonus = hasManager ? 1.25 : 1;
   const rawMilestone = getMilestoneMultiplier(count);
   const milestoneCap = PREMIUM_MEGA_TIERS.has(def.tier) ? 2 : PREMIUM_HIGH_TIERS.has(def.tier) ? 4 : Infinity;
   const milestoneBonus = Math.min(rawMilestone, milestoneCap);
@@ -310,8 +313,8 @@ export function getPriceMult(tierIndex: number, currentCount: number): number {
 }
 
 // Milestone thresholds and their income multipliers (like AdVenture Capitalist)
-const PROPERTY_MILESTONES = [10, 25, 50, 100, 200, 300, 400] as const;
-const MILESTONE_MULTS      = [2,  4,  8,  16,  32,  64,  128] as const;
+const PROPERTY_MILESTONES = [10, 25, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 1000] as const;
+const MILESTONE_MULTS      = [1.2, 1.5, 1.8, 2.0, 2.3, 2.6, 3.0, 3.5, 4.0, 5.0, 5.6, 6.0, 6.6, 7.0, 7.7, 8.0] as const;
 export function getMilestoneMultiplier(count: number): number {
   let mult = 1;
   for (let i = 0; i < PROPERTY_MILESTONES.length; i++) {

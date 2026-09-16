@@ -1,4 +1,5 @@
 import React, { useState, useMemo, memo, useCallback, useRef, useEffect, RefObject } from 'react';
+import { useToast } from '../components/ui';
 import { View, StyleSheet, ScrollView, Pressable, Image } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -61,6 +62,9 @@ const PropertyCard = memo(function PropertyCard({
     const m = s.money;
     return typeof m === 'number' ? m >= buyCost : (m as any).gte?.(buyCost) ?? false;
   });
+  const activeAdCampaigns = useGameStore(s => (s as any).activeAdCampaigns || {});
+  const now = useGameStore(s => s.lastTickTime);
+  const toast = useToast();
   const canAffordThis = useGameStore(s => {
     const m = s.money;
     return typeof m === 'number' ? m >= totalCost : (m as any).gte?.(totalCost) ?? false;
@@ -165,26 +169,45 @@ const PropertyCard = memo(function PropertyCard({
           )}
 
           {/* ── Condition ── */}
-          {isOwned && (
-            <View style={s.bar}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
-                <Label size={9}>CONDITION</Label>
-                <ValueSm size={10} ink={((owned as any).condition ?? 100) < 50 ? 'bad' : 'primary'}>
-                  {Math.round((owned as any).condition ?? 100)}%
-                </ValueSm>
-              </View>
-              <Bar3D
-                value={((owned as any).condition ?? 100) / 100}
-                material={((owned as any).condition ?? 100) < 50 ? 'red' : ((owned as any).condition ?? 100) < 80 ? 'orange' : 'green'}
-                height={8}
-              />
-              {((owned as any).condition ?? 100) < 80 && (
-                <Caption size={9} ink="bad" style={{ marginTop: 3 }}>
-                  Degraded — tap card to refurbish
-                </Caption>
-              )}
-            </View>
-          )}
+          {isOwned && (() => {
+              const campaignEndsAt = activeAdCampaigns[def.id] || 0;
+              const hasAd = campaignEndsAt > now;
+              const adRemaining = Math.max(0, Math.ceil((campaignEndsAt - now) / 1000));
+              return (
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8, marginTop: 4 }}>
+                  <Btn3D
+                    label={hasAd ? `Ads Active (${adRemaining}s)` : "Run Ads (1m)"}
+                    material={hasAd ? "green" : "teal"}
+                    size="sm"
+                    style={{ flex: 1 }}
+                    muted={hasAd}
+                    onPress={() => {
+                      const ok = (useGameStore.getState() as any).runAdCampaign(def.id);
+                      if (ok) {
+                        toast.show({ variant: 'success', title: 'Ad Campaign Started', subtitle: 'Property income x1.5 for 1 minute' });
+                      } else {
+                        toast.show({ variant: 'error', title: 'Cannot Run Ads', subtitle: 'Not enough cash' });
+                      }
+                    }}
+                  />
+                  <Btn3D
+                    label="Refurbish"
+                    material="gold"
+                    size="sm"
+                    style={{ flex: 1 }}
+                    muted={((owned as any).condition ?? 100) >= 100}
+                    onPress={() => {
+                      const ok = (useGameStore.getState() as any).refurbishProperty(def.id);
+                      if (ok) {
+                        toast.show({ variant: 'success', title: 'Refurbished', subtitle: 'Property restored to 100% condition' });
+                      } else {
+                        toast.show({ variant: 'error', title: 'Cannot Refurbish', subtitle: 'Not enough cash' });
+                      }
+                    }}
+                  />
+                </View>
+              );
+            })()}
 
           {/* ── BUY ── */}
           <View ref={buyBtnRef} collapsable={false} style={s.bar}>
@@ -232,7 +255,9 @@ export const PropertiesContent = memo(function PropertiesContent() {
   const buyOpt   = BUY_OPTS.find(o => o.key === buyKey) ?? BUY_OPTS[0];
   const buyCount = buyOpt.n;
 
-  const ownedProperties     = useGameStore(s => s.ownedProperties);
+  const ownedProperties = useGameStore(s => s.ownedProperties);
+  const activeAdCampaigns = useGameStore(s => (s as any).activeAdCampaigns || {});
+  const now = useGameStore(s => s.lastTickTime);
   const ownedSubBusinesses  = useGameStore(s => s.ownedSubBusinesses);
   const enterprises         = useGameStore(s => s.enterprises);
   const buyProperty         = useGameStore(s => s.buyProperty);
