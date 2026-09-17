@@ -52,7 +52,7 @@ export function contractMetrics(state: GameState): ContractMetrics {
     transportEarned:       state.totalTransportEarned ?? 0,
     incomePerSec:          state.incomePerSecond().toNumber() / (boost || 1),
     transportIncomePerSec: state.transportIncomePerSec() / (boost || 1),
-    propertyUnits:         Object.values(state.ownedProperties).reduce((s, p) => s + p.count, 0),
+    propertyUnits:         Object.values(state.ownedProperties ?? {}).reduce((s, p) => s + (p?.count ?? 0), 0),
     fleetUnits:            Object.values(state.ownedFleets ?? {}).reduce((s: number, e: any) => s + (e?.count ?? 0), 0),
     routeCount:            (state.activeRoutes ?? []).length,
     stockProfit:           state.totalStockProfit ?? 0,

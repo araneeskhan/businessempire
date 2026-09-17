@@ -1,8 +1,8 @@
-import React, { memo, useState, useCallback, useMemo } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useGameStore } from '../store/gameStore';
-import { useScreenNow } from '../context/ClockContext';
+import React, { memo, useState, useCallback, useMemo } from "react";
+import { View, StyleSheet, ScrollView, Pressable } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useGameStore } from "../store/gameStore";
+import { useScreenNow } from "../context/ClockContext";
 import {
   COLLECTIBLES_LIST,
   COLLECTIBLES_CATALOG,
@@ -11,32 +11,199 @@ import {
   type CollectibleDef,
   type CollectibleCategory,
   type VipAuctionLot,
-} from '../data/collectibles';
-import { fmt, fmtTime } from '../theme/tokens';
-import { useToast } from '../components/ui';
+} from "../data/collectibles";
+import { fmt, fmtTime } from "../theme/tokens";
+import { useToast } from "../components/ui";
 import {
-  Panel, Well, Btn3D, Slot3D, Bar3D, Icon3D, Surface3D, Tabs3D, Header3D,
-  T3D, Value, ValueSm, Caption, Label,
+  Panel,
+  Well,
+  Btn3D,
+  Slot3D,
+  Bar3D,
+  Icon3D,
+  Surface3D,
+  Tabs3D,
+  Header3D,
+  T3D,
+  Value,
+  ValueSm,
+  Caption,
+  Label,
+  glyphOn,
+  useSurface,
+  INK_MATERIAL,
   type MaterialName,
-} from '../components/ui3d';
+  type InkRole,
+} from "../components/ui3d";
 
-function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
+// ─── Shared presentation ──────────────────────────────────────────────────────
+
+function Chip({
+  label,
+  material = "slate",
+}: {
+  label: string;
+  material?: MaterialName;
+}) {
   return (
-    <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.chip}>
-      <T3D variant="label" size={9} stroke={0}>{label}</T3D>
+    <Surface3D
+      material={material}
+      radius={8}
+      depth={2}
+      stroke={1.5}
+      grow={false}
+      contentStyle={s.chip}
+    >
+      <T3D variant="label" size={9} stroke={0}>
+        {label}
+      </T3D>
     </Surface3D>
   );
 }
 
-const VipAuctionCountdown = memo(function VipAuctionCountdown({ endsAt }: { endsAt: number }) {
+/**
+ * ⚠️ THE DIVIDER MUST NOT BE A HARD-CODED WHITE HAIRLINE.
+ *
+ * These rows render inside `<Panel>`, which follows the theme — a 14%-white
+ * line is invisible on the shipping LIGHT skin, so a stat row loses its
+ * structure in one of the two themes. Derived from the live surface, the way
+ * `Panel.Row` and the Season ladder's `LadderRail` already do it.
+ */
+function StatDivider() {
+  const surface = useSurface();
+  const isLight = (surface as any)?.tone === "light";
+  return (
+    <View
+      style={[
+        s.statDivider,
+        {
+          backgroundColor: isLight
+            ? "rgba(15,23,42,0.14)"
+            : "rgba(255,255,255,0.14)",
+        },
+      ]}
+      pointerEvents="none"
+    />
+  );
+}
+
+/**
+ * ⚠️ A READOUT'S NAME TAKES `ink="primary"`, NOT `Label`'s DEFAULT `soft`.
+ *
+ * Measured elsewhere in this app on a light well: `soft` is 3.08:1, `primary`
+ * is 5.86:1. `soft` is right for a caption under a paragraph and wrong for the
+ * four-character NAME of a number.
+ */
+function StatCell({
+  label,
+  value,
+  ink = "primary",
+  sub,
+  subInk = "muted",
+}: {
+  label: string;
+  value: string;
+  ink?: InkRole;
+  sub?: string;
+  subInk?: InkRole;
+}) {
+  return (
+    <View style={s.statCol}>
+      <Label size={9} ink="primary" align="center" numberOfLines={1}>
+        {label}
+      </Label>
+      <ValueSm
+        size={13}
+        ink={ink}
+        align="center"
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
+        {value}
+      </ValueSm>
+      {sub ? (
+        <Caption size={9} ink={subInk} align="center" numberOfLines={1}>
+          {sub}
+        </Caption>
+      ) : null}
+    </View>
+  );
+}
+
+/** A glyph sitting inside a themed container reads its ground, never a fixed tone. */
+function WellIcon({ name, size = 13 }: { name: any; size?: number }) {
+  const surface = useSurface();
+  return <Icon3D name={name} size={size} material={glyphOn(surface)} flat />;
+}
+
+/**
+ * A section start, not a floating caption.
+ *
+ * The Notifications panel documents what a bare heading over a headerless body
+ * looks like: a section with no visible top at all. A medallion plus optional
+ * trailing meta gives the heading a ground without nesting the list in a Panel.
+ */
+function SectionHead({
+  title,
+  glyph,
+  meta,
+  material = "purple",
+}: {
+  title: string;
+  glyph?: any;
+  meta?: string;
+  material?: MaterialName;
+}) {
+  return (
+    <View style={s.sectionRow}>
+      {glyph ? (
+        <Slot3D
+          size={26}
+          material={material}
+          icon={
+            <Icon3D name={glyph} size={13} material={glyphOn(material)} flat />
+          }
+        />
+      ) : null}
+      <T3D
+        variant="heading"
+        size={15}
+        containerStyle={s.shrink}
+        numberOfLines={1}
+      >
+        {title}
+      </T3D>
+      {meta ? <Chip label={meta} material="slate" /> : null}
+    </View>
+  );
+}
+
+const VipAuctionCountdown = memo(function VipAuctionCountdown({
+  endsAt,
+}: {
+  endsAt: number;
+}) {
   const now = useScreenNow(1000);
   const remaining = Math.max(0, endsAt - now);
+  const urgent = remaining < 30_000;
   return (
-    <ValueSm size={13} ink={remaining < 30_000 ? 'bad' : 'primary'}>
-      {fmtTime(remaining)}
-    </ValueSm>
+    <Well radius={8} style={s.timerChip} contentStyle={s.timerChipInner}>
+      {/* The mark takes the same accent as the number, so urgency reads before
+          the digits are parsed. `INK_MATERIAL` is what keeps the two agreeing. */}
+      <Icon3D
+        name="clock"
+        size={12}
+        material={INK_MATERIAL[urgent ? "bad" : "primary"]}
+        flat
+      />
+      <ValueSm size={14} ink={urgent ? "bad" : "primary"}>
+        {fmtTime(remaining)}
+      </ValueSm>
+    </Well>
   );
 });
+
+// ─── Collectible card ─────────────────────────────────────────────────────────
 
 interface CollectibleCardProps {
   def: CollectibleDef;
@@ -64,99 +231,172 @@ const CollectibleCard = memo(function CollectibleCard({
 }: CollectibleCardProps) {
   const isOwned = !!ownedData;
   const brokeragePrice = Math.floor(def.baseCost * BROKERAGE_BUY_PREMIUM);
-  const liquidationPayout = ownedData ? Math.floor(ownedData.currentAppraisal * LIQUIDATION_DISCOUNT) : 0;
-  const gainLoss = ownedData ? ownedData.currentAppraisal - ownedData.purchasePrice : 0;
+  const liquidationPayout = ownedData
+    ? Math.floor(ownedData.currentAppraisal * LIQUIDATION_DISCOUNT)
+    : 0;
+  const gainLoss = ownedData
+    ? ownedData.currentAppraisal - ownedData.purchasePrice
+    : 0;
+  const appraisal = ownedData ? ownedData.currentAppraisal : def.baseCost;
+  const gainPct =
+    ownedData && ownedData.purchasePrice > 0
+      ? (gainLoss / ownedData.purchasePrice) * 100
+      : 0;
 
   return (
     <Panel padding={12} headerTone={def.material} elevation="md">
-      <View style={s.rowBetween}>
-        <View style={s.row}>
-          <Slot3D
-            size={48}
-            material={def.material}
-            icon={<Icon3D name={def.glyph} size={24} material={def.material} />}
-          />
-          <View style={s.shrink}>
-            <View style={s.row}>
-              <ValueSm size={14}>{def.name}</ValueSm>
-              <Chip
-                label={isOwned ? 'OWNED' : def.flagOrYear}
-                material={isOwned ? 'green' : def.material}
-              />
-            </View>
-            <Caption size={11}>{def.categoryLabel} · Provenance Certified</Caption>
+      {/*
+        ⚠️ THE NAME AND ITS CHIP SHARED A `row` WITH NO WRAP AND NO SHRINK.
+        At 360dp "Superyacht 'Apex Leviathan'" plus an OWNED chip overruns the
+        card, and `ValueSm` had no `numberOfLines` to fall back on. The title
+        row wraps now and the name owns the remaining width.
+      */}
+      <View style={s.row}>
+        <Slot3D
+          size={52}
+          material={def.material}
+          icon={
+            <Icon3D
+              name={def.glyph}
+              size={26}
+              material={glyphOn(def.material)}
+            />
+          }
+        />
+        <View style={s.shrink}>
+          <View style={s.titleRow}>
+            <Value size={15} numberOfLines={1} containerStyle={s.shrink}>
+              {def.name}
+            </Value>
+            {isOwned && <Chip label="OWNED" material="green" />}
+          </View>
+          <Caption size={11} numberOfLines={1}>
+            {def.categoryLabel}
+          </Caption>
+          <View style={s.pillsRowTight}>
+            <Chip label={def.flagOrYear} material={def.material} />
+            <Chip label="CERTIFIED" material="slate" />
           </View>
         </View>
       </View>
 
-      <Caption size={11} style={s.mt6} numberOfLines={2}>
+      <Caption size={11} style={s.mt8} numberOfLines={2}>
         {def.desc}
       </Caption>
 
-      {/* Provenance Banner */}
-      <Well style={s.mt8} contentStyle={s.provenanceWellContent}>
-        <View style={s.row}>
-          <Slot3D size={24} material="gold" icon={<Icon3D name="sparkle" size={12} material="gold" flat />} />
-          <Caption size={10} numberOfLines={2} containerStyle={s.shrink}>
-            {def.provenance}
-          </Caption>
-        </View>
+      {/* Provenance */}
+      <Well style={s.mt8} contentStyle={s.provenanceRow}>
+        <WellIcon name="sparkle" size={14} />
+        <Caption size={10} numberOfLines={2} containerStyle={s.shrink}>
+          {def.provenance}
+        </Caption>
       </Well>
 
-      {/* Financial KPIs */}
-      <View style={s.mt8}>
-        <View style={s.rowBetween}>
-          <Caption size={11}>Appraised Value:</Caption>
-          <ValueSm size={12} ink="good">
-            {fmt(isOwned ? ownedData.currentAppraisal : def.baseCost)}
-            {isOwned && gainLoss !== 0 && (
-              <Caption size={10} ink={gainLoss > 0 ? 'good' : 'bad'}>
-                {' '}({gainLoss > 0 ? '+' : ''}{fmt(gainLoss)})
-              </Caption>
-            )}
-          </ValueSm>
-        </View>
-        <View style={[s.rowBetween, s.mt2]}>
-          <Caption size={11}>Security & Vault Upkeep:</Caption>
-          <ValueSm size={12} ink="bad">-{fmt(def.hourlyUpkeep)}/hr</ValueSm>
-        </View>
-        <View style={[s.rowBetween, s.mt2]}>
-          <Caption size={11}>Prestige Clout Granted:</Caption>
-          <ValueSm size={12} ink="money">+{def.clout} Clout</ValueSm>
-        </View>
-      </View>
+      {/*
+        ⚠️ THREE `label:` / `value` CAPTION PAIRS WERE THREE COMPETING LINES.
+        Appraisal, upkeep and clout are the three numbers this whole card is
+        about, and they were drawn at caption weight in a stack that read as
+        prose. They are pods now — and the gain/loss no longer NESTS a `Caption`
+        inside a `ValueSm`, which mounted a stroked text ring inside another.
+      */}
+      <Well style={s.mt8} contentStyle={s.statsRow}>
+        <StatCell
+          label={isOwned ? "Appraised" : "Market Value"}
+          value={fmt(appraisal)}
+          ink="good"
+          sub={
+            isOwned && gainLoss !== 0
+              ? `${gainLoss > 0 ? "+" : ""}${fmt(gainLoss)} (${
+                  gainPct > 0 ? "+" : ""
+                }${gainPct.toFixed(1)}%)`
+              : undefined
+          }
+          subInk={gainLoss > 0 ? "good" : "bad"}
+        />
+        <StatDivider />
+        <StatCell
+          label="Vault Upkeep"
+          value={`-${fmt(def.hourlyUpkeep)}/hr`}
+          ink="bad"
+        />
+        <StatDivider />
+        <StatCell label="Clout" value={`+${def.clout}`} ink="money" />
+      </Well>
 
       {/* Actions */}
       <View style={s.mt10}>
         {isOwned ? (
+          /*
+            ⚠️ THE LIQUIDATE BUTTON WAS `slate`.
+            The action-button rule reserves `slate` for "you cannot press this",
+            so the one control on an owned card read as disabled. Selling is a
+            destructive action against a trophy you chose to buy — it wears the
+            destructive accent, and the haircut is printed on it rather than
+            discovered after the tap.
+          */
           <Btn3D
             label="Liquidate to Private Brokerage"
-            sublabel={`Payout: ${fmt(liquidationPayout)}`}
-            material="slate"
-            size="sm"
+            sublabel={`Payout ${fmt(liquidationPayout)} · ${Math.round(
+              (1 - LIQUIDATION_DISCOUNT) * 100
+            )}% broker cut`}
+            material="red"
+            size="md"
             fullWidth
             haptic="tap"
             onPress={() => onLiquidate(def.id)}
           />
         ) : isActiveAuctionLot ? (
-          <Btn3D
-            label="Active VIP Auction Lot"
-            sublabel="Compete with NPC Oligarchs"
-            material="gold"
-            size="md"
-            fullWidth
-            glow
-            haptic="success"
+          /*
+            ⚠️ THIS WAS A GLOWING GOLD BUTTON WIRED TO `() => {}`.
+            A full-width primary CTA that does nothing when pressed is worse
+            than no control at all — it teaches the player that buttons on this
+            screen are decorative. It is a notice now (still pressable, so the
+            handler stays wired for whenever the parent implements the jump),
+            and it points at the banner that actually takes bids.
+          */
+          <Pressable
             onPress={onJumpToAuction}
-          />
+            accessibilityRole="button"
+            accessibilityLabel="Currently at VIP auction"
+          >
+            <Surface3D
+              material="gold"
+              radius={12}
+              depth={3}
+              stroke={2}
+              contentStyle={s.auctionNoticeRow}
+            >
+              <Icon3D name="trophy" size={20} material={glyphOn("gold")} flat />
+              <View style={s.shrink}>
+                <T3D variant="value" size={13}>
+                  AT VIP AUCTION NOW
+                </T3D>
+                <Caption size={11} numberOfLines={2}>
+                  This lot is live — place your bid in the auction panel at the
+                  top of the screen.
+                </Caption>
+              </View>
+            </Surface3D>
+          </Pressable>
         ) : (
           <Btn3D
-            label="Acquire via Private Brokerage"
-            sublabel={canAffordBrokerage ? fmt(brokeragePrice) : `Need ${fmt(brokeragePrice)}`}
-            material={def.material}
+            label={
+              canAffordBrokerage
+                ? "Acquire via Private Brokerage"
+                : "Not enough capital"
+            }
+            sublabel={
+              canAffordBrokerage
+                ? `${fmt(brokeragePrice)} · includes ${Math.round(
+                    (BROKERAGE_BUY_PREMIUM - 1) * 100
+                  )}% broker premium`
+                : `Need ${fmt(brokeragePrice)}`
+            }
+            material={canAffordBrokerage ? def.material : "dim"}
             size="md"
             fullWidth
             muted={!canAffordBrokerage}
+            glow={canAffordBrokerage}
             disabled={!canAffordBrokerage}
             haptic="success"
             onPress={() => onBuyDirect(def.id)}
@@ -167,26 +407,36 @@ const CollectibleCard = memo(function CollectibleCard({
   );
 });
 
-export const CollectiblesContent = memo(function CollectiblesContent() {
-  const ownedCollectibles = useGameStore(s => s.ownedCollectibles || {});
-  const activeVipAuction = useGameStore(s => s.activeVipAuction);
-  const money = useGameStore(s => s.money);
-  const buyCollectibleDirect = useGameStore(s => s.buyCollectibleDirect);
-  const sellCollectible = useGameStore(s => s.sellCollectible);
-  const startVipAuction = useGameStore(s => s.startVipAuction);
-  const placeVipBid = useGameStore(s => s.placeVipBid);
-  const getCloutPerks = useGameStore(s => s.getCloutPerks);
+// ─── Screen ───────────────────────────────────────────────────────────────────
 
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+export const CollectiblesContent = memo(function CollectiblesContent() {
+  const ownedCollectibles = useGameStore((s) => s.ownedCollectibles || {});
+  const activeVipAuction = useGameStore((s) => s.activeVipAuction);
+  const money = useGameStore((s) => s.money);
+  const buyCollectibleDirect = useGameStore((s) => s.buyCollectibleDirect);
+  const sellCollectible = useGameStore((s) => s.sellCollectible);
+  const startVipAuction = useGameStore((s) => s.startVipAuction);
+  const placeVipBid = useGameStore((s) => s.placeVipBid);
+  const getCloutPerks = useGameStore((s) => s.getCloutPerks);
+
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const toast = useToast();
 
   const cloutInfo = useMemo(() => {
-    return getCloutPerks ? getCloutPerks() : {
-      totalClout: 0,
-      tier: { minClout: 0, label: 'High Net Worth', pacDonationDiscountPct: 0, takeoverDiscountPct: 0, badgeMaterial: 'slate' as MaterialName },
-      pacDonationDiscountPct: 0,
-      takeoverDiscountPct: 0,
-    };
+    return getCloutPerks
+      ? getCloutPerks()
+      : {
+          totalClout: 0,
+          tier: {
+            minClout: 0,
+            label: "High Net Worth",
+            pacDonationDiscountPct: 0,
+            takeoverDiscountPct: 0,
+            badgeMaterial: "slate" as MaterialName,
+          },
+          pacDonationDiscountPct: 0,
+          takeoverDiscountPct: 0,
+        };
   }, [getCloutPerks, ownedCollectibles]);
 
   // Aggregate stats
@@ -212,203 +462,312 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
   }, [ownedCollectibles]);
 
   // Handle direct buy
-  const handleBuyDirect = useCallback((id: string) => {
-    const res = buyCollectibleDirect(id);
-    if (res.success) {
-      toast.show({
-        variant: 'success',
-        title: 'Trophy Acquired',
-        subtitle: `${COLLECTIBLES_CATALOG[id]?.name} added to your private vault.`,
-      });
-    } else {
-      toast.show({
-        variant: 'error',
-        title: 'Acquisition Failed',
-        subtitle: res.reason,
-      });
-    }
-  }, [buyCollectibleDirect, toast]);
+  const handleBuyDirect = useCallback(
+    (id: string) => {
+      const res = buyCollectibleDirect(id);
+      if (res.success) {
+        toast.show({
+          variant: "success",
+          title: "Trophy Acquired",
+          subtitle: `${COLLECTIBLES_CATALOG[id]?.name} added to your private vault.`,
+        });
+      } else {
+        toast.show({
+          variant: "error",
+          title: "Acquisition Failed",
+          subtitle: res.reason,
+        });
+      }
+    },
+    [buyCollectibleDirect, toast]
+  );
 
   // Handle liquidation
-  const handleLiquidate = useCallback((id: string) => {
-    const res = sellCollectible(id);
-    if (res.success) {
-      toast.show({
-        variant: 'info',
-        title: 'Asset Liquidated',
-        subtitle: `Received ${fmt(res.payout)} in proceeds.`,
-      });
-    } else {
-      toast.show({
-        variant: 'error',
-        title: 'Liquidation Failed',
-        subtitle: res.reason,
-      });
-    }
-  }, [sellCollectible, toast]);
+  const handleLiquidate = useCallback(
+    (id: string) => {
+      const res = sellCollectible(id);
+      if (res.success) {
+        toast.show({
+          variant: "info",
+          title: "Asset Liquidated",
+          subtitle: `Received ${fmt(res.payout)} in proceeds.`,
+        });
+      } else {
+        toast.show({
+          variant: "error",
+          title: "Liquidation Failed",
+          subtitle: res.reason,
+        });
+      }
+    },
+    [sellCollectible, toast]
+  );
 
   // Handle VIP bidding
-  const handleBid = useCallback((multiplier: number) => {
-    if (!activeVipAuction) return;
-    const bidAmt = Math.floor(activeVipAuction.currentBid * multiplier);
-    const res = placeVipBid(bidAmt);
-    if (res.success) {
-      toast.show({
-        variant: 'success',
-        title: 'VIP Bid Placed',
-        subtitle: `Offered ${fmt(bidAmt)} · You are currently the lead bidder!`,
-      });
-    } else {
-      toast.show({
-        variant: 'error',
-        title: 'Bid Rejected',
-        subtitle: res.reason,
-      });
-    }
-  }, [activeVipAuction, placeVipBid, toast]);
+  const handleBid = useCallback(
+    (multiplier: number) => {
+      if (!activeVipAuction) return;
+      const bidAmt = Math.floor(activeVipAuction.currentBid * multiplier);
+      const res = placeVipBid(bidAmt);
+      if (res.success) {
+        toast.show({
+          variant: "success",
+          title: "VIP Bid Placed",
+          subtitle: `Offered ${fmt(
+            bidAmt
+          )} · You are currently the lead bidder!`,
+        });
+      } else {
+        toast.show({
+          variant: "error",
+          title: "Bid Rejected",
+          subtitle: res.reason,
+        });
+      }
+    },
+    [activeVipAuction, placeVipBid, toast]
+  );
 
   // Filtered items
   const filteredList = useMemo(() => {
-    if (categoryFilter === 'all') return COLLECTIBLES_LIST;
-    return COLLECTIBLES_LIST.filter(c => c.category === categoryFilter);
+    if (categoryFilter === "all") return COLLECTIBLES_LIST;
+    return COLLECTIBLES_LIST.filter((c) => c.category === categoryFilter);
   }, [categoryFilter]);
 
-  const activeAuctionDef = activeVipAuction ? COLLECTIBLES_CATALOG[activeVipAuction.collectibleId] : null;
+  const activeAuctionDef = activeVipAuction
+    ? COLLECTIBLES_CATALOG[activeVipAuction.collectibleId]
+    : null;
+  const ownedInView = filteredList.filter(
+    (d) => !!ownedCollectibles[d.id]
+  ).length;
+  const isLeading = activeVipAuction?.bidLeader === "player";
 
   return (
-    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      contentContainerStyle={s.content}
+      showsVerticalScrollIndicator={false}
+    >
       {/* ── Trophy Room Hero Overview ── */}
       <Panel padding={14} elevation="lg" headerTone="purple">
         <View style={s.rowBetween}>
           <View style={s.row}>
-            <Slot3D size={42} material="purple" icon={<Icon3D name="trophy" size={22} material="purple" />} />
+            <Slot3D
+              size={44}
+              material="purple"
+              icon={
+                <Icon3D name="trophy" size={22} material={glyphOn("purple")} />
+              }
+            />
             <View style={s.shrink}>
-              <T3D variant="heading" size={15}>Alternative Asset Vaults</T3D>
-              <Caption size={11}>Trophy collectibles & sovereign prestige reserves</Caption>
+              <T3D variant="heading" size={15} numberOfLines={1}>
+                Alternative Asset Vaults
+              </T3D>
+              <Caption size={11} numberOfLines={1}>
+                Trophy collectibles & sovereign prestige reserves
+              </Caption>
             </View>
           </View>
-          <Chip label={cloutInfo.tier.label} material={cloutInfo.tier.badgeMaterial} />
+          <Chip
+            label={cloutInfo.tier.label}
+            material={cloutInfo.tier.badgeMaterial}
+          />
         </View>
 
-        {/* Financial KPI Tiles */}
+        {/* ⚠️ `ownedCount` WAS COMPUTED AND NEVER RENDERED — the one number
+             telling the player how far through the collection they are. */}
         <View style={s.tileRow}>
           <Well style={s.flex1} contentStyle={s.cell}>
-            <Value size={15} ink="good" numberOfLines={1} adjustsFontSizeToFit>{fmt(totalAppraisal)}</Value>
-            <Label size={9} align="center">Appraised Vault</Label>
+            <Value size={15} ink="good" numberOfLines={1} adjustsFontSizeToFit>
+              {fmt(totalAppraisal)}
+            </Value>
+            <Label size={9} ink="primary" align="center" numberOfLines={1}>
+              Appraised Vault
+            </Label>
           </Well>
           <Well style={s.flex1} contentStyle={s.cell}>
-            <Value size={15} ink="bad" numberOfLines={1} adjustsFontSizeToFit>-{fmt(totalUpkeep)}/hr</Value>
-            <Label size={9} align="center">Hourly Upkeep</Label>
+            <Value size={15} ink="bad" numberOfLines={1} adjustsFontSizeToFit>
+              -{fmt(totalUpkeep)}/hr
+            </Value>
+            <Label size={9} ink="primary" align="center" numberOfLines={1}>
+              Hourly Upkeep
+            </Label>
           </Well>
           <Well style={s.flex1} contentStyle={s.cell}>
-            <Value size={15} ink="money" numberOfLines={1} adjustsFontSizeToFit>{cloutInfo.totalClout}</Value>
-            <Label size={9} align="center">Prestige Clout</Label>
+            <Value size={15} ink="money" numberOfLines={1} adjustsFontSizeToFit>
+              {cloutInfo.totalClout}
+            </Value>
+            <Label size={9} ink="primary" align="center" numberOfLines={1}>
+              Prestige Clout
+            </Label>
+          </Well>
+          <Well style={s.flex1} contentStyle={s.cell}>
+            <Value size={15} numberOfLines={1} adjustsFontSizeToFit>
+              {ownedCount}/{COLLECTIBLES_LIST.length}
+            </Value>
+            <Label size={9} ink="primary" align="center" numberOfLines={1}>
+              Collected
+            </Label>
           </Well>
         </View>
 
-        {/* Clout Operational Perks Well */}
-        <Well style={s.mt10} contentStyle={s.cloutWellContent}>
-          <View style={s.rowBetween}>
-            <View style={s.row}>
-              <Slot3D size={28} material="gold" icon={<Icon3D name="crown" size={16} material="gold" flat />} />
-              <View style={s.shrink}>
-                <ValueSm size={12}>Clout Perks ({cloutInfo.tier.label})</ValueSm>
-                <Caption size={10}>
-                  {cloutInfo.pacDonationDiscountPct > 0
-                    ? `-${(cloutInfo.pacDonationDiscountPct * 100).toFixed(0)}% PAC campaign donations · -${(cloutInfo.takeoverDiscountPct * 100).toFixed(0)}% Boardroom takeover float`
-                    : 'Acquire trophies to unlock discounts on PAC donations and board takeovers.'}
-                </Caption>
+        <Bar3D
+          value={ownedCount / Math.max(1, COLLECTIBLES_LIST.length)}
+          material={ownedCount >= COLLECTIBLES_LIST.length ? "gold" : "purple"}
+          height={12}
+          style={s.mt10}
+        />
+
+        {/* Clout Operational Perks */}
+        <Well style={s.mt10} contentStyle={s.cloutRow}>
+          <Slot3D
+            size={32}
+            material="gold"
+            icon={
+              <Icon3D name="crown" size={16} material={glyphOn("gold")} flat />
+            }
+          />
+          <View style={s.shrink}>
+            <Label size={10} ink="primary">
+              CLOUT PERKS · {cloutInfo.tier.label.toUpperCase()}
+            </Label>
+            {cloutInfo.pacDonationDiscountPct > 0 ? (
+              <View style={s.pillsRowTight}>
+                <Chip
+                  label={`-${(cloutInfo.pacDonationDiscountPct * 100).toFixed(
+                    0
+                  )}% PAC donations`}
+                  material="green"
+                />
+                <Chip
+                  label={`-${(cloutInfo.takeoverDiscountPct * 100).toFixed(
+                    0
+                  )}% takeover float`}
+                  material="green"
+                />
               </View>
-            </View>
+            ) : (
+              <Caption size={11} numberOfLines={2}>
+                Acquire trophies to unlock discounts on PAC donations and board
+                takeovers.
+              </Caption>
+            )}
           </View>
         </Well>
       </Panel>
 
       {/* ── Active VIP Private Auction Banner ── */}
       {activeVipAuction && activeAuctionDef && (
-        <Panel padding={14} elevation="lg" headerTone="gold">
+        <Panel
+          padding={14}
+          elevation="lg"
+          headerTone={isLeading ? "green" : "gold"}
+        >
           <View style={s.rowBetween}>
             <View style={s.row}>
-              <Slot3D size={40} material="gold" icon={<Icon3D name="trophy" size={20} material="gold" />} />
+              <Slot3D
+                size={44}
+                material="gold"
+                icon={
+                  <Icon3D name="trophy" size={22} material={glyphOn("gold")} />
+                }
+              />
               <View style={s.shrink}>
-                <View style={s.row}>
-                  <T3D variant="heading" size={14}>VIP Private Auction Live</T3D>
+                <View style={s.titleRow}>
+                  <T3D
+                    variant="heading"
+                    size={14}
+                    numberOfLines={1}
+                    containerStyle={s.shrink}
+                  >
+                    VIP Auction Live
+                  </T3D>
                   <Chip label="HIGH STAKES" material="red" />
                 </View>
-                <Caption size={11}>{activeAuctionDef.name}</Caption>
+                <Caption size={11} numberOfLines={1}>
+                  {activeAuctionDef.name}
+                </Caption>
               </View>
             </View>
             <View style={s.alignEnd}>
               <VipAuctionCountdown endsAt={activeVipAuction.endsAt} />
-              <Label size={8}>AUCTION CLOCK</Label>
+              {/* ⚠️ An 8px label on `soft` ink is the lowest-contrast pairing
+                   this kit can produce. 9px on `primary` measures 5.86:1. */}
+              <Label size={9} ink="primary">
+                AUCTION CLOCK
+              </Label>
             </View>
           </View>
 
           {/* Current Leading Bid */}
-          <Well style={s.mt8} contentStyle={s.leaderWellContent}>
+          <Well style={s.mt10} contentStyle={s.leaderWell}>
             <View style={s.rowBetween}>
               <View style={s.shrink}>
-                <Label size={9}>CURRENT HIGH BID</Label>
-                <Value size={18} ink={activeVipAuction.bidLeader === 'player' ? 'good' : 'money'}>
+                <Label size={10} ink="primary">
+                  CURRENT HIGH BID
+                </Label>
+                <T3D
+                  variant="hero"
+                  size={24}
+                  ink={isLeading ? "good" : "money"}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
                   {fmt(activeVipAuction.currentBid)}
-                </Value>
+                </T3D>
+                <Caption size={10} numberOfLines={1}>
+                  Leader: {activeVipAuction.leadBidderName}
+                </Caption>
               </View>
-              <View style={s.alignEnd}>
-                <Chip
-                  label={activeVipAuction.bidLeader === 'player' ? 'YOU ARE LEADING' : 'OUTBID'}
-                  material={activeVipAuction.bidLeader === 'player' ? 'green' : 'red'}
-                />
-                <Caption size={10} style={s.mt2}>Leader: {activeVipAuction.leadBidderName}</Caption>
-              </View>
+              <Chip
+                label={isLeading ? "YOU ARE LEADING" : "OUTBID"}
+                material={isLeading ? "green" : "red"}
+              />
             </View>
           </Well>
 
-          {/* Quick Bid Actions */}
+          <Label size={10} ink="primary" style={s.mt10}>
+            QUICK BID
+          </Label>
           <View style={s.bidRow}>
-            <Btn3D
-              label="+5%"
-              sublabel={fmt(Math.floor(activeVipAuction.currentBid * 1.05))}
-              material="gold"
-              size="sm"
-              style={s.flex1}
-              haptic="tap"
-              disabled={money.lt(activeVipAuction.currentBid * 1.05)}
-              onPress={() => handleBid(1.05)}
-            />
-            <Btn3D
-              label="+10%"
-              sublabel={fmt(Math.floor(activeVipAuction.currentBid * 1.10))}
-              material="gold"
-              size="sm"
-              style={s.flex1}
-              haptic="tap"
-              disabled={money.lt(activeVipAuction.currentBid * 1.10)}
-              onPress={() => handleBid(1.10)}
-            />
-            <Btn3D
-              label="+25%"
-              sublabel={fmt(Math.floor(activeVipAuction.currentBid * 1.25))}
-              material="gold"
-              size="sm"
-              style={s.flex1}
-              haptic="heavy"
-              disabled={money.lt(activeVipAuction.currentBid * 1.25)}
-              onPress={() => handleBid(1.25)}
-            />
+            {([1.05, 1.1, 1.25] as const).map((mult, i) => {
+              const amt = Math.floor(activeVipAuction.currentBid * mult);
+              const short = money.lt(activeVipAuction.currentBid * mult);
+              return (
+                <Btn3D
+                  key={mult}
+                  label={`+${Math.round((mult - 1) * 100)}%`}
+                  sublabel={short ? `Need ${fmt(amt)}` : fmt(amt)}
+                  material={short ? "dim" : "gold"}
+                  size="sm"
+                  style={s.flex1}
+                  muted={short}
+                  haptic={i === 2 ? "heavy" : "tap"}
+                  disabled={money.lt(activeVipAuction.currentBid * mult)}
+                  onPress={() => handleBid(mult)}
+                />
+              );
+            })}
           </View>
         </Panel>
       )}
 
-      {/* ── Category Filters ── */}
+      {/*
+        ── Category Filters ──
+        ⚠️ NO GLYPH PER SEGMENT. `Tabs3D`'s own rule: a filter bar is one set
+        being narrowed, every label here is already a single word, and a mark
+        per segment buys an `<Svg>` each to repeat what the word said. It also
+        removes five glyph names that had to exist in `GLYPHS` or fall back
+        silently. Idle/active colour carries the selection, as everywhere else.
+      */}
       <View style={s.tabsWrap}>
         <Tabs3D
           tabs={[
-            { key: 'all', label: 'All', glyph: 'trophy' as const },
-            { key: 'superyacht', label: 'Yachts', glyph: 'ship' as const },
-            { key: 'classic_car', label: 'Cars', glyph: 'car' as const },
-            { key: 'fine_art', label: 'Art', glyph: 'sparkle' as const },
-            { key: 'estate', label: 'Estates', glyph: 'property' as const },
-            { key: 'island', label: 'Islands', glyph: 'globe' as const },
+            { key: "all", label: "All" },
+            { key: "superyacht", label: "Yachts" },
+            { key: "classic_car", label: "Cars" },
+            { key: "fine_art", label: "Art" },
+            { key: "estate", label: "Estates" },
+            { key: "island", label: "Islands" },
           ]}
           active={categoryFilter}
           onChange={setCategoryFilter}
@@ -418,42 +777,80 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
       </View>
 
       {/* ── Collectibles Roster ── */}
-      <View style={s.sectionHeader}>
-        <T3D variant="heading" size={14}>
-          {categoryFilter === 'all' ? 'All Legendary Collectibles' : `Luxury ${categoryFilter.toUpperCase()}`} ({filteredList.length})
-        </T3D>
-        <Caption size={11}>
-          Acquire rare assets via private brokerages or VIP auctions to anchor ultra-wealth
-        </Caption>
-      </View>
+      <SectionHead
+        title={
+          categoryFilter === "all"
+            ? "All Legendary Collectibles"
+            : "Filtered Collection"
+        }
+        glyph="trophy"
+        meta={`${ownedInView}/${filteredList.length} owned`}
+      />
+      <Caption size={11} style={s.sectionCaption}>
+        Acquire rare assets via private brokerages or VIP auctions to anchor
+        ultra-wealth.
+      </Caption>
 
-      {filteredList.map(def => {
-        const owned = ownedCollectibles[def.id];
-        const canAfford = money.gte(Math.floor(def.baseCost * BROKERAGE_BUY_PREMIUM));
-        const isAuctionLot = activeVipAuction?.collectibleId === def.id;
+      {filteredList.length === 0 ? (
+        <Panel padding={22}>
+          <View style={s.emptyBox}>
+            {/* `slate`, never `dim` — an empty filter is an absence, not a
+                disabled control. Same rule the avatar picker follows. */}
+            <Slot3D
+              size={60}
+              material="slate"
+              icon={
+                <Icon3D
+                  name="trophy"
+                  size={28}
+                  material={glyphOn("slate")}
+                  flat
+                />
+              }
+            />
+            <T3D variant="title" size={17} align="center">
+              Nothing in this category
+            </T3D>
+            <Caption size={12} align="center">
+              Switch the filter above to see the rest of the vault catalogue.
+            </Caption>
+          </View>
+        </Panel>
+      ) : (
+        filteredList.map((def) => {
+          const owned = ownedCollectibles[def.id];
+          const canAfford = money.gte(
+            Math.floor(def.baseCost * BROKERAGE_BUY_PREMIUM)
+          );
+          const isAuctionLot = activeVipAuction?.collectibleId === def.id;
 
-        return (
-          <CollectibleCard
-            key={def.id}
-            def={def}
-            ownedData={owned}
-            isActiveAuctionLot={isAuctionLot}
-            canAffordBrokerage={canAfford}
-            onBuyDirect={handleBuyDirect}
-            onLiquidate={handleLiquidate}
-            onJumpToAuction={() => {}}
-          />
-        );
-      })}
+          return (
+            <CollectibleCard
+              key={def.id}
+              def={def}
+              ownedData={owned}
+              isActiveAuctionLot={isAuctionLot}
+              canAffordBrokerage={canAfford}
+              onBuyDirect={handleBuyDirect}
+              onLiquidate={handleLiquidate}
+              onJumpToAuction={() => {}}
+            />
+          );
+        })
+      )}
 
       <View style={s.bottomPad} />
     </ScrollView>
   );
 });
 
-export const CollectiblesScreen = memo(function CollectiblesScreen({ onBack }: { onBack?: () => void }) {
+export const CollectiblesScreen = memo(function CollectiblesScreen({
+  onBack,
+}: {
+  onBack?: () => void;
+}) {
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView style={s.safe} edges={["top"]}>
       <Header3D title="Trophy Room" onBack={onBack} />
       <CollectiblesContent />
     </SafeAreaView>
@@ -465,22 +862,99 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
   flex1: { flex: 1 },
   shrink: { flex: 1, minWidth: 0 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  alignEnd: { alignItems: 'flex-end', gap: 1 },
-  chip: { paddingHorizontal: 7, paddingVertical: 2 },
+
+  row: { flexDirection: "row", alignItems: "center", gap: 11 },
+  rowBetween: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexWrap: "wrap",
+  },
+  pillsRowTight: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 5,
+    marginTop: 5,
+  },
+  alignEnd: { alignItems: "flex-end", gap: 3 },
+
+  chip: { paddingHorizontal: 8, paddingVertical: 3 },
+
   mt2: { marginTop: 2 },
   mt4: { marginTop: 4 },
   mt6: { marginTop: 6 },
   mt8: { marginTop: 8 },
   mt10: { marginTop: 10 },
-  tileRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  cell: { alignItems: 'center', paddingVertical: 8, paddingHorizontal: 4, gap: 2 },
-  provenanceWellContent: { padding: 8, gap: 6 },
-  cloutWellContent: { padding: 8 },
-  leaderWellContent: { padding: 10 },
-  bidRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+
+  tileRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  cell: {
+    alignItems: "center",
+    paddingVertical: 9,
+    paddingHorizontal: 4,
+    gap: 3,
+  },
+
+  statsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+  },
+  statCol: { flex: 1, alignItems: "center", gap: 3, minWidth: 0 },
+  statDivider: { width: 1.5, height: 34, borderRadius: 1 },
+
+  provenanceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    paddingVertical: 9,
+    paddingHorizontal: 11,
+  },
+  cloutRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    paddingVertical: 10,
+    paddingHorizontal: 11,
+  },
+  leaderWell: { paddingVertical: 12, paddingHorizontal: 12 },
+  auctionNoticeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+  },
+
+  timerChip: { alignSelf: "flex-end" },
+  timerChipInner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+
+  bidRow: { flexDirection: "row", gap: 8, marginTop: 8 },
   tabsWrap: { marginTop: 4 },
-  sectionHeader: { marginTop: 6, marginLeft: 4, gap: 2 },
+
+  sectionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    marginTop: 6,
+    marginBottom: 2,
+    paddingHorizontal: 2,
+  },
+  sectionCaption: { marginLeft: 4, marginBottom: 2 },
+
+  emptyBox: { alignItems: "center", gap: 11, paddingVertical: 8 },
+
   bottomPad: { height: 28 },
 });

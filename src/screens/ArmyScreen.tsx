@@ -2189,10 +2189,10 @@ function AttackPlanner({
   onLaunch: (army: ArmyComposition) => void;
 }) {
   const [force, setForce] = useState<ArmyComposition>(emptyComposition());
-    const armyPresets = useGameStore(st => (st as any).armyPresets) || {};
-    const saveArmyPreset = useGameStore(st => (st as any).saveArmyPreset);
-    const deleteArmyPreset = useGameStore(st => (st as any).deleteArmyPreset);
-    const toast = useToast();
+  const armyPresets = useGameStore(st => st.armyPresets) ?? {};
+  const saveArmyPreset = useGameStore(st => st.saveArmyPreset);
+  const deleteArmyPreset = useGameStore(st => st.deleteArmyPreset);
+  const toast = useToast();
 
   const total = compositionTotal(force);
   const supplyCost = marchSupplyCost(force);
@@ -2304,9 +2304,9 @@ function AttackPlanner({
       </Well>
 
       <SectionTitle title="Choose your force" action={`${total.toLocaleString()} marching`} />
-        {Object.keys(armyPresets).length > 0 && (
+        {Object.keys(armyPresets ?? {}).length > 0 && (
            <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8}}>
-             {Object.keys(armyPresets).map(presetName => (
+             {Object.keys(armyPresets ?? {}).map(presetName => (
                <Btn3D key={presetName} label={presetName} material="gold" size="sm" onPress={() => setForce(armyPresets[presetName])} onLongPress={() => {
                  deleteArmyPreset(presetName);
                  toast.show({ variant: 'info', title: 'Preset deleted' });
@@ -2338,7 +2338,7 @@ function AttackPlanner({
             onPress={() => {
                // A hacky prompt workaround since react-native doesn't have a prompt.
                // We will just save it as "Preset {n}"
-               const num = Object.keys(armyPresets).length + 1;
+               const num = Object.keys(armyPresets ?? {}).length + 1;
                saveArmyPreset(`Preset ${num}`, force);
                toast.show({ variant: 'success', title: 'Preset saved', subtitle: 'Long press preset to delete' });
             }}
@@ -3676,10 +3676,10 @@ function HeroRosterTab() {
   // Who is producing the bonus, who should be on the field, and which bays are
   // sitting empty — all three from `data/heroRoster.ts`, which is pure and
   // tested. See rosterContributions() for why the shares are scaled.
-  const contributions = rosterContributions(activeHeroIds, ownedHeroes);
+  const contributions = rosterContributions(activeHeroIds ?? [], ownedHeroes ?? {});
   const contribById = new Map(contributions.map(c => [c.id, c]));
-  const bays = activeBays(activeHeroIds, MAX_ACTIVE_HEROES);
-  const swap = suggestSwap(activeHeroIds, ownedHeroes, MAX_ACTIVE_HEROES);
+  const bays = activeBays(activeHeroIds ?? [], MAX_ACTIVE_HEROES);
+  const swap = suggestSwap(activeHeroIds ?? [], ownedHeroes ?? {}, MAX_ACTIVE_HEROES);
   const swapIn = swap ? HERO_BY_ID[swap.inId] : null;
   const swapOut = swap?.outId ? HERO_BY_ID[swap.outId] : null;
   const capped = Math.max(heroAttackBonus(), heroDefenseBonus(), heroHealthBonus()) >= HERO_BONUS_CAP - 1e-9;

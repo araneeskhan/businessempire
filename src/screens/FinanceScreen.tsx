@@ -9,7 +9,7 @@ import {
   DEAL_RARITY_LABEL, getPlayerLevel,
   PREMIUM_MEGA_TIERS, PREMIUM_HIGH_TIERS,
 } from '../store/gameStore';
-import { type StockDef, type StockShortPosition, type StockWhisper } from '../data/stocks';
+import { type StockDef, type StockShortPosition, type StockWhisper, type StockTradeWindow } from '../data/stocks';
 // The three level gates live in one table with the LEVEL_UNLOCKS list the
 // level-up celebration reads, so a retune moves the gate and the promise the
 // modal made about it together, and cannot move only one.
@@ -213,9 +213,16 @@ interface StockCardProps {
   qtySel: string;
   buyQty: number;
   buyCost: number;
+  sellQty: number;
+  sellProceeds: number;
+  remainingBuy: number;
+  remainingSell: number;
+  maxPerMin: number;
+  buySecLeft: number;
+  sellSecLeft: number;
   onSelectQty: (stockId: string, qtyKey: string) => void;
-  onBuy: (stockId: string, qty: number, cost: number, ticker: string) => void;
-  onSell: (stockId: string, qty: number, price: number, avgCost: number, ticker: string) => void;
+  onBuy: (stockId: string, qty: number, cost: number, ticker: string, remainingBuy: number, buySecLeft: number) => void;
+  onSell: (stockId: string, qty: number, price: number, avgCost: number, ticker: string, remainingSell: number, sellSecLeft: number) => void;
   onShort: (stockId: string, qty: number, ticker: string) => void;
   onCover: (stockId: string) => void;
   onOpenBoardroom?: (stockId: string) => void;
@@ -223,7 +230,8 @@ interface StockCardProps {
 
 const StockCard = React.memo(function StockCard({
   stock, sp, held, avgCost, changePct, unrealized, holdVal, shortPos, whisper,
-  qtySel, buyQty, buyCost,
+  qtySel, buyQty, buyCost, sellQty, sellProceeds, remainingBuy, remainingSell,
+  maxPerMin, buySecLeft, sellSecLeft,
   onSelectQty, onBuy, onSell, onShort, onCover, onOpenBoardroom,
 }: StockCardProps) {
   const canBuy = useGameStore(s => {
@@ -362,34 +370,75 @@ const StockCard = React.memo(function StockCard({
         style={s.mt10}
       />
 
+      {/* Trading Quota & 1-Minute Cooldown Bar */}
+      <View style={[s.rowBetween, { marginTop: 6, backgroundColor: '#131B2E', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: '#1F2C47' }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <Icon3D name="property" size={11} material={remainingBuy > 0 ? 'green' : 'dim'} flat />
+          <Caption size={10} ink={buySecLeft > 0 && remainingBuy === 0 ? 'bad' : remainingBuy > 0 ? 'primary' : 'muted'}>
+            Buy: {remainingBuy.toLocaleString()}/{maxPerMin.toLocaleString()}
+          </Caption>
+          {buySecLeft > 0 && (
+            <Chip
+              label={`${buySecLeft}s`}
+              material={remainingBuy === 0 ? 'red' : 'green'}
+              icon="legal"
+            />
+          )}
+        </View>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <Icon3D name="money" size={11} material={remainingSell > 0 ? 'red' : 'dim'} flat />
+          <Caption size={10} ink={sellSecLeft > 0 && remainingSell === 0 ? 'bad' : remainingSell > 0 ? 'primary' : 'muted'}>
+            Sell: {remainingSell.toLocaleString()}/{maxPerMin.toLocaleString()}
+          </Caption>
+          {sellSecLeft > 0 && (
+            <Chip
+              label={`${sellSecLeft}s`}
+              material={remainingSell === 0 ? 'red' : 'orange'}
+              icon="legal"
+            />
+          )}
+        </View>
+      </View>
+
       {/* Action Buttons */}
-      <View style={[s.actionRow, { gap: 6 }]}>
+      <View style={[s.actionRow, s.mt8, { gap: 6 }]}>
         <Btn3D
-          label={buyQty > 0 ? (canBuy ? `Buy ×${buyQty}` : 'Need Cash') : 'Limit Reached'}
-          sublabel={fmt(buyCost)}
+          label={
+            buySecLeft > 0 && remainingBuy === 0
+              ? `Buy Limit (${buySecLeft}s)`
+              : buyQty > 0
+                ? (canBuy ? `Buy ×${buyQty.toLocaleString()}` : 'Need Cash')
+                : (buySecLeft > 0 ? `Limit (${buySecLeft}s)` : 'Limit Reached')
+          }
+          sublabel={buyQty > 0 && canBuy ? fmt(buyCost) : undefined}
           material={buyQty > 0 && canBuy ? 'green' : 'dim'}
           size="sm"
           style={s.flex1}
           muted={buyQty === 0 || !canBuy}
           haptic="success"
-          onPress={() => onBuy(stock.id, buyQty, buyCost, stock.ticker)}
+          onPress={() => onBuy(stock.id, buyQty, buyCost, stock.ticker, remainingBuy, buySecLeft)}
         />
-        {held > 0 && (() => {
-          const rawReq = qtySel === 'max' ? held : (parseInt(qtySel.replace('x', ''), 10) || 1);
-          const sellQty = Math.min(rawReq, held);
-          return (
-            <Btn3D
-              label={`Sell ×${sellQty}`}
-              material="red"
-              size="sm"
-              style={s.flex1}
-              haptic="success"
-              onPress={() => onSell(stock.id, sellQty, sp.price, avgCost, stock.ticker)}
-            />
-          );
-        })()}
+        {held > 0 && (
+          <Btn3D
+            label={
+              sellSecLeft > 0 && remainingSell === 0
+                ? `Sell Limit (${sellSecLeft}s)`
+                : sellQty > 0
+                  ? `Sell ×${sellQty.toLocaleString()}`
+                  : (sellSecLeft > 0 ? `Limit (${sellSecLeft}s)` : 'Limit Reached')
+            }
+            sublabel={sellQty > 0 ? `+${fmt(sellProceeds)}` : undefined}
+            material={sellQty > 0 ? 'red' : 'dim'}
+            size="sm"
+            style={s.flex1}
+            muted={sellQty === 0}
+            haptic="success"
+            onPress={() => onSell(stock.id, sellQty, sp.price, avgCost, stock.ticker, remainingSell, sellSecLeft)}
+          />
+        )}
         <Btn3D
-          label={buyQty > 0 ? `Short ×${buyQty}` : 'Limit Reached'}
+          label={buyQty > 0 ? `Short ×${buyQty.toLocaleString()}` : 'Limit Reached'}
           sublabel={buyQty > 0 ? `${fmt(shortCollateral)} margin` : ''}
           material={buyQty > 0 && canShort ? 'orange' : 'dim'}
           size="sm"
@@ -399,6 +448,7 @@ const StockCard = React.memo(function StockCard({
           onPress={() => onShort(stock.id, buyQty, stock.ticker)}
         />
       </View>
+
 
       {/* Explain row */}
       <Caption size={9} ink="muted" style={s.mt4}>
@@ -456,6 +506,7 @@ const DividendClaimButton = memo(function DividendClaimButton({
 });
 
 const StocksTab = memo(function StocksTab() {
+  const now              = useScreenNow();
   const stockPrices      = useGameStore(s => s.stockPrices);
   const stockHoldings    = useGameStore(s => s.stockHoldings);
   const stockAvgCost     = useGameStore(s => s.stockAvgCost);
@@ -470,6 +521,12 @@ const StocksTab = memo(function StocksTab() {
   const coverShort       = useGameStore(s => s.coverShort);
   const claimDividends   = useGameStore(s => s.claimDividends);
   const lastDividendTick = useGameStore(s => s.lastDividendTick);
+  const stockTradeWindows = useGameStore(s => s.stockTradeWindows ?? {});
+  const xp               = useGameStore(s => s.xp);
+  const money            = useGameStore(s => s.money);
+  const level            = getPlayerLevel(xp);
+  const maxPerMin        = Math.max(50, level * 50);
+
   const [qtySel, setQtySel] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<StockFilter | 'shorts'>('all');
   const [confirmSellAll, setConfirmSellAll] = useState(false);
@@ -505,48 +562,92 @@ const StocksTab = memo(function StocksTab() {
     r.changePct < 0
   );
 
-  function qtyFor(stockId: string, price: number, held: number): number {
-    const state = useGameStore.getState();
-    const maxShares = getPlayerLevel(state.xp) * 50;
-    const remainingCap = Math.max(0, maxShares - held);
+  function getBuyQty(stockId: string, price: number, remainingBuy: number): number {
+    if (remainingBuy <= 0) return 0;
     const sel = qtySel[stockId] ?? 'x1';
-    let requested = 1;
-    
     if (sel === 'max') {
-      const curMoney = state.money.toNumber();
-      requested = Math.max(1, Math.floor(curMoney / (price * 1.02)));
-    } else {
-      requested = parseInt(sel.replace('x', ''), 10) || 1;
+      const curMoney = typeof money === 'number' ? money : (money as any).toNumber?.() ?? 0;
+      const affordable = Math.floor(curMoney / (price * 1.02));
+      return Math.max(0, Math.min(affordable, remainingBuy));
     }
-    return Math.min(requested, remainingCap);
+    const requested = parseInt(sel.replace('x', ''), 10) || 1;
+    return Math.min(requested, remainingBuy);
+  }
+
+  function getSellQty(stockId: string, held: number, remainingSell: number): number {
+    if (held <= 0 || remainingSell <= 0) return 0;
+    const sel = qtySel[stockId] ?? 'x1';
+    if (sel === 'max') {
+      return Math.min(held, remainingSell);
+    }
+    const requested = parseInt(sel.replace('x', ''), 10) || 1;
+    return Math.min(requested, held, remainingSell);
   }
 
   const handleSelectQty = useCallback((stockId: string, v: string) => {
     setQtySel(p => ({ ...p, [stockId]: v }));
   }, []);
 
-  const handleBuy = useCallback((stockId: string, buyQty: number, buyCost: number, ticker: string) => {
+  const handleBuy = useCallback((stockId: string, buyQty: number, buyCost: number, ticker: string, remainingBuy: number, buySecLeft: number) => {
+    if (buyQty <= 0) {
+      if (remainingBuy <= 0 && buySecLeft > 0) {
+        toast.show({
+          variant: 'warning',
+          title: 'Buy Limit Active',
+          subtitle: `Limit: ${maxPerMin.toLocaleString()} shares/min (Lvl ${level}). Resets in ${buySecLeft}s.`,
+        });
+      } else {
+        toast.show({ variant: 'error', title: 'Cannot buy', subtitle: 'Select a valid quantity within your cash & quota.' });
+      }
+      return;
+    }
     const ok = buyStock(stockId, buyQty);
-    if (ok) toast.show({ variant: 'success', title: `Bought ${buyQty}× ${ticker}`, subtitle: `${fmt(buyCost)} incl. 2% fee` });
-    else    toast.show({ variant: 'error', title: 'Cannot buy', subtitle: 'Not enough cash' });
-  }, [buyStock, toast]);
+    if (ok) {
+      const left = Math.max(0, remainingBuy - buyQty);
+      toast.show({
+        variant: 'success',
+        title: `Bought ${buyQty.toLocaleString()}× ${ticker}`,
+        subtitle: `${fmt(buyCost)} incl. 2% fee · ${left.toLocaleString()} limit left this min`,
+      });
+    } else {
+      toast.show({ variant: 'error', title: 'Cannot buy', subtitle: 'Not enough cash or trading limit reached' });
+    }
+  }, [buyStock, toast, maxPerMin, level]);
 
-  const handleSell = useCallback((stockId: string, qty: number, price: number, avgCost: number, ticker: string) => {
+  const handleSell = useCallback((stockId: string, qty: number, price: number, avgCost: number, ticker: string, remainingSell: number, sellSecLeft: number) => {
+    if (qty <= 0) {
+      if (remainingSell <= 0 && sellSecLeft > 0) {
+        toast.show({
+          variant: 'warning',
+          title: 'Sell Limit Active',
+          subtitle: `Limit: ${maxPerMin.toLocaleString()} shares/min (Lvl ${level}). Resets in ${sellSecLeft}s.`,
+        });
+      } else {
+        toast.show({ variant: 'error', title: 'Cannot sell', subtitle: 'Select a valid quantity within your holdings & quota.' });
+      }
+      return;
+    }
     const proceeds = price * qty * 0.98;
     const pnl = proceeds - avgCost * qty;
     const ok = sellStock(stockId, qty);
-    if (ok) toast.show({
-      variant: pnl >= 0 ? 'success' : 'warning',
-      title: `+${fmt(proceeds)} from ${ticker}`,
-      subtitle: `${pnl >= 0 ? 'Profit' : 'Loss'}: ${pnl >= 0 ? '+' : ''}${fmt(pnl)}`,
-    });
-  }, [sellStock, toast]);
+    if (ok) {
+      const left = Math.max(0, remainingSell - qty);
+      toast.show({
+        variant: pnl >= 0 ? 'success' : 'warning',
+        title: `+${fmt(proceeds)} from ${ticker}`,
+        subtitle: `${pnl >= 0 ? 'Profit' : 'Loss'}: ${pnl >= 0 ? '+' : ''}${fmt(pnl)} · ${left.toLocaleString()} limit left this min`,
+      });
+    } else {
+      toast.show({ variant: 'error', title: 'Cannot sell', subtitle: 'Trading limit or share count exceeded' });
+    }
+  }, [sellStock, toast, maxPerMin, level]);
 
   const handleShort = useCallback((stockId: string, qty: number, ticker: string) => {
     const ok = shortStock(stockId, qty);
     if (ok) toast.show({ variant: 'warning', title: `Short Sold ${qty}× ${ticker}`, subtitle: '50% cash collateral reserved in margin escrow' });
     else    toast.show({ variant: 'error', title: 'Cannot short', subtitle: 'Need 50% margin collateral + 2% borrow fee' });
   }, [shortStock, toast]);
+
 
   const handleCover = useCallback((stockId: string) => {
     const res = coverShort(stockId);
@@ -660,10 +761,10 @@ const StocksTab = memo(function StocksTab() {
           Buy, hold, or short shares to build your wealth.
         </Caption>
         <Caption size={11} ink="muted">
-          • Max Ownership: Limited to {useGameStore.getState().xp ? (Math.floor(Math.sqrt(useGameStore.getState().xp / 100)) + 1) * 50 : 50} shares per stock (Level × 50).
+          • Trading Limit: Buy & sell up to {maxPerMin.toLocaleString()} shares per stock every minute (Level {level} × 50). Trading starts a 60-second limit timer.
         </Caption>
         <Caption size={11} ink="muted">
-          • Dividends: Paid automatically every 1 hour on owned shares.
+          • Dividends: Paid automatically every 30 mins on owned shares.
         </Caption>
         <Caption size={11} ink="muted">
           • Shorting: Requires a 50% margin collateral. You profit if the stock price goes down!
@@ -686,8 +787,29 @@ const StocksTab = memo(function StocksTab() {
       />
 
       {filtered.map(({ stock, sp, held, avgCost, changePct, unrealized, holdVal }) => {
-        const buyQty  = qtyFor(stock.id, sp.price, held);
+        const window = stockTradeWindows[stock.id] ?? {
+          buyWindowStart: 0,
+          boughtInWindow: 0,
+          sellWindowStart: 0,
+          soldInWindow: 0,
+        };
+
+        const buyElapsed = now - (window.buyWindowStart || 0);
+        const buyActive = window.buyWindowStart > 0 && buyElapsed < 60_000;
+        const buySecLeft = buyActive ? Math.ceil((60_000 - buyElapsed) / 1000) : 0;
+        const boughtSoFar = buyActive ? (window.boughtInWindow || 0) : 0;
+        const remainingBuy = Math.max(0, maxPerMin - boughtSoFar);
+
+        const sellElapsed = now - (window.sellWindowStart || 0);
+        const sellActive = window.sellWindowStart > 0 && sellElapsed < 60_000;
+        const sellSecLeft = sellActive ? Math.ceil((60_000 - sellElapsed) / 1000) : 0;
+        const soldSoFar = sellActive ? (window.soldInWindow || 0) : 0;
+        const remainingSell = Math.max(0, maxPerMin - soldSoFar);
+
+        const buyQty = getBuyQty(stock.id, sp.price, remainingBuy);
         const buyCost = sp.price * buyQty * 1.02;
+        const sellQty = getSellQty(stock.id, held, remainingSell);
+        const sellProceeds = sp.price * sellQty * 0.98;
         const whisper = whispers.find(w => w.ticker === stock.ticker);
 
         return (
@@ -704,6 +826,13 @@ const StocksTab = memo(function StocksTab() {
             qtySel={qtySel[stock.id] ?? 'x1'}
             buyQty={buyQty}
             buyCost={buyCost}
+            sellQty={sellQty}
+            sellProceeds={sellProceeds}
+            remainingBuy={remainingBuy}
+            remainingSell={remainingSell}
+            maxPerMin={maxPerMin}
+            buySecLeft={buySecLeft}
+            sellSecLeft={sellSecLeft}
             whisper={whisper}
             onSelectQty={handleSelectQty}
             onBuy={handleBuy}
@@ -727,7 +856,7 @@ const StocksTab = memo(function StocksTab() {
         visible={confirmSellAll}
         variant="warning"
         title="Liquidate Portfolio"
-        description={`Sell all ${totalHeld} shares for ~${fmt(portfolioValue * 0.98)} (2% fee)? Unrealized P&L: ${totalUnrealized >= 0 ? '+' : ''}${fmt(totalUnrealized)}.`}
+        description={`Sell available shares across your portfolio for ~${fmt(portfolioValue * 0.98)} (2% fee, capped at ${maxPerMin.toLocaleString()} shares/stock this min)? Unrealized P&L: ${totalUnrealized >= 0 ? '+' : ''}${fmt(totalUnrealized)}.`}
         confirmLabel="Sell Everything"
         onConfirm={() => {
           const r = sellAllStocks();

@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { throttledStorage } from './throttledStorage';
 import { SUB_BUSINESS_CATALOG, type OwnedSubBusiness } from '../data/subBusinesses';
 import { SYNERGIES } from '../data/synergies';
-import { SAVE_VERSION, migrateSave, normalizeSaveFields } from './saveMigration';
+import { SAVE_VERSION, migrateSave, normalizeSaveFields, ensureStateShape } from './saveMigration';
 import { D } from '../lib/num';
 export { invalidateDerivedCaches } from './derived';
 import { createMetaSlice } from './slices/metaSlice';
@@ -328,6 +328,7 @@ export const useGameStore = create<GameState>()(
         totalStockProfit:      state.totalStockProfit,
         lastStockTick:         state.lastStockTick,
         lastDividendTick:      state.lastDividendTick,
+        stockTradeWindows:     state.stockTradeWindows,
         // Mergers & contracts
         enterprises:            state.enterprises,
         activeContracts:        state.activeContracts,
@@ -488,8 +489,10 @@ export const useGameStore = create<GameState>()(
         lastArmyRaidCheck:          state.lastArmyRaidCheck,
         armyShieldBroken:           state.armyShieldBroken,
         armyIntroSeen:              state.armyIntroSeen,
+        armyPresets:                state.armyPresets,
         // Heroes
         heroShards:                 state.heroShards,
+        heroXp:                     state.heroXp,
         ownedHeroes:                state.ownedHeroes,
         activeHeroIds:              state.activeHeroIds,
         nextFreeRecruitAt:          state.nextFreeRecruitAt,
@@ -538,6 +541,9 @@ export const useGameStore = create<GameState>()(
         return normalizeSaveFields(persisted, current) as any;
       },
       onRehydrateStorage: () => (state) => {
+        if (state) {
+          useGameStore.setState(ensureStateShape(state as any));
+        }
         state?.setHasHydrated(true);
       },
     }

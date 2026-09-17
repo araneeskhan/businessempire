@@ -30,8 +30,9 @@
  *   `app`    — wraps everything, including the providers. Last line of defence.
  */
 import { Component, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, Clipboard } from 'react-native';
 import { captureException } from '../lib/sentry';
+import { SAVE_VERSION } from '../store/saveMigration';
 
 /** Retries before we stop suggesting the problem is transient. */
 const PERSISTENT_AFTER = 2;
@@ -46,16 +47,29 @@ type Props = {
   resetKey?: unknown;
 };
 
-type State = { error: Error | null; attempts: number };
+type State = {
+  error: Error | null;
+  info: ErrorInfo | null;
+  attempts: number;
+  showDetails: boolean;
+  copied: boolean;
+};
 
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null, attempts: 0 };
+  state: State = {
+    error: null,
+    info: null,
+    attempts: 0,
+    showDetails: false,
+    copied: false,
+  };
 
   static getDerivedStateFromError(error: Error): Partial<State> {
     return { error };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    this.setState({ info });
     // `captureException` already gates on analytics consent, so this is safe to
     // call unconditionally. The component stack is the only part of a React
     // render crash that says WHERE, and it is absent from the raw Error.
@@ -69,23 +83,61 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidUpdate(prev: Props) {
     if (this.state.error && prev.resetKey !== this.props.resetKey) {
-      this.setState({ error: null, attempts: 0 });
+      this.setState({ error: null, info: null, attempts: 0, showDetails: false, copied: false });
     }
   }
 
   private retry = () => {
     // Clearing the error remounts the subtree from scratch — the children were
     // unmounted when the error was caught, so there is no stale state to carry.
-    this.setState(st => ({ error: null, attempts: st.attempts + 1 }));
+    this.setState(st => ({ error: null, info: null, attempts: st.attempts + 1, showDetails: false, copied: false }));
+  };
+
+  private copyError = () => {
+    const { error, info } = this.state;
+    if (!error) return;
+    let storedVersion: number | string = 'unknown';
+    try {
+      const g = globalThis as any;
+      const s = g.__GAME_STORE__?.getState?.();
+      if (s && typeof s.saveVersion === 'number') storedVersion = s.saveVersion;
+    } catch {
+      // Safe fallback
+    }
+
+    const payload = [
+      `Error: ${error.name}: ${error.message || '(no message)'}`,
+      `Scope: ${this.props.scope} (${this.props.label ?? 'root'})`,
+      `SAVE_VERSION: ${SAVE_VERSION} | Stored saveVersion: ${storedVersion}`,
+      `\nStack:\n${error.stack ?? '(no stack)'}`,
+      `\nComponent Stack:\n${info?.componentStack ?? '(no component stack)'}`,
+    ].join('\n');
+
+    try {
+      Clipboard.setString(payload);
+      this.setState({ copied: true });
+      setTimeout(() => this.setState({ copied: false }), 2500);
+    } catch {
+      // Ignore clipboard write failure
+    }
   };
 
   render() {
-    const { error, attempts } = this.state;
+    const { error, info, attempts, showDetails, copied } = this.state;
     if (!error) return this.props.children;
 
     const persistent = attempts >= PERSISTENT_AFTER;
     const isScreen = this.props.scope === 'screen';
     const where = this.props.label ? 'The ' + this.props.label + ' screen' : 'The game';
+
+    let storedVersion: number | string = 'unknown';
+    try {
+      const g = globalThis as any;
+      const s = g.__GAME_STORE__?.getState?.();
+      if (s && typeof s.saveVersion === 'number') storedVersion = s.saveVersion;
+    } catch {
+      // Safe fallback
+    }
 
     return (
       <View style={[s.root, isScreen && s.rootInset]}>
@@ -117,10 +169,50 @@ export class ErrorBoundary extends Component<Props, State> {
             <Text selectable style={s.detailText}>
               {error.name}: {error.message || '(no message)'}
             </Text>
-            {__DEV__ && error.stack ? (
-              <Text selectable style={s.detailStack}>{error.stack}</Text>
-            ) : null}
+            {showDetails && (
+              <>
+                <Text style={s.versionTag}>
+                  Schema v{SAVE_VERSION} • Save v{storedVersion}
+                </Text>
+                {error.stack ? (
+                  <>
+                    <Text style={s.stackHeader}>Error Stack:</Text>
+                    <Text selectable style={s.detailStack}>{error.stack}</Text>
+                  </>
+                ) : null}
+                {info?.componentStack ? (
+                  <>
+                    <Text style={s.stackHeader}>Component Stack:</Text>
+                    <Text selectable style={s.detailStack}>{info.componentStack}</Text>
+                  </>
+                ) : null}
+              </>
+            )}
           </ScrollView>
+
+          <View style={s.actionRow}>
+            <Pressable
+              onPress={() => this.setState(st => ({ showDetails: !st.showDetails }))}
+              accessibilityRole="button"
+              accessibilityLabel={showDetails ? 'Hide error details' : 'Show error details'}
+              style={({ pressed }) => [s.secondaryBtn, pressed && s.secondaryBtnPressed]}
+            >
+              <Text style={s.secondaryBtnText}>
+                {showDetails ? 'Hide details' : 'Details'}
+              </Text>
+            </Pressable>
+
+            {showDetails && (
+              <Pressable
+                onPress={this.copyError}
+                accessibilityRole="button"
+                accessibilityLabel="Copy error details"
+                style={({ pressed }) => [s.secondaryBtn, pressed && s.secondaryBtnPressed]}
+              >
+                <Text style={s.secondaryBtnText}>{copied ? 'Copied!' : 'Copy error'}</Text>
+              </Pressable>
+            )}
+          </View>
 
           <Pressable
             onPress={this.retry}
@@ -211,6 +303,20 @@ const s = StyleSheet.create({
   detailInner: { padding: 11, gap: 8 },
   detailText: { color: '#CBD5E1', fontSize: 12, lineHeight: 17 },
   detailStack: { color: '#64748B', fontSize: 10.5, lineHeight: 15 },
+  versionTag: { color: '#38BDF8', fontSize: 11, fontWeight: '700', letterSpacing: 0.2 },
+  stackHeader: { color: '#94A3B8', fontSize: 11, fontWeight: '700', marginTop: 4 },
+  actionRow: { flexDirection: 'row', gap: 10 },
+  secondaryBtn: {
+    flex: 1,
+    backgroundColor: '#1C1C2E',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#3B3B54',
+  },
+  secondaryBtnPressed: { backgroundColor: '#2C2C44', opacity: 0.8 },
+  secondaryBtnText: { color: '#CBD5E1', fontSize: 13, fontWeight: '700' },
   btn: {
     backgroundColor: '#7C3AED',
     borderRadius: 12,
@@ -223,3 +329,32 @@ const s = StyleSheet.create({
   btnText: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '800', letterSpacing: 0.2 },
   attempts: { color: '#64748B', fontSize: 11.5, textAlign: 'center' },
 });
+
+/**
+ * Install global unhandled error and promise rejection handlers.
+ * Catches non-render crashes in background tasks, timers, or event handlers.
+ */
+export function installGlobalErrorHandlers(): void {
+  const g = globalThis as any;
+  if (g.ErrorUtils && typeof g.ErrorUtils.setGlobalHandler === 'function') {
+    const originalHandler = g.ErrorUtils.getGlobalHandler?.();
+    g.ErrorUtils.setGlobalHandler((error: any, isFatal?: boolean) => {
+      captureException(error, { isFatal, source: 'ErrorUtils' });
+      originalHandler?.(error, isFatal);
+    });
+  }
+
+  // Promise rejections
+  if (typeof g.addEventListener === 'function') {
+    g.addEventListener('unhandledrejection', (event: any) => {
+      const error = event?.reason ?? new Error('Unhandled Promise Rejection');
+      captureException(error, { source: 'unhandledrejection' });
+    });
+  } else if (typeof process !== 'undefined' && typeof process.on === 'function') {
+    process.on('unhandledRejection', (reason: any) => {
+      const error = reason instanceof Error ? reason : new Error(String(reason));
+      captureException(error, { source: 'unhandledRejection' });
+    });
+  }
+}
+

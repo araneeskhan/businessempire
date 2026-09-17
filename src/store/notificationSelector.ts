@@ -35,7 +35,7 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
   // ── Contracts: only ones actually BEHIND are worth an alert. One already at
   // 100% pays out on the next tick, and warning about it would train the
   // player to ignore the banner.
-  const expiring = s.activeContracts.filter(c => {
+  const expiring = (s.activeContracts ?? []).filter(c => {
     const left = c.acceptedAt + c.durationMs - now;
     return left > 0 && left < CONTRACT_WARN_WINDOW_MS;
   });
@@ -49,9 +49,9 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
   // ── Stocks: the biggest mover among positions the player actually HOLDS.
   // A crash in something they do not own is not their problem.
   let bigMover: { ticker: string; pct: number } | null = null;
-  for (const [id, qty] of Object.entries(s.stockHoldings)) {
+  for (const [id, qty] of Object.entries(s.stockHoldings ?? {})) {
     if (qty <= 0) continue;
-    const sp = s.stockPrices[id];
+    const sp = s.stockPrices?.[id];
     if (!sp || sp.history.length < 2) continue;
     const pct = ((sp.price - sp.history[0]) / sp.history[0]) * 100;
     if (!bigMover || Math.abs(pct) > Math.abs(bigMover.pct)) {
@@ -63,52 +63,52 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
   const progress = goalProgressState(s);
   // The bell, the tab badge and the Goals list all count the same array —
   // a notification promising N claims has to land on N claim buttons.
-  const claimableGoalCount = getClaimableGoals(s.claimedGoalIds, progress).length;
+  const claimableGoalCount = getClaimableGoals(s.claimedGoalIds ?? [], progress).length;
 
-  const completedVentureCount = s.activeVentures.filter(v => {
+  const completedVentureCount = (s.activeVentures ?? []).filter(v => {
     const def = VENTURE_CATALOG.find(x => x.id === v.ventureId);
     return def ? v.investedAt + def.durationHours * 3_600_000 <= now : false;
   }).length;
 
-  const synergyExpiry = Object.values(s.activeSynergies).filter(e => e > now);
+  const synergyExpiry = Object.values(s.activeSynergies ?? {}).filter(e => e > now);
 
-  const surges = s.activeSurges.filter(x => x.expiresAt > now);
+  const surges = (s.activeSurges ?? []).filter(x => x.expiresAt > now);
 
-  const latestLegal = s.legalNotifications.find(
+  const latestLegal = (s.legalNotifications ?? []).find(
     n => !n.read && n.type !== 'tax_paid' && n.type !== 'vault_interest',
   );
 
   return {
     now,
 
-    dailyBonusReady: s.isDailyBonusReady(),
-    dailyStreak: s.dailyStreak,
+    dailyBonusReady: s.isDailyBonusReady?.() ?? false,
+    dailyStreak: s.dailyStreak ?? 0,
     ceoEventTitle: s.activeCeoEvent?.title ?? null,
     surgeMult: surges.length > 0 ? Math.max(...surges.map(x => x.mult)) : 1,
     surgeExpiresAt: surges.length > 0 ? Math.max(...surges.map(x => x.expiresAt)) : 0,
     economicPhase: s.economicPhase,
     economicPhaseEndsAt: s.economicPhaseEndsAt,
-    prestigeTokens: s.prestigeTokens,
+    prestigeTokens: s.prestigeTokens ?? 0,
 
     auctionName: s.activeAuction?.name ?? null,
     auctionEndsAt: s.activeAuction?.endsAt ?? 0,
     auctionNpcLeading: s.activeAuction?.bidLeader === 'npc',
-    blackMarketDealCount: s.blackMarketDeals.length,
+    blackMarketDealCount: (s.blackMarketDeals ?? []).length,
     atRiskContracts,
     completedVentureCount,
-    fleetCount: Object.values(s.ownedFleets).reduce((n, f) => n + f.count, 0),
-    activeRouteCount: s.activeRoutes.length,
+    fleetCount: Object.values(s.ownedFleets ?? {}).reduce((n, f) => n + f.count, 0),
+    activeRouteCount: (s.activeRoutes ?? []).length,
 
     researchCompletesAt: s.activeResearch?.completesAt ?? null,
-    completedOpCount: s.activeOperations.filter(op => op.completesAt <= now).length,
+    completedOpCount: (s.activeOperations ?? []).filter(op => op.completesAt <= now).length,
 
-    loanCount: s.loans.length,
-    loanTotalDue: s.loans.reduce((t, l) => t + l.totalDue, 0),
+    loanCount: (s.loans ?? []).length,
+    loanTotalDue: (s.loans ?? []).reduce((t, l) => t + l.totalDue, 0),
     claimableGoalCount,
-    claimableChallengeCount: s.activeChallenges.filter(c => !c.claimed).length,
+    claimableChallengeCount: (s.activeChallenges ?? []).filter(c => !c.claimed).length,
     claimableSeasonTiers: claimableTiers(
       seasonScore(num(s.totalEarned), s.seasonAnchorEarned),
-      s.seasonClaimedTiers,
+      s.seasonClaimedTiers ?? [],
     ).length,
     bigMover,
     activeSynergyExpiresAt: synergyExpiry.length > 0 ? Math.max(...synergyExpiry) : null,
@@ -126,15 +126,15 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
     authorityInvestigationEndsAt: s.authorityInvestigationEndsAt,
 
     wantedLevel: s.wantedLevel,
-    idleCrewCount: s.hiredCrew.filter(id => !s.assignedCrew[id]).length,
+    idleCrewCount: (s.hiredCrew ?? []).filter(id => !(s.assignedCrew ?? {})[id]).length,
 
-    supplyNetPerSec: s.suppliesPerSec() - s.armyUpkeepPerSec(),
+    supplyNetPerSec: (typeof s.suppliesPerSec === 'function' ? s.suppliesPerSec() : 0) - (typeof s.armyUpkeepPerSec === 'function' ? s.armyUpkeepPerSec() : 0),
     supplies: s.supplies,
-    readyTrainingBatches: s.trainingQueue.filter(b => b.completesAt <= now).length,
-    woundedTroops: COMBAT_CLASSES.reduce((n, id) => n + (s.hospital[id] ?? 0), 0),
-    unreadBattleReports: s.battleReports.filter(r => !r.read).length,
+    readyTrainingBatches: (s.trainingQueue ?? []).filter(b => b.completesAt <= now).length,
+    woundedTroops: COMBAT_CLASSES.reduce((n, id) => n + (s.hospital?.[id] ?? 0), 0),
+    unreadBattleReports: (s.battleReports ?? []).filter(r => !r.read).length,
 
-    nemesisUnread: s.nemesisIntroduced ? s.nemesisUnreadCount() : 0,
+    nemesisUnread: s.nemesisIntroduced && typeof s.nemesisUnreadCount === 'function' ? s.nemesisUnreadCount() : 0,
     nemesisName: 'Cassian Vale',
   };
 }

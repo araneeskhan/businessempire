@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { supabase } from '../lib/supabase';
 import { useAuthStore } from '../store/authStore';
 import { useGameStore } from '../store/gameStore';
-import { migrateSave, normalizeSaveFields, SAVE_VERSION } from '../store/saveMigration';
+import { migrateSave, normalizeSaveFields, ensureStateShape, SAVE_VERSION } from '../store/saveMigration';
 import { showToastImperative } from '../components/ui';
 import { shieldUntil } from '../data/shield';
 
@@ -28,7 +28,7 @@ export const useSyncStore = create<SyncState>(set => ({
 // silently never reaches the cloud (a real gap this list used to have: the
 // entire Crime, Transportation, Underground, Legal/Tax, and Challenges
 // systems, plus profile/settings and history logs, were missing).
-const SAVE_KEYS = [
+export const SAVE_KEYS = [
   // Settings & profile
   'analyticsConsent', 'musicEnabled', 'sfxEnabled', 'hapticsEnabled',
   'reducedMotion', 'tutorialStep', 'notificationsEnabled',
@@ -132,6 +132,9 @@ const SAVE_KEYS = [
   'politicalCapital', 'exposure', 'activeWaivers', 'ownedWaivers', 'scandalCooldownEnd', 'politicalFaction',
   'megaProjects', 'incorporatedHavens', 'globalSuspicion', 'interpolInvestigationEndsAt',
   'ownedCollectibles', 'activeVipAuction', 'lastVipAuctionEnd',
+  // Reputation, Foreclosures, C-Suite, Chronicle, & Trading Windows
+  'factionReputation', 'foreclosureDeals', 'hiredExecs', 'chronicle',
+  'valePactEndsAt', 'activeDisagreement', 'stockTradeWindows',
 ] as const;
 
 function extractSave(): Record<string, unknown> {
@@ -232,7 +235,7 @@ export async function pullSave(userId: string): Promise<'loaded' | 'kept_local' 
         // `merge` applies for the AsyncStorage path — a cloud save can be
         // missing/null fields or an old schema just as easily as a local one.
         const current = useGameStore.getState() as unknown as Record<string, unknown>;
-        const normalized = normalizeSaveFields(migrated, current);
+        const normalized = ensureStateShape(normalizeSaveFields(migrated, current));
         useGameStore.setState(normalized as any, true);
         useSyncStore.setState({ status: 'saved', lastSaved: new Date(data.updated_at) });
       } catch {

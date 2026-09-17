@@ -14,6 +14,7 @@ export interface HeroRecruitResult { pool: RecruitPool; pulls: HeroRecruitPull[]
 
 export interface HeroesSlice {
   heroShards: Record<string, number>;
+  heroXp: Record<string, number>;
   ownedHeroes: Record<string, HeroOwned>;
   activeHeroIds: string[];
   nextFreeRecruitAt: Record<RecruitPool, number>;
@@ -38,6 +39,7 @@ export interface HeroesSlice {
 
 export const createHeroesSlice: StateCreator<GameState, [], [], HeroesSlice> = (set, get) => ({
   heroShards: {},
+  heroXp: {},
   ownedHeroes: {},
   activeHeroIds: [],
   nextFreeRecruitAt: { standard: Date.now(), premium: Date.now() },
@@ -49,7 +51,7 @@ export const createHeroesSlice: StateCreator<GameState, [], [], HeroesSlice> = (
     // Apply Veterancy (+1% per 100 XP)
     let vetMult = 0;
     for (const hid of s.activeHeroIds) {
-       vetMult += Math.floor((s.heroXp[hid] ?? 0) / 100) * 0.01;
+       vetMult += Math.floor((s.heroXp?.[hid] ?? 0) / 100) * 0.01;
     }
     return base * (1 + vetMult);
   },
@@ -60,7 +62,7 @@ export const createHeroesSlice: StateCreator<GameState, [], [], HeroesSlice> = (
     // Apply Veterancy (+1% per 100 XP)
     let vetMult = 0;
     for (const hid of s.activeHeroIds) {
-       vetMult += Math.floor((s.heroXp[hid] ?? 0) / 100) * 0.01;
+       vetMult += Math.floor((s.heroXp?.[hid] ?? 0) / 100) * 0.01;
     }
     return base * (1 + vetMult);
   },
@@ -71,7 +73,7 @@ export const createHeroesSlice: StateCreator<GameState, [], [], HeroesSlice> = (
       const owned = s.ownedHeroes[heroId];
       if (!def || !owned) return 0;
       let power = heroPowerOf(heroStatsAt(def, owned.level, owned.star));
-      const vetLevel = Math.floor((s.heroXp[heroId] ?? 0) / 100);
+      const vetLevel = Math.floor((s.heroXp?.[heroId] ?? 0) / 100);
       return power * (1 + vetLevel * 0.01);
     },
 

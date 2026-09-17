@@ -282,7 +282,7 @@ export default function DashboardScreen() {
   const maintenance = maintenanceCostPerSecond();
   const level     = getLevel(xp);
   const title     = getTitle(level);
-  const totalProps = Object.values(ownedProperties).reduce((acc, p) => acc + p.count, 0);
+  const totalProps = Object.values(ownedProperties ?? {}).reduce((acc, p) => acc + p.count, 0);
 
   const phaseDef  = ECONOMIC_PHASES[economicPhase];
 
@@ -305,7 +305,7 @@ export default function DashboardScreen() {
    * depends on the clock or on cash: it moves only when the player BUYS
    * something, which is what the dep list says.
    */
-  const topPerformers = useMemo(() => Object.values(ownedProperties)
+  const topPerformers = useMemo(() => Object.values(ownedProperties ?? {})
     .map(owned => {
       const def = PROPERTY_CATALOG.find(p => p.id === owned.id);
       if (!def) return null;
@@ -914,12 +914,12 @@ function ArmyStatusPanel() {
   const battleReports   = useGameStore(s => s.battleReports);
   const hospital        = useGameStore(s => s.hospital);
 
-  const totalTroops = Object.values(troops).reduce((a, b) => a + b, 0);
+  const totalTroops = Object.values(troops ?? {}).reduce((a, b) => a + b, 0);
   const busy = !!activeMarch || trainingQueue.length > 0;
   if (totalTroops === 0 && !busy) return null;
 
   const unread  = battleReports.filter(r => !r.read).length;
-  const wounded = Object.values(hospital).reduce((a, b) => a + b, 0);
+  const wounded = Object.values(hospital ?? {}).reduce((a, b) => a + b, 0);
 
   const subtitle = activeMarch
     ? `Marching on ${activeMarch.targetName}`

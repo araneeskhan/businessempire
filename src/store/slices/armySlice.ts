@@ -209,6 +209,9 @@ export interface ArmySlice {
   activeHospitalUpgrade: ActiveFacilityUpgrade | null;
   militaryResearchLevels: Record<string, number>;
   activeMilitaryResearch: ActiveMilitaryResearch | null;
+  armyPresets: Record<string, ArmyComposition>;
+  saveArmyPreset: (name: string, army: ArmyComposition) => void;
+  deleteArmyPreset: (name: string) => void;
 
   // Memoised in derived.ts — these walk the full property/fleet/troop catalogs.
   suppliesPerSec: () => number;
@@ -313,6 +316,9 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   offlineArmyReport: null,
   armyShieldBroken: false,
   armyIntroSeen: false,
+  armyPresets: {},
+  saveArmyPreset: (name: string, army: ArmyComposition) => set(s => ({ armyPresets: { ...(s.armyPresets ?? {}), [name]: army } })),
+  deleteArmyPreset: (name: string) => set(s => { const next = { ...(s.armyPresets ?? {}) }; delete next[name]; return { armyPresets: next }; }),
 
   barracksLevel: 1,
   hospitalLevel: 1,
@@ -722,12 +728,14 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   recoverWounded: (count: number) => {
     const s = get();
     // Move wounded from hospital back to active troops (simplified recovery)
-    const totalWounded = Object.values(s.hospital).reduce((sum, n) => sum + n, 0);
+    const hospital = s.hospital ?? emptyHospital();
+    const troops = s.troops ?? emptyTroops();
+    const totalWounded = Object.values(hospital).reduce((sum, n) => sum + n, 0);
     if (totalWounded <= 0 || count <= 0) return false;
     // Distribute recovery proportionally across classes
     const ratio = Math.min(1, count / totalWounded);
-    const newHospital = { ...s.hospital };
-    const newTroops = { ...s.troops };
+    const newHospital = { ...hospital };
+    const newTroops = { ...troops };
     for (const [classId, wounded] of Object.entries(newHospital) as [CombatClassId, number][]) {
       const recovered = Math.floor(wounded * ratio);
       newHospital[classId] = wounded - recovered;

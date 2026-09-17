@@ -1,7 +1,7 @@
 import type { StateCreator } from 'zustand';
 import {
   STOCK_CATALOG, nextStockPrice, WHISPER_CATALOG,
-  type StockShortPosition, type StockWhisper,
+  type StockShortPosition, type StockWhisper, type StockTradeWindow,
 } from '../../data/stocks';
 import { getPlayerLevel } from '../../data/properties';
 import { ADVISOR_CATALOG } from '../../data/advisors';
@@ -44,6 +44,7 @@ export interface StocksSlice {
   totalStockProfit: number;
   lastStockTick: number;
   lastDividendTick: number;
+  stockTradeWindows: Record<string, StockTradeWindow>;
   buyStock: (stockId: string, shares: number) => boolean;
   sellStock: (stockId: string, shares: number) => boolean;
   sellAllStocks: () => { revenue: number; profit: number };
@@ -64,6 +65,7 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
   totalStockProfit: 0,
   lastStockTick: Date.now(),
   lastDividendTick: Date.now(),
+  stockTradeWindows: {},
 
   buyStock: (stockId, shares) => {
     const state = get();
@@ -72,24 +74,43 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
     const cost = sp.price * shares * 1.02; // 2% transaction fee
     if (state.money.lt(cost)) return false;
 
-    // Apply level-based limit
+    const now = Date.now();
     const level = getPlayerLevel(state.xp);
-    const maxShares = level * 50;
+    const maxPerMinute = Math.max(50, level * 50);
+
+    const tradeWindows = state.stockTradeWindows ?? {};
+    const curWindow = tradeWindows[stockId] ?? {
+      buyWindowStart: 0,
+      boughtInWindow: 0,
+      sellWindowStart: 0,
+      soldInWindow: 0,
+    };
+
+    // Check if 60-second buy window is active or expired
+    const isBuyActive = curWindow.buyWindowStart > 0 && (now - curWindow.buyWindowStart < 60_000);
+    const boughtSoFar = isBuyActive ? curWindow.boughtInWindow : 0;
+    const remainingBuy = Math.max(0, maxPerMinute - boughtSoFar);
+
+    if (shares > remainingBuy) return false;
 
     // Update weighted average cost basis
     const prevHeld = state.stockHoldings[stockId] || 0;
     const prevAvg  = state.stockAvgCost[stockId]  || sp.price;
     const newHeld  = prevHeld + shares;
-    
-    if (newHeld > maxShares) return false;
-
     const newAvg   = (prevAvg * prevHeld + sp.price * shares) / newHeld;
+
+    const updatedWindow: StockTradeWindow = {
+      ...curWindow,
+      buyWindowStart: isBuyActive ? curWindow.buyWindowStart : now,
+      boughtInWindow: boughtSoFar + shares,
+    };
 
     const stockDef = STOCK_CATALOG.find(s => s.id === stockId);
     set(s => ({
       money: s.money.subtract(cost),
       stockHoldings: { ...s.stockHoldings, [stockId]: newHeld },
       stockAvgCost:  { ...s.stockAvgCost,  [stockId]: newAvg  },
+      stockTradeWindows: { ...s.stockTradeWindows, [stockId]: updatedWindow },
     }));
     get()._logTx('stock_buy', `Bought ${shares}× ${stockDef?.name ?? stockId}`, -cost);
     return true;
@@ -99,8 +120,26 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
     const state = get();
     const sp   = state.stockPrices[stockId];
     const held = state.stockHoldings[stockId] || 0;
-    const maxTransactionSize = getPlayerLevel(state.xp) * 50;
-    if (!sp || shares <= 0 || held < shares || shares > maxTransactionSize) return false;
+    if (!sp || shares <= 0 || held < shares) return false;
+
+    const now = Date.now();
+    const level = getPlayerLevel(state.xp);
+    const maxPerMinute = Math.max(50, level * 50);
+
+    const tradeWindows = state.stockTradeWindows ?? {};
+    const curWindow = tradeWindows[stockId] ?? {
+      buyWindowStart: 0,
+      boughtInWindow: 0,
+      sellWindowStart: 0,
+      soldInWindow: 0,
+    };
+
+    // Check if 60-second sell window is active or expired
+    const isSellActive = curWindow.sellWindowStart > 0 && (now - curWindow.sellWindowStart < 60_000);
+    const soldSoFar = isSellActive ? curWindow.soldInWindow : 0;
+    const remainingSell = Math.max(0, maxPerMinute - soldSoFar);
+
+    if (shares > remainingSell) return false;
 
     const revenue   = sp.price * shares * 0.98;                       // 2% fee
     const avgCost   = state.stockAvgCost[stockId] ?? sp.price;        // actual purchase price/share
@@ -121,6 +160,12 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
       newHoldings[stockId] = newHeld;
     }
 
+    const updatedWindow: StockTradeWindow = {
+      ...curWindow,
+      sellWindowStart: isSellActive ? curWindow.sellWindowStart : now,
+      soldInWindow: soldSoFar + shares,
+    };
+
     const stockDef2 = STOCK_CATALOG.find(s => s.id === stockId);
     set(s => ({
       money:            s.money.add(totalRevenue),
@@ -128,6 +173,7 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
       totalStockProfit: s.totalStockProfit + profit,
       stockHoldings:    newHoldings,
       stockAvgCost:     newAvgCost,
+      stockTradeWindows: { ...s.stockTradeWindows, [stockId]: updatedWindow },
     }));
     get()._logTx('stock_sell', `Sold ${shares}× ${stockDef2?.name ?? stockId}`, totalRevenue);
     return true;
@@ -136,17 +182,33 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
   sellAllStocks: () => {
     const state = get();
     const mult = stockReturnMult(state);
-    const maxTransactionSize = getPlayerLevel(state.xp) * 50;
+    const level = getPlayerLevel(state.xp);
+    const maxPerMinute = Math.max(50, level * 50);
+    const now = Date.now();
+
     let revenue = 0;
     let profit  = 0;
     const newHoldings = { ...state.stockHoldings };
     const newAvgCost  = { ...state.stockAvgCost };
+    const newTradeWindows = { ...(state.stockTradeWindows ?? {}) };
     
     for (const [id, shares] of Object.entries(state.stockHoldings) as [string, number][]) {
       const sp = state.stockPrices[id];
       if (!sp || shares <= 0) continue;
       
-      const sharesToSell = Math.min(shares, maxTransactionSize);
+      const curWindow = newTradeWindows[id] ?? {
+        buyWindowStart: 0,
+        boughtInWindow: 0,
+        sellWindowStart: 0,
+        soldInWindow: 0,
+      };
+      const isSellActive = curWindow.sellWindowStart > 0 && (now - curWindow.sellWindowStart < 60_000);
+      const soldSoFar = isSellActive ? curWindow.soldInWindow : 0;
+      const remainingSell = Math.max(0, maxPerMinute - soldSoFar);
+      if (remainingSell <= 0) continue;
+
+      const sharesToSell = Math.min(shares, remainingSell);
+      if (sharesToSell <= 0) continue;
       
       const saleRevenue = sp.price * sharesToSell * 0.98; // 2% fee, same as sellStock
       const avgCost     = state.stockAvgCost[id] ?? sp.price;
@@ -161,6 +223,12 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
       } else {
         newHoldings[id] -= sharesToSell;
       }
+
+      newTradeWindows[id] = {
+        ...curWindow,
+        sellWindowStart: isSellActive ? curWindow.sellWindowStart : now,
+        soldInWindow: soldSoFar + sharesToSell,
+      };
     }
     if (revenue <= 0) return { revenue: 0, profit: 0 };
 
@@ -170,8 +238,9 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
       totalStockProfit: s.totalStockProfit + profit,
       stockHoldings:    newHoldings,
       stockAvgCost:     newAvgCost,
+      stockTradeWindows: newTradeWindows,
     }));
-    get()._logTx('stock_sell', 'Liquidated max allowed portfolio', revenue);
+    get()._logTx('stock_sell', 'Liquidated allowed portfolio shares', revenue);
     return { revenue, profit };
   },
 

@@ -46,7 +46,7 @@ import { supabase }              from './src/lib/supabase';
 import { surface, semantic, border as tokenBorder, fontFamily } from './src/theme/tokens';
 import { hydrateSkinTheme, useSkinThemeName } from './src/theme/skinTheme';
 import { initSentry, SentryWrap, addBreadcrumb } from './src/lib/sentry';
-import { ErrorBoundary } from './src/components/ErrorBoundary';
+import { ErrorBoundary, installGlobalErrorHandlers } from './src/components/ErrorBoundary';
 import { initAnalytics, trackAppOpen, track }    from './src/lib/analytics';
 import { initAudio, playMusic, pauseMusic }      from './src/lib/audio';
 import {
@@ -84,6 +84,7 @@ enableScreens(true);
 enableFreeze(true);
 
 initSentry();
+installGlobalErrorHandlers();
 initAnalytics();
 trackAppOpen();
 // Restore the saved skin theme (dark/light). Fire-and-forget — components

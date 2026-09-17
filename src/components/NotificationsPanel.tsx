@@ -124,8 +124,9 @@ export function NotificationsPanel({
   React.useEffect(() => {
     if (!visible) return;
     const s = useGameStore.getState();
-    const pruned = pruneSnoozes(s.notifSnoozes, selectNotifications(s), Date.now());
-    if (Object.keys(pruned).length !== Object.keys(s.notifSnoozes).length) setNotifSnoozes(pruned);
+    const notifSnoozes = s.notifSnoozes ?? {};
+    const pruned = pruneSnoozes(notifSnoozes, selectNotifications(s), Date.now());
+    if (Object.keys(pruned).length !== Object.keys(notifSnoozes).length) setNotifSnoozes(pruned);
   }, [visible, setNotifSnoozes]);
 
   /**

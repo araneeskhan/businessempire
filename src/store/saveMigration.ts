@@ -14,8 +14,20 @@
 //   - Returning the state object at the end of every case falls through to the next.
 
 import { deserializeDecimal } from '../lib/num';
+import { CANDIDATE_PAIRS, ELECTION_CYCLE_MS } from '../data/politics';
 
-export const SAVE_VERSION = 23;
+function defaultElection(): Record<string, unknown> {
+  const pair = CANDIDATE_PAIRS[0];
+  return {
+    candidateA: pair[0],
+    candidateB: pair[1],
+    endsAt: Date.now() + ELECTION_CYCLE_MS,
+    playerDonationsA: 0,
+    playerDonationsB: 0,
+  };
+}
+
+export const SAVE_VERSION = 24;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -641,6 +653,23 @@ export function migrateSave(
       if (s.valePactEndsAt === undefined) s.valePactEndsAt = null;
       if (!s.chronicle) s.chronicle = [];
     }
+
+    // eslint-disable-next-line no-fallthrough
+    case v < 24: {
+      s.saveVersion = 24;
+      if (!s.troops || typeof s.troops !== 'object' || Array.isArray(s.troops))
+        s.troops = { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0, heavy: 0, air: 0 };
+      if (!s.hospital || typeof s.hospital !== 'object' || Array.isArray(s.hospital))
+        s.hospital = { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 };
+      if (!s.armyPresets || typeof s.armyPresets !== 'object' || Array.isArray(s.armyPresets))
+        s.armyPresets = {};
+      if (!s.heroXp || typeof s.heroXp !== 'object' || Array.isArray(s.heroXp))
+        s.heroXp = {};
+      if (!s.notifSnoozes || typeof s.notifSnoozes !== 'object' || Array.isArray(s.notifSnoozes))
+        s.notifSnoozes = {};
+      if (!s.stockTradeWindows || typeof s.stockTradeWindows !== 'object' || Array.isArray(s.stockTradeWindows))
+        s.stockTradeWindows = {};
+    }
   }
 
   s.saveVersion = SAVE_VERSION;
@@ -664,35 +693,83 @@ export function migrateSave(
 // moment it loaded. Never duplicate this list — both paths call this one
 // function so they can't drift apart again.
 
-const ARRAY_FIELDS = [
-  'loans', 'claimedGoalIds', 'activeContracts', 'contractBoard', 'contractResults',
-  'enterprises', 'hiredAdvisors', 'completedResearch', 'unlockedRegions',
-  'activeOperations', 'purchasedPrestigeUpgrades', 'activeVentures',
-  'blackMarketDeals', 'activeSurges', 'completedCeoEventIds',
-  'purchasedUpgrades', 'unlockedAchievements',
-  'dailyChallenges', 'activeChallenges', 'completedChallengeIds',
-  'netWorthHistory', 'transactions', 'ownedTerritories',
-  'crimeInventory', 'hiredCrew', 'crimeTimeline', 'bribedOfficials',
-  'ownedStreetGear', 'unlockedInfamyPerks',
-  'activeRoutes', 'hiredTransportDrivers', 'transportUpgrades', 'activeSmugRoutes',
-  'legalNotifications', 'activeHeroIds',
-  'sellListings', 'floorResults',
+export const ARRAY_FIELDS = [
+  'purchasedUpgrades', 'unlockedAchievements', 'loans', 'claimedGoalIds',
+  'whispers', 'enterprises', 'activeContracts', 'contractBoard', 'contractResults',
+  'hiredAdvisors', 'completedResearch', 'foreclosureDeals', 'unlockedRegions',
+  'purchasedPrestigeUpgrades', 'activeVentures', 'blackMarketDeals', 'completedCeoEventIds',
+  'hiredCrew', 'bribedOfficials', 'ownedStreetGear', 'unlockedInfamyPerks',
+  'ownedTerritories', 'activeRoutes', 'hiredTransportDrivers', 'transportUpgrades',
+  'activeSmugRoutes', 'dailyChallenges', 'activeChallenges', 'completedChallengeIds',
+  'unlockedSinks', 'trainingQueue', 'activeHealing', 'spyMissions', 'battleReports',
+  'activeHeroIds', 'builtHubs', 'seizedFleets', 'floorResults', 'sellListings',
+  'nemesisInbox', 'seasonClaimedTiers', 'seasonHistory', 'seasonTitles',
+  'activeWaivers', 'ownedWaivers', 'chronicle', 'activeSurges', 'netWorthHistory',
+  'transactions', 'crimeInventory', 'crimeTimeline', 'activeOperations',
+  'legalNotifications', 'enactedBills',
 ] as const;
 
-const OBJECT_FIELDS = [
-  'stockHoldings', 'stockPrices', 'stockAvgCost',
-  'contrabandInventory', 'contrabandPrices',
-  'crimeProficiency', 'policeIntel',
+export const OBJECT_FIELDS = [
+  'stockHoldings', 'stockPrices', 'stockAvgCost', 'shortHoldings', 'stockTradeWindows',
+  'contrabandInventory', 'contrabandPrices', 'contrabandAvgCost',
+  'crimeProficiency', 'policeIntel', 'statBoostExpiry', 'statBoostAmount', 'crimeStats',
   'ownedProperties', 'ownedSubBusinesses',
-  'assignedCrew', 'crewLastRun',
-  'ownedFronts',
-  'activeBoosts',
-  'activeSynergies',
-  'fleetSubUpgrades',
-  'heroShards', 'ownedHeroes', 'nextFreeRecruitAt',
-  'boostUses',
-  'warehouseStock', 'facilities', 'boardrooms', 'enactedBills', 'megaProjects', 'incorporatedHavens', 'ownedCollectibles', 'hiredExecs',
+  'assignedCrew', 'crewLastRun', 'runs',
+  'ownedFronts', 'activeBoosts', 'activeSynergies',
+  'ownedFleets', 'fleetSubUpgrades',
+  'troops', 'hospital', 'intelDossiers', 'militaryResearchLevels', 'targetCooldowns', 'armyPresets',
+  'heroShards', 'heroXp', 'ownedHeroes', 'nextFreeRecruitAt',
+  'boostUses', 'warehouseStock', 'facilities', 'boardrooms', 'analystAffinity',
+  'megaProjects', 'incorporatedHavens', 'ownedCollectibles', 'hiredExecs',
+  'notifSnoozes', 'factionReputation', 'routeMarketShare', 'activeAdCampaigns',
 ] as const;
+
+/**
+ * ⚠️ STRUCTURAL GUARANTEE: Never let any object map, array, or record be undefined.
+ *
+ * Hermes throws "TypeError: Cannot convert undefined value to object" whenever
+ * Object.keys/values/entries is invoked on an undefined field.
+ *
+ * `ensureStateShape` guarantees that every record, map, and array declared on
+ * GameState is populated with a valid non-null object or array, defaulting to
+ * safe empty objects `{}` or arrays `[]`.
+ */
+export function ensureStateShape<T extends Record<string, unknown>>(state: T): T {
+  if (!state || typeof state !== 'object') return state;
+  const out: Record<string, unknown> = { ...state };
+
+  for (const field of ARRAY_FIELDS) {
+    if (!Array.isArray(out[field])) {
+      out[field] = [];
+    }
+  }
+
+  for (const field of OBJECT_FIELDS) {
+    const v = out[field];
+    if (v === null || v === undefined || typeof v !== 'object' || Array.isArray(v)) {
+      if (field === 'troops') {
+        out[field] = { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0, heavy: 0, air: 0 };
+      } else if (field === 'hospital') {
+        out[field] = { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 };
+      } else if (field === 'crimeStats') {
+        out[field] = { strength: 0, intelligence: 0, charisma: 0, agility: 0 };
+      } else if (field === 'nextFreeRecruitAt') {
+        out[field] = { standard: 0, premium: 0 };
+      } else {
+        out[field] = {};
+      }
+    }
+  }
+
+  if (!out.activeElection || typeof out.activeElection !== 'object' || !(out.activeElection as any).candidateA) {
+    out.activeElection = defaultElection();
+  }
+
+  out.money       = deserializeDecimal(out.money,       500);
+  out.totalEarned = deserializeDecimal(out.totalEarned, 500);
+
+  return out as T;
+}
 
 export function normalizeSaveFields(
   persisted: Record<string, unknown>,
@@ -710,8 +787,5 @@ export function normalizeSaveFields(
     }
   }
 
-  merged.money       = deserializeDecimal(merged.money,       500);
-  merged.totalEarned = deserializeDecimal(merged.totalEarned, 500);
-
-  return merged;
+  return ensureStateShape(merged);
 }

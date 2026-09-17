@@ -154,7 +154,27 @@ describe('ErrorBoundary', () => {
         .findAll(x => x.props?.accessibilityRole === 'button')
         .map(x => x.props.accessibilityLabel as string),
     );
-    expect([...actions]).toEqual(['Try again']);
+    expect([...actions].sort()).toEqual(['Show error details', 'Try again'].sort());
+  });
+
+  it('shows error stack and component stack when details are toggled', () => {
+    const { r, text } = mount(
+      <ErrorBoundary scope="screen" label="Army">
+        <Boom />
+      </ErrorBoundary>,
+    );
+
+    expect(text()).not.toContain('Error Stack:');
+    // Press Details toggle
+    const toggleBtn = r.root.findAll((x: any) => x.props?.accessibilityLabel === 'Show error details')[0];
+    act(() => {
+      toggleBtn.props.onPress();
+    });
+
+    expect(text()).toContain('Error Stack:');
+    expect(text()).toContain('Component Stack:');
+    expect(text()).toContain('Schema v');
+    expect(text()).toContain('Copy error');
   });
 
   it('⚠️ guardScreen returns a STABLE identity, so screens do not remount', () => {

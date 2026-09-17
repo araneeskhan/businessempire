@@ -82,7 +82,7 @@ export function activeBays(activeIds: string[], slots: number): (string | null)[
 
 /** Every owned hero ranked by their own power, strongest first. */
 export function heroRanking(owned: Record<string, HeroOwned>): { id: string; power: number }[] {
-  return Object.keys(owned)
+  return Object.keys(owned ?? {})
     .filter(id => HERO_BY_ID[id])
     .map(id => {
       const o = owned[id];

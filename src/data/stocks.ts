@@ -43,6 +43,13 @@ export interface StockWhisper {
   source: string;
 }
 
+export interface StockTradeWindow {
+  buyWindowStart: number;   // timestamp (ms) when 60s buy window started
+  boughtInWindow: number;   // shares bought in the current 60s window
+  sellWindowStart: number;  // timestamp (ms) when 60s sell window started
+  soldInWindow: number;     // shares sold in the current 60s window
+}
+
 export const WHISPER_CATALOG: Omit<StockWhisper, 'id' | 'expiresAt'>[] = [
   { ticker: 'TECH', headline: 'Next-Gen AI architecture patent filed; institutional desks accumulating', sentiment: 'bullish', driftBias: 0.035, source: 'Silicon Wire' },
   { ticker: 'TECH', headline: 'Microchip fabrication bottleneck delays flagship enterprise shipments', sentiment: 'bearish', driftBias: -0.035, source: 'Semiconductor Daily' },

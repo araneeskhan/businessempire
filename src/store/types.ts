@@ -21,7 +21,7 @@ import type { ActiveContract, ContractOffer, ContractResult } from '../data/cont
 import type { SpinRewardDef } from '../data/dailySpin';
 import type { EconomicPhase } from '../data/research';
 import type { ForeclosureDeal } from './slices/economyReputationSlice';
-import type { StockShortPosition, StockWhisper } from '../data/stocks';
+import type { StockShortPosition, StockWhisper, StockTradeWindow } from '../data/stocks';
 import type { Affinity as AnalystAffinity, MoveCategory as AnalystCategory } from '../data/analyst';
 import type { CoinSinkId } from '../data/goldCoins';
 import type { BoostId, BoostUseState } from '../data/adBoosts';
@@ -101,6 +101,7 @@ export interface GameState extends
   totalStockProfit: number;
   lastStockTick: number;
   lastDividendTick: number;
+  stockTradeWindows: Record<string, StockTradeWindow>;
 
   // Enterprise mergers
   enterprises: string[];
