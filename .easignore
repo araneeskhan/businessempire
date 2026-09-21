@@ -1,0 +1,24 @@
+# EAS Build Ignore File
+# Exclude files not needed to build the Android binary
+
+# Compiled binaries and archives
+*.aab
+*.apk
+*.zip
+*.tar.gz
+test_bundle.aab
+bundle_*.aab
+
+# Backups and scratch files
+*.bak
+scratch/
+scratch_*
+src/theme/backup_original/
+
+# Play Store marketing images (uploaded manually to Play Console)
+assets/playImages/
+
+# Markdown documentation
+docs/
+*.md
+!README.md

@@ -58,3 +58,12 @@ google-service-account.json
 # upload for files no bundler reads. Same reasoning as the design sources
 # above. Keep them locally; upload them to Play Console by hand.
 assets/playImages/
+
+# Compiled bundles, APKs, and backup files
+*.aab
+*.apk
+*.bak
+scratch/
+scratch_*
+*.zip
+
