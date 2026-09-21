@@ -165,7 +165,6 @@ const OverviewTab = memo(function OverviewTab() {
   const currentFuelPrice      = useGameStore(s => (s as any).currentFuelPrice || 1.50);
   const buyFuel               = useGameStore(s => (s as any).buyFuel);
   const upgradeFuelCapacity   = useGameStore(s => (s as any).upgradeFuelCapacity);
-  const money                 = useGameStore(s => s.money);
   const transportIncomePerSec = useGameStore(s => s.transportIncomePerSec);
 
   const fleets     = ownedFleets           ?? {};
@@ -532,7 +531,7 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
 
       <Btn3D
         label={isOwned ? 'Buy Another Unit' : 'Acquire Fleet'}
-        sublabel={fmt(buyCost)}
+        sublabel={`${fmt(buyCost)} · +${fmt(incPerUnit)}/s`}
         material={material}
         size="md"
         fullWidth
@@ -548,7 +547,7 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
       {isOwned && level < fleet.maxLevel && (
         <Btn3D
           label={`Upgrade to ${UPG_LEVEL_NAMES[level + 1]}`}
-          sublabel={fmt(upgCost)}
+          sublabel={`${fmt(upgCost)} · ×${fleet.upgradeMultipliers[level + 1]} income`}
           material="gold"
           size="md"
           fullWidth
@@ -639,6 +638,7 @@ interface FleetCardProps {
   isSeized?: boolean;
   onSelect: (id: string) => void;
   onBuy: (id: string) => void;
+  onUpgrade: (id: string) => void;
   onReplace?: () => void;
 }
 
@@ -655,6 +655,7 @@ const FleetCard = memo(function FleetCard({
   isSeized,
   onSelect,
   onBuy,
+  onUpgrade,
   onReplace,
 }: FleetCardProps) {
   const canAfford = useGameStore(s => {
@@ -665,17 +666,23 @@ const FleetCard = memo(function FleetCard({
   const owned = entry?.count ?? 0;
   const level = entry?.level ?? 0;
   const isOwned = owned > 0;
+  const upgCost = fleetUpgradeCost(fleet, level, owned);
+  const canAffordUpgrade = useGameStore(s => {
+    if (level >= fleet.maxLevel) return false;
+    const m = s.money;
+    return typeof m === 'number' ? m >= upgCost : (m as any).gte?.(upgCost) ?? false;
+  });
   const hourlyMaint = isOwned ? fleetHourlyMaintenance(fleet, owned, level) : 0;
   const levelPct = fleet.maxLevel > 0 ? level / fleet.maxLevel : 0;
   const cardMat: MaterialName = isOwned ? material : locked ? 'slate' : canAfford ? material : 'slate';
 
   const handlePress = useCallback(() => onSelect(fleet.id), [onSelect, fleet.id]);
   const handleBuy = useCallback(() => onBuy(fleet.id), [onBuy, fleet.id]);
+  const handleUpgrade = useCallback(() => onUpgrade(fleet.id), [onUpgrade, fleet.id]);
 
   return (
     <Pressable
       onPress={handlePress}
-      accessibilityRole="button"
       accessibilityLabel={`Fleet details for ${fleet.name}`}
     >
       <Panel
@@ -743,7 +750,7 @@ const FleetCard = memo(function FleetCard({
             {purchasedCount === subsCount ? (
               <Caption size={11} ink="good">Maxed</Caption>
             ) : (
-              <Caption size={11} ink="muted">Tap card to upgrade</Caption>
+              <Caption size={11} ink="muted">Tap card to view all upgrades</Caption>
             )}
           </View>
         )}
@@ -772,13 +779,44 @@ const FleetCard = memo(function FleetCard({
           </View>
         )}
 
+        {isOwned && !isSeized && (
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            <Btn3D
+              label="Buy Unit"
+              sublabel={`${fmt(buyCost)} · +${fmt(incPerUnit)}/s`}
+              material={canAfford ? 'green' : 'slate'}
+              size="sm"
+              block
+              style={{ flex: 1 }}
+              contentStyle={{ paddingHorizontal: 6 }}
+              muted={!canAfford}
+              haptic="success"
+              onPress={handleBuy}
+            />
+            <Btn3D
+              label={level < fleet.maxLevel ? `Upgrade (${UPG_LEVEL_NAMES[level + 1]})` : 'Max Level'}
+              sublabel={level < fleet.maxLevel ? `${fmt(upgCost)} · ×${fleet.upgradeMultipliers[level + 1]}` : 'Maxed'}
+              material={level < fleet.maxLevel && canAffordUpgrade ? 'gold' : 'slate'}
+              size="sm"
+              block
+              style={{ flex: 1 }}
+              contentStyle={{ paddingHorizontal: 6 }}
+              muted={level >= fleet.maxLevel || !canAffordUpgrade}
+              disabled={level >= fleet.maxLevel}
+              haptic="success"
+              onPress={handleUpgrade}
+            />
+          </View>
+        )}
+
         {!isOwned && !locked && (
           <Btn3D
-            label={canAfford ? 'Acquire' : 'Not enough cash'}
-            sublabel={fmt(buyCost)}
+            label={canAfford ? 'Acquire Fleet' : 'Need Cash'}
+            sublabel={`${fmt(buyCost)} · +${fmt(incPerUnit)}/s`}
             material={canAfford ? 'green' : 'slate'}
             size="sm"
             fullWidth
+            block
             muted={!canAfford}
             haptic="success"
             style={s.mt10}
@@ -797,6 +835,7 @@ const FleetTab = memo(function FleetTab() {
   const ownedFleets          = useGameStore(s => s.ownedFleets);
   const unlockedRegions      = useGameStore(s => s.unlockedRegions);
   const buyFleet             = useGameStore(s => s.buyFleet);
+  const upgradeFleet         = useGameStore(s => s.upgradeFleet);
   const transportIncomePerSec = useGameStore(s => s.transportIncomePerSec);
   const fleetSubUpgrades = useGameStore(s => s.fleetSubUpgrades ?? {});
   const seizedFleets = useGameStore(s => (s as any).seizedFleets || []);
@@ -834,6 +873,10 @@ const FleetTab = memo(function FleetTab() {
     const ok = buyFleet(id);
     if (!ok) toast.show({ variant: 'error', title: 'Not enough money' });
   }, [buyFleet, toast]);
+  const handleUpgradeFleet = useCallback((id: string) => {
+    const ok = upgradeFleet(id);
+    if (!ok) toast.show({ variant: 'error', title: 'Not enough money' });
+  }, [upgradeFleet, toast]);
 
   return (
     <View style={s.flex1}>
@@ -877,6 +920,7 @@ const FleetTab = memo(function FleetTab() {
               isSeized={isSeized}
               onSelect={handleSelectFleet}
               onBuy={handleBuyFleet}
+              onUpgrade={handleUpgradeFleet}
               onReplace={() => replaceSeizedFleet(fleet.id)}
             />
           );

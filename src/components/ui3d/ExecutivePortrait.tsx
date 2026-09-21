@@ -51,9 +51,9 @@ export function ExecutivePortrait({
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} pointerEvents="none">
       <Svg width={size} height={size} viewBox="0 0 64 64">
         <Circle cx={32} cy={32} r={R_WELL} fill={m.face[1]} stroke={m.edge} strokeWidth={1} />
-        <G clipPath="url(#well_clip)">
+        <G clipPath={`url(#well_clip_${portrait})`}>
           <Defs>
-            <ClipPath id="well_clip">
+            <ClipPath id={`well_clip_${portrait}`}>
               <Circle cx={32} cy={32} r={R_WELL} />
             </ClipPath>
           </Defs>

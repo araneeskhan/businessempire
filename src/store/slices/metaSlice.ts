@@ -36,6 +36,7 @@ export interface MetaSlice {
   offlineEarnings: number | null;
   offlineSeconds: number | null;
   gameStartTime: number;
+  earlyBirdDiscountExpiry: number;
   empireNamee: string;
   avatarId: string;
   playerBio: string;
@@ -100,8 +101,8 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
   reducedMotion:   false,
   tutorialStep:    0,
   notificationsEnabled: true,
-  money: D(500),
-  totalEarned: D(500),
+  money: D(5000),
+  totalEarned: D(5000),
   lastTickTime: Date.now(),
   xp: 0,
   _hasHydrated: false,
@@ -109,6 +110,7 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
   offlineSeconds: null,
 
   gameStartTime: Date.now(),
+  earlyBirdDiscountExpiry: Date.now() + 2 * 60 * 60 * 1000,
   empireNamee: '',
   avatarId: 'don',
   playerBio: '',
@@ -132,7 +134,7 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
 
   maintenanceCostPerSecond: () => {
     const state = get();
-    const { ownedProperties } = state;
+    const ownedProperties = state.ownedProperties ?? {};
     let total = 0;
     for (const [id, owned] of Object.entries(ownedProperties) as [string, OwnedProperty][]) {
       const def = PROPERTY_CATALOG.find(p => p.id === id);
@@ -162,7 +164,7 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
         grossIncome *= (1 + megaBuffs.residentialIncomeBonusPct);
       }
       
-      const industryBuffs = (state as any).getIndustryBuffs ? (state as any).getIndustryBuffs() : null;
+      const industryBuffs = (state as any).getDomesticIndustryBuffs ? (state as any).getDomesticIndustryBuffs() : null;
       if (industryBuffs?.officeBonus && (def.tier === 'office' || def.tier === 'skyscraper')) {
         grossIncome *= (1 + industryBuffs.officeBonus);
       }

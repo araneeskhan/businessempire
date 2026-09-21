@@ -51,10 +51,10 @@ export const createPrestigeSlice: StateCreator<GameState, [], [], PrestigeSlice>
   // prestige a way to default on the tax office for free.
   prestige: () => {
     const state = get();
-    if (state.netWorth() < 1_000_000_000) return; // require $1B net worth to prestige
+    if (state.netWorth() < 1_000_000_000_000) return; // require $1T net worth to prestige
 
     // Award prestige tokens (more each run)
-    const tokensEarned = state.prestigeCount + 3;
+    const tokensEarned = (state.prestigeCount + 1) * 5 + 5;
 
     // Collect prestige upgrade bonuses
     const baseStartingBonus = state.purchasedPrestigeUpgrades.reduce((acc, id) => {
@@ -66,24 +66,18 @@ export const createPrestigeSlice: StateCreator<GameState, [], [], PrestigeSlice>
       return Math.max(acc, u?.reputationFloor ?? 0);
     }, 0);
 
-    // Linear growth, not exponential: doubling every prestige (the old
-    // `* 2`) compounds into billions-fold multipliers after ~30 runs and
-    // makes every number meaningless. +0.1x per prestige keeps each run
-    // feeling rewarded without the late-game blowout.
+    // With a $1T prestige threshold, award +1.0x (+100%) permanent global
+    // income multiplier per prestige reset (1.0x base -> 2.0x -> 3.0x -> 4.0x...).
     const newPrestigeCount = state.prestigeCount + 1;
-    const newPrestigeMultiplier = 1 + newPrestigeCount * 0.1;
+    const newPrestigeMultiplier = 1 + newPrestigeCount * 1.0;
 
-    // Dynasty Seed's starting bonus scales with the SAME linear curve as the
-    // prestige multiplier — a flat $49,500 was worth less and less each run
-    // (irrelevant within seconds once income is in the millions/sec) while
-    // costing the same 2 tokens as Bulk Buyer's permanent -15% cost discount.
-    // Scaling it keeps the upgrade meaningful run after run instead of only
-    // on the very first prestige.
-    const startingBonus = baseStartingBonus * (1 + newPrestigeCount * 0.1);
+    // Dynasty Seed's starting bonus scales with the prestige multiplier
+    const startingBonus = baseStartingBonus * (1 + newPrestigeCount * 1.0);
 
     set({
-      money: D(500 + startingBonus),
-      totalEarned: D(500 + startingBonus),
+      money: D(5000 + startingBonus),
+      totalEarned: D(5000 + startingBonus),
+      earlyBirdDiscountExpiry: Date.now() + 2 * 60 * 60 * 1000,
       reputation: Math.max(reputationFloor, 50),
       prestigeTokens: state.prestigeTokens + tokensEarned,
       ownedProperties: {},

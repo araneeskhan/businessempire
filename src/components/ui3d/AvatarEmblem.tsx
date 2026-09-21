@@ -37,7 +37,7 @@ import Svg, {
   G, Path, Rect, Circle, Ellipse, Polygon, Defs, LinearGradient, RadialGradient, Stop, ClipPath,
 } from 'react-native-svg';
 import { resolveMaterial, type MaterialName, type Material } from '../../theme/skin';
-import { AVATAR_IMAGES } from '../../data/avatars';
+import { AVATAR_IMAGES, getAvatar } from '../../data/avatars';
 
 const VB = 64;
 const R_OUTER = 30.2;
@@ -273,6 +273,11 @@ export function AvatarEmblem({
       </Svg>
     </View>
   );
+}
+
+export function AvatarCircle({ avatarId, size = 72 }: { avatarId: string; size?: number }) {
+  const av = getAvatar(avatarId);
+  return <AvatarEmblem avatar={av.id} size={size} material={av.material} />;
 }
 
 export default AvatarEmblem;

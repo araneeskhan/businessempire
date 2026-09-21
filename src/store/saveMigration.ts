@@ -27,7 +27,7 @@ function defaultElection(): Record<string, unknown> {
   };
 }
 
-export const SAVE_VERSION = 24;
+export const SAVE_VERSION = 26;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -670,6 +670,24 @@ export function migrateSave(
       if (!s.stockTradeWindows || typeof s.stockTradeWindows !== 'object' || Array.isArray(s.stockTradeWindows))
         s.stockTradeWindows = {};
     }
+
+    // eslint-disable-next-line no-fallthrough
+    case v < 25: {
+      s.saveVersion = 25;
+      if (s.earlyBirdDiscountExpiry === undefined) {
+        s.earlyBirdDiscountExpiry = Date.now() + 2 * 60 * 60 * 1000;
+      }
+    }
+
+    // eslint-disable-next-line no-fallthrough
+    case v < 26: {
+      s.saveVersion = 26;
+      if (!Array.isArray(s.recentLoanTimestamps)) {
+        s.recentLoanTimestamps = Array.isArray(s.loans)
+          ? s.loans.map((l: any) => l.takenAt).filter((t: any) => typeof t === 'number')
+          : [];
+      }
+    }
   }
 
   s.saveVersion = SAVE_VERSION;
@@ -694,7 +712,7 @@ export function migrateSave(
 // function so they can't drift apart again.
 
 export const ARRAY_FIELDS = [
-  'purchasedUpgrades', 'unlockedAchievements', 'loans', 'claimedGoalIds',
+  'purchasedUpgrades', 'unlockedAchievements', 'loans', 'recentLoanTimestamps', 'claimedGoalIds',
   'whispers', 'enterprises', 'activeContracts', 'contractBoard', 'contractResults',
   'hiredAdvisors', 'completedResearch', 'foreclosureDeals', 'unlockedRegions',
   'purchasedPrestigeUpgrades', 'activeVentures', 'blackMarketDeals', 'completedCeoEventIds',
@@ -765,8 +783,8 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
     out.activeElection = defaultElection();
   }
 
-  out.money       = deserializeDecimal(out.money,       500);
-  out.totalEarned = deserializeDecimal(out.totalEarned, 500);
+  out.money       = deserializeDecimal(out.money,       5000);
+  out.totalEarned = deserializeDecimal(out.totalEarned, 5000);
 
   return out as T;
 }

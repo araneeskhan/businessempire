@@ -263,6 +263,16 @@ describe('migrateSave — v6 → v7 Army first-visit welcome banner', () => {
     expect(result.saveVersion).toBe(SAVE_VERSION);
     expect(result.armyIntroSeen).toBe(true);
     expect(result.troops).toBeDefined();        // v1 → v2 still applied
+    expect(typeof result.earlyBirdDiscountExpiry).toBe('number');
+    expect((result.earlyBirdDiscountExpiry as number)).toBeGreaterThan(Date.now());
+  });
+
+  it('fills earlyBirdDiscountExpiry with a 2-hour window when upgrading a v24 save', () => {
+    const before = Date.now();
+    const result = migrateSave({ saveVersion: 24 }, 24);
+    expect(result.saveVersion).toBe(SAVE_VERSION);
+    expect(typeof result.earlyBirdDiscountExpiry).toBe('number');
+    expect((result.earlyBirdDiscountExpiry as number)).toBeGreaterThanOrEqual(before + 2 * 3600 * 1000 - 50);
   });
 });
 
@@ -339,9 +349,9 @@ describe('normalizeSaveFields', () => {
     expect((result.totalEarned as Decimal).toNumber()).toBe(1200);
   });
 
-  it('falls back to 500 when money is missing from both persisted and current', () => {
+  it('falls back to 5000 when money is missing from both persisted and current', () => {
     const result = normalizeSaveFields({}, { ...current, money: undefined });
-    expect((result.money as Decimal).toNumber()).toBe(500);
+    expect((result.money as Decimal).toNumber()).toBe(5000);
   });
 
   /**
@@ -396,9 +406,9 @@ describe('normalizeSaveFields', () => {
     expect((result.money as Decimal).toString()).toBe('1e+400');
   });
 
-  it('still falls back to 500 for a value that is not Decimal-like at all', () => {
+  it('still falls back to 5000 for a value that is not Decimal-like at all', () => {
     const result = normalizeSaveFields({ money: { nope: true } }, current);
-    expect((result.money as Decimal).toNumber()).toBe(500);
+    expect((result.money as Decimal).toNumber()).toBe(5000);
   });
 
   it('keeps the current value when persisted omits money but current has one', () => {
@@ -559,3 +569,21 @@ describe('migrateSave — v14 → v15 the Floor and the Stash', () => {
     expect(result.notifSnoozes).toEqual({});
   });
 });
+
+describe('migrateSave — v25 → v26 recent loan timestamps', () => {
+  it('populates recentLoanTimestamps from existing loans takenAt', () => {
+    const loans = [
+      { id: '1', tierId: 'quick', principal: 100, totalDue: 120, takenAt: 1000 },
+      { id: '2', tierId: 'standard', principal: 500, totalDue: 600, takenAt: 2000 },
+    ];
+    const result = migrateSave({ saveVersion: 25, loans }, 25);
+    expect(result.saveVersion).toBe(SAVE_VERSION);
+    expect(result.recentLoanTimestamps).toEqual([1000, 2000]);
+  });
+
+  it('initializes recentLoanTimestamps to empty array if no loans', () => {
+    const result = migrateSave({ saveVersion: 25 }, 25);
+    expect(result.recentLoanTimestamps).toEqual([]);
+  });
+});
+

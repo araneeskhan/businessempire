@@ -221,22 +221,22 @@ const EmpireHubView = React.memo(function EmpireHubView({
 
   const propIPS      = incomePerSecond().toNumber();
   const transIPS     = transportIncomePerSec();
-  const totalProps   = Object.values(ownedProperties).reduce((s, p) => s + p.count, 0);
-  const totalFleets  = Object.values(ownedFleets).reduce((s: number, e: any) => s + (e?.count ?? 0), 0);
+  const totalProps   = Object.values(ownedProperties ?? {}).reduce((s, p) => s + p.count, 0);
+  const totalFleets  = Object.values(ownedFleets ?? {}).reduce((s: number, e: any) => s + (e?.count ?? 0), 0);
   const portfolioVal = stockPortfolioValue();
-  const totalShares  = Object.values(stockHoldings).reduce((a: number, b: any) => a + b, 0);
+  const totalShares  = Object.values(stockHoldings ?? {}).reduce((a: number, b: any) => a + b, 0);
   const heatInk: InkRole = heat >= 70 ? 'bad' : heat >= 40 ? 'warn' : 'good';
 
-  const activeFacCount = Object.values(facilities).filter((f: any) => f?.active).length;
-  const totalFacCount = Object.values(facilities).length;
-  const whUsed = Object.values(warehouseStock).reduce((a: number, b: any) => a + (Number(b) || 0), 0);
+  const activeFacCount = Object.values(facilities ?? {}).filter((f: any) => f?.active).length;
+  const totalFacCount = Object.values(facilities ?? {}).length;
+  const whUsed = Object.values(warehouseStock ?? {}).reduce((a: number, b: any) => a + (Number(b) || 0), 0);
   const whCap = WAREHOUSE_TIERS.find(t => t.tier === warehouseTier)?.capacity ?? 500;
-  const completedProjectsCount = Object.values(megaProjects).filter(p => p?.status === 'completed').length;
-  const constructingProjectsCount = Object.values(megaProjects).filter(p => p?.status === 'constructing').length;
+  const completedProjectsCount = Object.values(megaProjects ?? {}).filter(p => p?.status === 'completed').length;
+  const constructingProjectsCount = Object.values(megaProjects ?? {}).filter(p => p?.status === 'constructing').length;
 
   const clout = getCloutPerks ? getCloutPerks().totalClout : 0;
-  const collectiblesVal = Object.values(ownedCollectibles).reduce((sum, c: any) => sum + (c?.currentAppraisal || 0), 0);
-  const collectiblesCount = Object.keys(ownedCollectibles).length;
+  const collectiblesVal = Object.values(ownedCollectibles ?? {}).reduce((sum, c: any) => sum + (c?.currentAppraisal || 0), 0);
+  const collectiblesCount = Object.keys(ownedCollectibles ?? {}).length;
 
   // ── Per-sector live stats ──
   const sectionStats: Record<EmpireSection, Stat[]> = {

@@ -166,7 +166,8 @@ export default function SettingsScreen({ onBack }: Props) {
 
   const handleResetProgress = useCallback(() => {
     useGameStore.setState({
-      money: D(500), totalEarned: D(500), ownedProperties: {}, ownedSubBusinesses: {},
+      money: D(5000), totalEarned: D(5000), earlyBirdDiscountExpiry: Date.now() + 2 * 60 * 60 * 1000,
+      ownedProperties: {}, ownedSubBusinesses: {},
       purchasedUpgrades: [], unlockedAchievements: [], totalUpgradesDone: 0,
       marketEvent: null, prestigeMultiplier: 1, prestigeCount: 0, prestigeTokens: 0,
       purchasedPrestigeUpgrades: [],

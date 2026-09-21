@@ -142,7 +142,7 @@ function NemesisCardImpl() {
     haptics.heavy();
     const r = fight();
     if (!r) return;
-    const lost = Object.values(r.attackerLosses).reduce((n, v) => n + v, 0);
+    const lost = Object.values(r.attackerLosses ?? {}).reduce((n, v) => n + v, 0);
     setOutcome({ won: r.outcome === 'attacker_win', lost });
   }, [fight]);
 

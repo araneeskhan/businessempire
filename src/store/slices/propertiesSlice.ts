@@ -10,24 +10,48 @@ import { ADVISOR_CATALOG } from '../../data/advisors';
 import { RESEARCH_CATALOG, ECONOMIC_PHASES } from '../../data/research';
 import type { GameState } from '../types';
 
+export const EARLY_BIRD_REAL_ESTATE_DISCOUNT = 0.25; // 25% discount on real estate
+export const EARLY_BIRD_DURATION_MS = 2 * 60 * 60 * 1000; // 2 hours
+
+export function earlyBirdPropertyDiscount(state: { earlyBirdDiscountExpiry?: number }): number {
+  return (state.earlyBirdDiscountExpiry ?? 0) > Date.now() ? EARLY_BIRD_REAL_ESTATE_DISCOUNT : 0;
+}
+
+export function earlyBirdRemainingMs(state: { earlyBirdDiscountExpiry?: number }): number {
+  return Math.max(0, (state.earlyBirdDiscountExpiry ?? 0) - Date.now());
+}
+
 /** Advisor costDiscount is permanent while hired; research costDiscount only
  * counts while its boost is active (activeBoosts expiry) — matches how every
  * other research bonus in this game works (see transportationSlice.ts's
  * identical pattern for fleetCostDiscount).
- * Also factors in the Macroeconomic phase property discount (e.g. 20% in trough). */
+ * Also factors in the Macroeconomic phase property discount (e.g. 20% in trough),
+ * and the 25% Early Bird discount during the first 2 hours of play. */
 export function propertyCostDiscount(state: GameState): number {
-  const advisorDiscount = state.hiredAdvisors.reduce((d, id) => {
+  const advisorDiscount = (state.hiredAdvisors || []).reduce((d, id) => {
     const a = ADVISOR_CATALOG.find(x => x.id === id);
     return d + (a?.costDiscount ?? 0);
   }, 0);
   const now = Date.now();
-  const researchDiscount = state.completedResearch.reduce((d, id) => {
-    if ((state.activeBoosts[id] ?? 0) <= now) return d;
+  const researchDiscount = (state.completedResearch || []).reduce((d, id) => {
+    if ((state.activeBoosts?.[id] ?? 0) <= now) return d;
     const r = RESEARCH_CATALOG.find(x => x.id === id);
     return d + (r?.costDiscount ?? 0);
   }, 0);
   const econDiscount = ECONOMIC_PHASES[state.economicPhase]?.propertyDiscount ?? 0;
-  return advisorDiscount + researchDiscount + econDiscount;
+  const earlyBird = earlyBirdPropertyDiscount(state);
+  return advisorDiscount + researchDiscount + econDiscount + earlyBird;
+}
+
+/** Total combined property discount across prestige, black market, early bird,
+ * advisors, research, and macroeconomic phases, capped at 80%. */
+export function getActivePropertyDiscount(state: GameState): number {
+  const prestigeDiscount = (state.purchasedPrestigeUpgrades || []).reduce((acc, id) => {
+    const u = PRESTIGE_UPGRADES.find(x => x.id === id);
+    return acc + (u?.costDiscount ?? 0);
+  }, 0);
+  const bmDiscount = (state.propertyDiscountExpiry ?? 0) > Date.now() ? (state.propertyDiscountPct ?? 0) : 0;
+  return Math.min(prestigeDiscount + bmDiscount + propertyCostDiscount(state), 0.80);
 }
 
 /** Same idea for upgradeProperty's cost — CFO advisor + Lean Operations/
@@ -67,19 +91,30 @@ export interface PropertiesSlice {
   tickPropertyCondition: () => void;
 }
 
-function estimatePropertyIncome(def: any, existing: any, state: any) {
-  const base = def.baseIncome;
-  const count = existing.count;
+export function estimatePropertyIncome(def: any, existing: any, state: any): number {
+  if (!def || !existing || !existing.count) return 0;
+  const base = def.baseIncome || 0;
+  const count = existing.count || 0;
   const upgradeMult = Math.pow(2, existing.upgradeLevel || 0);
   const managerMult = existing.hasManager ? 2 : 1;
   const milestoneMult = getMilestoneMultiplier(count);
   
-  const prestigeMilestoneMult = (state.purchasedPrestigeUpgrades || []).includes('milestone_boost_1') ? 1.5 : 1;
-  const globalMult = state.purchasedUpgrades ? GLOBAL_UPGRADES
+  const prestigeMilestoneMult = (state?.purchasedPrestigeUpgrades || []).includes('milestone_boost_1') ? 1.5 : 1;
+  const globalMult = state?.purchasedUpgrades ? GLOBAL_UPGRADES
     .filter((u: any) => state.purchasedUpgrades.includes(u.id))
     .reduce((acc: number, u: any) => acc * u.multiplier, 1) : 1;
     
   return base * count * upgradeMult * managerMult * milestoneMult * prestigeMilestoneMult * globalMult;
+}
+
+export function getRefurbishCost(def: any, existing: any, state: any): number {
+  const ips = estimatePropertyIncome(def, existing, state);
+  return Math.floor(ips * 150);
+}
+
+export function getAdCampaignCost(def: any, existing: any, state: any): number {
+  const ips = estimatePropertyIncome(def, existing, state);
+  return Math.floor(ips * 60);
 }
 
 export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSlice> = (set, get) => ({
@@ -96,9 +131,8 @@ export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSl
     const existing = state.ownedProperties[propertyId];
     if (!def || !existing) return false;
     
-    // Ad campaign costs at least 1 minute of income
-    const ips = estimatePropertyIncome(def, existing, state);
-    const cost = Math.floor(ips * 60); 
+    // Ad campaign costs 1 minute of income
+    const cost = getAdCampaignCost(def, existing, state); 
     if (state.money.lt(cost)) return false;
 
     // 1 minute duration (60_000 ms)
@@ -171,13 +205,8 @@ export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSl
 
     const existing = state.ownedProperties[propertyId];
     const rawCost = existing ? existing.nextCost : def.cost;
-    // Apply prestige upgrade cost discounts
-    const prestigeDiscount = state.purchasedPrestigeUpgrades.reduce((acc, id) => {
-      const u = PRESTIGE_UPGRADES.find(x => x.id === id);
-      return acc + (u?.costDiscount ?? 0);
-    }, 0);
-    const bmDiscount = state.propertyDiscountExpiry > Date.now() ? state.propertyDiscountPct : 0;
-    const totalDiscount = Math.min(prestigeDiscount + bmDiscount + propertyCostDiscount(state), 0.80);
+    const bmDiscount = (state.propertyDiscountExpiry ?? 0) > Date.now() ? (state.propertyDiscountPct ?? 0) : 0;
+    const totalDiscount = getActivePropertyDiscount(state);
     const buyCost = Math.ceil(rawCost * (1 - totalDiscount));
     if (!state.canAfford(buyCost)) {
       track('purchase_attempt_failed', { item: propertyId });
@@ -221,12 +250,8 @@ export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSl
     const def   = PROPERTY_CATALOG.find(p => p.id === propertyId);
     if (!def) return 0;
 
-    const prestigeDiscount = state.purchasedPrestigeUpgrades.reduce((acc, id) => {
-      const u = PRESTIGE_UPGRADES.find(x => x.id === id);
-      return acc + (u?.costDiscount ?? 0);
-    }, 0);
-    const bmDiscount   = state.propertyDiscountExpiry > Date.now() ? state.propertyDiscountPct : 0;
-    const totalDiscount = Math.min(prestigeDiscount + bmDiscount + propertyCostDiscount(state), 0.80);
+    const totalDiscount = getActivePropertyDiscount(state);
+    const bmDiscount   = (state.propertyDiscountExpiry ?? 0) > Date.now() ? (state.propertyDiscountPct ?? 0) : 0;
 
     let existing       = state.ownedProperties[propertyId];
     let nextCost       = existing ? existing.nextCost : def.cost;
@@ -338,9 +363,8 @@ export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSl
     const def = PROPERTY_CATALOG.find(p => p.id === propertyId);
     if (!def) return false;
     
-    // Refurbish costs 15% base cost or 5 minutes of income
-    const ips = estimatePropertyIncome(def, existing, state);
-    const cost = Math.floor(ips * 300);
+    // Refurbish costs 5 minutes of income
+    const cost = getRefurbishCost(def, existing, state);
     if (state.money.lt(cost)) return false;
     
     set(s => ({

@@ -336,7 +336,7 @@ export const OffshoreTab = memo(function OffshoreTab() {
     let retainers = 0;
     let yields = 0;
 
-    for (const [id, haven] of Object.entries(incorporatedHavens)) {
+    for (const [id, haven] of Object.entries(incorporatedHavens ?? {})) {
       if (!haven.active) continue;
       const def = OFFSHORE_HAVENS_CATALOG[id as HavenId];
       if (!def) continue;
@@ -594,7 +594,7 @@ export const OffshoreTab = memo(function OffshoreTab() {
       {OFFSHORE_HAVENS_LIST.map(def => {
         const havenState = incorporatedHavens[def.id];
         const canAfford = money.gte(def.licenseFee);
-        const activeHavensCount = Object.values(incorporatedHavens).filter(h => h.active).length;
+        const activeHavensCount = Object.values(incorporatedHavens ?? {}).filter(h => h.active).length;
 
         return (
           <HavenCard

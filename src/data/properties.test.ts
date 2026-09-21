@@ -1,8 +1,9 @@
 import {
   getMilestoneMultiplier, nextMilestone, getMaintenanceRate, getPriceMult,
   getPlayerLevel, xpForLevel, xpLevelSpan, xpIntoLevel, xpToNextLevel, xpLevelPct,
-  XP_LEVEL_BASE, XP_LEVEL_STEP,
+  XP_LEVEL_BASE, XP_LEVEL_STEP, PROPERTY_CATALOG,
 } from './properties';
+import { getRefurbishCost, getAdCampaignCost } from '../store/slices/propertiesSlice';
 
 describe('getMilestoneMultiplier', () => {
   it('is 1x below the first milestone', () => {
@@ -213,5 +214,45 @@ describe('the XP ladder is a curve with an exact inverse', () => {
     expect(getPlayerLevel(v21Xp)).toBe(76);
     expect(v21Xp).toBeGreaterThanOrEqual(xpForLevel(76));
     expect(v21Xp).toBeLessThan(xpForLevel(77));
+  });
+});
+
+describe('getRefurbishCost and getAdCampaignCost', () => {
+  const apt = PROPERTY_CATALOG.find(p => p.id === 'apartment')!;
+  const owned = {
+    count: 1,
+    upgradeLevel: 0,
+    nextCost: 100,
+    upgradeCost: 50,
+    hasManager: false,
+    condition: 80,
+  };
+  const mockState = {
+    purchasedPrestigeUpgrades: [],
+    purchasedUpgrades: [],
+  };
+
+  it('calculates refurbish cost as 2.5 minutes of income (150 * ips)', () => {
+    // baseIncome is 1.0, count 1, mult 1 -> ips = 1
+    const cost = getRefurbishCost(apt, owned, mockState);
+    expect(cost).toBe(150);
+  });
+
+  it('calculates ad campaign cost as 1 minute of income (60 * ips)', () => {
+    const cost = getAdCampaignCost(apt, owned, mockState);
+    expect(cost).toBe(60);
+  });
+
+  it('scales correctly with count, upgrades, and manager', () => {
+    const upgraded = {
+      ...owned,
+      count: 10,
+      upgradeLevel: 1, // 2x
+      hasManager: true, // 2x
+    };
+    // count 10 -> milestoneMult 1.2
+    // ips = 1 * 10 * 2 * 2 * 1.2 = 48
+    expect(getRefurbishCost(apt, upgraded, mockState)).toBe(48 * 150);
+    expect(getAdCampaignCost(apt, upgraded, mockState)).toBe(48 * 60);
   });
 });

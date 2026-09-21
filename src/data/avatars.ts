@@ -95,3 +95,12 @@ export const AVATAR_DEFS: AvatarDef[] = [
 export function getAvatar(id: string): AvatarDef {
   return AVATAR_DEFS.find(a => a.id === id) ?? AVATAR_DEFS[0];
 }
+
+export function resolveAvatarId(avatarId?: string | null, name?: string | null): string {
+  if (avatarId && AVATAR_DEFS.some(a => a.id === avatarId)) return avatarId;
+  if (!name) return 'don';
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  const keys = ['don', 'wolf', 'mogul', 'phantom', 'fixer', 'commander'];
+  return keys[hash % keys.length];
+}

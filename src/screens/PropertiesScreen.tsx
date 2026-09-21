@@ -7,7 +7,9 @@ import { haptics } from '../theme/haptics';
 import { playSfx } from '../lib/audio';
 import {
   useGameStore, PROPERTY_CATALOG, getMilestoneMultiplier, nextMilestone, getPriceMult,
+  getRefurbishCost, getAdCampaignCost, type OwnedProperty,
 } from '../store/gameStore';
+import { getActivePropertyDiscount } from '../store/slices/propertiesSlice';
 import { getPropertyHourlyMaintenance } from '../data/properties';
 import { PropertyDetailModal } from '../components/PropertyDetailModal';
 import { MarketEventBanner } from '../components/MarketEventBanner';
@@ -39,12 +41,15 @@ function eta(cost: number, money: number, ips: number): string | null {
 // ── Property Card ─────────────────────────────────────────────────────────────
 interface CardProps {
   def: typeof PROPERTY_CATALOG[0];
-  owned: { count: number; upgradeLevel: number; nextCost: number; upgradeCost: number; hasManager?: boolean } | undefined;
+  owned: OwnedProperty | undefined;
   count: number;
   buyCost: number;
+  rawBuyCost: number;
   income: number;
   buyCount: number;
   multiCost: number;
+  rawMultiCost: number;
+  discountPct: number;
   enterprises: string[];
   onPress: (id: string) => void;
   onBuy: (id: string, count: number) => void;
@@ -54,20 +59,42 @@ interface CardProps {
 }
 
 const PropertyCard = memo(function PropertyCard({
-  def, owned, count, buyCost, income, buyCount, multiCost,
+  def, owned, count, buyCost, rawBuyCost, income, buyCount, multiCost, rawMultiCost, discountPct,
   enterprises, onPress, onBuy, outerRef, buyBtnRef,
 }: CardProps) {
   const totalCost = buyCount > 1 ? multiCost : buyCost;
+  const rawTotalCost = buyCount > 1 ? rawMultiCost : rawBuyCost;
+  const hasDiscount = discountPct > 0 && rawTotalCost > totalCost;
   const canAfford = useGameStore(s => {
     const m = s.money;
     return typeof m === 'number' ? m >= buyCost : (m as any).gte?.(buyCost) ?? false;
   });
-  const activeAdCampaigns = useGameStore(s => (s as any).activeAdCampaigns || {});
+  const activeAdCampaigns = useGameStore(s => s.activeAdCampaigns || {});
   const now = useGameStore(s => s.lastTickTime);
   const toast = useToast();
   const canAffordThis = useGameStore(s => {
     const m = s.money;
     return typeof m === 'number' ? m >= totalCost : (m as any).gte?.(totalCost) ?? false;
+  });
+  const refurbishCost = useGameStore(s => {
+    const existing = s.ownedProperties[def.id];
+    return existing ? getRefurbishCost(def, existing, s) : 0;
+  });
+  const adCost = useGameStore(s => {
+    const existing = s.ownedProperties[def.id];
+    return existing ? getAdCampaignCost(def, existing, s) : 0;
+  });
+  const canAffordRefurbish = useGameStore(s => {
+    const m = s.money;
+    const existing = s.ownedProperties[def.id];
+    const cost = existing ? getRefurbishCost(def, existing, s) : 0;
+    return typeof m === 'number' ? m >= cost : (m as any).gte?.(cost) ?? false;
+  });
+  const canAffordAd = useGameStore(s => {
+    const m = s.money;
+    const existing = s.ownedProperties[def.id];
+    const cost = existing ? getAdCampaignCost(def, existing, s) : 0;
+    return typeof m === 'number' ? m >= cost : (m as any).gte?.(cost) ?? false;
   });
 
   const mileMult       = getMilestoneMultiplier(count);
@@ -108,7 +135,14 @@ const PropertyCard = memo(function PropertyCard({
             />
 
             <View style={s.nameBlock}>
-              <Value size={16} numberOfLines={1}>{def.name}</Value>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <Value size={16} numberOfLines={1}>{def.name}</Value>
+                {hasDiscount && (
+                  <Surface3D material="gold" radius={6} depth={1} stroke={1} contentStyle={{ paddingHorizontal: 5, paddingVertical: 1 }}>
+                    <T3D variant="label" size={9} ink="money" style={{ fontWeight: '700' }}>-{Math.round(discountPct * 100)}%</T3D>
+                  </Surface3D>
+                )}
+              </View>
               {isOwned
                 ? <Caption size={12}>×{count} owned{isEnterprise ? ' · enterprise' : ''}</Caption>
                 : canAfford
@@ -154,6 +188,9 @@ const PropertyCard = memo(function PropertyCard({
                   : buyCount > 1 ? `Cost ×${buyCount}` : 'Cost'}
               </Label>
               <ValueSm size={14} ink={canAffordThis ? 'money' : 'muted'}>{fmt(totalCost)}</ValueSm>
+              {hasDiscount && (
+                <Caption size={10} style={{ textDecorationLine: 'line-through', opacity: 0.6 }}>{fmt(rawTotalCost)}</Caption>
+              )}
             </View>
           </Well>
 
@@ -168,40 +205,65 @@ const PropertyCard = memo(function PropertyCard({
             />
           )}
 
-          {/* ── Condition ── */}
+          {/* ── Condition & Ads ── */}
           {isOwned && (() => {
               const campaignEndsAt = activeAdCampaigns[def.id] || 0;
               const hasAd = campaignEndsAt > now;
               const adRemaining = Math.max(0, Math.ceil((campaignEndsAt - now) / 1000));
+              const condition = Math.round(owned?.condition ?? 100);
+              const isRefurbished = condition >= 100;
+
               return (
                 <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8, marginTop: 4 }}>
                   <Btn3D
-                    label={hasAd ? `Ads Active (${adRemaining}s)` : "Run Ads (1m)"}
-                    material={hasAd ? "green" : "teal"}
+                    label={hasAd ? 'Ads Active' : 'Run Ads (1m)'}
+                    sublabel={hasAd ? `${adRemaining}s left` : fmt(adCost)}
+                    material={hasAd ? 'green' : 'teal'}
                     size="sm"
+                    block
                     style={{ flex: 1 }}
-                    muted={hasAd}
+                    contentStyle={{ paddingHorizontal: 6 }}
+                    muted={hasAd || !canAffordAd}
                     onPress={() => {
-                      const ok = (useGameStore.getState() as any).runAdCampaign(def.id);
+                      if (hasAd) {
+                        toast.show({ variant: 'info', title: 'Ads Active', subtitle: `${adRemaining}s remaining on campaign` });
+                        return;
+                      }
+                      if (!canAffordAd) {
+                        toast.show({ variant: 'error', title: 'Cannot Run Ads', subtitle: `Need ${fmt(adCost)}` });
+                        return;
+                      }
+                      const ok = useGameStore.getState().runAdCampaign(def.id);
                       if (ok) {
-                        toast.show({ variant: 'success', title: 'Ad Campaign Started', subtitle: 'Property income x1.5 for 1 minute' });
+                        toast.show({ variant: 'success', title: 'Ad Campaign Started', subtitle: `${def.name} income x3 for 1 minute` });
                       } else {
-                        toast.show({ variant: 'error', title: 'Cannot Run Ads', subtitle: 'Not enough cash' });
+                        toast.show({ variant: 'error', title: 'Cannot Run Ads', subtitle: 'Failed to start campaign' });
                       }
                     }}
                   />
                   <Btn3D
-                    label="Refurbish"
+                    label={condition < 100 ? `Refurbish (${condition}%)` : 'Refurbish'}
+                    sublabel={fmt(refurbishCost)}
                     material="gold"
                     size="sm"
+                    block
                     style={{ flex: 1 }}
-                    muted={((owned as any).condition ?? 100) >= 100}
+                    contentStyle={{ paddingHorizontal: 6 }}
+                    muted={isRefurbished || !canAffordRefurbish}
                     onPress={() => {
-                      const ok = (useGameStore.getState() as any).refurbishProperty(def.id);
+                      if (isRefurbished) {
+                        toast.show({ variant: 'info', title: 'Already 100%', subtitle: 'Property is in perfect condition' });
+                        return;
+                      }
+                      if (!canAffordRefurbish) {
+                        toast.show({ variant: 'error', title: 'Cannot Refurbish', subtitle: `Need ${fmt(refurbishCost)}` });
+                        return;
+                      }
+                      const ok = useGameStore.getState().refurbishProperty(def.id);
                       if (ok) {
-                        toast.show({ variant: 'success', title: 'Refurbished', subtitle: 'Property restored to 100% condition' });
+                        toast.show({ variant: 'success', title: 'Refurbished', subtitle: `${def.name} restored to 100% condition` });
                       } else {
-                        toast.show({ variant: 'error', title: 'Cannot Refurbish', subtitle: 'Not enough cash' });
+                        toast.show({ variant: 'error', title: 'Cannot Refurbish', subtitle: 'Failed to refurbish' });
                       }
                     }}
                   />
@@ -215,12 +277,12 @@ const PropertyCard = memo(function PropertyCard({
               label={canAffordThis
                 ? (buyCount === -1 && nextMile ? `Buy ×${nextMile - count} to milestone` : `Buy${buyCount > 1 ? ` ×${buyCount}` : ''}`)
                 : 'Not enough cash'}
-              sublabel={fmt(totalCost)}
-              material={buyCount === -1 ? 'gold' : 'blue'}
+              sublabel={hasDiscount ? `${fmt(totalCost)} (-${Math.round(discountPct * 100)}%)` : fmt(totalCost)}
+              material={buyCount === -1 ? 'gold' : hasDiscount ? 'gold' : 'blue'}
               size="md"
               fullWidth
               muted={!canAffordThis}
-              glow={canAffordThis && buyCount === -1}
+              glow={canAffordThis && (buyCount === -1 || hasDiscount)}
               haptic="success"
               onPress={handleBuy}
             />
@@ -237,9 +299,11 @@ function AffordableStat() {
   const count = useGameStore(s => {
     let c = 0;
     const money = s.money;
+    const discount = getActivePropertyDiscount(s);
     for (const def of PROPERTY_CATALOG) {
       const owned = s.ownedProperties[def.id];
-      const cost = owned ? owned.nextCost : def.cost;
+      const rawCost = owned ? owned.nextCost : def.cost;
+      const cost = Math.ceil(rawCost * (1 - discount));
       const canAfford = typeof money === 'number' ? money >= cost : (money as any).gte?.(cost) ?? false;
       if (canAfford) c++;
     }
@@ -256,7 +320,7 @@ export const PropertiesContent = memo(function PropertiesContent() {
   const buyCount = buyOpt.n;
 
   const ownedProperties = useGameStore(s => s.ownedProperties);
-  const activeAdCampaigns = useGameStore(s => (s as any).activeAdCampaigns || {});
+  const activeAdCampaigns = useGameStore(s => s.activeAdCampaigns || {});
   const now = useGameStore(s => s.lastTickTime);
   const ownedSubBusinesses  = useGameStore(s => s.ownedSubBusinesses);
   const enterprises         = useGameStore(s => s.enterprises);
@@ -289,33 +353,40 @@ export const PropertiesContent = memo(function PropertiesContent() {
     return sum + (owned ? def.cost * owned.count : 0);
   }, 0), [ownedProperties]);
 
-  const multiCost = useCallback((id: string, n: number): number => {
+  const totalDiscount = useGameStore(s => getActivePropertyDiscount(s));
+  const earlyBirdExpiry = useGameStore(s => s.earlyBirdDiscountExpiry ?? 0);
+  const isEarlyBirdActive = earlyBirdExpiry > now;
+
+  const multiCost = useCallback((id: string, n: number): { total: number; rawTotal: number } => {
     const def       = PROPERTY_CATALOG.find(p => p.id === id)!;
     const tierIndex = PROPERTY_CATALOG.indexOf(def);
     const owned     = ownedProperties[id];
     let cost  = owned ? owned.nextCost : def.cost;
     let count = owned?.count ?? 0;
     let total = 0;
+    let rawTotal = 0;
     for (let i = 0; i < n; i++) {
-      total += cost;
+      rawTotal += cost;
+      total += Math.ceil(cost * (1 - totalDiscount));
       cost = Math.ceil(cost * getPriceMult(tierIndex, count + i));
     }
-    return total;
-  }, [ownedProperties]);
+    return { total, rawTotal };
+  }, [ownedProperties, totalDiscount]);
 
   const handleSelect = useCallback((id: string) => setSelectedId(id), []);
 
   const list = useMemo(() => PROPERTY_CATALOG.map(def => {
-    const owned   = ownedProperties[def.id];
-    const count   = owned?.count ?? 0;
-    const buyCost = owned ? owned.nextCost : def.cost;
-    const mult    = getMilestoneMultiplier(count)
+    const owned      = ownedProperties[def.id];
+    const count      = owned?.count ?? 0;
+    const rawBuyCost = owned ? owned.nextCost : def.cost;
+    const buyCost    = Math.ceil(rawBuyCost * (1 - totalDiscount));
+    const mult       = getMilestoneMultiplier(count)
       * Math.pow(2, owned?.upgradeLevel ?? 0)
       * (owned?.hasManager ? 2 : 1)
       * (enterprises.includes(def.id) ? 25 : 1);
-    const income  = owned ? def.baseIncome * count * mult : 0;
-    return { def, owned, count, buyCost, income };
-  }), [ownedProperties, enterprises]);
+    const income     = owned ? def.baseIncome * count * mult : 0;
+    return { def, owned, count, buyCost, rawBuyCost, income };
+  }), [ownedProperties, enterprises, totalDiscount]);
 
   const handleBuy = useCallback((id: string, overrideCount?: number) => {
     const n  = overrideCount ?? buyCount;
@@ -324,12 +395,14 @@ export const PropertiesContent = memo(function PropertiesContent() {
   }, [buyCount, buyProperty, buyPropertyMultiple]);
 
   const renderItem = useCallback(({ item, index }: { item: typeof list[0]; index: number }) => {
-    const { def, owned, count, buyCost, income } = item;
+    const { def, owned, count, buyCost, rawBuyCost, income } = item;
     const isNextMode = buyCount === -1;
     const cardCount  = isNextMode
       ? (nextMilestone(count) !== null ? nextMilestone(count)! - count : 25)
       : buyCount;
-    const cardMultiCost = cardCount > 1 ? multiCost(def.id, cardCount) : buyCost;
+    const computedMulti = multiCost(def.id, cardCount);
+    const cardMultiCost = cardCount > 1 ? computedMulti.total : buyCost;
+    const cardRawCost   = cardCount > 1 ? computedMulti.rawTotal : rawBuyCost;
 
     // Step 2: BUY button on the first affordable unowned card
     const isFirstAffordable = tutorialStep === 2 && !owned
@@ -341,9 +414,11 @@ export const PropertiesContent = memo(function PropertiesContent() {
 
     return (
       <PropertyCard
-        def={def} owned={owned} count={count} buyCost={buyCost} income={income}
+        def={def} owned={owned} count={count} buyCost={buyCost} rawBuyCost={rawBuyCost} income={income}
         buyCount={cardCount}
         multiCost={cardMultiCost}
+        rawMultiCost={cardRawCost}
+        discountPct={totalDiscount}
         enterprises={enterprises}
         onPress={handleSelect}
         onBuy={handleBuy}
@@ -351,7 +426,7 @@ export const PropertiesContent = memo(function PropertiesContent() {
         outerRef={isFirstOwned ? cardRef : undefined}
       />
     );
-  }, [buyCount, multiCost, tutorialStep, tutorialMoney, list, enterprises, handleSelect, handleBuy]);
+  }, [buyCount, multiCost, tutorialStep, tutorialMoney, list, enterprises, handleSelect, handleBuy, totalDiscount]);
 
   return (
     <View style={s.root}>
@@ -385,7 +460,26 @@ export const PropertiesContent = memo(function PropertiesContent() {
         keyExtractor={item => item.def.id}
         contentContainerStyle={s.list}
         showsVerticalScrollIndicator={false}
-        ListHeaderComponent={<MarketEventBanner />}
+        ListHeaderComponent={
+          <View>
+            <MarketEventBanner />
+            {isEarlyBirdActive && (
+              <Panel tone="gold" padding={12} style={{ marginBottom: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Slot3D size={42} material="gold" icon={<Icon3D name="sparkle" size={22} material="paper" />} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Value size={14} ink="primary">Early Bird Special · 25% OFF</Value>
+                    <Caption size={11} ink="muted">25% discount automatically applied to all properties!</Caption>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Label size={9}>ENDS IN</Label>
+                    <ValueSm size={13} ink="money">{fmtTime(earlyBirdExpiry - now)}</ValueSm>
+                  </View>
+                </View>
+              </Panel>
+            )}
+          </View>
+        }
         ListFooterComponent={<View style={s.bottomPad} />}
         renderItem={renderItem}
       />

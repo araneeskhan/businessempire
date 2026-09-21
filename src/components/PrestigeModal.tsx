@@ -16,7 +16,7 @@ interface Props {
 const WHAT_RESETS = ['All properties', 'All upgrades', 'All money & income', 'Market events'];
 const WHAT_KEEPS  = ['Achievements', 'Prestige multiplier', 'Daily streak', 'Leaderboard rank'];
 
-const THRESHOLD = 1_000_000_000;
+const THRESHOLD = 1_000_000_000_000;
 
 export function PrestigeModal({ visible, onClose }: Props) {
   const netWorth           = useGameStore(s => s.netWorth);
@@ -26,14 +26,13 @@ export function PrestigeModal({ visible, onClose }: Props) {
 
   const [confirmed, setConfirmed] = useState(false);
   // Gated on net worth, matching prestige()'s actual check in prestigeSlice.ts
-  // — this used to read totalEarned, which let a player who'd earned $1B but
+  // — this used to read totalEarned, which let a player who'd earned $1T but
   // spent heavily outside properties/stocks see "Ready" and then have the
   // real prestige() call silently no-op.
   const netWorthNum = netWorth();
   const canPrestige    = netWorthNum >= THRESHOLD;
-  // Matches prestigeSlice.ts's linear formula (1 + prestigeCount*0.1), not
-  // the old uncapped doubling this preview was still showing.
-  const nextMultiplier = 1 + (prestigeCount + 1) * 0.1;
+  // Matches prestigeSlice.ts's linear formula (1 + prestigeCount*1.0)
+  const nextMultiplier = 1 + (prestigeCount + 1) * 1.0;
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
   const handleClose = () => { setConfirmed(false); onClose(); };

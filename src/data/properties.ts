@@ -217,14 +217,14 @@ export const RENOVATIONS: RenovationDef[] = [
  *   office         1_000         1.0           1000s          8          125s
  *   mall          10_000        10             1000s         60          167s
  *   skyscraper   100_000        85             1176s        400          250s
- *   hotel          1e6         750             1333s      1_800          556s
- *   casino         1e7       6_500             1538s      8_000         1250s
- *   airport      2.5e8      32_000             7812s     25_000        10000s
- *   space_stn      3e9     240_000            12500s    110_000        27273s
- *   megayacht      3e10      2.0e6            15000s    500_000        60000s
- *   private_isl    3e11      1.6e7            18750s      2.8e6       107143s
- *   oil_empire     3e12      1.2e8            25000s      1.4e7       214286s
- *   tech_mega      3e13      8.0e8            37500s      6.0e7       500000s
+ *   hotel          1e6         750             1333s      3_200          313s
+ *   casino         1e7       6_500             1538s     16_000          625s
+ *   airport      2.5e8      32_000             7812s    100_000         2500s
+ *   space_stn      3e9     240_000            12500s    500_000         6000s
+ *   megayacht      3e10      2.0e6            15000s    2.5e6          12000s
+ *   private_isl    3e11      1.6e7            18750s     1.2e7         25000s
+ *   oil_empire     3e12      1.2e8            25000s     6.0e7         50000s
+ *   tech_mega      3e13      8.0e8            37500s     3.0e8        100000s
  *
  * Multipliers run 10× → 8× → 6× → 4.7× → 3.7× → 2.9× → 2.3× → 1.8× → 1.45× →
  * 1.25× → 1.08× → 1×: monotonically decreasing, so tier ORDER is preserved and
@@ -240,16 +240,16 @@ export const PROPERTY_CATALOG: PropertyDef[] = [
   { id: 'office',        name: 'Office Building',  tier: 'office',        image: require('../../assets/images/properties/icon_office.jpg'),        cost: 1_000,                baseIncome: 8,             managerCost: 200_000,              color: '#2196F3' },
   { id: 'mall',          name: 'Shopping Mall',    tier: 'mall',          image: require('../../assets/images/properties/icon_mall.jpg'),          cost: 10_000,               baseIncome: 60,            managerCost: 2_000_000,            color: '#9C27B0' },
   { id: 'skyscraper',    name: 'Skyscraper',       tier: 'skyscraper',    image: require('../../assets/images/properties/icon_skyscraper.jpg'),    cost: 100_000,              baseIncome: 400,           managerCost: 20_000_000,           color: '#FF9800' },
-  { id: 'hotel',         name: 'Luxury Hotel',     tier: 'hotel',         image: require('../../assets/images/properties/icon_hotel.jpg'),         cost: 1_000_000,            baseIncome: 1_800,         managerCost: 200_000_000,          color: '#F44336' },
-  { id: 'casino',        name: 'Casino',           tier: 'casino',        image: require('../../assets/images/properties/icon_casino.jpg'),        cost: 10_000_000,           baseIncome: 8_000,         managerCost: 2_000_000_000,        color: '#E91E63' },
-  { id: 'airport',       name: 'Airport',          tier: 'airport',       image: require('../../assets/images/properties/icon_airport.jpg'),       cost: 250_000_000,          baseIncome: 25_000,        managerCost: 20_000_000_000,       color: '#00BCD4' },
-  { id: 'space_station', name: 'Space Station',    tier: 'space_station', image: require('../../assets/images/properties/icon_space_station.jpg'), cost: 3_000_000_000,        baseIncome: 110_000,       managerCost: 200_000_000_000,      color: '#00D97E' },
+  { id: 'hotel',         name: 'Luxury Hotel',     tier: 'hotel',         image: require('../../assets/images/properties/icon_hotel.jpg'),         cost: 1_000_000,            baseIncome: 3_200,         managerCost: 200_000_000,          color: '#F44336' },
+  { id: 'casino',        name: 'Casino',           tier: 'casino',        image: require('../../assets/images/properties/icon_casino.jpg'),        cost: 10_000_000,           baseIncome: 16_000,        managerCost: 2_000_000_000,        color: '#E91E63' },
+  { id: 'airport',       name: 'Airport',          tier: 'airport',       image: require('../../assets/images/properties/icon_airport.jpg'),       cost: 250_000_000,          baseIncome: 100_000,       managerCost: 20_000_000_000,       color: '#00BCD4' },
+  { id: 'space_station', name: 'Space Station',    tier: 'space_station', image: require('../../assets/images/properties/icon_space_station.jpg'), cost: 3_000_000_000,        baseIncome: 500_000,       managerCost: 200_000_000_000,      color: '#00D97E' },
 
   // ── Ultra-Premium Tiers (costs tripled, income ~40% lower than original) ────
-  { id: 'megayacht',     name: 'Megayacht Fleet',  tier: 'megayacht',     image: require('../../assets/images/properties/icon_megayacht.jpg'),     cost: 30_000_000_000,       baseIncome: 500_000,       managerCost: 2_000_000_000_000,    color: '#38BDF8' },
-  { id: 'private_island',name: 'Private Island',   tier: 'private_island',image: require('../../assets/images/properties/icon_private_island.jpg'),cost: 300_000_000_000,      baseIncome: 2_800_000,     managerCost: 20_000_000_000_000,   color: '#34D399' },
-  { id: 'oil_empire',    name: 'Oil Empire',       tier: 'oil_empire',    image: require('../../assets/images/properties/icon_oil_empire.jpg'),    cost: 3_000_000_000_000,    baseIncome: 14_000_000,    managerCost: 200_000_000_000_000,  color: '#FBBF24' },
-  { id: 'tech_megacorp', name: 'Tech Megacorp',    tier: 'tech_megacorp', image: require('../../assets/images/properties/icon_tech_megacorp.jpg'), cost: 30_000_000_000_000,   baseIncome: 60_000_000,    managerCost: 2_000_000_000_000_000,color: '#A78BFA' },
+  { id: 'megayacht',     name: 'Megayacht Fleet',  tier: 'megayacht',     image: require('../../assets/images/properties/icon_megayacht.jpg'),     cost: 30_000_000_000,       baseIncome: 2_500_000,     managerCost: 2_000_000_000_000,    color: '#38BDF8' },
+  { id: 'private_island',name: 'Private Island',   tier: 'private_island',image: require('../../assets/images/properties/icon_private_island.jpg'),cost: 300_000_000_000,      baseIncome: 12_000_000,    managerCost: 20_000_000_000_000,   color: '#34D399' },
+  { id: 'oil_empire',    name: 'Oil Empire',       tier: 'oil_empire',    image: require('../../assets/images/properties/icon_oil_empire.jpg'),    cost: 3_000_000_000_000,    baseIncome: 60_000_000,    managerCost: 200_000_000_000_000,  color: '#FBBF24' },
+  { id: 'tech_megacorp', name: 'Tech Megacorp',    tier: 'tech_megacorp', image: require('../../assets/images/properties/icon_tech_megacorp.jpg'), cost: 30_000_000_000_000,   baseIncome: 300_000_000,   managerCost: 2_000_000_000_000_000,color: '#A78BFA' },
 ];
 
 // Premium tier sets (reused in incomePerSecond and maintenanceCostPerSecond)

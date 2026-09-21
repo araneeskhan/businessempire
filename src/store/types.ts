@@ -70,6 +70,8 @@ export interface GameState extends
   money: Decimal;
   totalEarned: Decimal;
   ownedProperties: Record<string, OwnedProperty>;
+  activeAdCampaigns: Record<string, number>;
+  propertySales: { count: number; windowStart: number };
   lastTickTime: number;
   purchasedUpgrades: string[];
   unlockedAchievements: string[];
@@ -82,6 +84,7 @@ export interface GameState extends
   ownedSubBusinesses: Record<string, OwnedSubBusiness>;
   xp: number;
   loans: ActiveLoan[];
+  recentLoanTimestamps: number[];
   dailyStreak: number;
   lastDailyBonus: number;
   lastDailySpinAt: number;
@@ -154,6 +157,7 @@ export interface GameState extends
   totalVentureProfit: number;
   completedVentureCount: number;
   gameStartTime: number;
+  earlyBirdDiscountExpiry: number;
   empireNamee: string;
   playerBio: string;
 
@@ -417,6 +421,8 @@ export interface GameState extends
   upgradeSubBusiness: (id: string) => boolean;
   refurbishProperty: (id: string) => boolean;
   buyRenovation: (id: string, renovationId: string) => boolean;
+  runAdCampaign: (id: string) => boolean;
+  sellProperty: (id: string, qty: number) => boolean;
   tickPropertyCondition: () => void;
   takeLoan: (tierId: string) => boolean;
   repayLoan: (loanId: string) => boolean;
@@ -605,6 +611,17 @@ export interface GameState extends
   fightPriceWar: (id: string) => boolean;
   buildHub: (id: string) => boolean;
   replaceSeizedFleet: (id: string) => boolean;
+
+  // Fuel System
+  fuelReserve: number;
+  fuelCapacity: number;
+  currentFuelPrice: number;
+  buyFuel: (gallons: number) => boolean;
+  upgradeFuelCapacity: () => boolean;
+
+  // Ambush System
+  activeAmbush: { routeId: string; expiresAt: number } | null;
+  resolveAmbush: (choice: 'bribe' | 'mercenaries' | 'abandon') => void;
 
   tickTransport: () => void;
   transportIncomePerSec: () => number;

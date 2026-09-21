@@ -5,8 +5,9 @@ import { playSfx } from '../lib/audio';
 import {
   useGameStore, PROPERTY_CATALOG, GLOBAL_UPGRADES,
   OwnedSubBusiness, getMilestoneMultiplier, nextMilestone,
-  getPriceMult, getPlayerLevel,
+  getPriceMult, getPlayerLevel, getRefurbishCost, getAdCampaignCost,
 } from '../store/gameStore';
+import { getActivePropertyDiscount } from '../store/slices/propertiesSlice';
 import { SYNERGIES } from '../data/synergies';
 import { SubBusinessDef, getSubsForProperty } from '../data/subBusinesses';
 import { formatMoney } from '../utils/formatMoney';
@@ -89,6 +90,7 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
   const ownedProperties    = useGameStore(s => s.ownedProperties);
   const ownedSubBusinesses = useGameStore(s => s.ownedSubBusinesses);
   const purchasedUpgrades  = useGameStore(s => s.purchasedUpgrades);
+  const purchasedPrestigeUpgrades = useGameStore(s => s.purchasedPrestigeUpgrades);
   const prestigeMultiplier = useGameStore(s => s.prestigeMultiplier);
   const enterprises        = useGameStore(s => s.enterprises);
   const incomePerSecond    = useGameStore(s => s.incomePerSecond);
@@ -99,10 +101,10 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
   const upgradeSubBusiness = useGameStore(s => s.upgradeSubBusiness);
   const refurbishProperty  = useGameStore(s => s.refurbishProperty);
   const buyRenovation      = useGameStore(s => s.buyRenovation);
-  const runAdCampaign      = useGameStore(s => (s as any).runAdCampaign);
-  const sellProperty       = useGameStore(s => (s as any).sellProperty);
-  const activeAdCampaigns  = useGameStore(s => (s as any).activeAdCampaigns || {});
-  const propertySales      = useGameStore(s => (s as any).propertySales || { count: 0, windowStart: 0 });
+  const runAdCampaign      = useGameStore(s => s.runAdCampaign);
+  const sellProperty       = useGameStore(s => s.sellProperty);
+  const activeAdCampaigns  = useGameStore(s => s.activeAdCampaigns || {});
+  const propertySales      = useGameStore(s => s.propertySales || { count: 0, windowStart: 0 });
   const playerLevel        = useGameStore(s => getPlayerLevel(s.xp));
 
   const subSectionRef = useRef<View>(null);
@@ -120,15 +122,19 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
   const availableRenovations = RENOVATIONS ? RENOVATIONS.filter((r: any) => r.propertyTier === def.tier) : [];
 
   const isEnterprise   = enterprises.includes(def.id);
-  const buyCost        = owned ? owned.nextCost : def.cost;
+  const discount       = useGameStore(s => getActivePropertyDiscount(s));
+  const rawBuyCost     = owned ? owned.nextCost : def.cost;
+  const buyCost        = Math.ceil(rawBuyCost * (1 - discount));
   const canBuy         = (money as any).gte ? (money as any).gte(buyCost) : (money as any) >= buyCost;
   const canUpgrade     = owned ? ((money as any).gte ? (money as any).gte(owned.upgradeCost) : (money as any) >= owned.upgradeCost) : false;
   const canHireManager = owned && !owned.hasManager
     ? ((money as any).gte ? (money as any).gte(def.managerCost) : (money as any) >= def.managerCost)
     : false;
 
-  const refurbishCost = def.cost * (owned?.count ?? 0) * 0.15;
-  const canRefurbish = owned && (money as any).gte ? (money as any).gte(refurbishCost) : (money as any) >= refurbishCost;
+  const refurbishCost = owned ? getRefurbishCost(def, owned, { purchasedPrestigeUpgrades, purchasedUpgrades }) : 0;
+  const canRefurbish = owned && ((money as any).gte ? (money as any).gte(refurbishCost) : (money as any) >= refurbishCost);
+  const adCampaignCost = owned ? getAdCampaignCost(def, owned, { purchasedPrestigeUpgrades, purchasedUpgrades }) : 0;
+  const canRunAd = owned && ((money as any).gte ? (money as any).gte(adCampaignCost) : (money as any) >= adCampaignCost);
 
   const bd = buildIncomeBreakdown(def, owned, ownedProperties, purchasedUpgrades, prestigeMultiplier, isEnterprise);
 
@@ -290,6 +296,9 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
           <Well style={s.flex1} contentStyle={s.roiCell}>
             <Label size={9}>Next Cost</Label>
             <Value size={15} numberOfLines={1} adjustsFontSizeToFit>{formatMoney(buyCost)}</Value>
+            {discount > 0 && rawBuyCost > buyCost && (
+              <Caption size={10} style={{ textDecorationLine: 'line-through', opacity: 0.6 }}>{formatMoney(rawBuyCost)}</Caption>
+            )}
           </Well>
           <Well style={s.flex1} contentStyle={s.roiCell}>
             <Label size={9}>Payback</Label>
@@ -393,11 +402,11 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
               </Caption>
               <Btn3D
                 label="Launch Ad Campaign"
-                sublabel={formatMoney(Math.floor(def.cost * 0.1))}
+                sublabel={`${formatMoney(adCampaignCost)} · 1m`}
                 material="pink"
                 size="md"
                 fullWidth
-                muted={((money as any).gte ? !(money as any).gte(Math.floor(def.cost * 0.1)) : (money as any) < Math.floor(def.cost * 0.1)) || (activeAdCampaigns[def.id] && activeAdCampaigns[def.id] > Date.now())}
+                muted={!canRunAd || Boolean(activeAdCampaigns[def.id] && activeAdCampaigns[def.id] > Date.now())}
                 onPress={() => runAdCampaign(def.id)}
               />
             </Panel>

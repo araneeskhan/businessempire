@@ -128,9 +128,9 @@ grant execute on function public.is_username_taken(text) to anon, authenticated;
 -- the own-row `profiles` policy above now depends on this being definer.
 --
 -- The exposed column list is the privacy contract: username, net worth, total
--- earned, prestige count, shield expiry, last update. No save_data, no email,
--- no user_id. That matches what the in-app Privacy Policy tells players is
--- public.
+-- earned, prestige count, shield expiry, avatar_id, empire_name, last update.
+-- No sensitive save_data, no email, no user_id. That matches what the in-app
+-- Privacy Policy tells players is public.
 drop view if exists public.leaderboard;
 create view public.leaderboard with (security_invoker = false) as
   select
@@ -139,6 +139,8 @@ create view public.leaderboard with (security_invoker = false) as
     g.total_earned,
     g.prestige_count,
     g.army_shield_until,
+    coalesce(g.save_data->>'avatarId', 'don') as avatar_id,
+    coalesce(g.save_data->>'empireNamee', p.username) as empire_name,
     g.updated_at
   from public.game_saves g
   join public.profiles p on p.id = g.user_id

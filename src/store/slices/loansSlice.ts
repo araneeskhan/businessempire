@@ -1,33 +1,55 @@
 import type { StateCreator } from 'zustand';
-import { LOAN_TIERS, type ActiveLoan } from '../../data/loans';
+import {
+  LOAN_TIERS,
+  MAX_LOANS_PER_HOUR,
+  LOAN_WINDOW_MS,
+  getRecentLoanTimestamps,
+  canTakeLoan,
+  type ActiveLoan,
+} from '../../data/loans';
 import type { GameState } from '../types';
 
 export interface LoansSlice {
   loans: ActiveLoan[];
+  recentLoanTimestamps: number[];
   takeLoan: (tierId: string) => boolean;
   repayLoan: (loanId: string) => boolean;
 }
 
 export const createLoansSlice: StateCreator<GameState, [], [], LoansSlice> = (set, get) => ({
   loans: [],
+  recentLoanTimestamps: [],
 
   takeLoan: (tierId) => {
     const state = get();
     const tier = LOAN_TIERS.find(t => t.id === tierId);
     if (!tier) return false;
-    if (state.loans.length >= 5) return false; // max 5 active loans
+
+    const now = Date.now();
+    const activeCount = state.loans.length;
+    const recent = getRecentLoanTimestamps(state.recentLoanTimestamps ?? [], now);
+
+    // Rule: You cannot take more than 4 loans in 1 hour, and maximum 4 active loans
+    if (!canTakeLoan(activeCount, recent, now)) return false;
+
     const nw = state.netWorth();
     if (nw <= 0) return false;
     const principal = Math.floor(nw * tier.netWorthRatio);
     if (principal <= 0) return false;
+
     const loan: ActiveLoan = {
-      id: `${tierId}_${Date.now()}`,
+      id: `${tierId}_${now}`,
       tierId,
       principal,
       totalDue: Math.floor(principal * (1 + tier.interestRate)),
-      takenAt: Date.now(),
+      takenAt: now,
     };
-    set(s => ({ money: s.money.add(principal), loans: [...s.loans, loan] }));
+
+    set(s => ({
+      money: s.money.add(principal),
+      loans: [...s.loans, loan],
+      recentLoanTimestamps: [...recent, now],
+    }));
     return true;
   },
 

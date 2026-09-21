@@ -126,6 +126,7 @@ export type { MarketEventDef, ActiveMarketEvent } from '../data/marketEvents';
 export { ACHIEVEMENT_DEFS } from '../data/achievements';
 export type { AchievementDef } from '../data/achievements';
 export { calcBailCost, calcLawyerCost } from '../data/crimes';
+export { getRefurbishCost, getAdCampaignCost, estimatePropertyIncome } from './slices/propertiesSlice';
 
 import {
   PROPERTY_CATALOG, PREMIUM_MEGA_TIERS, PREMIUM_HIGH_TIERS,
@@ -272,6 +273,7 @@ export const useGameStore = create<GameState>()(
         lastPrestigeAt:        state.lastPrestigeAt,
         xp:                    state.xp,
         loans:                 state.loans,
+        recentLoanTimestamps:  state.recentLoanTimestamps,
         dailyStreak:           state.dailyStreak,
         lastDailyBonus:        state.lastDailyBonus,
         lastDailySpinAt:       state.lastDailySpinAt,
@@ -366,6 +368,7 @@ export const useGameStore = create<GameState>()(
         totalVentureProfit:         state.totalVentureProfit,
         completedVentureCount:      state.completedVentureCount,
         gameStartTime:              state.gameStartTime,
+        earlyBirdDiscountExpiry:    state.earlyBirdDiscountExpiry,
         empireNamee:                state.empireNamee,
         avatarId:                   state.avatarId,
         playerBio:                  state.playerBio,
@@ -576,14 +579,15 @@ export function resetGameToFresh(): void {
     // like `.add()`/`.toNumber()` on the "reset" value fail even though it
     // looks like a Decimal. Constructing fresh ones with D() here sidesteps
     // that entirely.
-    money: D(500),
-    totalEarned: D(500),
+    money: D(5000),
+    totalEarned: D(5000),
     lastTickTime: now,
     lastStockTick: now,
     lastDividendTick: now,
     lastSalaryTick: now,
     economicPhaseEndsAt: now + 180_000,
     gameStartTime: now,
+    earlyBirdDiscountExpiry: now + 2 * 60 * 60 * 1000,
     lastPrestigeAt: now,
     lastEnergyRegen: now,
     lastWantedDecay: now,

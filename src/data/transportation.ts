@@ -129,25 +129,25 @@ export interface DemandEventDef {
  * not a different game:
  *
  *   fleet            cost      income    payback
- *   taxi               500         1         500s   (⚠️ intentional floor alongside rideshare)
- *   rideshare       5_000        10         500s
- *   delivery       25_000        35         714s
- *   longhaul      200_000       180        1111s
- *   commuter_rail 500_000       350        1428s
- *   ferry         800_000       480        1666s
- *   freight_rail      3e6     1_300        2307s
- *   charter           5e6     1_800        2777s
- *   cargo_ship        8e6     2_500        3200s
- *   highspeed        15e6     3_800        3947s
- *   airline          25e6     5_200        4807s
- *   supertanker      60e6    10_000        6000s
- *   cargo_airline   100e6    14_000        7142s
+ *   taxi               500         2         250s   (⚠️ intentional floor alongside rideshare)
+ *   rideshare       5_000        15         333s
+ *   delivery       25_000        50         500s
+ *   longhaul      200_000       250         800s
+ *   commuter_rail 500_000       500        1000s
+ *   ferry         800_000       700        1143s
+ *   freight_rail      3e6     1_900        1579s
+ *   charter           5e6     2_700        1852s
+ *   cargo_ship        8e6     3_700        2162s
+ *   highspeed        15e6     5_600        2679s
+ *   airline          25e6     7_800        3205s
+ *   supertanker      60e6    15_000        4000s
+ *   cargo_airline   100e6    21_000        4762s
  *
  * Two invariants, both covered by `transportation.test.ts`, apply from
  * RIDESHARE up (i.e. across every fleet except the taxi):
  *   · payback never DECREASES as cost rises — an expensive fleet that repays
  *     faster than a cheap one makes the cheap one dead content;
- *   · no fleet repays faster than rideshare (500s), which is the floor the
+ *   · no fleet repays faster than rideshare (333s), which is the floor the
  *     rest of the curve is tuned around.
  *
  * ⚠️ The taxi is a DELIBERATE exception to both, per explicit product
@@ -172,8 +172,8 @@ export const FLEET_CATALOG: FleetDef[] = [
     description: 'City cab service. Steady low-volume street income.',
     category: 'road',
     baseCost: 500,
-    costMult: 1.08,
-    baseIncome: 1,
+    costMult: 1.30,
+    baseIncome: 2,
     maxLevel: 3,
     upgradeCosts: [2_000, 8_000, 30_000],
     upgradeMultipliers: [1, 1.1, 1.2, 1.35],
@@ -189,8 +189,8 @@ export const FLEET_CATALOG: FleetDef[] = [
     description: 'App-based rideshare. Higher volume than taxis.',
     category: 'road',
     baseCost: 5_000,
-    costMult: 1.10,
-    baseIncome: 10,
+    costMult: 1.25,
+    baseIncome: 15,
     maxLevel: 3,
     upgradeCosts: [20_000, 80_000, 300_000],
     upgradeMultipliers: [1, 1.1, 1.2, 1.35],
@@ -206,8 +206,8 @@ export const FLEET_CATALOG: FleetDef[] = [
     description: 'Last-mile logistics fleet. Consistent freight income.',
     category: 'road',
     baseCost: 25_000,
-    costMult: 1.12,
-    baseIncome: 35,
+    costMult: 1.25,
+    baseIncome: 50,
     maxLevel: 3,
     upgradeCosts: [100_000, 400_000, 1_500_000],
     upgradeMultipliers: [1, 1.1, 1.2, 1.35],
@@ -223,8 +223,8 @@ export const FLEET_CATALOG: FleetDef[] = [
     description: 'Cross-country freight. High volume, high reward.',
     category: 'road',
     baseCost: 200_000,
-    costMult: 1.14,
-    baseIncome: 180,
+    costMult: 1.25,
+    baseIncome: 250,
     maxLevel: 3,
     upgradeCosts: [800_000, 3_000_000, 12_000_000],
     upgradeMultipliers: [1, 1.1, 1.2, 1.35],
@@ -241,8 +241,8 @@ export const FLEET_CATALOG: FleetDef[] = [
     description: 'Urban rail network. Massive capacity, predictable revenue.',
     category: 'rail',
     baseCost: 500_000,
-    costMult: 1.15,
-    baseIncome: 350,
+    costMult: 1.25,
+    baseIncome: 500,
     maxLevel: 3,
     upgradeCosts: [2_000_000, 8_000_000, 30_000_000],
     upgradeMultipliers: [1, 1.1, 1.2, 1.35],
@@ -258,8 +258,8 @@ export const FLEET_CATALOG: FleetDef[] = [
     description: 'Industrial freight rail. Bulk goods at scale.',
     category: 'rail',
     baseCost: 3_000_000,
-    costMult: 1.16,
-    baseIncome: 1_300,
+    costMult: 1.26,
+    baseIncome: 1_900,
     maxLevel: 3,
     upgradeCosts: [12_000_000, 50_000_000, 200_000_000],
     upgradeMultipliers: [1, 1.1, 1.2, 1.35],
@@ -275,8 +275,8 @@ export const FLEET_CATALOG: FleetDef[] = [
     description: 'Premium intercity travel. The future of ground transport.',
     category: 'rail',
     baseCost: 15_000_000,
-    costMult: 1.18,
-    baseIncome: 3_800,
+    costMult: 1.28,
+    baseIncome: 5_600,
     maxLevel: 3,
     upgradeCosts: [60_000_000, 250_000_000, 1_000_000_000],
     upgradeMultipliers: [1, 1.1, 1.2, 1.35],
@@ -292,8 +292,8 @@ export const FLEET_CATALOG: FleetDef[] = [
     description: 'Short-haul water routes. Tourist and commuter traffic.',
     category: 'sea',
     baseCost: 800_000,
-    costMult: 1.12,
-    baseIncome: 480,
+    costMult: 1.25,
+    baseIncome: 700,
     maxLevel: 3,
     upgradeCosts: [3_000_000, 12_000_000, 50_000_000],
     upgradeMultipliers: [1, 1.1, 1.2, 1.35],
@@ -308,8 +308,8 @@ export const FLEET_CATALOG: FleetDef[] = [
     description: 'Oceangoing freight. Global trade, global profits.',
     category: 'sea',
     baseCost: 8_000_000,
-    costMult: 1.14,
-    baseIncome: 2_500,
+    costMult: 1.26,
+    baseIncome: 3_700,
     maxLevel: 3,
     upgradeCosts: [30_000_000, 120_000_000, 500_000_000],
     upgradeMultipliers: [1, 1.1, 1.2, 1.35],
@@ -324,8 +324,8 @@ export const FLEET_CATALOG: FleetDef[] = [
     description: 'VLCC oil tankers. You\'re not shipping goods — you\'re shipping economies.',
     category: 'sea',
     baseCost: 60_000_000,
-    costMult: 1.16,
-    baseIncome: 10_000,
+    costMult: 1.28,
+    baseIncome: 15_000,
     maxLevel: 3,
     upgradeCosts: [250_000_000, 1_000_000_000, 4_000_000_000],
     upgradeMultipliers: [1, 1.1, 1.2, 1.35],
@@ -341,8 +341,8 @@ export const FLEET_CATALOG: FleetDef[] = [
     description: 'Private air charter. Executive clients paying premium fares.',
     category: 'air',
     baseCost: 5_000_000,
-    costMult: 1.15,
-    baseIncome: 1_800,
+    costMult: 1.26,
+    baseIncome: 2_700,
     maxLevel: 3,
     upgradeCosts: [20_000_000, 80_000_000, 300_000_000],
     upgradeMultipliers: [1, 1.1, 1.2, 1.35],
@@ -357,8 +357,8 @@ export const FLEET_CATALOG: FleetDef[] = [
     description: 'Commercial passenger airline. Mass transit at altitude.',
     category: 'air',
     baseCost: 25_000_000,
-    costMult: 1.17,
-    baseIncome: 5_200,
+    costMult: 1.28,
+    baseIncome: 7_800,
     maxLevel: 3,
     upgradeCosts: [100_000_000, 400_000_000, 1_600_000_000],
     upgradeMultipliers: [1, 1.1, 1.2, 1.35],
@@ -373,8 +373,8 @@ export const FLEET_CATALOG: FleetDef[] = [
     description: 'Air freight giant. Time-sensitive cargo at scale.',
     category: 'air',
     baseCost: 100_000_000,
-    costMult: 1.18,
-    baseIncome: 14_000,
+    costMult: 1.30,
+    baseIncome: 21_000,
     maxLevel: 3,
     upgradeCosts: [400_000_000, 1_600_000_000, 6_500_000_000],
     upgradeMultipliers: [1, 1.1, 1.2, 1.35],

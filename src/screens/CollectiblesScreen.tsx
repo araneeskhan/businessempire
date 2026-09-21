@@ -445,7 +445,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
     let upkeep = 0;
     let count = 0;
 
-    for (const [id, item] of Object.entries(ownedCollectibles)) {
+    for (const [id, item] of Object.entries(ownedCollectibles ?? {})) {
       const def = COLLECTIBLES_CATALOG[id];
       if (def) {
         appraisal += item.currentAppraisal;

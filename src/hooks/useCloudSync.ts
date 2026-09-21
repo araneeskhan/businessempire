@@ -37,7 +37,7 @@ export const SAVE_KEYS = [
   'money', 'totalEarned', 'ownedProperties', 'ownedSubBusinesses', 'activeAdCampaigns',
   'lastTickTime', 'purchasedUpgrades', 'unlockedAchievements',
   'totalUpgradesDone', 'prestigeMultiplier', 'prestigeCount', 'lastPrestigeAt', 'xp',
-  'loans', 'dailyStreak', 'lastDailyBonus', 'lastDailySpinAt', 'lastSpinPromptAt', 'notifSnoozes', 'claimedGoalIds',
+  'loans', 'recentLoanTimestamps', 'dailyStreak', 'lastDailyBonus', 'lastDailySpinAt', 'lastSpinPromptAt', 'notifSnoozes', 'claimedGoalIds',
   // Stock market
   'stockPrices', 'stockHoldings', 'stockAvgCost', 'shortHoldings', 'totalStockProfit',
   'lastStockTick', 'lastDividendTick',
@@ -56,7 +56,7 @@ export const SAVE_KEYS = [
   'prestigeTokens', 'purchasedPrestigeUpgrades',
   // Ventures
   'activeVentures', 'totalVentureProfit', 'completedVentureCount',
-  'gameStartTime',
+  'gameStartTime', 'earlyBirdDiscountExpiry',
   // Black market / surges
   'blackMarketDeals', 'blackMarketRefreshAt', 'blackMarketSeed',
   'propertyDiscountPct', 'propertyDiscountExpiry',
@@ -267,6 +267,14 @@ export interface LeaderboardRow {
   /** Epoch ms this account's new-player shield lapses, or null if broken/expired/unset. */
   army_shield_until: number | null;
   updated_at: string;
+  avatar_id?: string;
+  empire_name?: string;
+}
+
+let _leaderboardCache: LeaderboardRow[] = [];
+
+export function getCachedLeaderboard(): LeaderboardRow[] {
+  return _leaderboardCache;
 }
 
 /**
@@ -276,12 +284,20 @@ export interface LeaderboardRow {
  * `rows.length === 0`.
  */
 export async function fetchLeaderboard(): Promise<{ rows: LeaderboardRow[]; error: boolean }> {
-  const { data, error } = await supabase
-    .from('leaderboard')
-    .select('username, net_worth, total_earned, prestige_count, army_shield_until, updated_at')
-    .order('net_worth', { ascending: false })
-    .limit(100);
-  return { rows: (data as LeaderboardRow[] | null) ?? [], error: !!error };
+  try {
+    const { data, error } = await supabase
+      .from('leaderboard')
+      .select('*')
+      .order('net_worth', { ascending: false })
+      .limit(100);
+    const rows = (data as LeaderboardRow[] | null) ?? [];
+    if (!error && rows.length > 0) {
+      _leaderboardCache = rows;
+    }
+    return { rows, error: !!error };
+  } catch {
+    return { rows: _leaderboardCache, error: true };
+  }
 }
 
 /**

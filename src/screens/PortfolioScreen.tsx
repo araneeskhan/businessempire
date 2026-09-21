@@ -15,7 +15,7 @@ import {
 import type { ChallengeType } from '../data/challenges';
 import { goalProgressState } from '../store/goalSelector';
 import { useFocusSection } from '../lib/navFocus';
-import { useScreenNow } from '../context/ClockContext';
+import { useNow, useScreenNow } from '../context/ClockContext';
 import { LedgerTab } from '../components/LedgerTab';
 import { useRegisterCoachmark } from '../context/CoachmarkContext';
 import { useToast } from '../components/ui';
@@ -23,10 +23,11 @@ import { TIER_GLYPH } from '../components/glyphs';
 import { ChronicleTab } from '../components/ChronicleTab';
 import {
   Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D,
-  Icon3D, glyphOn,
+  Icon3D, glyphOn, AvatarCircle,
   T3D, Title, Value, ValueSm, BodyBold, Caption, Label,
   type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
+import { resolveAvatarId } from '../data/avatars';
 import { Icons } from '../theme/icons';
 import { fmt, fmtIPS, fmtMult } from '../theme/tokens';
 
@@ -435,11 +436,19 @@ const PortfolioTabsBar = React.memo(function PortfolioTabsBar({
 // ── Root screen ──────────────────────────────────────────────────────────────
 export default function PortfolioScreen() {
   const [active, setActive] = useState<Tab>('goals');
+  const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>(['goals']));
+
+  const handleTabChange = useCallback((tab: Tab) => {
+    setActive(tab);
+    setVisitedTabs(prev => (prev.has(tab) ? prev : new Set(prev).add(tab)));
+  }, []);
 
   // "2 goals ready to claim" from the bell lands on Goals, not on whichever
   // tab was last open. Guarded rather than cast — `NotifFocus` spans every tab.
   useFocusSection('Portfolio', f => {
-    if (PORTFOLIO_FOCUS.has(f)) setActive(f as Tab);
+    if (PORTFOLIO_FOCUS.has(f)) {
+      handleTabChange(f as Tab);
+    }
   });
 
   // New-player tour step 6 — spotlights this whole sub-tab row.
@@ -452,15 +461,29 @@ export default function PortfolioScreen() {
 
       <PortfolioHero />
 
-      <PortfolioTabsBar active={active} onChange={setActive} tabsRef={tabsRef} />
+      <PortfolioTabsBar active={active} onChange={handleTabChange} tabsRef={tabsRef} />
 
-      {active === 'goals'        && <GoalsTab />}
-      {active === 'challenges'   && <ChallengesTab />}
-      {active === 'stats'        && <StatsTab />}
-      {active === 'ledger'       && <LedgerTab />}
-      {active === 'rivals'       && <RivalsTab />}
-      {active === 'chronicle'    && <ChronicleTab />}
-      {active === 'achievements' && <AchievementsTab />}
+      <View style={[s.tabPane, active !== 'goals' && s.hidden]}>
+        {visitedTabs.has('goals') && <GoalsTab active={active === 'goals'} />}
+      </View>
+      <View style={[s.tabPane, active !== 'challenges' && s.hidden]}>
+        {visitedTabs.has('challenges') && <ChallengesTab active={active === 'challenges'} />}
+      </View>
+      <View style={[s.tabPane, active !== 'stats' && s.hidden]}>
+        {visitedTabs.has('stats') && <StatsTab active={active === 'stats'} />}
+      </View>
+      <View style={[s.tabPane, active !== 'ledger' && s.hidden]}>
+        {visitedTabs.has('ledger') && <LedgerTab />}
+      </View>
+      <View style={[s.tabPane, active !== 'rivals' && s.hidden]}>
+        {visitedTabs.has('rivals') && <RivalsTab active={active === 'rivals'} />}
+      </View>
+      <View style={[s.tabPane, active !== 'chronicle' && s.hidden]}>
+        {visitedTabs.has('chronicle') && <ChronicleTab />}
+      </View>
+      <View style={[s.tabPane, active !== 'achievements' && s.hidden]}>
+        {visitedTabs.has('achievements') && <AchievementsTab active={active === 'achievements'} />}
+      </View>
     </SafeAreaView>
   );
 }
@@ -469,11 +492,10 @@ export default function PortfolioScreen() {
 // GOALS TAB
 // ────────────────────────────────────────────────────────────────────────────
 /** One goal card. Shared by the ready-to-claim list and the rotation. */
-const GoalCard = React.memo(function GoalCard({ goal, progState }: { goal: GoalDef; progState: ReturnType<typeof goalProgressState> }) {
+const GoalCard = React.memo(function GoalCard({ goal, cur }: { goal: GoalDef; cur: number }) {
   const claimGoal = useGameStore(st => st.claimGoal);
   const toast = useToast();
 
-  const cur  = getGoalProgress(goal, progState);
   // Clamped both ends — stockProfit can go negative on a realized loss,
   // and an unclamped negative pct fed into Bar3D was an unhandled edge case.
   const pct  = Math.max(0, Math.min(cur / goal.targetValue, 1));
@@ -528,7 +550,7 @@ const GoalCard = React.memo(function GoalCard({ goal, progState }: { goal: GoalD
       )}
     </Panel>
   );
-});
+}, (prev, next) => prev.goal.id === next.goal.id && prev.cur === next.cur);
 
 function SynergyCountdownChip({ expiresAt }: { expiresAt: number }) {
   const now = useScreenNow();
@@ -686,7 +708,7 @@ const ChapterRoadmapPanel = React.memo(function ChapterRoadmapPanel({ claimedCou
   );
 });
 
-const GoalsTab = React.memo(function GoalsTab() {
+const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: boolean }) {
   const claimed             = useGameStore(st => st.claimedGoalIds);
   const ownedProperties     = useGameStore(st => st.ownedProperties);
   const activeSynergies     = useGameStore(st => st.activeSynergies);
@@ -698,11 +720,13 @@ const GoalsTab = React.memo(function GoalsTab() {
   const [selectedSystem, setSelectedSystem] = useState<string>('all');
 
   // Lazy refresh progState every 3s so goal bars advance smoothly without 1s thrashing
+  // Only tick when GoalsTab is active
   const [tick, setTick] = useState(0);
   useEffect(() => {
+    if (!active) return;
     const timer = setInterval(() => setTick(t => t + 1), 3000);
     return () => clearInterval(timer);
-  }, []);
+  }, [active]);
 
   const progState = useMemo(() => {
     return goalProgressState(useGameStore.getState());
@@ -774,7 +798,7 @@ const GoalsTab = React.memo(function GoalsTab() {
               }}
             />
           </View>
-          {claimable.map(goal => <GoalCard key={goal.id} goal={goal} progState={progState} />)}
+          {claimable.map(goal => <GoalCard key={goal.id} goal={goal} cur={getGoalProgress(goal, progState)} />)}
         </View>
       )}
 
@@ -820,7 +844,7 @@ const GoalsTab = React.memo(function GoalsTab() {
           </View>
         </Panel>
       ) : (
-        displayedGoals.map(goal => <GoalCard key={goal.id} goal={goal} progState={progState} />)
+        displayedGoals.map(goal => <GoalCard key={goal.id} goal={goal} cur={getGoalProgress(goal, progState)} />)
       )}
 
       <T3D variant="heading" size={15} style={s.sectionGap}>Synergies</T3D>
@@ -839,46 +863,132 @@ const GoalsTab = React.memo(function GoalsTab() {
   );
 });
 
-// ────────────────────────────────────────────────────────────────────────────
-// CHALLENGES TAB
-// ────────────────────────────────────────────────────────────────────────────
-const ChallengesTab = React.memo(function ChallengesTab() {
+const fmtProgress = (def: { type: string }, cur: number, target: number): string => {
+  if (def.type === 'earn_cash' || def.type === 'reach_networth')
+    return `${fmt(Math.min(cur, target))} / ${fmt(target)}`;
+  if (def.type === 'reach_ips')
+    return `${fmtIPS(Math.min(cur, target))} / ${fmtIPS(target)}`;
+  return `${Math.min(cur, target).toFixed(0)} / ${target}`;
+};
+
+const ChallengeCountdownCell = React.memo(function ChallengeCountdownCell() {
+  const nowMs = useNow(60_000);
+  const now = new Date(nowMs);
+  const msToMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
+  const hh = Math.floor(msToMidnight / 3600_000);
+  const mm = Math.floor((msToMidnight % 3600_000) / 60_000);
+  return <Cell icon="clock" value={`${hh}h ${mm}m`} label="Resets In" ink="warn" />;
+});
+
+const ChallengeCard = React.memo(function ChallengeCard({
+  def,
+  cur,
+  claimed,
+  onClaim,
+}: {
+  def: { id: string; title: string; description: string; difficulty: string; type: ChallengeType; target: number; rewardCash: number; rewardXP: number };
+  cur: number;
+  claimed: boolean;
+  onClaim: (id: string, title: string, cash: number, xp: number) => void;
+}) {
+  const pct = Math.min(cur / def.target, 1);
+  const ready = pct >= 1 && !claimed;
+  const chMat: MaterialName = claimed ? 'green' : ready ? 'gold' : DIFF_MATERIAL[def.difficulty] ?? 'slate';
+
+  return (
+    <Panel key={def.id} padding={12} style={claimed ? s.claimedDim : undefined}>
+      <View style={s.itemHead}>
+        <Slot3D
+          size={44}
+          material={chMat}
+          icon={<Icon3D name={CHALLENGE_GLYPH[def.type]} size={22} material={glyphOn(chMat)} />}
+        />
+        <View style={s.shrink}>
+          <View style={s.rowBetween}>
+            <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{def.title}</Value>
+            <Chip label={def.difficulty} ink={DIFF_INK[def.difficulty] ?? 'soft'} />
+          </View>
+          <Caption size={12} numberOfLines={2}>{def.description}</Caption>
+        </View>
+      </View>
+
+      <Bar3D
+        value={pct}
+        material={claimed ? 'green' : ready ? 'gold' : ACCENT}
+        height={20}
+        label={fmtProgress(def, cur, def.target)}
+        style={s.bar}
+      />
+
+      <View style={s.rewardRow}>
+        <ValueSm size={13} ink="money">{fmt(def.rewardCash)}</ValueSm>
+        <ValueSm size={13} ink="soft">+{def.rewardXP} XP</ValueSm>
+        <View style={s.spacer} />
+        <ValueSm size={13} ink={claimed ? 'good' : ready ? 'money' : 'muted'}>
+          {claimed ? 'Claimed' : ready ? 'Ready' : `${(pct * 100).toFixed(0)}%`}
+        </ValueSm>
+      </View>
+
+      {ready && (
+        <View style={s.claimWrap}>
+          <ClaimButton onPress={() => onClaim(def.id, def.title, def.rewardCash, def.rewardXP)} />
+        </View>
+      )}
+    </Panel>
+  );
+}, (prev, next) => (
+  prev.def.id === next.def.id &&
+  prev.cur === next.cur &&
+  prev.claimed === next.claimed
+));
+
+const ChallengesTab = React.memo(function ChallengesTab({ active = true }: { active?: boolean }) {
   const dailyChallenges       = useGameStore(st => st.dailyChallenges);
   const activeChallenges      = useGameStore(st => st.activeChallenges);
   const completedChallengeIds = useGameStore(st => st.completedChallengeIds);
   const claimChallenge        = useGameStore(st => st.claimChallenge);
   const refreshChallenges     = useGameStore(st => st.refreshDailyChallenges);
-  const snap  = useChallengeSnapshot();
   const toast = useToast();
 
   useEffect(() => { refreshChallenges(); }, []);
 
-  const fmtProgress = (def: { type: string }, cur: number, target: number): string => {
-    if (def.type === 'earn_cash' || def.type === 'reach_networth')
-      return `${fmt(Math.min(cur, target))} / ${fmt(target)}`;
-    if (def.type === 'reach_ips')
-      return `${fmtIPS(Math.min(cur, target))} / ${fmtIPS(target)}`;
-    return `${Math.min(cur, target).toFixed(0)} / ${target}`;
-  };
+  // Lazy refresh snapshot every 2s when active, pausing when inactive
+  const [snap, setSnap] = useState<ChallengeSnapshot>(getChallengeSnapshotFromStore);
+  useEffect(() => {
+    if (!active) return;
+    setSnap(getChallengeSnapshotFromStore());
+    const timer = setInterval(() => {
+      setSnap(getChallengeSnapshotFromStore());
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [active]);
 
-  const now = new Date();
-  const msToMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
-  const hh = Math.floor(msToMidnight / 3600_000);
-  const mm = Math.floor((msToMidnight % 3600_000) / 60_000);
+  useEffect(() => {
+    setSnap(getChallengeSnapshotFromStore());
+  }, [dailyChallenges, activeChallenges, completedChallengeIds]);
+
+  const handleClaim = useCallback((id: string, title: string, cash: number, xp: number) => {
+    claimChallenge(id);
+    toast.show({
+      variant: 'success',
+      title: `${title} complete`,
+      subtitle: `+${fmt(cash)} · +${xp} XP`,
+    });
+  }, [claimChallenge, toast]);
 
   const done  = completedChallengeIds.length;
   const total = dailyChallenges.length;
-  const claimableNow = dailyChallenges.reduce((sum, def, i) => {
+  const claimableNow = useMemo(() => dailyChallenges.reduce((sum, def, i) => {
     if (completedChallengeIds.includes(def.id)) return sum;
     return getChallengeProgress(def, activeChallenges[i], snap) >= def.target ? sum + def.rewardCash : sum;
-  }, 0);
+  }, 0), [dailyChallenges, completedChallengeIds, activeChallenges, snap]);
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
       <View style={s.tileRow}>
         <Cell icon="star"    value={`${done}/${total}`}   label="Done" />
-        <Cell icon="clock"   value={`${hh}h ${mm}m`}      label="Resets In" ink="warn" />
+        <ChallengeCountdownCell />
         <Cell icon="coins"   value={fmt(claimableNow)}    label="Ready"     ink="money" />
       </View>
 
@@ -891,62 +1001,15 @@ const ChallengesTab = React.memo(function ChallengesTab() {
           </View>
         </Panel>
       ) : (
-        dailyChallenges.map((def, i) => {
-          const claimed = completedChallengeIds.includes(def.id);
-          const cur     = getChallengeProgress(def, activeChallenges[i], snap);
-          const pct     = Math.min(cur / def.target, 1);
-          const ready   = pct >= 1 && !claimed;
-          const chMat: MaterialName = claimed ? 'green' : ready ? 'gold' : DIFF_MATERIAL[def.difficulty] ?? 'slate';
-
-          return (
-            <Panel key={def.id} padding={12} style={claimed ? s.claimedDim : undefined}>
-              <View style={s.itemHead}>
-                <Slot3D
-                  size={44}
-                  material={chMat}
-                  icon={<Icon3D name={CHALLENGE_GLYPH[def.type]} size={22} material={glyphOn(chMat)} />}
-                />
-                <View style={s.shrink}>
-                  <View style={s.rowBetween}>
-                    <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{def.title}</Value>
-                    <Chip label={def.difficulty} ink={DIFF_INK[def.difficulty] ?? 'soft'} />
-                  </View>
-                  <Caption size={12} numberOfLines={2}>{def.description}</Caption>
-                </View>
-              </View>
-
-              <Bar3D
-                value={pct}
-                material={claimed ? 'green' : ready ? 'gold' : ACCENT}
-                height={20}
-                label={fmtProgress(def, cur, def.target)}
-                style={s.bar}
-              />
-
-              <View style={s.rewardRow}>
-                <ValueSm size={13} ink="money">{fmt(def.rewardCash)}</ValueSm>
-                <ValueSm size={13} ink="soft">+{def.rewardXP} XP</ValueSm>
-                <View style={s.spacer} />
-                <ValueSm size={13} ink={claimed ? 'good' : ready ? 'money' : 'muted'}>
-                  {claimed ? 'Claimed' : ready ? 'Ready' : `${(pct * 100).toFixed(0)}%`}
-                </ValueSm>
-              </View>
-
-              {ready && (
-                <View style={s.claimWrap}>
-                  <ClaimButton onPress={() => {
-                    claimChallenge(def.id);
-                    toast.show({
-                      variant: 'success',
-                      title: `${def.title} complete`,
-                      subtitle: `+${fmt(def.rewardCash)} · +${def.rewardXP} XP`,
-                    });
-                  }} />
-                </View>
-              )}
-            </Panel>
-          );
-        })
+        dailyChallenges.map((def, i) => (
+          <ChallengeCard
+            key={def.id}
+            def={def}
+            cur={getChallengeProgress(def, activeChallenges[i], snap)}
+            claimed={completedChallengeIds.includes(def.id)}
+            onClaim={handleClaim}
+          />
+        ))
       )}
 
       <View style={s.bottomPad} />
@@ -1002,11 +1065,74 @@ function NWChart({ history }: { history: { t: number; v: number }[] }) {
   );
 }
 
-const StatsTab = React.memo(function StatsTab() {
-  const money           = useGameStore(st => st.money).toNumber();
-  const totalEarned     = useGameStore(st => st.totalEarned).toNumber();
+const StatsNetWorthHero = React.memo(function StatsNetWorthHero() {
+  const totalEarned = useGameStore(st => st.totalEarned).toNumber();
+  const nw          = useGameStore(st => st.netWorth)();
+  return (
+    <Panel padding={16} elevation="lg">
+      <Label>Net Worth</Label>
+      <T3D variant="hero" size={34} numberOfLines={1} adjustsFontSizeToFit>{fmt(nw)}</T3D>
+      <Caption size={12}>{fmt(totalEarned)} total earned</Caption>
+    </Panel>
+  );
+});
+
+const SessionEarnedCell = React.memo(function SessionEarnedCell({ sessionStart }: { sessionStart: { totalEarned: number; time: number } }) {
+  const totalEarned   = useGameStore(st => st.totalEarned).toNumber();
+  const sessionEarned = Math.max(0, totalEarned - sessionStart.totalEarned);
+  const sessionMins   = Math.max(1, Math.floor((Date.now() - sessionStart.time) / 60_000));
+  return <Cell icon="trending" value={`+${fmt(sessionEarned)}`} label={`Session · ${sessionMins}m`} ink="good" />;
+});
+
+const StatsPrestigeProgress = React.memo(function StatsPrestigeProgress({ ips }: { ips: number }) {
+  const totalEarned = useGameStore(st => st.totalEarned).toNumber();
+  const nw          = useGameStore(st => st.netWorth)();
+  const PRESTIGE_THRESHOLD = 1_000_000_000_000;
+  const needed        = Math.max(0, PRESTIGE_THRESHOLD - nw);
+  const secsToPrestg  = ips > 0 ? needed / ips : Infinity;
+  const prestgEta     = secsToPrestg === Infinity ? 'N/A'
+    : secsToPrestg < 60   ? `${Math.ceil(secsToPrestg)}s`
+    : secsToPrestg < 3600 ? `${Math.floor(secsToPrestg / 60)}m`
+    : `${(secsToPrestg / 3600).toFixed(1)}h`;
+  const prestgPct     = Math.min(nw / PRESTIGE_THRESHOLD, 1);
+  const prestgReady   = nw >= PRESTIGE_THRESHOLD;
+
+  return (
+    <Panel padding={12}>
+      <View style={s.rowBetween}>
+        <Label>Prestige Progress</Label>
+        <ValueSm size={13} ink={prestgReady ? 'money' : 'muted'}>
+          {prestgReady ? 'READY' : `ETA ${prestgEta}`}
+        </ValueSm>
+      </View>
+      <Bar3D
+        value={prestgPct}
+        material={prestgReady ? 'gold' : ACCENT}
+        height={20}
+        label={`${fmt(totalEarned)} / ${fmt(PRESTIGE_THRESHOLD)}`}
+        style={s.bar}
+      />
+    </Panel>
+  );
+});
+
+const CashStatRow = React.memo(function CashStatRow({ first }: { first?: boolean }) {
+  const money = useGameStore(st => st.money).toNumber();
+  return <StatRow first={first} label="Cash" value={fmt(money)} ink="money" />;
+});
+
+const TotalEarnedStatRow = React.memo(function TotalEarnedStatRow() {
+  const totalEarned = useGameStore(st => st.totalEarned).toNumber();
+  return <StatRow label="Total Earned" value={fmt(totalEarned)} ink="primary" />;
+});
+
+const NetWorthStatRow = React.memo(function NetWorthStatRow() {
+  const nw = useGameStore(st => st.netWorth)();
+  return <StatRow label="Net Worth" value={fmt(nw)} ink="primary" />;
+});
+
+const StatsTab = React.memo(function StatsTab({ active: _active = true }: { active?: boolean }) {
   const ips             = useGameStore(st => st.incomePerSecond)().toNumber();
-  const nw              = useGameStore(st => st.netWorth)();
   const xp              = useGameStore(st => st.xp);
   const ps              = useGameStore(st => st.prestigeMultiplier);
   const streak          = useGameStore(st => st.dailyStreak);
@@ -1019,53 +1145,42 @@ const StatsTab = React.memo(function StatsTab() {
   const prestigeCount   = useGameStore(st => st.prestigeCount);
   const netWorthHistory = useGameStore(st => st.netWorthHistory);
   const enterprises     = useGameStore(st => st.enterprises);
-  const totalProps      = Object.values(ownedProperties).reduce((sum, p) => sum + p.count, 0);
+  const totalProps      = useMemo(() => Object.values(ownedProperties).reduce((sum, p) => sum + p.count, 0), [ownedProperties]);
 
   // Session tracker — measure earned via totalEarned delta, not money
-  // (money moves with spending; totalEarned only ever goes up)
-  const [sessionStart] = useState(() => ({ totalEarned, time: Date.now() }));
-  const sessionEarned  = Math.max(0, totalEarned - sessionStart.totalEarned);
-  const sessionMins    = Math.max(1, Math.floor((Date.now() - sessionStart.time) / 60_000));
+  const [sessionStart] = useState(() => ({
+    totalEarned: useGameStore.getState().totalEarned.toNumber(),
+    time: Date.now(),
+  }));
 
-  // Property income share — full per-property formula (2^level, manager, enterprise)
-  const propIps = PROPERTY_CATALOG.reduce((sum, p) => {
-    const o = ownedProperties[p.id];
-    if (!o || o.count === 0) return sum;
-    return sum
-      + p.baseIncome * o.count
-      * Math.pow(2, o.upgradeLevel)
-      * (o.hasManager ? 2 : 1)
-      * (enterprises.includes(p.id) ? 25 : 1);
-  }, 0);
+  // Property income share — memoized
+  const propIps = useMemo(() => {
+    return PROPERTY_CATALOG.reduce((sum, p) => {
+      const o = ownedProperties[p.id];
+      if (!o || o.count === 0) return sum;
+      return sum
+        + p.baseIncome * o.count
+        * Math.pow(2, o.upgradeLevel)
+        * (o.hasManager ? 2 : 1)
+        * (enterprises.includes(p.id) ? 25 : 1);
+    }, 0);
+  }, [ownedProperties, enterprises]);
+
   const subIps = Math.max(0, ips - propIps);
-  const stockDivPerSec = STOCK_CATALOG.reduce((sum, stock) => {
-    const held  = stockHoldings[stock.id] || 0;
-    const price = stockPrices[stock.id]?.price ?? stock.basePrice;
-    return sum + (held * price * stock.dividendPct) / 60;
-  }, 0);
-  const totalSourceIps = Math.max(propIps + subIps, 1);
+  const stockDivPerSec = useMemo(() => {
+    return STOCK_CATALOG.reduce((sum, stock) => {
+      const held  = stockHoldings[stock.id] || 0;
+      const price = stockPrices[stock.id]?.price ?? stock.basePrice;
+      return sum + (held * price * stock.dividendPct) / 60;
+    }, 0);
+  }, [stockHoldings, stockPrices]);
 
-  // Gated on net worth, matching prestige()'s actual check in prestigeSlice.ts
-  // (it was totalEarned here before — money spent outside properties/stocks
-  // isn't recovered in net worth, so a player could see "READY" here and have
-  // the real prestige() call silently no-op).
-  const PRESTIGE_THRESHOLD = 1_000_000_000;
-  const needed        = Math.max(0, PRESTIGE_THRESHOLD - nw);
-  const secsToPrestg  = ips > 0 ? needed / ips : Infinity;
-  const prestgEta     = secsToPrestg === Infinity ? 'N/A'
-    : secsToPrestg < 60   ? `${Math.ceil(secsToPrestg)}s`
-    : secsToPrestg < 3600 ? `${Math.floor(secsToPrestg / 60)}m`
-    : `${(secsToPrestg / 3600).toFixed(1)}h`;
-  const prestgPct     = Math.min(nw / PRESTIGE_THRESHOLD, 1);
-  const prestgReady   = nw >= PRESTIGE_THRESHOLD;
+  const totalSourceIps = Math.max(propIps + subIps, 1);
 
   const repInk: InkRole = reputation >= 70 ? 'good' : reputation >= 40 ? 'warn' : 'bad';
   const lvl = getPlayerLevel(xp);
 
-  const statRows: { l: string; v: string; ink: InkRole }[] = [
-    { l: 'Cash',            v: fmt(money),                            ink: 'money'   },
-    { l: 'Total Earned',    v: fmt(totalEarned),                      ink: 'primary' },
-    { l: 'Net Worth',       v: fmt(nw),                               ink: 'primary' },
+  const staticStatRows: { l: string; v: string; ink: InkRole }[] = useMemo(() => [
     { l: 'Income / sec',    v: fmtIPS(ips),                           ink: 'good'    },
     { l: 'Income / hr',     v: '+' + fmt(ips * 3600),                 ink: 'good'    },
     { l: 'Properties',      v: String(totalProps),                    ink: 'primary' },
@@ -1075,31 +1190,27 @@ const StatsTab = React.memo(function StatsTab() {
     { l: 'Level',           v: `LVL ${lvl}`,                          ink: 'primary' },
     { l: 'Prestige',        v: `#${prestigeCount} · ${fmtMult(ps)}`,  ink: 'money'   },
     { l: 'Daily Streak',    v: `${streak} days`,                      ink: 'warn'    },
-  ];
+  ], [ips, totalProps, ownedSubs, reputation, repInk, unlockedRegions.length, lvl, prestigeCount, ps, streak]);
 
-  const sources: { label: string; value: number; color: string }[] = [
+  const sources: { label: string; value: number; color: string }[] = useMemo(() => [
     { label: 'Properties (base)',  value: propIps,        color: '#5EEAD4' },
     { label: 'Multipliers & Subs', value: subIps,         color: '#909CFF' },
     { label: 'Dividends / sec',    value: stockDivPerSec, color: '#FFD24A' },
-  ];
+  ], [propIps, subIps, stockDivPerSec]);
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
       {/* Net worth hero */}
-      <Panel padding={16} elevation="lg">
-        <Label>Net Worth</Label>
-        <T3D variant="hero" size={34} numberOfLines={1} adjustsFontSizeToFit>{fmt(nw)}</T3D>
-        <Caption size={12}>{fmt(totalEarned)} total earned</Caption>
-      </Panel>
+      <StatsNetWorthHero />
 
       {netWorthHistory.length >= 2 && (
         <Panel padding={12}><NWChart history={netWorthHistory} /></Panel>
       )}
 
       <View style={s.tileRow}>
-        <Cell icon="trending" value={`+${fmt(sessionEarned)}`}         label={`Session · ${sessionMins}m`} ink="good" />
-        <Cell icon="coins"  value={`+${fmt(stockDivPerSec * 600)}`}  label="Div / 10 min"                ink="money" />
+        <SessionEarnedCell sessionStart={sessionStart} />
+        <Cell icon="coins" value={`+${fmt(stockDivPerSec * 600)}`} label="Div / 10 min" ink="money" />
       </View>
 
       {/* Income source breakdown */}
@@ -1120,26 +1231,15 @@ const StatsTab = React.memo(function StatsTab() {
       </Panel>
 
       {/* Prestige progress */}
-      <Panel padding={12}>
-        <View style={s.rowBetween}>
-          <Label>Prestige Progress</Label>
-          <ValueSm size={13} ink={prestgReady ? 'money' : 'muted'}>
-            {prestgReady ? 'READY' : `ETA ${prestgEta}`}
-          </ValueSm>
-        </View>
-        <Bar3D
-          value={prestgPct}
-          material={prestgReady ? 'gold' : ACCENT}
-          height={20}
-          label={`${fmt(totalEarned)} / ${fmt(PRESTIGE_THRESHOLD)}`}
-          style={s.bar}
-        />
-      </Panel>
+      <StatsPrestigeProgress ips={ips} />
 
       {/* Stat grid */}
       <Panel flush title="Breakdown" titleIcon={<Icons.list size={18} color="#FFFFFF" />}>
-        {statRows.map((r, i) => (
-          <StatRow key={r.l} label={r.l} value={r.v} ink={r.ink} first={i === 0} />
+        <CashStatRow first />
+        <TotalEarnedStatRow />
+        <NetWorthStatRow />
+        {staticStatRows.map(r => (
+          <StatRow key={r.l} label={r.l} value={r.v} ink={r.ink} />
         ))}
       </Panel>
 
@@ -1151,13 +1251,79 @@ const StatsTab = React.memo(function StatsTab() {
 // ────────────────────────────────────────────────────────────────────────────
 // RIVALS TAB
 // ────────────────────────────────────────────────────────────────────────────
-const RivalsTab = React.memo(function RivalsTab() {
-  const nw            = useGameStore(st => st.netWorth)();
+type BoardEntry = {
+  id: string;
+  name: string;
+  glyph?: GlyphName;
+  avatarId: string;
+  title: string;
+  nw: number;
+  prestige: number;
+  isPlayer: boolean;
+};
+
+/**
+ * Medal material for the top three, neutral below.
+ */
+const rankMaterial = (rank: number): MaterialName =>
+  rank === 1 ? 'gold' : rank === 2 ? 'slate' : rank === 3 ? 'orange' : 'steel';
+
+const RivalRow = React.memo(function RivalRow({
+  entry,
+  displayRank,
+  first,
+}: {
+  entry: BoardEntry;
+  displayRank: number;
+  first: boolean;
+}) {
+  return (
+    <Panel.Row first={first} style={entry.isPlayer ? s.playerRow : undefined}>
+      <View style={s.boardRow}>
+        <ValueSm size={14} ink={displayRank <= 3 ? 'money' : 'muted'} containerStyle={s.rankNum}>
+          #{displayRank}
+        </ValueSm>
+        <AvatarCircle avatarId={entry.avatarId} size={36} />
+        <View style={s.shrink}>
+          <ValueSm size={14} numberOfLines={1}>
+            {entry.name}{entry.isPlayer ? ' · You' : ''}
+          </ValueSm>
+          <Caption size={11} numberOfLines={1}>
+            {entry.title}{entry.prestige > 0 ? ` · ×${entry.prestige} prestige` : ''}
+          </Caption>
+        </View>
+        <ValueSm size={14} ink={entry.isPlayer ? 'good' : 'soft'}>{fmt(entry.nw)}</ValueSm>
+      </View>
+    </Panel.Row>
+  );
+}, (prev, next) => (
+  prev.entry.id === next.entry.id &&
+  prev.entry.nw === next.entry.nw &&
+  prev.displayRank === next.displayRank &&
+  prev.entry.isPlayer === next.entry.isPlayer &&
+  prev.entry.name === next.entry.name &&
+  prev.entry.avatarId === next.entry.avatarId &&
+  prev.entry.prestige === next.entry.prestige &&
+  prev.first === next.first
+));
+
+const RivalIncomePacePanel = React.memo(function RivalIncomePacePanel({ ips }: { ips: number }) {
+  const totalEarned = useGameStore(st => st.totalEarned).toNumber();
+  return (
+    <Panel flush title="Income Pace" titleIcon={<Icons.income size={18} color="#FFFFFF" />} style={s.sectionGap}>
+      <StatRow first label="Your income / sec"  value={fmtIPS(ips)}          ink="good" />
+      <StatRow       label="Your income / hour" value={'+' + fmt(ips * 3600)} ink="good" />
+      <StatRow       label="Total earned"       value={fmt(totalEarned)}      ink="money" />
+    </Panel>
+  );
+});
+
+const RivalsTab = React.memo(function RivalsTab({ active = true }: { active?: boolean }) {
+  const nw             = useGameStore(st => st.netWorth)();
   const lastPrestigeAt = useGameStore(st => st.lastPrestigeAt);
-  const ips           = useGameStore(st => st.incomePerSecond)().toNumber();
-  const totalEarned   = useGameStore(st => st.totalEarned).toNumber();
-  const prestigeCount = useGameStore(st => st.prestigeCount);
-  const user          = useAuthStore(st => st.user);
+  const ips            = useGameStore(st => st.incomePerSecond)().toNumber();
+  const prestigeCount  = useGameStore(st => st.prestigeCount);
+  const user           = useAuthStore(st => st.user);
 
   const [cloudBoard, setCloudBoard]     = useState<LeaderboardRow[]>([]);
   const [cloudLoading, setCloudLoading] = useState(false);
@@ -1166,7 +1332,7 @@ const RivalsTab = React.memo(function RivalsTab() {
   const [trueRank, setTrueRank]         = useState<number | null>(null);
 
   useEffect(() => {
-    if (!user) return;
+    if (!active && cloudFetched) return;
     setCloudLoading(true);
     setCloudError(false);
     setTrueRank(null);
@@ -1177,51 +1343,53 @@ const RivalsTab = React.memo(function RivalsTab() {
         setCloudFetched(true);
         // Player wasn't in the top-100 window — look up their real global
         // rank instead of just silently appending them to a 101-row list.
-        const inWindow = rows.some(r => r.username === (user.user_metadata?.username ?? ''));
-        if (!error && rows.length > 0 && !inWindow) {
-          fetchMyRank(nw).then(setTrueRank);
+        const currentUsername = user?.user_metadata?.username;
+        const inWindow = currentUsername ? rows.some(r => r.username === currentUsername) : false;
+        const currentNW = useGameStore.getState().netWorth();
+        if (!error && rows.length > 0 && !inWindow && currentUsername && currentNW > 0) {
+          fetchMyRank(currentNW).then(setTrueRank);
         }
       })
       .catch(() => { setCloudError(true); setCloudFetched(true); })
       .finally(() => setCloudLoading(false));
-  }, [user?.id]);
+  }, [user?.id, active]);
 
   const playerUsername = user?.user_metadata?.username ?? 'You';
-  // `glyph` is optional: only the seven simulated rivals have an industry to
-  // draw. The player and every real cloud row fall back to `user`.
-  type BoardEntry = { id: string; name: string; glyph?: GlyphName; title: string; nw: number; prestige: number; isPlayer: boolean };
-  const player: BoardEntry = {
-    id: 'player', name: playerUsername,
-    title: 'Business Tycoon', nw, prestige: prestigeCount, isPlayer: true,
-  };
+  const myAvatarId = useGameStore(st => st.avatarId) ?? 'don';
 
   // Cloud mode is "we successfully fetched, whether or not it had rows" —
   // an empty top-100 (e.g. a brand new leaderboard) is still real cloud
   // data, not a reason to fall back to the simulated rivals.
   const isCloudMode = cloudFetched && !cloudError;
 
-  let board: BoardEntry[];
-  if (isCloudMode) {
-    const cloudEntries = cloudBoard.map((e, i) => ({
-      id: `cloud_${i}`, name: e.username ?? 'Anonymous',
-      title: 'Empire Builder', nw: e.net_worth, prestige: e.prestige_count ?? 0,
-      isPlayer: e.username === playerUsername,
-    }));
-    const alreadyIn = cloudEntries.some(e => e.isPlayer);
-    board = alreadyIn ? cloudEntries : [...cloudEntries, player];
-    board.sort((a, b) => b.nw - a.nw);
-  } else {
-    const rivals = RIVAL_CATALOG.map(r => ({
-      id: r.id, name: r.name, glyph: r.glyph as GlyphName, title: r.title,
-      nw: getRivalNW(r, lastPrestigeAt), prestige: 0, isPlayer: false,
-    }));
-    board = [...rivals, player].sort((a, b) => b.nw - a.nw);
-  }
+  const board = useMemo(() => {
+    const player: BoardEntry = {
+      id: 'player', name: playerUsername, avatarId: myAvatarId,
+      title: 'Business Tycoon', nw, prestige: prestigeCount, isPlayer: true,
+    };
+
+    if (isCloudMode) {
+      const cloudEntries = cloudBoard.map((e, i) => ({
+        id: `cloud_${i}`, name: e.username ?? 'Anonymous',
+        avatarId: resolveAvatarId(e.avatar_id, e.username),
+        title: e.empire_name || 'Empire Builder', nw: e.net_worth, prestige: e.prestige_count ?? 0,
+        isPlayer: e.username === playerUsername,
+      }));
+      const alreadyIn = cloudEntries.some(e => e.isPlayer);
+      const combined = alreadyIn ? cloudEntries : [...cloudEntries, player];
+      return combined.sort((a, b) => b.nw - a.nw);
+    } else {
+      const rivals = RIVAL_CATALOG.map(r => ({
+        id: r.id, name: r.name, glyph: r.glyph as GlyphName,
+        avatarId: resolveAvatarId(null, r.name),
+        title: r.title,
+        nw: getRivalNW(r, lastPrestigeAt), prestige: 0, isPlayer: false,
+      }));
+      return [...rivals, player].sort((a, b) => b.nw - a.nw);
+    }
+  }, [isCloudMode, cloudBoard, playerUsername, myAvatarId, nw, prestigeCount, lastPrestigeAt]);
 
   const localRank    = board.findIndex(e => e.isPlayer) + 1;
-  // When we looked up a true rank beyond the fetched window, prefer it —
-  // localRank in that case is just "last position in a 101-row list", not
-  // the player's real standing among every player.
   const playerRank  = trueRank ?? localRank;
   const abovePlayer = board[localRank - 2];
 
@@ -1235,18 +1403,6 @@ const RivalsTab = React.memo(function RivalsTab() {
       etaStr = 'Now';
     }
   }
-
-  /**
-   * Medal material for the top three, neutral below.
-   *
-   * ⚠️ "Neutral" was `dim`, which `skin.ts` defines as "locked / unaffordable".
-   * Everyone from 4th place down — including the player, most of the time —
-   * therefore rendered as if their row were disabled. `steel` is the kit's
-   * actual neutral raised surface, and it still reads as clearly not-a-medal
-   * beside gold, slate and orange.
-   */
-  const rankMaterial = (rank: number): MaterialName =>
-    rank === 1 ? 'gold' : rank === 2 ? 'slate' : rank === 3 ? 'orange' : 'steel';
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
@@ -1317,41 +1473,19 @@ const RivalsTab = React.memo(function RivalsTab() {
       <Panel flush>
         {board.map((entry, i) => {
           const rank = i + 1;
-          // A player appended past the fetched window isn't really "#101" —
-          // show their looked-up true rank instead of a meaningless local index.
           const displayRank = entry.isPlayer && trueRank !== null ? trueRank : rank;
-          const rowMat: MaterialName = entry.isPlayer ? ACCENT : rankMaterial(rank);
           return (
-            <Panel.Row key={entry.id} first={i === 0} style={entry.isPlayer ? s.playerRow : undefined}>
-              <View style={s.boardRow}>
-                <ValueSm size={14} ink={displayRank <= 3 ? 'money' : 'muted'} containerStyle={s.rankNum}>
-                  #{displayRank}
-                </ValueSm>
-                <Slot3D
-                  size={34}
-                  material={rowMat}
-                  icon={<Icon3D name={entry.glyph ?? 'user'} size={16} material={glyphOn(rowMat)} />}
-                />
-                <View style={s.shrink}>
-                  <ValueSm size={14} numberOfLines={1}>
-                    {entry.name}{entry.isPlayer ? ' · You' : ''}
-                  </ValueSm>
-                  <Caption size={11} numberOfLines={1}>
-                    {entry.title}{entry.prestige > 0 ? ` · ×${entry.prestige} prestige` : ''}
-                  </Caption>
-                </View>
-                <ValueSm size={14} ink={entry.isPlayer ? 'good' : 'soft'}>{fmt(entry.nw)}</ValueSm>
-              </View>
-            </Panel.Row>
+            <RivalRow
+              key={entry.id}
+              entry={entry}
+              displayRank={displayRank}
+              first={i === 0}
+            />
           );
         })}
       </Panel>
 
-      <Panel flush title="Income Pace" titleIcon={<Icons.income size={18} color="#FFFFFF" />} style={s.sectionGap}>
-        <StatRow first label="Your income / sec"  value={fmtIPS(ips)}          ink="good" />
-        <StatRow       label="Your income / hour" value={'+' + fmt(ips * 3600)} ink="good" />
-        <StatRow       label="Total earned"       value={fmt(totalEarned)}      ink="money" />
-      </Panel>
+      <RivalIncomePacePanel ips={ips} />
 
       <View style={s.bottomPad} />
     </ScrollView>
@@ -1361,8 +1495,38 @@ const RivalsTab = React.memo(function RivalsTab() {
 // ────────────────────────────────────────────────────────────────────────────
 // ACHIEVEMENTS TAB
 // ────────────────────────────────────────────────────────────────────────────
-const AchievementsTab = React.memo(function AchievementsTab() {
+const AchievementCard = React.memo(function AchievementCard({
+  def,
+  done,
+}: {
+  def: typeof ACHIEVEMENT_DEFS[number];
+  done: boolean;
+}) {
+  return (
+    <Panel
+      padding={12}
+      style={s.achCell}
+      bodyStyle={s.achBody}
+    >
+      <Slot3D
+        size={48}
+        material={done ? 'gold' : 'slate'}
+        icon={<Icon3D name={def.glyph} size={24} material={glyphOn(done ? 'gold' : 'slate')} />}
+      />
+      <ValueSm size={13} align="center" ink={done ? 'primary' : 'muted'} numberOfLines={2}>
+        {def.name}
+      </ValueSm>
+      <Caption size={10} align="center" numberOfLines={2}>{def.description}</Caption>
+      {def.reward > 0 && (
+        <ValueSm size={13} ink={done ? 'money' : 'muted'}>+{fmt(def.reward)}</ValueSm>
+      )}
+    </Panel>
+  );
+}, (prev, next) => prev.def.id === next.def.id && prev.done === next.done);
+
+const AchievementsTab = React.memo(function AchievementsTab({ active: _active = true }: { active?: boolean }) {
   const unlocked = useGameStore(st => st.unlockedAchievements);
+  const unlockedSet = useMemo(() => new Set(unlocked), [unlocked]);
   const pct      = unlocked.length / ACHIEVEMENT_DEFS.length;
 
   return (
@@ -1384,40 +1548,13 @@ const AchievementsTab = React.memo(function AchievementsTab() {
       </Panel>
 
       <View style={s.achGrid}>
-        {ACHIEVEMENT_DEFS.map(def => {
-          const done = unlocked.includes(def.id);
-          return (
-            <Panel
-              key={def.id}
-              padding={12}
-              style={s.achCell}
-              bodyStyle={s.achBody}
-            >
-              {/*
-                ⚠️ An unearned achievement is `slate` with NO padlock. It was
-                `dim` + `locked`, which is the exact defect the Daily Bonus
-                calendar documents: `skin.ts` defines `dim` as "locked /
-                unaffordable", so a grid of things you are actively working
-                toward rendered as a wall of grey slabs, and the padlock said
-                "you cannot have this" about the one screen whose whole job is
-                to say "here is what to go and get". `done` is carried by gold
-                plus the ink flip on the name and reward below.
-              */}
-              <Slot3D
-                size={48}
-                material={done ? 'gold' : 'slate'}
-                icon={<Icon3D name={def.glyph} size={24} material={glyphOn(done ? 'gold' : 'slate')} />}
-              />
-              <ValueSm size={13} align="center" ink={done ? 'primary' : 'muted'} numberOfLines={2}>
-                {def.name}
-              </ValueSm>
-              <Caption size={10} align="center" numberOfLines={2}>{def.description}</Caption>
-              {def.reward > 0 && (
-                <ValueSm size={13} ink={done ? 'money' : 'muted'}>+{fmt(def.reward)}</ValueSm>
-              )}
-            </Panel>
-          );
-        })}
+        {ACHIEVEMENT_DEFS.map(def => (
+          <AchievementCard
+            key={def.id}
+            def={def}
+            done={unlockedSet.has(def.id)}
+          />
+        ))}
       </View>
 
       <View style={s.bottomPad} />
@@ -1431,6 +1568,8 @@ const AchievementsTab = React.memo(function AchievementsTab() {
 const s = StyleSheet.create({
   safe:    { flex: 1 },
   content: { padding: 12, gap: 12 },
+  tabPane: { flex: 1 },
+  hidden:  { display: 'none' },
 
   flex1:   { flex: 1 },
   shrink:  { flex: 1, minWidth: 0 },

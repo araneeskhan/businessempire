@@ -971,6 +971,42 @@ const ResearchMultiplierRow = memo(function ResearchMultiplierRow({
   );
 });
 
+const ForeclosureDealCard = memo(function ForeclosureDealCard({
+  deal,
+  onBuy,
+}: {
+  deal: { id: string; propertyName: string; discountPct: number; originalCost: number; discountedCost: number; claimed: boolean };
+  onBuy: (id: string, name: string, orig: number, disc: number) => void;
+}) {
+  const canAfford = useGameStore(st => {
+    const m = st.money;
+    return typeof m === 'number' ? m >= deal.discountedCost : (m as any).gte?.(deal.discountedCost) ?? false;
+  });
+
+  return (
+    <Panel key={deal.id} padding={12} style={{ marginBottom: 8 }}>
+      <View style={s.row}>
+        <View style={s.shrink}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <BodyBold size={13}>{deal.propertyName}</BodyBold>
+            <Chip label={`-${Math.round(deal.discountPct * 100)}% OFF`} material="gold" />
+          </View>
+          <Caption size={11} style={s.mt4}>
+            Mkt: {fmt(deal.originalCost)} · Deal: {fmt(deal.discountedCost)}
+          </Caption>
+        </View>
+        <Btn3D
+          material={deal.claimed ? 'slate' : canAfford ? 'gold' : 'dim'}
+          size="sm"
+          label={deal.claimed ? 'CLAIMED' : 'ACQUIRE'}
+          disabled={deal.claimed || !canAfford}
+          onPress={() => onBuy(deal.id, deal.propertyName, deal.originalCost, deal.discountedCost)}
+        />
+      </View>
+    </Panel>
+  );
+});
+
 const EconomyTab = memo(function EconomyTab() {
   const economicPhase       = useGameStore(st => st.economicPhase);
   const economicPhaseEndsAt = useGameStore(st => st.economicPhaseEndsAt);
@@ -980,8 +1016,18 @@ const EconomyTab = memo(function EconomyTab() {
   const activeBoosts        = useGameStore(st => st.activeBoosts);
   const foreclosureDeals    = useGameStore(st => st.foreclosureDeals);
   const buyForeclosureDeal  = useGameStore(st => st.buyForeclosureDeal);
-  const money               = useGameStore(st => st.money);
   const toast               = useToast();
+
+  const handleBuyDeal = useCallback((id: string, propertyName: string, originalCost: number, discountedCost: number) => {
+    const ok = buyForeclosureDeal(id);
+    if (ok) {
+      toast.show({
+        variant: 'success',
+        title: `Acquired ${propertyName}!`,
+        subtitle: `Saved ${fmt(originalCost - discountedCost)} in distressed sale`,
+      });
+    }
+  }, [buyForeclosureDeal, toast]);
 
   const phaseDef       = ECONOMIC_PHASES[economicPhase];
   const ips = incomePerSecond().toNumber();
@@ -1011,40 +1057,9 @@ const EconomyTab = memo(function EconomyTab() {
       {foreclosureDeals.length > 0 && (
         <>
           <SectionTitle title="🏛️ Distressed Foreclosure Fire-Sales" action="Recession Opportunity" />
-          {foreclosureDeals.map(deal => {
-            const canAfford = money.gte(deal.discountedCost);
-            return (
-              <Panel key={deal.id} padding={12} style={{ marginBottom: 8 }}>
-                <View style={s.row}>
-                  <View style={s.shrink}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <BodyBold size={13}>{deal.propertyName}</BodyBold>
-                      <Chip label={`-${Math.round(deal.discountPct * 100)}% OFF`} material="gold" />
-                    </View>
-                    <Caption size={11} style={s.mt4}>
-                      Mkt: {fmt(deal.originalCost)} · Deal: {fmt(deal.discountedCost)}
-                    </Caption>
-                  </View>
-                  <Btn3D
-                    material={deal.claimed ? 'slate' : canAfford ? 'gold' : 'dim'}
-                    size="sm"
-                    label={deal.claimed ? 'CLAIMED' : 'ACQUIRE'}
-                    disabled={deal.claimed || !canAfford}
-                    onPress={() => {
-                      const ok = buyForeclosureDeal(deal.id);
-                      if (ok) {
-                        toast.show({
-                          variant: 'success',
-                          title: `Acquired ${deal.propertyName}!`,
-                          subtitle: `Saved ${fmt(deal.originalCost - deal.discountedCost)} in distressed sale`,
-                        });
-                      }
-                    }}
-                  />
-                </View>
-              </Panel>
-            );
-          })}
+          {foreclosureDeals.map(deal => (
+            <ForeclosureDealCard key={deal.id} deal={deal} onBuy={handleBuyDeal} />
+          ))}
         </>
       )}
 
@@ -1501,10 +1516,16 @@ const HQTabsBar = memo(function HQTabsBar({
 
 export default function HQScreen() {
   const [activeTab, setActiveTab] = useState<Tab>('economy');
+  const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>(['economy']));
+
+  const handleTabChange = useCallback((nextTab: Tab) => {
+    setActiveTab(nextTab);
+    setVisitedTabs(prev => (prev.has(nextTab) ? prev : new Set(prev).add(nextTab)));
+  }, []);
 
   // "Research complete" lands on R&D. Guarded — see lib/navFocus.ts.
   useFocusSection('HQ', f => {
-    if (HQ_FOCUS.has(f)) setActiveTab(f as Tab);
+    if (HQ_FOCUS.has(f)) handleTabChange(f as Tab);
   });
 
   // New-player tour step 8 — spotlights this whole sub-tab row.
@@ -1518,16 +1539,28 @@ export default function HQScreen() {
 
       <HQTabsBar
         activeTab={activeTab}
-        onChangeTab={setActiveTab}
+        onChangeTab={handleTabChange}
         tabsRef={tabsRef}
       />
 
-      {activeTab === 'command'  && <CommandTab />}
-      {activeTab === 'economy'  && <EconomyTab />}
-      {activeTab === 'advisors' && <AdvisorsTab />}
-      {activeTab === 'research' && <ResearchTab />}
-      {activeTab === 'upgrades' && <UpgradesTab />}
-      {activeTab === 'legacy'   && <LegacyTab />}
+      <View style={[s.tabPane, activeTab !== 'command' && s.hidden]}>
+        {visitedTabs.has('command') && <CommandTab />}
+      </View>
+      <View style={[s.tabPane, activeTab !== 'economy' && s.hidden]}>
+        {visitedTabs.has('economy') && <EconomyTab />}
+      </View>
+      <View style={[s.tabPane, activeTab !== 'advisors' && s.hidden]}>
+        {visitedTabs.has('advisors') && <AdvisorsTab />}
+      </View>
+      <View style={[s.tabPane, activeTab !== 'research' && s.hidden]}>
+        {visitedTabs.has('research') && <ResearchTab />}
+      </View>
+      <View style={[s.tabPane, activeTab !== 'upgrades' && s.hidden]}>
+        {visitedTabs.has('upgrades') && <UpgradesTab />}
+      </View>
+      <View style={[s.tabPane, activeTab !== 'legacy' && s.hidden]}>
+        {visitedTabs.has('legacy') && <LegacyTab />}
+      </View>
     </SafeAreaView>
   );
 }
@@ -1536,6 +1569,8 @@ export default function HQScreen() {
 const s = StyleSheet.create({
   safe:    { flex: 1 },
   content: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
+  tabPane: { flex: 1 },
+  hidden:  { display: 'none' },
 
   flex1:    { flex: 1 },
   shrink:   { flex: 1, minWidth: 0 },

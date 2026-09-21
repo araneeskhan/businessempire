@@ -45,3 +45,32 @@ export const LOAN_TIERS: LoanTierDef[] = [
     color: '#9C27B0',
   },
 ];
+
+export const MAX_LOANS_PER_HOUR = 4;
+export const LOAN_WINDOW_MS = 60 * 60 * 1000; // 1 hour
+
+export function getRecentLoanTimestamps(timestamps: number[] = [], now = Date.now()): number[] {
+  return timestamps.filter(t => typeof t === 'number' && now - t >= 0 && now - t < LOAN_WINDOW_MS);
+}
+
+export function getLoansRemainingThisHour(timestamps: number[] = [], now = Date.now()): number {
+  return Math.max(0, MAX_LOANS_PER_HOUR - getRecentLoanTimestamps(timestamps, now).length);
+}
+
+export function getTimeUntilNextLoan(timestamps: number[] = [], now = Date.now()): number {
+  const recent = getRecentLoanTimestamps(timestamps, now).sort((a, b) => a - b);
+  if (recent.length < MAX_LOANS_PER_HOUR) return 0;
+  // The oldest loan in the active 4-loan window determines when the next slot frees up
+  const oldest = recent[0];
+  return Math.max(0, (oldest + LOAN_WINDOW_MS) - now);
+}
+
+export function canTakeLoan(
+  activeLoansCount: number,
+  recentTimestamps: number[] = [],
+  now = Date.now(),
+): boolean {
+  if (activeLoansCount >= MAX_LOANS_PER_HOUR) return false;
+  if (getRecentLoanTimestamps(recentTimestamps, now).length >= MAX_LOANS_PER_HOUR) return false;
+  return true;
+}
