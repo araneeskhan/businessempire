@@ -4,6 +4,19 @@ export interface OwnedSubBusiness {
   nextUpgradeCost: number;
 }
 
+/** The unmodified per-second yield shared by live and offline simulation. */
+export function getSubBusinessBaseGrossPerSecond(
+  def: SubBusinessDef,
+  level: number,
+  parentCount: number,
+  parentTier?: PropertyTier,
+): number {
+  const milestoneCap = parentTier && PREMIUM_HIGH_TIERS.has(parentTier) ? 4 : Infinity;
+  return def.baseIncome * Math.pow(1.04, Math.max(0, level - 1))
+    * Math.max(1, parentCount)
+    * Math.min(getMilestoneMultiplier(Math.max(1, parentCount)), milestoneCap);
+}
+
 /**
  * The glyphs this catalogue is allowed to name.
  *
@@ -115,3 +128,4 @@ export function getSubsForProperty(propertyId: string): SubBusinessDef[] {
 // carries). Nothing imported it. Deleted rather than restyled: the detail sheet
 // already prints "n / 5 owned" next to a `Bar3D`, which is the same fact in the
 // kit's own vocabulary.
+import { getMilestoneMultiplier, PREMIUM_HIGH_TIERS, type PropertyTier } from './properties';

@@ -31,6 +31,7 @@ import { CONTRABAND_CATALOG } from '../data/contraband';
 import { effectiveHalfSpread, territorySpreadReduction } from '../data/contrabandMarket';
 import { raidTake, nextRaidAt } from '../data/nemesis';
 import { arrearsTriggerAudit, ARREARS_AUDIT_MULTIPLE } from '../data/tax';
+import { getVaultInterestRate } from '../data/frontBusinesses';
 import {
   rankPlays, featuredPlays,
   type Play, type PlaySnapshot, type PriceQuote, type ScheduledLoss,
@@ -39,9 +40,6 @@ import type { GameState } from './types';
 
 const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 
-/** The audit `legalTaxSlice` imposes when arrears run away. Hours of frozen
- *  vault and no legal income, so the loss it represents is that much income. */
-const AUDIT_SEC = 8 * 60 * 60;
 
 /**
  * A stock line, priced from the live ticker.
@@ -129,12 +127,13 @@ function scheduledLosses(s: GameState, now: number): ScheduledLoss[] {
   // only exists once arrears approach the ceiling — so the row appears exactly
   // when clearing the debt starts buying something.
   const arrears = num(s.taxArrears);
-  const bill = num(s.taxBillAmount);
+  const bill = Math.max(num(s.taxPeriod?.assessed) - num(s.taxPeriod?.credit),
+    num(s.taxReceipts?.[0]?.assessed) - num(s.taxReceipts?.[0]?.credit));
   if (arrears > 0 && bill > 0 && !s.auditActive) {
     const ceiling = bill * ARREARS_AUDIT_MULTIPLE;
     const closeToAudit = arrears >= ceiling * 0.5 || arrearsTriggerAudit(arrears, bill);
     if (closeToAudit) {
-      const ips = num(s.incomePerSecond?.()?.toNumber?.());
+      const frozenInterest = num(s.legalVaultBalance) * getVaultInterestRate(s.govTrust) / 24 * 8;
       out.push({
         id: 'clear-arrears',
         label: 'Clear tax arrears',
@@ -142,8 +141,7 @@ function scheduledLosses(s: GameState, now: number): ScheduledLoss[] {
         where: 'Legal › Tax',
         cost: arrears,
         qty: arrears,
-        // The audit freezes the vault and stops legal income for eight hours.
-        avoided: ips * AUDIT_SEC,
+        avoided: frozenInterest,
         inSec: 0,
         reason: `Arrears are ${Math.round((arrears / ceiling) * 100)}% of the way to an 8-hour audit.`,
       });

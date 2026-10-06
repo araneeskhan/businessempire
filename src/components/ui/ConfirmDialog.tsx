@@ -112,7 +112,6 @@ export function ConfirmDialog({
 
       <Animated.View style={[s.panelWrap, panelStyle]} pointerEvents="box-none">
         <Panel
-          tone="steel"
           title={title}
           titleIcon={<IconComp size={18} color="#FFFFFF" />}
           headerTone={material}

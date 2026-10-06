@@ -40,13 +40,13 @@
  * on an explicit interval, never per-tick — see the note in `AnalystCard.tsx`.
  */
 import { PROPERTY_CATALOG, getPriceMult, type OwnedProperty } from '../data/properties';
+import { propertyPurchaseDurationMs, propertyUpgradeDurationMs } from '../data/propertyWork';
 import { GLOBAL_UPGRADES } from '../data/globalUpgrades';
 import { ADVISOR_CATALOG } from '../data/advisors';
 import { FLEET_CATALOG, calcFleetCost, fleetUpgradeCost } from '../data/transportation';
-import { PRESTIGE_UPGRADES } from '../data/prestigeUpgrades';
-import { RESEARCH_CATALOG } from '../data/research';
+import { fleetCostDiscount, fleetUpgradeDurationMs } from '../data/fleetWork';
 import { incomePerSecondOf, transportIncomePerSecOf } from './derived';
-import { propertyCostDiscount, propertyUpgradeDiscount } from './slices/propertiesSlice';
+import { getActivePropertyDiscount, propertyUpgradeDiscount } from './slices/propertiesSlice';
 import {
   rankMoves, featuredMoves,
   type AnalystSnapshot, type Candidate, type Move,
@@ -89,33 +89,13 @@ function propertyBuyCost(s: GameState, id: string): number {
   if (!def) return Infinity;
   const existing = s.ownedProperties?.[id];
   const raw = existing ? num(existing.nextCost) : def.cost;
-  const prestigeDiscount = (s.purchasedPrestigeUpgrades ?? []).reduce((acc, pid) => {
-    const u = PRESTIGE_UPGRADES.find(x => x.id === pid);
-    return acc + (u?.costDiscount ?? 0);
-  }, 0);
-  const bm = num(s.propertyDiscountExpiry) > Date.now() ? num(s.propertyDiscountPct) : 0;
-  const total = Math.min(prestigeDiscount + bm + propertyCostDiscount(s), 0.80);
-  return Math.ceil(raw * (1 - total));
+  return Math.ceil(raw * (1 - getActivePropertyDiscount(s)));
 }
 
 function propertyUpgradeCost(s: GameState, id: string): number {
   const owned = s.ownedProperties?.[id];
   if (!owned) return Infinity;
   return Math.ceil(num(owned.upgradeCost) * (1 - Math.min(propertyUpgradeDiscount(s), 0.80)));
-}
-
-function fleetDiscount(s: GameState): number {
-  const now = Date.now();
-  const advisor = (s.hiredAdvisors ?? []).reduce((d, id) => {
-    const a = ADVISOR_CATALOG.find(x => x.id === id);
-    return d + (a?.fleetCostDiscount ?? 0);
-  }, 0);
-  const research = (s.completedResearch ?? []).reduce((d, id) => {
-    if (num(s.activeBoosts?.[id]) <= now) return d;
-    const r = RESEARCH_CATALOG.find(x => x.id === id);
-    return d + (r?.fleetCostDiscount ?? 0);
-  }, 0);
-  return Math.min(advisor + research, 0.80);
 }
 
 // ─── Candidate generation ─────────────────────────────────────────────────────
@@ -142,6 +122,7 @@ export function analystCandidates(s: GameState): Candidate[] {
 
   // ── Properties: buy one more ───────────────────────────────────────────────
   for (const def of PROPERTY_CATALOG) {
+    if (s.pendingPropertyPurchases?.[def.id] || s.propertyRefurbishments?.[def.id] || s.propertyUpgrades?.[def.id]) continue;
     const existing = owned[def.id];
     const count = num(existing?.count);
     const tierIndex = PROPERTY_CATALOG.indexOf(def);
@@ -155,6 +136,7 @@ export function analystCandidates(s: GameState): Candidate[] {
     push({
       id: `property:${def.id}`,
       category: 'property',
+      activationDelaySec: propertyPurchaseDurationMs(def.id, count < 1) / 1000,
       label: count > 0 ? `Buy another ${def.name}` : `Buy your first ${def.name}`,
       target: def.name,
       cost: propertyBuyCost(s, def.id),
@@ -166,11 +148,12 @@ export function analystCandidates(s: GameState): Candidate[] {
   // ── Properties you own: upgrade, and hire a manager ────────────────────────
   for (const [id, o] of Object.entries(owned) as [string, OwnedProperty][]) {
     const def = PROPERTY_CATALOG.find(p => p.id === id);
-    if (!def || num(o?.count) <= 0) continue;
+    if (!def || num(o?.count) <= 0 || s.propertyUpgrades?.[id] || s.pendingPropertyPurchases?.[id] || s.propertyRefurbishments?.[id]) continue;
 
     push({
       id: `upgrade:${id}`,
       category: 'upgrade',
+      activationDelaySec: propertyUpgradeDurationMs(id, num(o.upgradeLevel)) / 1000,
       label: `Upgrade ${def.name} to Lv${num(o.upgradeLevel) + 1}`,
       target: def.name,
       cost: propertyUpgradeCost(s, id),
@@ -204,7 +187,7 @@ export function analystCandidates(s: GameState): Candidate[] {
       target: u.description,
       cost: u.cost,
       gain: ipsOf(s, { purchasedUpgrades: [...bought, u.id] }) - base,
-      where: 'HQ › Corporate',
+      where: 'HQ > Upgrades',
     });
   }
 
@@ -224,14 +207,14 @@ export function analystCandidates(s: GameState): Candidate[] {
       target: a.title,
       cost: a.cost,
       gain: gross - num(a.monthlySalary) / 60,
-      where: 'Portfolio › Advisors',
+      where: 'HQ > C-Suite',
     });
   }
 
   // ── Fleet ──────────────────────────────────────────────────────────────────
   const fleets = s.ownedFleets ?? {};
   const regions = (s.unlockedRegions ?? []).length;
-  const fDisc = 1 - fleetDiscount(s);
+  const fDisc = 1 - fleetCostDiscount(s.hiredAdvisors ?? [], s.completedResearch ?? [], s.activeBoosts ?? {});
   for (const def of FLEET_CATALOG) {
     if (regions < def.requiresRegions) continue;
     const entry = fleets[def.id];
@@ -243,20 +226,21 @@ export function analystCandidates(s: GameState): Candidate[] {
       category: 'fleet',
       label: count > 0 ? `Buy another ${def.name}` : `Buy your first ${def.name}`,
       target: def.name,
-      cost: Math.floor(calcFleetCost(def, count) * fDisc),
+      cost: calcFleetCost(def, count) * fDisc,
       gain: ipsOf(s, {
         ownedFleets: { ...fleets, [def.id]: { count: count + 1, level, hasDriver: !!entry?.hasDriver } },
       }) - base,
       where: 'Empire › Transport',
     });
 
-    if (count > 0 && level < def.maxLevel) {
+    if (count > 0 && level < def.maxLevel && !s.fleetUpgradeJobs?.[def.id] && !s.seizedFleets?.includes(def.id)) {
       push({
         id: `fleetUpgrade:${def.id}`,
         category: 'fleetUpgrade',
         label: `Upgrade ${def.name} to Lv${level + 1}`,
         target: def.name,
-        cost: Math.floor(fleetUpgradeCost(def, level, count) * fDisc),
+        cost: fleetUpgradeCost(def, level, count) * fDisc,
+        activationDelaySec: fleetUpgradeDurationMs(def, level, count) / 1000,
         gain: ipsOf(s, {
           ownedFleets: { ...fleets, [def.id]: { count, level: level + 1, hasDriver: !!entry?.hasDriver } },
         }) - base,

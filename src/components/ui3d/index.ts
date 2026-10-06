@@ -13,6 +13,7 @@ export { CanvasBackdrop } from './CanvasBackdrop';
 export type { Screen3DProps } from './Screen3D';
 
 export { Surface3D, Well } from './Surface3D';
+export { Divider3D } from './SurfaceContext';
 export type { Surface3DProps, WellProps } from './Surface3D';
 
 export { Tabs3D } from './Tabs3D';

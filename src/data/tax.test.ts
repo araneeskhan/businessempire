@@ -1,8 +1,9 @@
 import {
-  OVERDUE_PENALTY, GARNISH_RATE, ARREARS_AUDIT_MULTIPLE, MAX_GARNISH_CATCHUP_MS,
-  overduePenalty, settleOverdue, garnishMultiplier, garnishFromNet, garnishStep,
+  OVERDUE_PENALTY, GARNISH_RATE, ARREARS_AUDIT_MULTIPLE,
+  overduePenalty, settleOverdue, garnishMultiplier, garnishFromNet,
   arrearsEtaMs, arrearsTriggerAudit, taxStatus,
 } from './tax';
+import { withholdTaxDebt } from './taxFiling';
 
 describe('the late fee', () => {
   it('is 20%, per the product rule', () => {
@@ -116,31 +117,18 @@ describe('garnishFromNet', () => {
   });
 });
 
-describe('garnishStep', () => {
-  it('takes nothing when there is no debt', () => {
-    expect(garnishStep(0, 1_000, 60_000)).toBe(0);
+describe('actual withholding', () => {
+  it('conserves credited profit and never takes more than the debt', () => {
+    for (const gross of [0, 1, 100, 1e6]) for (const debt of [0, 10, 500, 1e9]) {
+      const payment = withholdTaxDebt(gross, debt);
+      expect(payment.net + payment.withheld).toBeCloseTo(gross, 6);
+      expect(payment.remaining + payment.withheld).toBeCloseTo(debt, 6);
+      expect(payment.withheld).toBeLessThanOrEqual(gross * GARNISH_RATE);
+      expect(payment.withheld).toBeLessThanOrEqual(debt);
+    }
   });
-
-  it('takes the garnished rate over the elapsed window', () => {
-    const net = 700;                         // 1000 gross × 0.7
-    const perSec = garnishFromNet(net);      // == 300
-    expect(garnishStep(1e9, net, 60_000)).toBeCloseTo(perSec * 60, 6);
-  });
-
-  it('never pays off more than is owed', () => {
-    expect(garnishStep(50, 1e9, 60_000)).toBe(50);
-  });
-
-  it('clamps a long absence so offline time cannot settle the debt outright', () => {
-    const net = 700;
-    const eightHours = 8 * 60 * 60 * 1000;
-    const capped = garnishStep(1e15, net, eightHours);
-    expect(capped).toBeCloseTo(garnishFromNet(net) * (MAX_GARNISH_CATCHUP_MS / 1000), 6);
-    expect(capped).toBeLessThan(garnishFromNet(net) * (eightHours / 1000));
-  });
-
-  it('takes nothing while income is zero', () => {
-    expect(garnishStep(5_000, 0, 60_000)).toBe(0);
+  it('cannot forgive debt when no income is credited', () => {
+    expect(withholdTaxDebt(0, 500)).toEqual({ gross: 0, withheld: 0, net: 0, remaining: 500 });
   });
 });
 
@@ -167,19 +155,10 @@ describe('arrearsEtaMs', () => {
     expect(arrearsEtaMs(1_000, 0)).toBe(Infinity);
   });
 
-  it('agrees with garnishStep — stepping for the ETA clears the balance', () => {
-    const arrears = 250_000;
-    const net = 700;
-    const eta = arrearsEtaMs(arrears, net);
-    // Step in one-hour slices so the catch-up clamp never truncates a slice.
-    let left = arrears;
-    let elapsed = 0;
-    while (left > 0.01 && elapsed < eta * 2) {
-      left -= garnishStep(left, net, MAX_GARNISH_CATCHUP_MS);
-      elapsed += MAX_GARNISH_CATCHUP_MS;
-    }
-    expect(left).toBeLessThanOrEqual(0.01);
-    expect(elapsed).toBeLessThanOrEqual(eta + MAX_GARNISH_CATCHUP_MS);
+  it('quotes the time needed for actual credited income to clear debt', () => {
+    const debt = 250_000, net = 700;
+    const gross = net / garnishMultiplier(debt) * arrearsEtaMs(debt, net) / 1000;
+    expect(withholdTaxDebt(gross, debt).remaining).toBeCloseTo(0, 6);
   });
 });
 

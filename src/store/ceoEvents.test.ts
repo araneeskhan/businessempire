@@ -30,6 +30,21 @@ function makeState(overrides: Partial<GameState> = {}): GameState {
 const IPS = 1;
 
 describe('applyCeoEffects — economy', () => {
+  it('applies a crisis across property, transport, and army resources with bounds', () => {
+    const state = makeState({
+      ownedProperties: { apartment: { id: 'apartment', count: 1, upgradeLevel: 0, hasManager: false, upgradeCost: 10, nextCost: 10, condition: 95 } },
+      fuelCapacity: 1000, fuelReserve: 100,
+      supplies: 90, suppliesCap: () => 100,
+    });
+    const { updates } = applyCeoEffects(state, [
+      { kind: 'propertyCondition', amount: 20 },
+      { kind: 'fleetFuelPercent', percent: -20 },
+      { kind: 'armySuppliesPercent', percent: 20 },
+    ], IPS);
+    expect(updates.ownedProperties?.apartment.condition).toBe(100);
+    expect(updates.fuelReserve).toBe(0);
+    expect(updates.supplies).toBe(100);
+  });
   it('pays cashMinutes as income × 60 × minutes, and credits lifetime earnings', () => {
     const { updates } = applyCeoEffects(makeState(), [{ kind: 'cashMinutes', minutes: 25 }], IPS);
     expect((updates.money as any).toNumber()).toBeCloseTo(1500, 5);
@@ -164,10 +179,13 @@ describe('describeCeoEffect — tone', () => {
 });
 
 describe('CEO_EVENTS catalogue integrity', () => {
-  it('has unique ids and positive weights', () => {
+  it('has unique ids and valid weights, with a scripted introductory briefing', () => {
     const ids = CEO_EVENTS.map(e => e.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const e of CEO_EVENTS) expect(e.weight).toBeGreaterThan(0);
+    for (const e of CEO_EVENTS) {
+      if (e.id === 'empire_debut') expect(e.weight).toBe(0);
+      else expect(e.weight).toBeGreaterThan(0);
+    }
   });
 
   /**
@@ -242,7 +260,7 @@ describe('drawCeoEvent', () => {
 describe('catalogue payout budget', () => {
   const effectsOf = (pick: (e: typeof CEO_EVENTS[number]) => CeoEffect[]) =>
     CEO_EVENTS.flatMap(pick);
-  const allEffects: CeoEffect[] = effectsOf(e => [...e.accept.effects, ...e.decline.effects]);
+  const allEffects: CeoEffect[] = effectsOf(e => [...e.accept.effects, ...e.decline.effects, ...(e.alternate?.effects ?? [])]);
 
   it('never grants more than 6 minutes of income from one effect', () => {
     for (const e of allEffects) {
@@ -290,7 +308,7 @@ describe('catalogue payout budget', () => {
         if (e.kind === 'incomeSurge') return sum + (e.mult - 1) * e.minutes;
         return sum;
       }, 0);
-      return Math.max(value(ev.accept.effects), value(ev.decline.effects), 0);
+      return Math.max(value(ev.accept.effects), value(ev.decline.effects), value(ev.alternate?.effects ?? []), 0);
     });
     const meanGrant = bestMinutes.reduce((a, b) => a + b, 0) / bestMinutes.length;
     // Cooldown plus the expected wait at CEO_EVENT_FIRE_CHANCE (checked every 10s).

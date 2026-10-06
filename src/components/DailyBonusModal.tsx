@@ -4,13 +4,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useGameStore } from '../store/gameStore';
 import { Icons } from '../theme/icons';
 import { getDailyReward } from '../data/goals';
-import { MoneyCounter } from './MoneyCounter';
+import { useNow } from '../context/ClockContext';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { useSkinTheme } from '../theme/skinTheme';
+import { DAILY_COOLDOWN_MS, nextDailyStreak, rewardCountdown } from '../data/rewardTiming';
 import { formatMoney } from '../utils/formatMoney';
 import { haptics } from '../theme/haptics';
 import { playSfx } from '../lib/audio';
 import {
   Modal3D, Surface3D, Well, Btn3D, Chip3D, Icon3D, SurfaceProvider,
-  T3D, ValueSm, Caption, Label, resolveMaterial,
+  T3D, Caption, Label, resolveMaterial,
   type GlyphName, type MaterialName,
 } from './ui3d';
 
@@ -47,17 +50,6 @@ const DAY_GLYPH: GlyphName[] = ['gift', 'money', 'coins', 'money', 'gem', 'troph
  */
 const DAY_MATERIAL: MaterialName[] = ['teal', 'green', 'green', 'blue', 'purple', 'orange', 'gold'];
 
-function fmtCountdown(ms: number): string {
-  if (ms <= 0) return 'now';
-  const totalSec = Math.ceil(ms / 1000);
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m ${s}s`;
-  return `${s}s`;
-}
-
 type DayState = 'past' | 'next' | 'future';
 
 interface DayCardProps {
@@ -89,6 +81,7 @@ function DayCard({ day, glyph, cash, state, accent, wide = false, floatY }: DayC
   // A claimed day is DONE, not disabled — it keeps a neutral band and trades
   // its art for a check, the way the reference calendar greys a collected day
   // while leaving it perfectly readable.
+  const theme = useSkinTheme();
   const bandMat = resolveMaterial(state === 'past' ? 'slate' : accent);
   const artSize = wide ? 40 : 30;
 
@@ -98,8 +91,8 @@ function DayCard({ day, glyph, cash, state, accent, wide = false, floatY }: DayC
 
   return (
     <Surface3D
-      material="paperRaised"
-      radius={10}
+      material={theme.panel}
+      radius={8}
       depth={3}
       stroke={state === 'next' ? 3 : 2}
       grow={false}
@@ -108,7 +101,7 @@ function DayCard({ day, glyph, cash, state, accent, wide = false, floatY }: DayC
         wide && s.cardWide,
         // The claimable day is the only white-outlined thing in the grid —
         // same "colour IS the selection" device the tab bar uses.
-        state === 'next' && { borderColor: '#FFFFFF' },
+        state === 'next' && { borderColor: resolveMaterial(accent).edge },
       ]}
       contentStyle={s.cardFace}
     >
@@ -160,15 +153,17 @@ export function DailyBonusModal({ visible, onClose }: Props) {
   const claimDailyBonus   = useGameStore(s => s.claimDailyBonus);
   const [claimed, setClaimed]             = useState(false);
   const [claimedAmount, setClaimedAmount] = useState(0);
+  const [claimedStreak, setClaimedStreak] = useState(0);
+  const now = useNow(1000, visible);
+  const reduced = useReducedMotion();
 
-  // Modal3D owns the entrance; these two idle loops are the bespoke bits.
+  // Idle motion only runs while this calendar is visible.
   const floatAnim = useRef(new Animated.Value(0)).current;
-  const pulseAnim = useRef(new Animated.Value(1)).current;
 
-  const isReady     = isDailyBonusReady();
-  const nextStreak  = dailyStreak + 1;
+  const isReady = now - lastDailyBonus >= DAILY_COOLDOWN_MS;
+  const nextStreak = nextDailyStreak(dailyStreak, lastDailyBonus, now);
   const todayReward = getDailyReward(nextStreak);
-  const nextClaimMs = Math.max(0, (lastDailyBonus + 23 * 3600 * 1000) - Date.now());
+  const nextClaimMs = Math.max(0, (lastDailyBonus + DAILY_COOLDOWN_MS) - now);
 
   /**
    * Position in the current 7-day cycle.
@@ -185,18 +180,20 @@ export function DailyBonusModal({ visible, onClose }: Props) {
    * while the strip lit up D2 — the two halves of the same panel describing
    * different days.
    */
-  const claimedInCycle = dailyStreak % CYCLE;
-  const nextDay        = claimedInCycle + 1;
+  const previewStreak = claimed ? claimedStreak : nextStreak;
+  const cycleBase = Math.floor((previewStreak - 1) / CYCLE) * CYCLE;
+  const claimedInCycle = previewStreak - cycleBase - (claimed ? 0 : 1);
+  const nextDay = ((previewStreak - 1) % CYCLE) + 1;
   /** Cycle multiplier from getDailyReward — surfaced so the ×N is explicable. */
   const cycleMult      = Math.min(5, 1 + Math.floor((nextStreak - 1) / CYCLE) * 0.5);
 
   const weekDays = Array.from({ length: CYCLE }, (_, i) => {
     const day = i + 1;
     const isPast = day <= claimedInCycle;
-    const isNext = day === nextDay;
+    const isNext = !claimed && day === nextDay;
     return {
       day,
-      cash:   getDailyReward(Math.floor(dailyStreak / CYCLE) * CYCLE + day).cash,
+      cash:   getDailyReward(cycleBase + day).cash,
       glyph:  DAY_GLYPH[i],
       accent: DAY_MATERIAL[i],
       state:  (isPast ? 'past' : isNext ? 'next' : 'future') as DayState,
@@ -205,36 +202,28 @@ export function DailyBonusModal({ visible, onClose }: Props) {
 
   useEffect(() => {
     if (!visible) { setClaimed(false); return; }
-
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(floatAnim, { toValue: 1, duration: 1100, useNativeDriver: true }),
-        Animated.timing(floatAnim, { toValue: 0, duration: 1100, useNativeDriver: true }),
-      ]),
-    ).start();
-
-    if (isReady) {
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, { toValue: 1.06, duration: 700, useNativeDriver: true }),
-          Animated.timing(pulseAnim, { toValue: 1,    duration: 700, useNativeDriver: true }),
-        ]),
-      ).start();
-    }
-  }, [visible, isReady, floatAnim, pulseAnim]);
+    if (reduced || claimed) return;
+    const bob = Animated.loop(Animated.sequence([
+      Animated.timing(floatAnim, { toValue: 1, duration: 1100, useNativeDriver: true }),
+      Animated.timing(floatAnim, { toValue: 0, duration: 1100, useNativeDriver: true }),
+    ]));
+    bob.start();
+    return () => { bob.stop(); floatAnim.setValue(0); };
+  }, [visible, reduced, claimed, floatAnim]);
 
   const handleClaim = () => {
+    if (claimed || !isDailyBonusReady()) return;
     const earned = claimDailyBonus();
     if (earned > 0) {
       setClaimedAmount(earned);
+      setClaimedStreak(useGameStore.getState().dailyStreak);
       setClaimed(true);
       haptics.success();
       playSfx('success');
     }
   };
 
-  // Kept shallow — the art bobs inside a card whose face clips at 10px radius,
-  // so the medallion's old -8 would crop on the upstroke.
+  // Keep the bob inside each reward tile.
   const floatY = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -4] });
 
   return (
@@ -244,7 +233,6 @@ export function DailyBonusModal({ visible, onClose }: Props) {
       title="Daily Bonus"
       titleIcon={<Icon3D name="gift" size={20} material="gold" />}
       headerTone="gold"
-      tone="steel"
       scrollable
       titleRight={
         <Chip3D
@@ -258,9 +246,9 @@ export function DailyBonusModal({ visible, onClose }: Props) {
       maxWidth={400}
       footer={
         claimed ? (
-          <Btn3D label="Awesome!" material="blue" size="lg" fullWidth onPress={onClose} />
+          <Btn3D label="Continue" material="blue" size="md" fullWidth onPress={onClose} />
         ) : isReady ? (
-          <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+          <View>
             <Btn3D
               label={`Claim ${formatMoney(todayReward.cash)}`}
               material="green"
@@ -270,7 +258,7 @@ export function DailyBonusModal({ visible, onClose }: Props) {
               haptic="success"
               onPress={handleClaim}
             />
-          </Animated.View>
+          </View>
         ) : (
           <Btn3D label="Close" material="slate" size="lg" fullWidth onPress={onClose} />
         )
@@ -282,18 +270,20 @@ export function DailyBonusModal({ visible, onClose }: Props) {
       {claimed ? (
         <Well contentStyle={s.statusWell}>
           <Label>You Collected</Label>
-          <MoneyCounter value={claimedAmount} style={s.claimedAmount} />
-          <Caption align="center">Come back tomorrow for Day {nextDay}</Caption>
+          <T3D variant="hero" size={28} ink="money" numberOfLines={1} adjustsFontSizeToFit>{formatMoney(claimedAmount)}</T3D>
+          <Caption ink="good">+{100 * claimedStreak} XP</Caption>
+          <Caption align="center">Next reward: Day {(claimedStreak % CYCLE) + 1}</Caption>
         </Well>
       ) : (
         <Well contentStyle={s.statusRow}>
           <View style={s.statusLeft}>
             <Label numberOfLines={1}>{isReady ? 'Ready to collect' : 'Next reward'}</Label>
-            <T3D variant="hero" size={26} ink="money" numberOfLines={1}>
+            <T3D variant="hero" size={26} ink="money" numberOfLines={1} adjustsFontSizeToFit>
               {formatMoney(todayReward.cash)}
             </T3D>
           </View>
           <View style={s.statusRight}>
+            <Caption ink="good">+{100 * nextStreak} XP</Caption>
             {cycleMult > 1 && (
               <Chip3D
                 icon={<Icon3D name="sparkle" size={11} material="gold" />}
@@ -305,7 +295,7 @@ export function DailyBonusModal({ visible, onClose }: Props) {
               />
             )}
             <Caption size={12} align="right">
-              {isReady ? `Day ${nextDay} unlocked` : `Opens in ${fmtCountdown(nextClaimMs)}`}
+              {isReady ? `Day ${nextDay} unlocked` : `Opens in ${rewardCountdown(nextClaimMs)}`}
             </Caption>
           </View>
         </Well>
@@ -334,14 +324,8 @@ const s = StyleSheet.create({
     gap: 10,
   },
   statusLeft:  { flexShrink: 1 },
-  statusRight: { alignItems: 'flex-end', gap: 4 },
+  statusRight: { alignItems: 'flex-end', flexShrink: 1, gap: 4 },
 
-  claimedAmount: {
-    fontFamily: 'Fredoka_700Bold',
-    fontSize: 30,
-    color: '#FFD24A',
-    fontVariant: ['tabular-nums'],
-  },
 
   // `flexBasis: '28%'` + `flexGrow` is what pins this to exactly three per row:
   // a fourth card at 28% cannot fit alongside three plus gaps, and grow then

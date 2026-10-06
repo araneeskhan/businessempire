@@ -1,4 +1,6 @@
-import { getPlayerLevel } from '../data/properties';
+import { getPlayerLevel, getPropertyBaseNetPerSecond } from '../data/properties';
+import { OperatingMetrics } from '../components/OperatingMetrics';
+import { VenueCapitalRecord } from '../components/world/VenuePanel';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { View, StyleSheet, ScrollView, ActivityIndicator, Animated, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,6 +9,8 @@ import {
   SYNERGIES, STOCK_CATALOG, RIVAL_CATALOG, getRivalNW,
 } from '../store/gameStore';
 import { useAuthStore } from '../store/authStore';
+import { usePlayerName } from '../hooks/usePlayerProfile';
+import { currentPlayerName } from '../store/playerProfileStore';
 import { fetchLeaderboard, fetchMyRank, type LeaderboardRow } from '../hooks/useCloudSync';
 import {
   ALL_GOALS, formatGoalAmount, getActiveGoals, getClaimableGoals, getGoalProgress,
@@ -15,8 +19,9 @@ import {
 import type { ChallengeType } from '../data/challenges';
 import { goalProgressState } from '../store/goalSelector';
 import { useFocusSection } from '../lib/navFocus';
-import { useNow, useScreenNow } from '../context/ClockContext';
+import { ClockActivityProvider, useScreenNow } from '../context/ClockContext';
 import { LedgerTab } from '../components/LedgerTab';
+import { StrategyPlanner } from '../components/StrategyPlanner';
 import { useRegisterCoachmark } from '../context/CoachmarkContext';
 import { useToast } from '../components/ui';
 import { TIER_GLYPH } from '../components/glyphs';
@@ -30,15 +35,16 @@ import {
 import { resolveAvatarId } from '../data/avatars';
 import { Icons } from '../theme/icons';
 import { fmt, fmtIPS, fmtMult } from '../theme/tokens';
+import { ActionCue } from '../components/ActionCue';
 
 /** The screen's identity colour, as a material. */
 const ACCENT: MaterialName = 'teal';
 
 // ── Types ────────────────────────────────────────────────────────────────────
-type Tab = 'goals' | 'challenges' | 'stats' | 'ledger' | 'rivals' | 'achievements' | 'chronicle';
+type Tab = 'goals' | 'challenges' | 'stats' | 'ledger' | 'strategy' | 'rivals' | 'achievements' | 'chronicle';
 
 /** Which `NotifFocus` values name a tab on THIS screen. See useFocusSection. */
-const PORTFOLIO_FOCUS = new Set<string>(['goals', 'challenges', 'stats', 'ledger', 'rivals', 'chronicle']);
+const PORTFOLIO_FOCUS = new Set<string>(['goals', 'challenges', 'stats', 'ledger', 'strategy', 'rivals', 'chronicle']);
 
 const DIFF_MATERIAL: Record<string, MaterialName> = {
   easy: 'blue',
@@ -399,22 +405,25 @@ const PortfolioTabsBar = React.memo(function PortfolioTabsBar({
   active,
   onChange,
   tabsRef,
+  badges,
 }: {
   active: Tab;
   onChange: (tab: Tab) => void;
   tabsRef: React.RefObject<View | null>;
+  badges: Partial<Record<Tab, number>>;
 }) {
-  const badges = usePortfolioBadges();
   const heat        = useGameStore(st => st.heat);
   const wantedLevel = useGameStore(st => st.wantedLevel);
   const auditActive = useGameStore(st => st.auditActive);
-  const ledgerBadge = (heat >= 66 || wantedLevel >= 4 || auditActive) ? 1 : undefined;
+  const legalRisk = useGameStore(st => !!st.activeLegalCase || st.legalDebt > 0);
+  const ledgerBadge = (heat >= 66 || wantedLevel >= 4 || auditActive || legalRisk) ? 1 : undefined;
 
   const tabItems = useMemo(() => [
     { key: 'goals',        label: 'Goals',    glyph: 'target'   as const, badge: badges.goals },
     { key: 'challenges',   label: 'Daily',    glyph: 'clock'    as const, badge: badges.challenges },
     { key: 'stats',        label: 'Stats',    glyph: 'trending' as const },
     { key: 'ledger',       label: 'Ledger',   glyph: 'ledger'   as const, badge: ledgerBadge },
+    { key: 'strategy',     label: 'Strategy', glyph: 'trending' as const },
     { key: 'rivals',       label: 'Rivals',   glyph: 'crown'    as const },
     { key: 'chronicle',    label: 'Chronicle', glyph: 'globe'     as const },
     { key: 'achievements', label: 'Trophies', glyph: 'trophy'   as const },
@@ -437,6 +446,7 @@ const PortfolioTabsBar = React.memo(function PortfolioTabsBar({
 export default function PortfolioScreen() {
   const [active, setActive] = useState<Tab>('goals');
   const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>(['goals']));
+  const badges = usePortfolioBadges();
 
   const handleTabChange = useCallback((tab: Tab) => {
     setActive(tab);
@@ -461,28 +471,59 @@ export default function PortfolioScreen() {
 
       <PortfolioHero />
 
-      <PortfolioTabsBar active={active} onChange={handleTabChange} tabsRef={tabsRef} />
+      {active === 'goals' && <View style={s.cueWrap}>
+        <ActionCue
+          eyebrow="NEXT MOVE"
+          title={badges.challenges ? `${badges.challenges} daily reward${badges.challenges === 1 ? '' : 's'} ready`
+            : 'Plan your next investment'}
+          detail={badges.challenges ? 'Collect today\'s progress before the rotation.'
+            : 'Compare purchase payback under different market conditions.'}
+          action={badges.challenges ? 'Open Daily' : 'Open Strategy'}
+          glyph={badges.challenges ? 'clock' : 'trending'}
+          material={badges.challenges ? 'gold' : 'teal'}
+          onPress={() => handleTabChange(badges.challenges ? 'challenges' : 'strategy')}
+        />
+      </View>}
+
+      <PortfolioTabsBar active={active} onChange={handleTabChange} tabsRef={tabsRef} badges={badges} />
 
       <View style={[s.tabPane, active !== 'goals' && s.hidden]}>
-        {visitedTabs.has('goals') && <GoalsTab active={active === 'goals'} />}
+        <ClockActivityProvider active={active === 'goals'}>
+          {visitedTabs.has('goals') && <GoalsTab active={active === 'goals'} />}
+        </ClockActivityProvider>
       </View>
       <View style={[s.tabPane, active !== 'challenges' && s.hidden]}>
-        {visitedTabs.has('challenges') && <ChallengesTab active={active === 'challenges'} />}
+        <ClockActivityProvider active={active === 'challenges'}>
+          {visitedTabs.has('challenges') && <ChallengesTab active={active === 'challenges'} />}
+        </ClockActivityProvider>
       </View>
       <View style={[s.tabPane, active !== 'stats' && s.hidden]}>
-        {visitedTabs.has('stats') && <StatsTab active={active === 'stats'} />}
+        <ClockActivityProvider active={active === 'stats'}>
+          {visitedTabs.has('stats') && <StatsTab active={active === 'stats'} />}
+        </ClockActivityProvider>
       </View>
       <View style={[s.tabPane, active !== 'ledger' && s.hidden]}>
-        {visitedTabs.has('ledger') && <LedgerTab />}
+        <ClockActivityProvider active={active === 'ledger'}>
+          {visitedTabs.has('ledger') && <LedgerTab />}
+        </ClockActivityProvider>
+      </View>
+      <View style={[s.tabPane, active !== 'strategy' && s.hidden]}>
+        {active === 'strategy' && <StrategyPlanner />}
       </View>
       <View style={[s.tabPane, active !== 'rivals' && s.hidden]}>
-        {visitedTabs.has('rivals') && <RivalsTab active={active === 'rivals'} />}
+        <ClockActivityProvider active={active === 'rivals'}>
+          {visitedTabs.has('rivals') && <RivalsTab active={active === 'rivals'} />}
+        </ClockActivityProvider>
       </View>
       <View style={[s.tabPane, active !== 'chronicle' && s.hidden]}>
-        {visitedTabs.has('chronicle') && <ChronicleTab />}
+        <ClockActivityProvider active={active === 'chronicle'}>
+          {visitedTabs.has('chronicle') && <ChronicleTab />}
+        </ClockActivityProvider>
       </View>
       <View style={[s.tabPane, active !== 'achievements' && s.hidden]}>
-        {visitedTabs.has('achievements') && <AchievementsTab active={active === 'achievements'} />}
+        <ClockActivityProvider active={active === 'achievements'}>
+          {visitedTabs.has('achievements') && <AchievementsTab active={active === 'achievements'} />}
+        </ClockActivityProvider>
       </View>
     </SafeAreaView>
   );
@@ -872,7 +913,7 @@ const fmtProgress = (def: { type: string }, cur: number, target: number): string
 };
 
 const ChallengeCountdownCell = React.memo(function ChallengeCountdownCell() {
-  const nowMs = useNow(60_000);
+  const nowMs = useScreenNow(60_000);
   const now = new Date(nowMs);
   const msToMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
   const hh = Math.floor(msToMidnight / 3600_000);
@@ -1085,7 +1126,6 @@ const SessionEarnedCell = React.memo(function SessionEarnedCell({ sessionStart }
 });
 
 const StatsPrestigeProgress = React.memo(function StatsPrestigeProgress({ ips }: { ips: number }) {
-  const totalEarned = useGameStore(st => st.totalEarned).toNumber();
   const nw          = useGameStore(st => st.netWorth)();
   const PRESTIGE_THRESHOLD = 1_000_000_000_000;
   const needed        = Math.max(0, PRESTIGE_THRESHOLD - nw);
@@ -1109,7 +1149,7 @@ const StatsPrestigeProgress = React.memo(function StatsPrestigeProgress({ ips }:
         value={prestgPct}
         material={prestgReady ? 'gold' : ACCENT}
         height={20}
-        label={`${fmt(totalEarned)} / ${fmt(PRESTIGE_THRESHOLD)}`}
+        label={`${fmt(nw)} / ${fmt(PRESTIGE_THRESHOLD)}`}
         style={s.bar}
       />
     </Panel>
@@ -1154,18 +1194,15 @@ const StatsTab = React.memo(function StatsTab({ active: _active = true }: { acti
   }));
 
   // Property income share — memoized
-  const propIps = useMemo(() => {
+  const propertyBaseNet = useMemo(() => {
     return PROPERTY_CATALOG.reduce((sum, p) => {
       const o = ownedProperties[p.id];
       if (!o || o.count === 0) return sum;
-      return sum
-        + p.baseIncome * o.count
-        * Math.pow(2, o.upgradeLevel)
-        * (o.hasManager ? 2 : 1)
-        * (enterprises.includes(p.id) ? 25 : 1);
+      return sum + getPropertyBaseNetPerSecond(p, o, enterprises.includes(p.id));
     }, 0);
   }, [ownedProperties, enterprises]);
 
+  const propIps = Math.min(ips, propertyBaseNet);
   const subIps = Math.max(0, ips - propIps);
   const stockDivPerSec = useMemo(() => {
     return STOCK_CATALOG.reduce((sum, stock) => {
@@ -1193,8 +1230,8 @@ const StatsTab = React.memo(function StatsTab({ active: _active = true }: { acti
   ], [ips, totalProps, ownedSubs, reputation, repInk, unlockedRegions.length, lvl, prestigeCount, ps, streak]);
 
   const sources: { label: string; value: number; color: string }[] = useMemo(() => [
-    { label: 'Properties (base)',  value: propIps,        color: '#5EEAD4' },
-    { label: 'Multipliers & Subs', value: subIps,         color: '#909CFF' },
+    { label: 'Property base net', value: propIps, color: '#5EEAD4' },
+    { label: 'Other & bonuses', value: subIps, color: '#909CFF' },
     { label: 'Dividends / sec',    value: stockDivPerSec, color: '#FFD24A' },
   ], [propIps, subIps, stockDivPerSec]);
 
@@ -1203,6 +1240,8 @@ const StatsTab = React.memo(function StatsTab({ active: _active = true }: { acti
 
       {/* Net worth hero */}
       <StatsNetWorthHero />
+      <OperatingMetrics />
+      <VenueCapitalRecord />
 
       {netWorthHistory.length >= 2 && (
         <Panel padding={12}><NWChart history={netWorthHistory} /></Panel>
@@ -1329,32 +1368,35 @@ const RivalsTab = React.memo(function RivalsTab({ active = true }: { active?: bo
   const [cloudLoading, setCloudLoading] = useState(false);
   const [cloudError,   setCloudError]   = useState(false);
   const [cloudFetched, setCloudFetched] = useState(false);
-  const [trueRank, setTrueRank]         = useState<number | null>(null);
+  const [projectedRank, setProjectedRank] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!active && cloudFetched) return;
+    if (!active) return;
+    let cancelled = false;
     setCloudLoading(true);
     setCloudError(false);
-    setTrueRank(null);
+    setProjectedRank(null);
     fetchLeaderboard()
       .then(({ rows, error }) => {
+        if (cancelled) return;
         setCloudBoard(rows);
         setCloudError(error);
         setCloudFetched(true);
         // Player wasn't in the top-100 window — look up their real global
         // rank instead of just silently appending them to a 101-row list.
-        const currentUsername = user?.user_metadata?.username;
+        const currentUsername = user ? currentPlayerName() : null;
         const inWindow = currentUsername ? rows.some(r => r.username === currentUsername) : false;
         const currentNW = useGameStore.getState().netWorth();
         if (!error && rows.length > 0 && !inWindow && currentUsername && currentNW > 0) {
-          fetchMyRank(currentNW).then(setTrueRank);
+          fetchMyRank(currentNW).then(rank => { if (!cancelled) setProjectedRank(rank); }).catch(() => {});
         }
       })
-      .catch(() => { setCloudError(true); setCloudFetched(true); })
-      .finally(() => setCloudLoading(false));
+      .catch(() => { if (!cancelled) { setCloudError(true); setCloudFetched(true); } })
+      .finally(() => { if (!cancelled) setCloudLoading(false); });
+    return () => { cancelled = true; };
   }, [user?.id, active]);
 
-  const playerUsername = user?.user_metadata?.username ?? 'You';
+  const playerUsername = usePlayerName();
   const myAvatarId = useGameStore(st => st.avatarId) ?? 'don';
 
   // Cloud mode is "we successfully fetched, whether or not it had rows" —
@@ -1390,8 +1432,9 @@ const RivalsTab = React.memo(function RivalsTab({ active = true }: { active?: bo
   }, [isCloudMode, cloudBoard, playerUsername, myAvatarId, nw, prestigeCount, lastPrestigeAt]);
 
   const localRank    = board.findIndex(e => e.isPlayer) + 1;
-  const playerRank  = trueRank ?? localRank;
-  const abovePlayer = board[localRank - 2];
+  const playerRank  = projectedRank ?? localRank;
+  const publishedPlayer = isCloudMode && cloudBoard.some(row => row.username === playerUsername);
+  const abovePlayer = projectedRank === null ? board[localRank - 2] : undefined;
 
   let etaStr = '—';
   if (abovePlayer && !abovePlayer.isPlayer && ips > 0) {
@@ -1418,8 +1461,9 @@ const RivalsTab = React.memo(function RivalsTab({ active = true }: { active?: bo
           <View style={s.shrink}>
             <Value size={16}>Your Rank</Value>
             <Caption size={12}>
-              {trueRank !== null ? 'Global rank, across all players'
-                : isCloudMode ? `of top ${board.length} globally`
+              {projectedRank !== null ? 'Projected from your current net worth'
+                : isCloudMode && !publishedPlayer ? 'Preview against published leaders'
+                : isCloudMode ? `of top ${cloudBoard.length} published players`
                 : `of ${board.length} competitors`}
             </Caption>
           </View>
@@ -1435,7 +1479,9 @@ const RivalsTab = React.memo(function RivalsTab({ active = true }: { active?: bo
           </Caption>
         )}
         {playerRank === 1 && (
-          <ValueSm size={13} ink="money" style={s.overtake}>You're #1 — defend your empire.</ValueSm>
+          <ValueSm size={13} ink="money" style={s.overtake}>
+            {isCloudMode && !publishedPlayer ? 'Projected #1 — sync your progress to compete.' : "You're #1 — defend your empire."}
+          </ValueSm>
         )}
       </Panel>
 
@@ -1473,7 +1519,7 @@ const RivalsTab = React.memo(function RivalsTab({ active = true }: { active?: bo
       <Panel flush>
         {board.map((entry, i) => {
           const rank = i + 1;
-          const displayRank = entry.isPlayer && trueRank !== null ? trueRank : rank;
+          const displayRank = entry.isPlayer && projectedRank !== null ? projectedRank : rank;
           return (
             <RivalRow
               key={entry.id}
@@ -1578,6 +1624,7 @@ const s = StyleSheet.create({
 
   // Hero
   heroWrap: { paddingHorizontal: 12, paddingBottom: 8 },
+  cueWrap: { paddingHorizontal: 12, paddingBottom: 8 },
   heroRow:  { flexDirection: 'row', gap: 6 },
   tabsWrap: { paddingHorizontal: 12, paddingBottom: 4 },
 

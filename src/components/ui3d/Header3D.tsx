@@ -15,7 +15,6 @@ import { SurfaceProvider } from './SurfaceContext';
 import { T3D } from './T3D';
 import { Icons } from '../../theme/icons';
 import { useSkinTheme } from '../../theme/skinTheme';
-import { haptics } from '../../theme/haptics';
 
 export interface Header3DProps {
   title: string;
@@ -42,13 +41,13 @@ export function Header3D({ title, eyebrow, onBack, actions, style }: Header3DPro
             material="steel"
             size={40}
             accessibilityLabel="Back"
-            onPress={() => { haptics.tap(); onBack(); }}
+            onPress={onBack}
           />
         )}
 
         <View style={s.titles}>
-          {!!eyebrow && !onBack && <T3D variant="label" ink="muted">{eyebrow}</T3D>}
-          <T3D variant="display" size={onBack ? 22 : 26} numberOfLines={1}>
+          {!!eyebrow && !onBack && <T3D variant="label" ink="soft" size={10}>{eyebrow}</T3D>}
+          <T3D variant="display" size={onBack ? 21 : 25} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             {title}
           </T3D>
         </View>
@@ -68,7 +67,7 @@ const s = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 10,
   },
-  titles: { flex: 1, minWidth: 0, gap: 1 },
+  titles: { flex: 1, minWidth: 0, gap: 3 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });
 

@@ -60,6 +60,12 @@ describe('payback and wait', () => {
 // ── ranking ──────────────────────────────────────────────────────────────────
 
 describe('rankMoves', () => {
+  it('includes completion time rather than recommending delayed yield as instant', () => {
+    const [move] = rankMoves(snap([cand({ cost: 1000, gain: 10, activationDelaySec: 75 })]));
+    expect(move.paybackSec).toBe(100);
+    expect(move.timeToValue).toBe(175);
+    expect(explain(move)).toContain('yield starts after');
+  });
   it('ranks by time-to-value, not by raw cost', () => {
     // The cheap one is the WORSE buy: it takes 500s to repay, the dear one 50s.
     const cheap = cand({ id: 'cheap', cost: 1_000, gain: 2 });

@@ -1,5 +1,5 @@
 /**
- * TroopPortrait — hand-authored SVG character cameos for the five troop classes.
+ * TroopPortrait - material-tinted cameos for all seven troop classes.
  *
  * ── Why this exists ────────────────────────────────────────────────────────
  * The five classes were drawn with `Icon3D` glyphs borrowed from the shared
@@ -19,12 +19,9 @@
  * actually spends money on.
  *
  * ── Same cameo contract as HeroPortrait ────────────────────────────────────
- * A near-black bust on a lit disc, three tones, all three pulled from the
- * `Material` the class already owns (`TroopClassDef.material`). No bitmaps —
- * that reintroduces every problem `Icon3D`'s header documents: per-asset aspect
- * ratios, baked-in transparent margins, a palette that drifts the moment a
- * material is retuned. A portrait is therefore structurally incapable of
- * clashing with the panel it sits on.
+ * The frame and SVG fallback use three tones from the troop's material.
+ * Authored raster portraits take precedence when available; locked units use
+ * silhouettes. Heavy and air units have distinct SVG artwork, not reused faces.
  *
  * ── Reading at 28px ────────────────────────────────────────────────────────
  * SILHOUETTE does all the work, and the five are deliberately separated by
@@ -47,7 +44,7 @@
  * shoulders read as a bust rather than a sticker.
  */
 import React from 'react';
-import { View, Image, StyleSheet, type ViewStyle } from 'react-native';
+import { View, Image, type ViewStyle } from 'react-native';
 import Svg, {
   G, Path, Rect, Circle, Ellipse, Polygon, Defs, LinearGradient, RadialGradient, Stop, ClipPath,
 } from 'react-native-svg';
@@ -224,6 +221,37 @@ export const TROOP_BUSTS = {
     </>
   ),
 
+  /** Juggernauts: an enclosed exosuit with broad, squared shoulders. */
+  heavy: (sil, det, hi) => (
+    <>
+      <Path d="M14 58 V36 L23 31 H41 L50 36 V58 Z" fill={sil} />
+      <Rect x={13} y={32} width={12} height={16} rx={3} fill={det} />
+      <Rect x={39} y={32} width={12} height={16} rx={3} fill={det} />
+      <Path d="M22 32 V17 L27 12 H37 L42 17 V32 L37 37 H27 Z" fill={sil} />
+      <Rect x={25} y={20} width={14} height={5} rx={1} fill={hi} />
+      <Path d="M25 39 H39 L36 53 H28 Z" fill={det} />
+      <Rect x={29} y={41} width={6} height={4} rx={1} fill={hi} />
+      <Path d="M16 38 H22 M42 38 H48 M16 43 H22 M42 43 H48" stroke={hi} strokeWidth={2} />
+    </>
+  ),
+
+  /** Drones: four rotors and a central camera, distinct from human operatives. */
+  air: (sil, det, hi) => (
+    <>
+      <Path d="M19 19 L45 45 M45 19 L19 45" stroke={sil} strokeWidth={7} strokeLinecap="round" />
+      {[ [19, 19], [45, 19], [19, 45], [45, 45] ].map(([cx, cy]) => (
+        <G key={`${cx}_${cy}`}>
+          <Circle cx={cx} cy={cy} r={8} fill={sil} />
+          <Circle cx={cx} cy={cy} r={5.5} fill="none" stroke={det} strokeWidth={2} />
+          <Path d={`M${cx - 4} ${cy} H${cx + 4}`} stroke={hi} strokeWidth={2} />
+        </G>
+      ))}
+      <Path d="M25 25 L32 22 L39 25 V38 L32 42 L25 38 Z" fill={det} />
+      <Circle cx={32} cy={34} r={5} fill={sil} />
+      <Circle cx={32} cy={34} r={2.5} fill={hi} />
+    </>
+  ),
+
   /** Anything the catalogue gains before it gets a bust of its own. */
   _unknown: (sil, det) => (
     <>
@@ -273,7 +301,7 @@ export function TroopPortrait({
 }: TroopPortraitProps) {
   const m = resolveMaterial(material);
   const bust = (TROOP_BUSTS as Record<string, BustFn>)[troop] ?? TROOP_BUSTS._unknown;
-  const imageSource = !silhouette ? (TROOP_IMAGES as Record<string, any>)[troop] : undefined;
+  const imageSource = !silhouette ? TROOP_IMAGES[troop as TroopClassId] : undefined;
 
   // Collision-free monotonic ID to ensure unique SVG gradient/clip namespaces on web
   const [instanceId] = React.useState(() => ++_troopPortraitCounter);

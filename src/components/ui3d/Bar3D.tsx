@@ -10,9 +10,10 @@ import { View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { T3D } from './T3D';
-import { SurfaceProvider } from './SurfaceContext';
+import { SurfaceProvider, useSurface } from './SurfaceContext';
 import { resolveMaterial, type Material, type MaterialName } from '../../theme/skin';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useSkinTheme } from '../../theme/skinTheme';
 
 export interface Bar3DProps {
   /** 0…1. Values outside the range are clamped. */
@@ -37,7 +38,7 @@ export interface Bar3DProps {
 function Bar3DBase({
   value,
   material = 'green',
-  track = 'well',
+  track,
   height = 22,
   label,
   leading,
@@ -47,7 +48,9 @@ function Bar3DBase({
   style,
 }: Bar3DProps) {
   const fill = resolveMaterial(material);
-  const bed = resolveMaterial(track);
+  const theme = useSkinTheme();
+  const ambient = useSurface();
+  const bed = resolveMaterial(track ?? (ambient.tone === 'light' ? 'paperWell' : theme.well));
   const reduced = useReducedMotion();
   const pct = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
 
@@ -63,7 +66,7 @@ function Bar3DBase({
   // frame. With several bars re-animating each tick that was layout thrash.
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: w.value }] }));
 
-  const radius = height / 2;
+  const radius = Math.min(height / 2, 6);
 
   return (
     <View
@@ -75,7 +78,7 @@ function Bar3DBase({
     >
       {/* Track inner shadow */}
       <LinearGradient
-        colors={['rgba(0,0,0,0.38)', 'rgba(0,0,0,0.04)']}
+        colors={[bed.tone === 'light' ? 'rgba(30,52,66,0.08)' : 'rgba(0,0,0,0.22)', 'rgba(0,0,0,0)']}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
         style={StyleSheet.absoluteFill}
@@ -91,7 +94,7 @@ function Bar3DBase({
           style={StyleSheet.absoluteFill}
         />
         <LinearGradient
-          colors={['rgba(255,255,255,0.45)', 'rgba(255,255,255,0.02)']}
+          colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 1 }}
           style={[StyleSheet.absoluteFill, { bottom: '50%' }]}
@@ -131,7 +134,7 @@ function Bar3DBase({
 
 const s = StyleSheet.create({
   track: {
-    borderWidth: 2,
+    borderWidth: 1,
     overflow: 'hidden',
     justifyContent: 'center',
   },

@@ -164,7 +164,40 @@ export interface OwnedProperty {
   upgradeCost: number;
   nextCost: number; // escalates +45% per purchase
   condition?: number; // 0-100
+  carePolicy?: PropertyCarePolicy;
+  campaignGoal?: PropertyCampaignGoal;
   renovationIds?: string[];
+}
+
+export type PropertyCarePolicy = 'reactive' | 'preventive' | 'full_service';
+export type PropertyCampaignGoal = 'flash' | 'brand';
+
+export const PROPERTY_CAMPAIGNS: Record<PropertyCampaignGoal, {
+  label: string; durationMs: number; incomeMultiplier: number; costSeconds: number; reputation: number;
+}> = {
+  flash: { label: 'Flash sale', durationMs: 60_000, incomeMultiplier: 3, costSeconds: 60, reputation: 0 },
+  brand: { label: 'Brand campaign', durationMs: 300_000, incomeMultiplier: 1.5, costSeconds: 120, reputation: 2 },
+};
+
+export const PROPERTY_CARE: Record<PropertyCarePolicy, {
+  label: string; incomeCostRate: number; decayMultiplier: number;
+}> = {
+  reactive: { label: 'Reactive', incomeCostRate: 0, decayMultiplier: 1 },
+  preventive: { label: 'Preventive', incomeCostRate: 0.03, decayMultiplier: 0.4 },
+  full_service: { label: 'Full service', incomeCostRate: 0.08, decayMultiplier: 0.1 },
+};
+
+export function propertyConditionMultiplier(condition: number | undefined): number {
+  const safeCondition = Number.isFinite(condition) ? Math.min(100, Math.max(0, condition!)) : 100;
+  return 1 - (100 - safeCondition) * 0.003;
+}
+
+export function getPropertyCare(policy: PropertyCarePolicy | undefined) {
+  return PROPERTY_CARE[policy ?? 'reactive'] ?? PROPERTY_CARE.reactive;
+}
+
+export function getPropertyCampaign(goal: PropertyCampaignGoal | undefined) {
+  return PROPERTY_CAMPAIGNS[goal ?? 'flash'] ?? PROPERTY_CAMPAIGNS.flash;
 }
 
 export interface DistrictDef {
@@ -274,6 +307,36 @@ export function getMaintenanceRate(tier: PropertyTier, count: number): number {
   return 0.10;
 }
 
+export function getPropertyBaseGrossPerSecond(
+  def: PropertyDef,
+  count: number,
+  upgradeLevel: number = 0,
+  hasManager: boolean = false,
+): number {
+  if (count <= 0) return 0;
+  const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.01 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.02 : 1.04;
+  return def.baseIncome * count * Math.pow(upgBase, upgradeLevel)
+    * (hasManager ? 1.25 : 1) * getPropertyMilestoneMultiplier(def, count);
+}
+
+export function getPropertyMilestoneMultiplier(def: PropertyDef, count: number): number {
+  const cap = PREMIUM_MEGA_TIERS.has(def.tier) ? 2 : PREMIUM_HIGH_TIERS.has(def.tier) ? 4 : Infinity;
+  return Math.min(getMilestoneMultiplier(count), cap);
+}
+
+/** Baseline net yield before global, timed, and reputation modifiers. */
+export function getPropertyBaseNetPerSecond(
+  def: PropertyDef,
+  owned: Pick<OwnedProperty, 'count' | 'upgradeLevel' | 'hasManager'> & Pick<OwnedProperty, 'condition' | 'carePolicy'>,
+  isEnterprise: boolean = false,
+): number {
+  return getPropertyBaseGrossPerSecond(def, owned.count, owned.upgradeLevel, owned.hasManager)
+    * (isEnterprise ? 2 : 1)
+    * (1 - getMaintenanceRate(def.tier, owned.count))
+    * propertyConditionMultiplier(owned.condition)
+    * (1 - getPropertyCare(owned.carePolicy).incomeCostRate);
+}
+
 /** Returns the exact property maintenance cost per hour ($/hr). */
 export function getPropertyHourlyMaintenance(
   def: PropertyDef,
@@ -282,14 +345,7 @@ export function getPropertyHourlyMaintenance(
   hasManager: boolean = false,
   megaBuffDiscountPct: number = 0
 ): number {
-  if (count <= 0) return 0;
-  const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.01 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.02 : 1.04;
-  const upgradeMultiplier = Math.pow(upgBase, upgradeLevel);
-  const managerBonus = hasManager ? 1.25 : 1;
-  const rawMilestone = getMilestoneMultiplier(count);
-  const milestoneCap = PREMIUM_MEGA_TIERS.has(def.tier) ? 2 : PREMIUM_HIGH_TIERS.has(def.tier) ? 4 : Infinity;
-  const milestoneBonus = Math.min(rawMilestone, milestoneCap);
-  const grossHourlyIncome = def.baseIncome * count * upgradeMultiplier * managerBonus * milestoneBonus * 3600;
+  const grossHourlyIncome = getPropertyBaseGrossPerSecond(def, count, upgradeLevel, hasManager) * 3600;
 
   const rawRate = getMaintenanceRate(def.tier, count);
   const effectiveRate = megaBuffDiscountPct > 0 ? rawRate * (1 - megaBuffDiscountPct) : rawRate;

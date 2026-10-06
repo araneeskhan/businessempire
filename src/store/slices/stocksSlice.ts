@@ -7,7 +7,20 @@ import { getPlayerLevel } from '../../data/properties';
 import { ADVISOR_CATALOG } from '../../data/advisors';
 import { RESEARCH_CATALOG, ECONOMIC_PHASES } from '../../data/research';
 import { track } from '../../lib/analytics';
+import { BOARDROOM_CATALOG, boardroomMarketEffect } from '../../data/boardrooms';
 import type { GameState } from '../types';
+import { shortOpeningQuote, STOCK_DIVIDEND_INTERVAL_MS, STOCK_FEE, validStockPrice, validStockQuantity } from '../../data/stockTrading';
+
+function boardroomsAfterSale(state: GameState, holdings: Record<string, number>): GameState['boardrooms'] {
+  let next = state.boardrooms;
+  for (const [id, boardroom] of Object.entries(state.boardrooms ?? {})) {
+    const threshold = boardroom.controlShares ?? BOARDROOM_CATALOG[id]?.takeoverReqShares ?? Infinity;
+    if (boardroom.takenOver && (holdings[id] ?? 0) < threshold) {
+      next = { ...next, [id]: { ...boardroom, takenOver: false } };
+    }
+  }
+  return next;
+}
 
 /** CDO's stockReturnBoost (permanent, additive) and market_algorithms/dark_pool
  * research's stockMult (multiplicative, gated on activeBoosts like every other
@@ -70,8 +83,8 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
   buyStock: (stockId, shares) => {
     const state = get();
     const sp = state.stockPrices[stockId];
-    if (!sp || shares <= 0) return false;
-    const cost = sp.price * shares * 1.02; // 2% transaction fee
+    if (!sp || !validStockPrice(sp.price) || !validStockQuantity(shares)) return false;
+    const cost = sp.price * shares * (1 + STOCK_FEE);
     if (state.money.lt(cost)) return false;
 
     const now = Date.now();
@@ -97,7 +110,7 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
     const prevHeld = state.stockHoldings[stockId] || 0;
     const prevAvg  = state.stockAvgCost[stockId]  || sp.price;
     const newHeld  = prevHeld + shares;
-    const newAvg   = (prevAvg * prevHeld + sp.price * shares) / newHeld;
+    const newAvg   = (prevAvg * prevHeld + cost) / newHeld;
 
     const updatedWindow: StockTradeWindow = {
       ...curWindow,
@@ -120,7 +133,7 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
     const state = get();
     const sp   = state.stockPrices[stockId];
     const held = state.stockHoldings[stockId] || 0;
-    if (!sp || shares <= 0 || held < shares) return false;
+    if (!sp || !validStockPrice(sp.price) || !validStockQuantity(shares) || held < shares) return false;
 
     const now = Date.now();
     const level = getPlayerLevel(state.xp);
@@ -141,7 +154,7 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
 
     if (shares > remainingSell) return false;
 
-    const revenue   = sp.price * shares * 0.98;                       // 2% fee
+    const revenue   = sp.price * shares * (1 - STOCK_FEE);
     const avgCost   = state.stockAvgCost[stockId] ?? sp.price;        // actual purchase price/share
     const costBasis = avgCost * shares;
     const rawProfit = revenue - costBasis;
@@ -172,6 +185,7 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
       totalEarned:      s.totalEarned.add(Math.max(0, profit)),
       totalStockProfit: s.totalStockProfit + profit,
       stockHoldings:    newHoldings,
+      boardrooms:       boardroomsAfterSale(s, newHoldings),
       stockAvgCost:     newAvgCost,
       stockTradeWindows: { ...s.stockTradeWindows, [stockId]: updatedWindow },
     }));
@@ -194,7 +208,7 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
     
     for (const [id, shares] of Object.entries(state.stockHoldings) as [string, number][]) {
       const sp = state.stockPrices[id];
-      if (!sp || shares <= 0) continue;
+      if (!sp || !validStockPrice(sp.price) || !validStockQuantity(shares)) continue;
       
       const curWindow = newTradeWindows[id] ?? {
         buyWindowStart: 0,
@@ -210,7 +224,7 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
       const sharesToSell = Math.min(shares, remainingSell);
       if (sharesToSell <= 0) continue;
       
-      const saleRevenue = sp.price * sharesToSell * 0.98; // 2% fee, same as sellStock
+      const saleRevenue = sp.price * sharesToSell * (1 - STOCK_FEE);
       const avgCost     = state.stockAvgCost[id] ?? sp.price;
       const rawProfit   = saleRevenue - avgCost * sharesToSell;
       const bonus       = rawProfit > 0 ? rawProfit * (mult - 1) : 0; // boost only applies to gains
@@ -237,6 +251,7 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
       totalEarned:      s.totalEarned.add(Math.max(0, profit)),
       totalStockProfit: s.totalStockProfit + profit,
       stockHoldings:    newHoldings,
+      boardrooms:       boardroomsAfterSale(s, newHoldings),
       stockAvgCost:     newAvgCost,
       stockTradeWindows: newTradeWindows,
     }));
@@ -248,12 +263,9 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
     const state = get();
     const sp = state.stockPrices[stockId];
     const maxTransactionSize = getPlayerLevel(state.xp) * 50;
-    if (!sp || shares <= 0 || shares > maxTransactionSize) return false;
+    if (!sp || !validStockPrice(sp.price) || !validStockQuantity(shares) || shares > maxTransactionSize) return false;
 
-    const notional = sp.price * shares;
-    const collateral = Math.ceil(notional * 0.50); // 50% cash collateral
-    const borrowFee = Math.ceil(notional * 0.02);   // 2% origination fee
-    const totalCashRequired = collateral + borrowFee;
+    const { collateral, fee: borrowFee, total: totalCashRequired } = shortOpeningQuote(sp.price, shares);
 
     if (state.money.lt(totalCashRequired)) return false;
 
@@ -289,7 +301,7 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
     const state = get();
     const pos = state.shortHoldings[stockId];
     const sp = state.stockPrices[stockId];
-    if (!pos || !sp || pos.shares <= 0) return null;
+    if (!pos || !sp || !validStockPrice(sp.price) || pos.shares <= 0 || (shares !== undefined && !validStockQuantity(shares))) return null;
 
     const sharesToCover = Math.min(pos.shares, shares && shares > 0 ? shares : pos.shares);
     const maxTransactionSize = getPlayerLevel(state.xp) * 50;
@@ -397,7 +409,7 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
 
     // 3. Heavy Industry domestic route linkages
     const foundryDomestic = state.facilities?.['foundry']?.active && state.facilities?.['foundry']?.route === 'domestic';
-    const fabDomestic     = state.facilities?.['semiconductor_fab']?.active && state.facilities?.['semiconductor_fab']?.route === 'domestic';
+    const fabDomestic     = state.facilities?.semiconductor?.active && state.facilities?.semiconductor?.route === 'domestic';
 
     const newPrices: typeof state.stockPrices = {};
     for (const stock of STOCK_CATALOG) {
@@ -412,12 +424,18 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
       if (stock.ticker === 'MEGA' && foundryDomestic) industryBias += 0.020;
       if (stock.ticker === 'TECH' && fabDomestic)     industryBias += 0.020;
 
-      const totalDriftBias = macroBias + whisperBias + industryBias;
+      const boardroom = state.boardrooms?.[stock.id];
+      const controlsBoardroom = !!boardroom?.takenOver &&
+        (state.stockHoldings?.[stock.id] ?? 0) >=
+        (boardroom.controlShares ?? BOARDROOM_CATALOG[stock.id]?.takeoverReqShares ?? Infinity);
+      const policyEffect = controlsBoardroom ? boardroomMarketEffect(boardroom.dividendPolicy)
+        : { drift: 0, volatilityMult: 1 };
+      const totalDriftBias = macroBias + whisperBias + industryBias + policyEffect.drift;
 
       const newPrice = nextStockPrice(
         cur.price,
         stock.basePrice,
-        stock.volatility,
+        stock.volatility * policyEffect.volatilityMult,
         totalDriftBias,
         safeHavenBonus,
         stock.id === 'GOLD'
@@ -437,8 +455,7 @@ export const createStocksSlice: StateCreator<GameState, [], [], StocksSlice> = (
   claimDividends: () => {
     const state = get();
     const now = Date.now();
-    // Use 29000 to prevent timer drift skips
-    if (now - state.lastDividendTick < 29 * 1000) return 0;
+    if (now - state.lastDividendTick < STOCK_DIVIDEND_INTERVAL_MS - 1000) return 0;
     const mult = stockReturnMult(state);
     let total = 0;
     for (const [id, shares] of Object.entries(state.stockHoldings)) {

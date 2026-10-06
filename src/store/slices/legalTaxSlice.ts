@@ -1,11 +1,10 @@
 import type { StateCreator } from 'zustand';
 import { toNumberSafe } from '../../lib/num';
-import { FRONT_CATALOG, getTaxRate, getVaultInterestRate } from '../../data/frontBusinesses';
+import { FRONT_CATALOG, getVaultInterestRate } from '../../data/frontBusinesses';
 import { PROPERTY_CATALOG, type OwnedProperty } from '../../data/properties';
-import {
-  TAX_PERIOD_MS, OVERDUE_PENALTY, GARNISH_RATE,
-  settleOverdue, garnishStep, arrearsTriggerAudit,
-} from '../../data/tax';
+import { TAX_PERIOD_MS } from '../../data/tax';
+import { TAX_REVIEW_MS, taxReviewQuote, type TaxPeriod, type TaxReceipt } from '../../data/taxFiling';
+import { settleTaxOffice, creditTaxIncome } from '../taxOffice';
 import type { GameState } from '../types';
 
 type FrontEntry = { level: number; launderUsedToday: number; lastDayReset: number };
@@ -14,19 +13,38 @@ type LegalNotification = {
   severity: 'info' | 'warning' | 'danger' | 'success';
 };
 
+function vaultInterestPatch(state: GameState, now: number, force = false): Partial<GameState> {
+  if (state.auditActive) return { lastVaultInterestTick: now };
+  const elapsed = Math.min(24 * TAX_PERIOD_MS, Math.max(0, now - state.lastVaultInterestTick));
+  if (!force && elapsed < TAX_PERIOD_MS) return {};
+  const interest = state.legalVaultBalance * getVaultInterestRate(state.govTrust) / 24 * elapsed / TAX_PERIOD_MS;
+  if (!(interest > 0)) return { lastVaultInterestTick: now };
+  const credit = creditTaxIncome(state, interest, now - 1, now, 0, 'vault');
+  const notice: LegalNotification = { id: `interest_${now}`, type: 'vault_interest', title: 'Vault interest credited',
+    body: `$${Math.floor(credit.net).toLocaleString()} deposited in Legal Vault${credit.withheld > 0 ? `; $${Math.floor(credit.withheld).toLocaleString()} withheld toward tax debt` : ''}.`,
+    t: now, read: false, severity: 'info' };
+  return { ...credit.patch, totalEarned: state.totalEarned.add(credit.gross), lastVaultInterestTick: now,
+    legalNotifications: credit.net >= 1 || credit.withheld >= 1
+      ? [notice, ...(credit.patch.legalNotifications ?? state.legalNotifications)].slice(0, 30)
+      : credit.patch.legalNotifications ?? state.legalNotifications };
+}
+
 export interface LegalTaxSlice {
   govTrust: number;               // 0–100
-  taxDueAt: number;               // timestamp of next hourly tax bill
-  taxBillAmount: number;          // current bill amount
-  taxStreak: number;              // consecutive on-time payments (bonus trust)
+  taxDueAt: number;               // fixed deadline for the open filing
+  taxBillAmount: number;          // unpaid tax accrued from credited operating profit
+  taxStreak: number;              // consecutive compliant closed filings
   totalTaxPaid: number;
+  taxPeriod: TaxPeriod | null;
+  taxAutoPay: boolean;
+  taxReceipts: TaxReceipt[];
   /**
    * Unpaid tax the state could not take out of cash, now being garnished out
    * of income. See `data/tax.ts` — this is what replaced "miss one bill you
    * cannot afford → instant 8-hour audit".
    */
   taxArrears: number;
-  lastTaxGarnishAt: number;       // paydown clock for the arrears
+  lastTaxGarnishAt: number;       // last credited withholding, not a paydown clock
   auditActive: boolean;
   auditEndsAt: number;
   suspicionPoints: number;
@@ -40,8 +58,12 @@ export interface LegalTaxSlice {
   lastLifestyleCheck: number;
   lastSuspicionDecay: number;
   lastTrustPassiveTick: number;
+  lastFrontIncomeAt: number;
 
   payTax: (amount: number) => boolean;
+  tickTaxOffice: () => void;
+  setTaxAutoPay: (enabled: boolean) => void;
+  startTaxReview: () => { ok: boolean; reason?: string };
   /** Clear some or all of the garnished debt early. Returns what was paid. */
   payTaxArrears: (amount: number) => number;
   depositToVault: (amount: number) => boolean;
@@ -62,6 +84,9 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
   taxBillAmount: 0,
   taxStreak: 0,
   totalTaxPaid: 0,
+  taxPeriod: null,
+  taxAutoPay: true,
+  taxReceipts: [],
   taxArrears: 0,
   lastTaxGarnishAt: Date.now(),
   auditActive: false,
@@ -76,31 +101,51 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
   lastLifestyleCheck: Date.now(),
   lastSuspicionDecay: Date.now(),
   lastTrustPassiveTick: Date.now(),
+  lastFrontIncomeAt: Date.now(),
+
+  tickTaxOffice: () => {
+    const patch = settleTaxOffice(get(), Date.now());
+    if (Object.keys(patch).length) set(patch);
+  },
+
+  setTaxAutoPay: enabled => {
+    if (typeof enabled !== 'boolean') return;
+    get().tickTaxOffice();
+    if (get().taxAutoPay !== enabled) set({ taxAutoPay: enabled });
+  },
+
+  startTaxReview: () => {
+    get().tickTaxOffice();
+    get().tickRiskDesk();
+    const s = get(), now = Date.now(), period = s.taxPeriod;
+    if (!period || period.review) return { ok: false, reason: 'Records are already assigned for this filing' };
+    if (s.complianceReview || s.activeLegalCase?.preparation) return { ok: false, reason: 'Compliance counsel is occupied' };
+    if (s.taxBillAmount < 1000) return { ok: false, reason: 'At least $1,000 of filing tax is required' };
+    if (now + TAX_REVIEW_MS >= s.taxDueAt) return { ok: false, reason: 'Not enough time remains before filing' };
+    const quote = taxReviewQuote(s.taxBillAmount);
+    if (s.money.lt(quote.fee)) return { ok: false, reason: 'Insufficient cash for the records fee' };
+    set({ money: s.money.subtract(quote.fee), taxPeriod: { ...period, review: {
+      startedAt: now, completesAt: now + TAX_REVIEW_MS, fee: quote.fee,
+      maximumCredit: quote.maximumCredit, completed: false,
+    } }, riskCareer: { ...s.riskCareer, legalCosts: s.riskCareer.legalCosts + quote.fee },
+      transactions: [{ id: `tax_review_${period.startedAt}`, type: 'tax', label: 'Tax records fee', amount: -quote.fee, t: now }, ...s.transactions].slice(0, 50) });
+    return { ok: true };
+  },
 
   payTax: (amount: number) => {
-    const s = get();
-    if (s.money.lt(amount) || amount <= 0) return false;
-    const paying    = Math.min(amount, s.taxBillAmount);
-    const onTime    = Date.now() <= s.taxDueAt;
-    const streak    = onTime ? s.taxStreak + 1 : 0;
-    const trustGain = onTime ? Math.min(5 + Math.floor(streak / 3), 12) : 2;
-    const nextDue   = Date.now() + TAX_PERIOD_MS;
-    const newTrust = Math.min(100, s.govTrust + trustGain);
-    const hourlyIncome = Math.floor(s.incomePerSecond().toNumber() * 3600);
-    const shielded = (Object.entries(s.ownedFronts) as [string, FrontEntry][]).reduce((sum: number, [id, f]) => {
-      const def = FRONT_CATALOG.find((fd) => fd.id === id);
-      return sum + (def ? def.taxShieldPerHour * f.level : 0);
-    }, 0);
-    const offshore = s.getOffshoreTaxShield ? s.getOffshoreTaxShield() : { totalShieldedPerHour: 0, effectiveTaxRateDiscount: 0 };
-    const totalShielded = shielded + offshore.totalShieldedPerHour;
-    const baseRate = getTaxRate(newTrust);
-    const govRep = (s as any).factionReputation?.['gov'] || 0;
-    const govDiscount = Math.max(0, 1 - (govRep * 0.002));
-    const havenDiscount = Math.max(0, 1 - offshore.effectiveTaxRateDiscount);
-    const finalRate = baseRate * govDiscount * havenDiscount;
-    const nextBill = Math.floor(Math.max(0, hourlyIncome - totalShielded) * finalRate);
-    const notif = { id: `tax_paid_${Date.now()}`, type: 'tax_paid', title: 'Tax payment received', body: `$${paying.toLocaleString()} paid. Trust +${trustGain}. Next bill in 1h.`, t: Date.now(), read: false, severity: 'success' as const };
-    set({ money: s.money.subtract(paying), totalTaxPaid: s.totalTaxPaid + paying, taxBillAmount: nextBill, taxDueAt: nextDue, taxStreak: streak, govTrust: newTrust, legalNotifications: [notif, ...s.legalNotifications].slice(0, 30) });
+    if (!Number.isFinite(amount) || amount <= 0) return false;
+    get().tickTaxOffice();
+    const s = get(), now = Date.now(), period = s.taxPeriod;
+    const paying = Math.min(Math.floor(amount), s.taxBillAmount);
+    if (!period || paying <= 0 || s.money.lt(paying)) return false;
+    const remaining = Math.max(0, s.taxBillAmount - paying);
+    const notif = { id: `tax_advance_${now}_${period.paid}`, type: 'tax_paid', title: 'Tax payment recorded',
+      body: `$${paying.toLocaleString()} paid. $${remaining.toLocaleString()} accrued balance remains; filing deadline unchanged.`,
+      t: now, read: false, severity: 'success' as const };
+    set({ money: s.money.subtract(paying), totalTaxPaid: s.totalTaxPaid + paying,
+      taxPeriod: { ...period, paid: period.paid + paying }, taxBillAmount: remaining,
+      transactions: [{ id: notif.id, type: 'tax', label: 'Advance tax payment', amount: -paying, t: now }, ...s.transactions].slice(0, 50),
+      legalNotifications: [notif, ...s.legalNotifications].slice(0, 30) });
     return true;
   },
 
@@ -112,8 +157,10 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
    * lifts the income multiplier on the next derived read.
    */
   payTaxArrears: (amount: number) => {
+    if (!Number.isFinite(amount) || amount <= 0) return 0;
+    get().tickTaxOffice();
     const s = get();
-    if (!(s.taxArrears > 0) || !(amount > 0)) return 0;
+    if (!(s.taxArrears > 0)) return 0;
     const paying = Math.min(amount, s.taxArrears, s.money.toNumber());
     if (paying <= 0) return 0;
     const left = Math.max(0, s.taxArrears - paying);
@@ -124,30 +171,42 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
       money: s.money.subtract(paying),
       taxArrears: left,
       totalTaxPaid: s.totalTaxPaid + paying,
+      lastTaxGarnishAt: Date.now(),
+      transactions: [{ id: notif.id, type: 'tax', label: 'Tax debt repayment', amount: -paying, t: Date.now() }, ...s.transactions].slice(0, 50),
       legalNotifications: [notif, ...s.legalNotifications].slice(0, 30),
     });
     return paying;
   },
 
   depositToVault: (amount: number) => {
+    if (!Number.isFinite(amount) || amount <= 0) return false;
+    get().tickTaxOffice();
     const s = get();
-    if (s.money.lt(amount) || amount <= 0 || s.auditActive) return false;
+    if (s.money.lt(amount) || s.auditActive) return false;
+    const interest = vaultInterestPatch(s, Date.now(), true);
     const fee = amount * 0.20;
     const netDeposit = amount - fee;
-    set({ money: s.money.subtract(amount), legalVaultBalance: s.legalVaultBalance + netDeposit });
+    set({ ...interest, money: (interest.money ?? s.money).subtract(amount),
+      legalVaultBalance: (interest.legalVaultBalance ?? s.legalVaultBalance) + netDeposit });
     return true;
   },
 
   withdrawFromVault: (amount: number) => {
+    if (!Number.isFinite(amount) || amount <= 0) return false;
+    get().tickTaxOffice();
     const s = get();
-    if (s.legalVaultBalance < amount || amount <= 0 || s.auditActive || s.govTrust < 15) return false;
+    if (s.auditActive || s.govTrust < 15) return false;
+    const interest = vaultInterestPatch(s, Date.now(), true);
+    const balance = interest.legalVaultBalance ?? s.legalVaultBalance;
+    if (balance < amount) return false;
     const fee = amount * 0.20;
     const netWithdraw = amount - fee;
-    set({ legalVaultBalance: s.legalVaultBalance - amount, money: s.money.add(netWithdraw) });
+    set({ ...interest, legalVaultBalance: balance - amount, money: (interest.money ?? s.money).add(netWithdraw) });
     return true;
   },
 
   buyFront: (id: string) => {
+    get().processLegalTick();
     const s   = get();
     const def = FRONT_CATALOG.find((f) => f.id === id);
     if (!def || s.ownedFronts[id] || s.money.lt(def.baseCost) || s.govTrust < def.requiresTrust) return false;
@@ -157,6 +216,7 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
   },
 
   upgradeFront: (id: string) => {
+    get().processLegalTick();
     const s    = get();
     const def  = FRONT_CATALOG.find((f) => f.id === id);
     const curr = s.ownedFronts[id];
@@ -169,7 +229,7 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
 
   makePRDonation: (amount: number) => {
     const s = get();
-    if (s.money.lt(amount) || amount <= 0) return false;
+    if (!Number.isFinite(amount) || s.money.lt(amount) || amount <= 0) return false;
     const trustGain = Math.min(10, Math.floor(Math.log10(Math.max(1, amount))));
     const notif = { id: `pr_${Date.now()}`, type: 'pr_donation', title: 'PR Donation made', body: `$${amount.toLocaleString()} donated. Trust +${trustGain}.`, t: Date.now(), read: false, severity: 'success' as const };
     set({ money: s.money.subtract(amount), govTrust: Math.min(100, s.govTrust + trustGain), legalNotifications: [notif, ...s.legalNotifications].slice(0, 30) });
@@ -212,102 +272,27 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
   },
 
   processLegalTick: () => {
+    get().tickTaxOffice();
     const s   = get();
     const now = Date.now();
     const updates: Partial<GameState> = {};
     const newNotifs = [...s.legalNotifications];
 
     // ── 1. Vault interest (every 60 min) ────────────────────────────────────
-    if (s.legalVaultBalance > 0 && now - s.lastVaultInterestTick >= 60 * 60 * 1000 && !s.auditActive) {
-      const ticksMissed   = Math.floor((now - s.lastVaultInterestTick) / (60 * 60 * 1000));
-      const hourlyRate    = getVaultInterestRate(s.govTrust) / 24;
-      const interest      = Math.floor(s.legalVaultBalance * hourlyRate * ticksMissed);
-      if (interest > 0) {
-        updates.legalVaultBalance   = s.legalVaultBalance + interest;
-        updates.totalEarned         = s.totalEarned.add(interest);
-        updates.lastVaultInterestTick = now - ((now - s.lastVaultInterestTick) % (60 * 60 * 1000));
-        newNotifs.unshift({ id: `interest_${now}`, type: 'vault_interest', title: 'Vault interest credited', body: `$${interest.toLocaleString()} earned in Legal Vault.`, t: now, read: false, severity: 'info' });
-      } else {
-        updates.lastVaultInterestTick = now;
-      }
-    }
-
-    // ── 2. Tax overdue → AUTOMATIC COLLECTION ────────────────────────────────
-    //
-    // Cash first, remainder to arrears. Being short no longer triggers an
-    // audit on the spot — it puts you on an income garnishment you can work
-    // off, which is the whole point of the rewrite. See `data/tax.ts` for the
-    // penalty and compounding rules.
-    if (s.taxBillAmount > 0 && now > s.taxDueAt && !s.auditActive) {
-      const alreadyHasNotif = newNotifs.some(n => n.type === 'tax_overdue_penalty' && now - n.t < 60_000);
-      if (!alreadyHasNotif) {
-        const cash = toNumberSafe((updates.money ?? s.money) as any);
-        const r    = settleOverdue(s.taxBillAmount, cash);
-        const debt = s.taxArrears + r.toArrears;
-
-        updates.money           = (updates.money ?? s.money).subtract(r.fromCash);
-        updates.totalTaxPaid    = s.totalTaxPaid + r.fromCash;
-        updates.taxArrears      = debt;
-        updates.taxStreak       = 0;
-        updates.taxDueAt        = now + TAX_PERIOD_MS;
-        // Trust and suspicion scale with how badly it went. Paying late but in
-        // full is a lapse; being unable to pay at all is a default.
-        updates.govTrust        = Math.max(0, s.govTrust - (r.settledInFull ? 10 : 18));
-        updates.suspicionPoints = Math.min(100, s.suspicionPoints + (r.settledInFull ? 12 : 22));
-        // The paydown clock starts now — a save that has been sitting with
-        // zero debt must not credit the whole gap against a brand-new one.
-        if (r.toArrears > 0 && s.taxArrears <= 0) updates.lastTaxGarnishAt = now;
-
-        newNotifs.unshift(r.settledInFull
-          ? { id: `overdue_${now}`, type: 'tax_overdue_penalty', title: 'Tax auto-collected', body: `$${Math.floor(r.total).toLocaleString()} taken automatically — $${Math.floor(r.penalty).toLocaleString()} of that is the ${Math.round(OVERDUE_PENALTY * 100)}% late fee. Trust −10.`, t: now, read: false, severity: 'warning' }
-          : { id: `overdue_${now}`, type: 'tax_overdue_penalty', title: 'TAX DEFAULT — income garnished', body: `Cash covered $${Math.floor(r.fromCash).toLocaleString()} of $${Math.floor(r.total).toLocaleString()}. The remaining $${Math.floor(debt).toLocaleString()} is being taken from your income at ${Math.round(GARNISH_RATE * 100)}% until it clears.`, t: now, read: false, severity: 'danger' });
-      }
-    }
-
-    // ── 2b. Garnishment paydown ──────────────────────────────────────────────
-    //
-    // Income is ALREADY reduced by `garnishMultiplier` in
-    // `_computeIncomePerSecond`, so nothing is subtracted from money here —
-    // this only walks the debt down by what that reduction took. Subtracting
-    // again would be the double-counting bug the Ledger exists to prevent.
-    {
-      const debtNow = (updates.taxArrears ?? s.taxArrears) ?? 0;
-      if (debtNow > 0) {
-        const netIps = s.incomePerSecond().toNumber();
-        const paid   = garnishStep(debtNow, netIps, now - (s.lastTaxGarnishAt || now));
-        const left   = Math.max(0, debtNow - paid);
-        updates.taxArrears       = left;
-        updates.lastTaxGarnishAt = now;
-        if (paid > 0) updates.totalTaxPaid = (updates.totalTaxPaid ?? s.totalTaxPaid) + paid;
-        if (left <= 0) {
-          newNotifs.unshift({ id: `arrears_done_${now}`, type: 'tax_paid', title: 'Tax debt worked off', body: 'Garnishment lifted — your income is back to full.', t: now, read: false, severity: 'success' });
-        } else if (arrearsTriggerAudit(left, updates.taxBillAmount ?? s.taxBillAmount)) {
-          // The ceiling. Reaching it takes several ignored cycles, not one.
-          const exempt = s.activeWaivers?.includes('audit_exemption');
-          if (!exempt) {
-            updates.auditActive     = true;
-            updates.auditEndsAt     = now + 8 * 60 * 60 * 1000;
-            updates.govTrust        = Math.max(0, s.govTrust - 25);
-            updates.suspicionPoints = Math.min(100, s.suspicionPoints + 40);
-            newNotifs.unshift({ id: `audit_tax_${now}`, type: 'audit_triggered', title: 'AUDIT TRIGGERED', body: `Tax debt reached $${Math.floor(left).toLocaleString()} - too many cycles unpaid. Accounts under full audit for 8 hours.`, t: now, read: false, severity: 'danger' });
-          }
-        }
-      } else if (s.lastTaxGarnishAt !== now && s.taxArrears > 0) {
-        updates.lastTaxGarnishAt = now;
-      }
-    }
+    const interest = vaultInterestPatch(s, now);
+    Object.assign(updates, interest);
+    if (interest.legalNotifications) newNotifs.unshift(...interest.legalNotifications.filter(notif => !newNotifs.some(existing => existing.id === notif.id)));
 
     // ── 3. Audit resolution ──────────────────────────────────────────────────
     if (s.auditActive && now >= s.auditEndsAt) {
-      // Audit fine: None! The vault is completely hidden and tax-free.
-      const fine = 0;
       updates.auditActive      = false;
+      updates.auditEndsAt      = 0;
       updates.suspicionPoints   = Math.max(0, s.suspicionPoints - 30);
-      newNotifs.unshift({ id: `audit_end_${now}`, type: 'audit_resolved', title: 'Audit complete', body: `Audit concluded. Your hidden vault was completely undetected! Accounts unfrozen.`, t: now, read: false, severity: 'success' });
+      newNotifs.unshift({ id: `audit_end_${now}`, type: 'audit_resolved', title: 'Audit complete', body: 'Audit concluded. Vault access restored. Outstanding tax debt remains payable.', t: now, read: false, severity: 'success' });
     }
 
     // ── 4. Lifestyle check (every 6 hours) ──────────────────────────────────
-    if (now - s.lastLifestyleCheck >= 6 * 60 * 60 * 1000 && !s.auditActive) {
+    if (now - s.lastLifestyleCheck >= 6 * 60 * 60 * 1000 && !(updates.auditActive ?? s.auditActive)) {
       updates.lastLifestyleCheck = now;
       const netWorthEst = toNumberSafe(s.money) + (Object.entries(s.ownedProperties ?? {}) as [string, OwnedProperty][]).reduce((sum, [id, own]) => {
         const def = PROPERTY_CATALOG.find(p => p.id === id);
@@ -318,33 +303,34 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
         return sum + (def ? def.earnedIncomePerDay * f.level : 0);
       }, 0);
       const frontEarnedPerYear = frontEarnedPerDay * 365;
-      // If net worth is more than 8x what fronts legitimately earn annually → suspicious
-      if (frontEarnedPerYear > 0 && netWorthEst > frontEarnedPerYear * 8) {
-        const suspGain = Math.min(15, Math.floor(Math.log10(netWorthEst / Math.max(1, frontEarnedPerYear)) * 5));
-        updates.suspicionPoints = Math.min(100, s.suspicionPoints + suspGain);
+      // Legitimate property wealth is accounted for. Only unexplained dirty funds
+      // and outstanding evidence justify criminal scrutiny.
+      if (frontEarnedPerYear > 0 && s.dirtyMoney > frontEarnedPerYear * 8) {
+        const suspGain = Math.min(15, Math.floor(Math.log10(s.dirtyMoney / Math.max(1, frontEarnedPerYear)) * 5));
+        updates.suspicionPoints = Math.min(100, (updates.suspicionPoints ?? s.suspicionPoints) + suspGain);
         if (suspGain >= 8) {
-          newNotifs.unshift({ id: `lifestyle_${now}`, type: 'suspicious_transaction', title: 'Lifestyle check failed', body: `Your assets far exceed what your fronts legitimately earn. Suspicion +${suspGain}. Upgrade fronts or reduce exposure.`, t: now, read: false, severity: 'warning' });
+          newNotifs.unshift({ id: `lifestyle_${now}`, type: 'suspicious_transaction', title: 'Unexplained funds flagged', body: `Dirty funds exceed your documented front-business income. Suspicion +${suspGain}. Review records and reduce exposure.`, t: now, read: false, severity: 'warning' });
         }
-      } else if (Object.keys(s.ownedFronts).length === 0 && netWorthEst > 500_000) {
+      } else if (Object.keys(s.ownedFronts).length === 0 && netWorthEst > 500_000 && (s.dirtyMoney > 500_000 || s.caseExposure >= 40)) {
         // No fronts at all with significant wealth → big suspicion
-        updates.suspicionPoints = Math.min(100, s.suspicionPoints + 12);
-        newNotifs.unshift({ id: `nofronts_${now}`, type: 'suspicious_transaction', title: 'No legitimate businesses', body: 'You have wealth but no front businesses to justify it. Suspicion rising rapidly. Buy a front to cover your tracks.', t: now, read: false, severity: 'danger' });
+        updates.suspicionPoints = Math.min(100, (updates.suspicionPoints ?? s.suspicionPoints) + 12);
+        newNotifs.unshift({ id: `nofronts_${now}`, type: 'suspicious_transaction', title: 'Undocumented activity', body: 'Dirty funds or an evidence trail lack supporting records. Suspicion +12. Arrange a compliance review.', t: now, read: false, severity: 'danger' });
       }
       // Audit trigger from high suspicion
       const newSusp = updates.suspicionPoints ?? s.suspicionPoints;
       const inspectorBribed = s.bribedOfficials?.includes('tax_inspector');
       const exempt = s.activeWaivers?.includes('audit_exemption');
-      if (newSusp >= 85 && !s.auditActive && !inspectorBribed && !exempt) {
+      if (newSusp >= 85 && !(updates.auditActive ?? s.auditActive) && !inspectorBribed && !exempt) {
         updates.auditActive   = true;
         updates.auditEndsAt   = now + 8 * 60 * 60 * 1000;
-        updates.govTrust      = Math.max(0, s.govTrust - 20);
+        updates.govTrust      = Math.max(0, (updates.govTrust ?? s.govTrust) - 20);
         newNotifs.unshift({ id: `audit_susp_${now}`, type: 'audit_triggered', title: 'AUDIT TRIGGERED', body: 'Lifestyle check raised critical suspicion. Accounts under audit for 8 hours. Vault frozen.', t: now, read: false, severity: 'danger' });
       }
     }
 
     // ── 5. Suspicion natural decay (every 4 hours when trust >= 40) ─────────
     if (s.govTrust >= 40 && now - s.lastSuspicionDecay >= 4 * 60 * 60 * 1000 && s.suspicionPoints > 0) {
-      updates.suspicionPoints   = Math.max(0, s.suspicionPoints - 8);
+      updates.suspicionPoints   = Math.max(0, (updates.suspicionPoints ?? s.suspicionPoints) - 8);
       updates.lastSuspicionDecay = now;
     } else if (now - s.lastSuspicionDecay >= 4 * 60 * 60 * 1000) {
       updates.lastSuspicionDecay = now;
@@ -355,16 +341,17 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
       updates.lastTrustPassiveTick = now;
       if (s.govTrust > 60 && Object.keys(s.ownedFronts).length === 0) {
         // No fronts → can't maintain high trust indefinitely
-        updates.govTrust = Math.max(50, s.govTrust - 2);
+        updates.govTrust = Math.max(50, (updates.govTrust ?? s.govTrust) - 2);
       } else if (s.govTrust < 30 && Object.keys(s.ownedFronts).length > 0) {
         // Fronts + no criminal activity rebuilds trust slowly
-        updates.govTrust = Math.min(30, s.govTrust + 3);
+        updates.govTrust = Math.min(30, (updates.govTrust ?? s.govTrust) + 3);
       }
     }
 
     // ── 7. Front income generation (hourly) ──────────────────────────────────
+    const frontHours = Math.min(24, Math.max(0, now - s.lastFrontIncomeAt) / 3_600_000);
+    updates.lastFrontIncomeAt = now;
     if (Object.keys(s.ownedFronts).length > 0) {
-      const hourMs = 60 * 60 * 1000;
       let frontIncome = 0;
       const updatedFronts = { ...s.ownedFronts };
       (Object.entries(s.ownedFronts) as [string, FrontEntry][]).forEach(([id, f]) => {
@@ -375,48 +362,22 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
           updatedFronts[id] = { ...f, launderUsedToday: 0, lastDayReset: now };
         }
         // Accumulate income since last tick
-        const hoursTicked = (now - s.lastTrustPassiveTick) / hourMs;
-        if (hoursTicked > 0) {
-          frontIncome += def.earnedIncomePerDay * f.level / 24 * Math.min(hoursTicked, 24);
+        if (frontHours > 0) {
+          frontIncome += def.earnedIncomePerDay * f.level / 24 * frontHours;
         }
       });
       if (frontIncome > 0) {
-        updates.money       = (updates.money ?? s.money).add(frontIncome);
-        updates.totalEarned = (updates.totalEarned ?? s.totalEarned).add(frontIncome);
-        updates.ownedFronts = updatedFronts;
+        const credit = creditTaxIncome({ ...s, ...updates }, frontIncome, now - 1, now, 0);
+        Object.assign(updates, credit.patch);
+        updates.totalEarned = (updates.totalEarned ?? s.totalEarned).add(credit.gross);
+        if (credit.patch.legalNotifications) newNotifs.unshift(...credit.patch.legalNotifications.filter(notif => !newNotifs.some(existing => existing.id === notif.id)));
       }
-    }
-
-    // ── 8. Update hourly tax bill (government auto-assesses your empire) ────
-    {
-      const hourlyIncome = Math.floor(s.incomePerSecond().toNumber() * 3600);
-      const shielded = (Object.entries(s.ownedFronts) as [string, FrontEntry][]).reduce((sum, [id, f]) => {
-        const def = FRONT_CATALOG.find(fd => fd.id === id);
-        return sum + (def ? def.taxShieldPerHour * f.level : 0);
-      }, 0);
-      const offshore = s.getOffshoreTaxShield ? s.getOffshoreTaxShield() : { totalShieldedPerHour: 0, effectiveTaxRateDiscount: 0 };
-      const totalShielded = shielded + offshore.totalShieldedPerHour;
-      const taxable = Math.max(0, hourlyIncome - totalShielded);
-      const baseRate = getTaxRate(updates.govTrust ?? s.govTrust);
-      const govRep = (s as any).factionReputation?.['gov'] || 0;
-      const govDiscount = Math.max(0, 1 - (govRep * 0.002)); // Up to 20% discount on tax rate
-      const havenDiscount = Math.max(0, 1 - offshore.effectiveTaxRateDiscount);
-      const finalRate = baseRate * govDiscount * havenDiscount;
-
-      const bill = Math.floor(taxable * finalRate);
-      if (bill !== s.taxBillAmount) {
-        updates.taxBillAmount = bill;
-        // Fire an assessment notification when a new bill is generated (once per hour)
-        const lastAssessNotif = newNotifs.find(n => n.type === 'tax_assessment');
-        if (!lastAssessNotif && bill > 0 && now >= s.taxDueAt - 60 * 60 * 1000 + 5_000) {
-          newNotifs.unshift({ id: `assess_${now}`, type: 'tax_assessment', title: 'Tax assessment issued', body: `Empire earning $${hourlyIncome.toLocaleString()}/hr — $${totalShielded.toLocaleString()} sheltered. Tax bill: $${bill.toLocaleString()}.`, t: now, read: false, severity: 'info' });
-        }
-      }
+      updates.ownedFronts = updatedFronts;
     }
 
     if (Object.keys(updates).length > 0) {
       updates.legalNotifications = newNotifs.slice(0, 30);
-      set(updates as any);
+      set(updates);
     } else if (newNotifs.length !== s.legalNotifications.length) {
       set({ legalNotifications: newNotifs.slice(0, 30) });
     }
@@ -432,6 +393,7 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
     const reduction = Math.min(s.suspicionPoints, 25);
     const notif = { id: `bribe_${Date.now()}`, type: 'bribe', title: 'Inspector Bribed', body: `Suspicion reduced by ${reduction} points. They won't talk.`, t: Date.now(), read: false, severity: 'warning' as const };
     set({ money: s.money.subtract(cost), suspicionPoints: Math.max(0, s.suspicionPoints - reduction), legalNotifications: [notif, ...s.legalNotifications].slice(0, 30) });
+    get().recordCaseExposure(8);
     return true;
   },
 
@@ -441,7 +403,8 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
     const fine = Math.max(50_000, Math.floor(s.incomePerSecond().toNumber() * 3600 * 2));
     if (s.money.lt(fine)) return false;
     const notif = { id: `audit_fine_${Date.now()}`, type: 'audit_resolved', title: 'Audit Resolved', body: `Paid a $${fine.toLocaleString()} settlement. Vault unfrozen.`, t: Date.now(), read: false, severity: 'success' as const };
-    set({ money: s.money.subtract(fine), auditActive: false, auditEndsAt: 0, suspicionPoints: Math.max(0, s.suspicionPoints - 20), legalNotifications: [notif, ...s.legalNotifications].slice(0, 30) });
+    set({ money: s.money.subtract(fine), auditActive: false, auditEndsAt: 0, lastVaultInterestTick: Date.now(),
+      suspicionPoints: Math.max(0, s.suspicionPoints - 20), legalNotifications: [notif, ...s.legalNotifications].slice(0, 30) });
     return true;
   },
 });

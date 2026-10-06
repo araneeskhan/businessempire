@@ -112,7 +112,6 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
       title={cfg.headline}
       titleIcon={<Ic size={20} color="#FFFFFF" />}
       headerTone={cfg.material}
-      tone="steel"
       scrollable
       maxWidth={400}
       footer={<Btn3D label="Continue" material={cfg.material} size="lg" fullWidth onPress={onDismiss} />}

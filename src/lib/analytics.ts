@@ -1,26 +1,5 @@
-// ─── Analytics stub ────────────────────────────────────────────────────────────
-//
-// All analytics calls in the app use this module.  Screens never import any
-// analytics SDK directly — same convention as theme/haptics.ts.
-//
-// The current implementation is a no-op stub that logs in __DEV__.
-// To wire a real backend (PostHog, Mixpanel, Amplitude…):
-//   1. Install the SDK.
-//   2. Call its init in initAnalytics().
-//   3. Replace the body of track() with the SDK's event call.
-//   Nothing else in the app changes.
-//
-// ─── Catalogue of tracked events ─────────────────────────────────────────────
-//   app_open               {} (once per cold start)
-//   onboarding_complete    {}
-//   first_property_bought  {}
-//   first_prestige         {}
-//   level_up               { level: number }
-//   crime_tab_unlocked     {}
-//   purchase_attempt_failed{ item: string }
-//   session_end            { session_length_s: number }
-//
-// RULE: no PII, no money amounts tied to user identity.
+// Consent-aware, bounded gameplay telemetry. No chat, names, IDs or financial balances are sent.
+import { AppState } from 'react-native';
 
 // NOTE: `gameStore` is deliberately NOT imported at module scope. Doing so
 // closes the cycle gameStore → propertiesSlice → analytics → gameStore, and
@@ -37,16 +16,50 @@ let _appOpenFired = false;
 function isConsentGiven(): boolean {
   try {
     const { useGameStore } = require('../store/gameStore') as GameStoreModule;
-    return useGameStore.getState().analyticsConsent !== false;
+    const state = useGameStore.getState();
+    return state._hasHydrated && state.analyticsConsent !== false;
   } catch {
-    return true;
+    return false;
   }
 }
 
-/** Call once at app init (before providers mount). */
+interface AnalyticsEvent { event: string; bucket: string; }
+const events: AnalyticsEvent[] = [];
+const allowed = new Set(['app_open', 'onboarding_complete', 'first_property_bought', 'first_prestige', 'level_up',
+  'crime_tab_unlocked', 'purchase_attempt_failed', 'session_end', 'lease_signed', 'delivery_dispatched', 'story_resolved']);
+const permitted = new Set(['families','startups','retail','corporate','road','rail','sea','air','supplier','tenant','smuggling','litigation']);
+let queuedOwner: string | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
+let initialized = false;
+let sending = false;
+function signedInPlayer() {
+  const { useAuthStore } = require('../store/authStore') as typeof import('../store/authStore');
+  return useAuthStore.getState().user?.id ?? null;
+}
+function scheduleFlush() {
+  if (!timer) timer = setTimeout(() => { timer = null; void flushAnalytics(); }, 20_000);
+}
+async function flushAnalytics() {
+  if (sending || !events.length) return;
+  if (!isConsentGiven()) { events.length = 0; return; }
+  if (!queuedOwner || signedInPlayer() !== queuedOwner) { events.length = 0; queuedOwner = null; return; }
+  const { supabase } = require('./supabase') as typeof import('./supabase');
+  const batch = events.splice(0, 20);
+  sending = true;
+  try { await supabase.rpc('record_gameplay_events', { batch }); }
+  catch { /* Telemetry must never block gameplay or retry indefinitely. */ }
+  finally { sending = false; if (events.length && AppState.currentState === 'active') scheduleFlush(); }
+}
 export function initAnalytics() {
-  // Nothing to init while analytics is a stub.
-  // Insert SDK.init() here when wiring a real provider.
+  if (initialized) return;
+  initialized = true;
+  AppState.addEventListener('change', state => { if (state !== 'active') void flushAnalytics(); });
+  const { useAuthStore } = require('../store/authStore') as typeof import('../store/authStore');
+  const { useGameStore } = require('../store/gameStore') as GameStoreModule;
+  useAuthStore.subscribe((state, previous) => {
+    if (state.user?.id !== previous.user?.id) { events.length = 0; queuedOwner = null; trackAppOpen(); }
+  });
+  useGameStore.subscribe((state, previous) => { if (state._hasHydrated && !previous._hasHydrated) trackAppOpen(); });
 }
 
 /** Fire a single analytics event. Fire-and-forget — never throws. */
@@ -55,9 +68,14 @@ export function track(
   props?: Record<string, unknown>,
 ): void {
   try {
-    if (!isConsentGiven()) return;
-    // TODO: replace with real SDK call, e.g.
-    // PostHog.capture(event, props);
+    if (!isConsentGiven() || !allowed.has(event)) return;
+    const owner = signedInPlayer();
+    if (!owner) return;
+    if (queuedOwner !== owner) { events.length = 0; queuedOwner = owner; }
+    const candidate = props?.segment ?? props?.category ?? props?.kind;
+    const bucket = typeof candidate === 'string' && permitted.has(candidate) ? candidate : 'general';
+    if (events.length < 40) events.push({ event, bucket });
+    scheduleFlush();
   } catch {
     // Never crash the game over an analytics call
   }
@@ -66,6 +84,7 @@ export function track(
 /** Convenience: fire app_open exactly once per cold start. */
 export function trackAppOpen() {
   if (_appOpenFired) return;
+  if (!isConsentGiven() || !signedInPlayer()) return;
   _appOpenFired = true;
   track('app_open');
 }

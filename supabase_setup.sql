@@ -25,6 +25,7 @@ alter table public.game_saves add column if not exists prestige_count integer de
 -- clients can exclude this account from their own ghost-target list without
 -- reading save_data's jsonb blob — see fetchLeaderboard() in useCloudSync.ts.
 alter table public.game_saves add column if not exists army_shield_until bigint;
+create index if not exists game_saves_net_worth_idx on public.game_saves (net_worth desc);
 
 alter table public.game_saves enable row level security;
 
@@ -90,7 +91,7 @@ returns trigger language plpgsql security definer set search_path = public as $$
 begin
   insert into public.profiles (id, username)
   values (new.id, coalesce(new.raw_user_meta_data->>'username', 'Player_' || substr(new.id::text, 1, 6)))
-  on conflict do nothing;
+  on conflict (id) do nothing;
   return new;
 end;
 $$;
@@ -143,8 +144,6 @@ create view public.leaderboard with (security_invoker = false) as
     coalesce(g.save_data->>'empireNamee', p.username) as empire_name,
     g.updated_at
   from public.game_saves g
-  join public.profiles p on p.id = g.user_id
-  order by g.net_worth desc
-  limit 100;
+  join public.profiles p on p.id = g.user_id;
 
 grant select on public.leaderboard to anon, authenticated;

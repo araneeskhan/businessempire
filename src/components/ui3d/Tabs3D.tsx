@@ -11,18 +11,16 @@
  * their content instead of splitting the width evenly.
  */
 
-import React, { useCallback } from 'react';
+import React from 'react';
 import { View, Pressable, ScrollView, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
-import { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { Surface3D, Well } from './Surface3D';
-import { SurfaceProvider } from './SurfaceContext';
+import { SurfaceProvider, useSurface } from './SurfaceContext';
 import { Badge3D } from './Badge3D';
 import { Icon3D, type GlyphName } from './Icon3D';
 import { T3D } from './T3D';
-import { press as PRESS, PRESS_DELAY_MS, resolveMaterial, type Material, type MaterialName } from '../../theme/skin';
+import { resolveMaterial, type Material, type MaterialName } from '../../theme/skin';
 import { useSkinTheme } from '../../theme/skinTheme';
 import { haptics } from '../../theme/haptics';
-import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 export interface Tab3DItem {
   key: string;
@@ -63,11 +61,13 @@ export function Tabs3D({
   onChange,
   material = 'blue',
   scrollable = false,
-  height = 40,
+  height = 44,
   style,
 }: Tabs3DProps) {
   const theme = useSkinTheme();
-  const track = resolveMaterial(theme.well);
+  const ambient = useSurface();
+  const track = resolveMaterial(ambient.tone === 'light' ? 'paperWell' : theme.well);
+  const trackHeight = Math.max(40, height);
 
   const segments = tabs.map(tab => (
     <Segment
@@ -76,7 +76,7 @@ export function Tabs3D({
       active={tab.key === active}
       material={material}
       trackMaterial={track}
-      height={height - 8}
+      height={trackHeight - 10}
       grow={!scrollable}
       onPress={() => {
         if (tab.key === active) return;
@@ -87,7 +87,7 @@ export function Tabs3D({
   ));
 
   return (
-    <Well style={[{ borderRadius: height / 2 }, style]} contentStyle={[s.track, { minHeight: height }]}>
+    <Well material={track} radius={8} style={style} contentStyle={[s.track, { minHeight: trackHeight - 2 }]}>
       {scrollable ? (
         <ScrollView
           horizontal
@@ -114,19 +114,8 @@ function Segment({
   grow: boolean;
   onPress: () => void;
 }) {
-  const reduced = useReducedMotion();
-  const y = useSharedValue(0);
-  const faceStyle = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
-
-  const onIn = useCallback(() => {
-    y.value = reduced ? 3 : withSpring(3, PRESS.down);
-  }, [reduced, y]);
-  const onOut = useCallback(() => {
-    y.value = reduced ? 0 : withSpring(0, PRESS.up);
-  }, [reduced, y]);
-
   const content = (
-    <View style={[s.segContent, (tab.glyph || tab.icon) ? s.segContentIcon : null, { height }]}>
+    <View style={[s.segContent, (tab.glyph || tab.icon) ? s.segContentIcon : null, { height: height - 4 }]}>
       {tab.icon}
       {tab.glyph && (
         // The same two materials the outer tab bar uses, for the same reason:
@@ -147,6 +136,9 @@ function Segment({
         ink={active ? 'primary' : 'soft'}
         stroke={active ? undefined : 0}
         numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.85}
+        style={s.label}
       >
         {tab.label}
       </T3D>
@@ -157,10 +149,7 @@ function Segment({
   return (
     <Pressable
       onPress={onPress}
-      onPressIn={active ? undefined : onIn}
-      onPressOut={active ? undefined : onOut}
-      unstable_pressDelay={PRESS_DELAY_MS}
-      style={grow ? s.segGrow : s.segAuto}
+      style={({ pressed }) => [grow ? s.segGrow : s.segAuto, { height }, pressed && !active && s.pressed]}
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
       accessibilityLabel={tab.label}
@@ -168,9 +157,9 @@ function Segment({
       {active ? (
         <Surface3D
           material={material}
-          radius={height / 2}
-          depth={3}
-          stroke={1.5}
+          radius={6}
+          depth={2}
+          stroke={1}
           grow={false}
           contentStyle={s.segInner}
         >
@@ -192,8 +181,10 @@ const s = StyleSheet.create({
     gap: 4,
   },
   scrollContent: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  segGrow: { flex: 1 },
-  segAuto: { alignSelf: 'stretch' },
+  segGrow: { flex: 1, minWidth: 0, justifyContent: 'center' },
+  segAuto: { alignSelf: 'stretch', justifyContent: 'center' },
+  pressed: { opacity: 0.7 },
+  label: { flexShrink: 1 },
   segInner: { alignItems: 'center', justifyContent: 'center' },
   segContent: {
     flexDirection: 'row',

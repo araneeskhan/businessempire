@@ -11,6 +11,7 @@ module.exports = {
   testMatch: [
     '<rootDir>/src/data/**/*.test.ts',
     '<rootDir>/src/store/**/*.test.ts',
+    '<rootDir>/src/lib/**/*.test.ts',
     // Only pure `.ts` modules that happen to live beside a component — the
     // city layout planner is the first. Component `.tsx` render tests are
     // deliberately still out of scope; nothing here mounts a tree.

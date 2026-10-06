@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  View, StyleSheet, Dimensions,
+  View, StyleSheet, useWindowDimensions,
   ScrollView, Pressable, Animated, KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useGameStore } from '../store/gameStore';
+import { empireNameError, normalizeIdentityName, EMPIRE_NAME_MAX } from '../utils/playerName';
 import { GameBackground } from '../components/ui/GameBackground';
 import {
   Panel, Well, Btn3D, Slot3D, Surface3D, Input3D, Icon3D,
@@ -13,8 +14,6 @@ import {
 } from '../components/ui3d';
 import AvatarPicker from '../components/AvatarPicker';
 import { haptics } from '../theme/haptics';
-
-const { width: W } = Dimensions.get('window');
 
 /**
  * ⚠️ The four hero marks were `Icons.*` BITMAPS, and this is the first screen a
@@ -41,7 +40,7 @@ const SLIDES: Slide[] = [
   {
     glyph: 'property',
     title: 'Build Your Empire',
-    body: 'Start with $500 and grow into a global tycoon. Buy properties, earn passive income, and reinvest to build an unstoppable empire.',
+    body: 'Start with $5,000 and grow into a global tycoon. Buy properties, earn passive income, and reinvest to build an empire.',
     material: 'indigo',
     tags: ['Apartments', 'Offices', 'Malls', 'Skyscrapers'],
   },
@@ -55,14 +54,14 @@ const SLIDES: Slide[] = [
   {
     glyph: 'sparkle',
     title: 'Stocks, Mergers & More',
-    body: 'Trade stocks, merge properties into 25× enterprises, run black market deals, and dominate the global leaderboard.',
+    body: 'Trade stocks, merge properties into income-boosting enterprises, run black market deals, and climb the leaderboard.',
     material: 'gold',
     tags: ['Contracts', 'Ventures', 'Black Market', 'Auctions'],
   },
   {
     glyph: 'globe',
     title: 'Compete Globally',
-    body: 'Your progress is saved to the cloud and synced across all your devices. Climb the real-time leaderboard against players worldwide.',
+    body: 'Sign in to back up your progress and use the leaderboard. Keep growing your empire across devices.',
     material: 'green',
     tags: ['Cloud Save', 'Multi-device', 'Leaderboard', 'Real-time'],
   },
@@ -85,6 +84,7 @@ function Tag({ label, material }: { label: string; material: MaterialName }) {
 }
 
 export default function OnboardingScreen({ onDone }: Props) {
+  const { width } = useWindowDimensions();
   const setEmpireNamee = useGameStore(st => st.setEmpireNamee);
   const setAvatarId    = useGameStore(st => st.setAvatarId);
   const storeAvatarId  = useGameStore(st => st.avatarId);
@@ -108,6 +108,7 @@ export default function OnboardingScreen({ onDone }: Props) {
   const [avatarPick, setAvatarPick] = useState<string | null>(null);
   const avatarSelected = avatarPick ?? storeAvatarId;
   const scrollRef = useRef<ScrollView>(null);
+  const lastWidth = useRef(width);
   const fadeAnim  = useRef(new Animated.Value(1)).current;
   // The name step is a completely separate Animated.View from the info
   // slides' ScrollView — going slide→slide keeps that ScrollView mounted
@@ -120,6 +121,12 @@ export default function OnboardingScreen({ onDone }: Props) {
   const nameFade = useRef(new Animated.Value(0)).current;
 
   const isNameStep = page === NAME_SLIDE_INDEX;
+
+  useEffect(() => {
+    if (lastWidth.current === width) return;
+    lastWidth.current = width;
+    if (!isNameStep) scrollRef.current?.scrollTo({ x: page * width, animated: false });
+  }, [width, page, isNameStep]);
 
   useEffect(() => {
     if (isNameStep) {
@@ -138,12 +145,13 @@ export default function OnboardingScreen({ onDone }: Props) {
     setPage(next);
     // Only scroll within the info slides.
     if (next < SLIDES.length) {
-      scrollRef.current?.scrollTo({ x: next * W, animated: true });
+      scrollRef.current?.scrollTo({ x: next * width, animated: true });
     }
   };
 
   const handleStart = () => {
-    const trimmed = empireInput.trim();
+    const trimmed = normalizeIdentityName(empireInput);
+    if (trimmed && empireNameError(trimmed)) return;
     if (trimmed.length > 0) setEmpireNamee(trimmed);
     // Written unconditionally, unlike the name: there is no "no identity"
     // state to preserve — the picker always has exactly one selection, and if
@@ -177,7 +185,7 @@ export default function OnboardingScreen({ onDone }: Props) {
 
           {isNameStep ? (
             /* ── NAME YOUR EMPIRE ── */
-            <Animated.View style={[s.slideWrap, { opacity: nameFade }]}>
+            <Animated.View style={[s.slideWrap, { width, opacity: nameFade }]}>
               {/* ⚠️ This step asks TWO questions now, so its body scrolls.
                   The four info slides centre their content in a fixed-height
                   panel (`slideBody`); the identity grid plus its dossier adds
@@ -212,7 +220,7 @@ export default function OnboardingScreen({ onDone }: Props) {
                       placeholder="e.g. Dark Horse Corp"
                       value={empireInput}
                       onChangeText={setEmpireInput}
-                      maxLength={28}
+                      maxLength={EMPIRE_NAME_MAX}
                       // ⚠️ NOT `autoFocus`. It was correct while this step held
                       // one field and nothing else; with the identity grid
                       // below, raising the keyboard on mount covers the half of
@@ -224,7 +232,8 @@ export default function OnboardingScreen({ onDone }: Props) {
                       returnKeyType="done"
                       onSubmitEditing={handleStart}
                     />
-                    <Caption size={10} align="center">{empireInput.trim().length}/28</Caption>
+                    <Caption size={10} align="center">{Array.from(empireInput.trim()).length}/{EMPIRE_NAME_MAX}</Caption>
+                    {!!empireInput.trim() && !!empireNameError(empireInput) && <Caption size={11} ink="bad" align="center">{empireNameError(empireInput)}</Caption>}
                   </Well>
 
                   {/* The "you can set this later" caption that lived here is
@@ -253,7 +262,7 @@ export default function OnboardingScreen({ onDone }: Props) {
               style={s.flex1}
             >
               {SLIDES.map((sl, i) => (
-                  <Animated.View key={sl.title} style={[s.slideWrap, { opacity: i === page ? fadeAnim : 1 }]}>
+                  <Animated.View key={sl.title} style={[s.slideWrap, { width, opacity: i === page ? fadeAnim : 1 }]}>
                     <Panel padding={24} elevation="lg" style={s.flex1} bodyStyle={s.slideBody}>
                       <Slot3D
                         size={104}
@@ -314,6 +323,7 @@ export default function OnboardingScreen({ onDone }: Props) {
                 fullWidth
                 glow
                 haptic="success"
+                disabled={!!empireInput.trim() && !!empireNameError(empireInput)}
                 onPress={handleStart}
               />
             ) : (
@@ -341,7 +351,7 @@ const s = StyleSheet.create({
 
   skip: { alignSelf: 'flex-end', paddingHorizontal: 20, paddingTop: 8 },
 
-  slideWrap: { width: W, flex: 1, paddingHorizontal: 20, paddingVertical: 12 },
+  slideWrap: { flex: 1, paddingHorizontal: 20, paddingVertical: 12 },
   slideBody: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
 
   // The panel body is the ScrollView's frame, so it must NOT centre or gap —

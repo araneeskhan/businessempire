@@ -49,10 +49,12 @@ import { useScreenNow } from '../context/ClockContext';
 import { useToast } from './ui/Toast';
 import { ANALYST_UNLOCK_COST, unlockProgress, sinkById } from '../data/goldCoins';
 import { GoldCoinsModal } from './GoldCoinsModal';
+import { CoinUnlockAction } from './CoinUnlockAction';
+import { Icons } from '../theme/icons';
 import { haptics } from '../theme/haptics';
 import { fmt } from '../theme/tokens';
 import {
-  Panel, Well, Btn3D, Slot3D, Icon3D,
+  Panel, Well, Btn3D, Slot3D, Icon3D, IconBtn3D, Bar3D,
   Value, ValueSm, BodyBold, Caption, Label,
   glyphOn,
   type MaterialName, type GlyphName,
@@ -194,7 +196,7 @@ function executePlay(p: Play): boolean {
 function PlayRow({ play, onAct }: { play: Play; onAct: (p: Play) => void }) {
   const mat = PLAY_MATERIAL[play.kind];
   return (
-    <Well style={s.play}>
+    <Well style={{ marginBottom: 8 }} contentStyle={s.play}>
       <View style={s.playHead}>
         <Slot3D
           size={40}
@@ -310,7 +312,7 @@ function MoveRow({ move, onAct }: { move: Move; onAct: (m: Move) => void }) {
 function TopMove({ move, onAct }: { move: Move; onAct: (m: Move) => void }) {
   const mat = CAT_MATERIAL[move.category];
   return (
-    <Well style={s.top}>
+    <Well contentStyle={s.top}>
       <View style={s.topHead}>
         <Slot3D
           size={48}
@@ -338,7 +340,7 @@ function TopMove({ move, onAct }: { move: Move; onAct: (m: Move) => void }) {
         </View>
       </View>
 
-      <Caption ink="muted" numberOfLines={2}>{explain(move)}</Caption>
+      <Caption ink="muted">{explain(move)}</Caption>
 
       <Btn3D
         label={move.affordable ? `Buy · ${fmt(move.cost)}` : `Save ${shortDuration(move.waitSec)} first`}
@@ -393,14 +395,6 @@ function AnalystLockedCard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownedProperties, ownedFleets, purchasedUpgrades, hiredAdvisors]);
 
-  const unlock = useCallback(() => {
-    const ok = useGameStore.getState().unlockSink('analyst');
-    haptics[ok ? 'success' : 'warning']();
-    if (!ok) setWalletOpen(true);
-  }, []);
-
-  if (teaser.count === 0) return null;
-
   return (
     <>
       <Panel
@@ -418,7 +412,7 @@ function AnalystLockedCard() {
         <Caption ink="muted" style={s.lede}>{sink.pitch}</Caption>
 
         {/* The proof, drawn from this player's own empire. */}
-        <Well style={s.teaser}>
+        <Well contentStyle={s.teaser}>
           <View style={s.figures}>
             <View style={s.figure}>
               <Label ink="muted">RANKED</Label>
@@ -444,13 +438,10 @@ function AnalystLockedCard() {
             : `${prog.have} of ${prog.cost} coins · ${prog.adsToGo} ${prog.adsToGo === 1 ? 'video' : 'videos'}, or ${prog.freeDaysToGo} days of free claims.`}
         </Caption>
 
-        <Btn3D
-          label={prog.affordable ? `Unlock · ${sink.cost} coins` : 'Get gold coins'}
-          sublabel={prog.affordable ? 'Permanent · never expires' : `${prog.short} more needed`}
-          material={prog.affordable ? 'gold' : 'indigo'}
-          fullWidth
-          onPress={prog.affordable ? unlock : () => { haptics.tap(); setWalletOpen(true); }}
-        />
+        <Bar3D value={Math.min(1, coins / sink.cost)} material="gold" height={8} animate={false} />
+        <Caption size={11} style={s.paths}>On-device advice. No chat service or subscription.</Caption>
+        <CoinUnlockAction id="analyst" onNeedCoins={() => setWalletOpen(true)} />
+
       </Panel>
 
       <GoldCoinsModal visible={walletOpen} onClose={() => setWalletOpen(false)} />
@@ -464,7 +455,7 @@ function AnalystCardImpl() {
   const propertyKinds = useGameStore(st => Object.keys(st.ownedProperties ?? {}).length);
   const unlocked = useGameStore(st => st.unlockedSinks.includes('analyst'));
 
-  if (propertyKinds < MIN_PROPERTIES) return null;
+  if (propertyKinds < MIN_PROPERTIES && !unlocked) return null;
   return unlocked ? <AnalystBoard /> : <AnalystLockedCard />;
 }
 
@@ -475,82 +466,107 @@ function AnalystCardImpl() {
  * locked player must not pay the running cost of a board they cannot see.
  */
 function AnalystBoard() {
-  useScreenNow(REFRESH_MS);
   const [collapsed, setCollapsed] = useState(false);
-
-  // Identities, not contents: these objects are replaced on a purchase and
-  // untouched by the income tick, which is exactly the invalidation the
-  // candidate list wants.
-  const ownedProperties = useGameStore(st => st.ownedProperties);
-  const ownedFleets     = useGameStore(st => st.ownedFleets);
-  const purchasedUpgrades = useGameStore(st => st.purchasedUpgrades);
-  const hiredAdvisors     = useGameStore(st => st.hiredAdvisors);
-  const marketEvent       = useGameStore(st => st.marketEvent);
-
-  const candidates = useMemo(
-    () => analystCandidates(useGameStore.getState()),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ownedProperties, ownedFleets, purchasedUpgrades, hiredAdvisors, marketEvent],
+  return (
+    <Panel title="Personal AI Agent" headerTone="indigo"
+      titleIcon={<Icon3D name="brain" size={18} material={glyphOn('indigo')} />}
+      titleRight={<IconBtn3D
+        icon={collapsed ? <Icons.chevronDown size={18} color="#FFFFFF" /> : <Icons.chevronUp size={18} color="#FFFFFF" />}
+        accessibilityLabel={collapsed ? 'Expand recommendations' : 'Collapse recommendations'}
+        material="slate" size={30} onPress={() => setCollapsed(value => !value)} />}
+      style={s.card}>
+      {collapsed ? <Caption>Recommendations paused</Caption> : <AnalystRecommendations />}
+    </Panel>
   );
+}
 
+function AnalystRecommendations() {
+  const now = useScreenNow(REFRESH_MS);
+  const toast = useToast();
+  const [pendingMove, setPendingMove] = useState<Move | null>(null);
+  const ownedProperties = useGameStore(st => st.ownedProperties);
+  const ownedFleets = useGameStore(st => st.ownedFleets);
+  const fleetWork = useGameStore(st => st.fleetUpgradeJobs);
+  const seizedFleets = useGameStore(st => st.seizedFleets);
+  const purchasedUpgrades = useGameStore(st => st.purchasedUpgrades);
+  const hiredAdvisors = useGameStore(st => st.hiredAdvisors);
+  const marketEvent = useGameStore(st => st.marketEvent);
+  const purchases = useGameStore(st => st.pendingPropertyPurchases);
+  const improvements = useGameStore(st => st.propertyUpgrades);
+  const repairs = useGameStore(st => st.propertyRefurbishments);
+  const research = useGameStore(st => st.completedResearch);
+  const activeBoosts = useGameStore(st => st.activeBoosts);
+  const prestigeUpgrades = useGameStore(st => st.purchasedPrestigeUpgrades);
+  const regions = useGameStore(st => st.unlockedRegions);
+  const enterprises = useGameStore(st => st.enterprises);
+  const phase = useGameStore(st => st.economicPhase);
+  const discountExpiry = useGameStore(st => st.propertyDiscountExpiry);
+  const discount = useGameStore(st => st.propertyDiscountPct);
+  const liveRules = Object.entries(activeBoosts).filter(([, expiry]) => expiry > now).map(([id]) => id).join('|');
+  const discountActive = discountExpiry > now;
+  // Rebuild expensive candidate gains on ownership/rule changes, not cash ticks.
+  const candidates = useMemo(() => analystCandidates(useGameStore.getState()),
+    [ownedProperties, ownedFleets, purchasedUpgrades, hiredAdvisors, marketEvent,
+      purchases, improvements, repairs, research, activeBoosts, prestigeUpgrades, regions,
+      enterprises, phase, discountExpiry, discount, liveRules, discountActive, fleetWork, seizedFleets]);
   const board = analystBoardFrom(useGameStore.getState(), candidates, SHOWN);
-
-  const act = useCallback((m: Move) => {
-    const shown = board.featured.map(x => x.category);
-    if (!m.affordable) {
-      // Still evidence: the player reached for this kind of spending. The model
-      // learns from intent, and the reducer will refuse the purchase itself.
-      haptics.warning();
-      useGameStore.getState().recordAnalystOutcome(m.category, shown);
+  const act = (move: Move) => {
+    if (!move.affordable) {
+      toast.show({ variant: 'info', title: 'More cash needed', subtitle: `Needs ${fmt(move.cost)}` });
       return;
     }
-    const ok = execute(m);
+    setPendingMove(move);
+  };
+  const confirm = () => {
+    if (!pendingMove) return;
+    const state = useGameStore.getState();
+    const fresh = analystCandidates(state).find(candidate => candidate.id === pendingMove.id);
+    const shown = board.featured.map(move => move.category);
+    if (!fresh || fresh.cost !== pendingMove.cost) {
+      setPendingMove(null);
+      toast.show({ variant: 'warning', title: 'Quote changed', subtitle: 'Review the updated recommendation.' });
+      return;
+    }
+    const ok = execute(pendingMove);
+    state.recordAnalystOutcome(ok ? pendingMove.category : null, shown);
     haptics[ok ? 'success' : 'warning']();
-    useGameStore.getState().recordAnalystOutcome(ok ? m.category : null, shown);
-  }, [board.featured]);
-
-  if (board.featured.length === 0) return null;
+    toast.show(ok
+      ? { variant: 'success', title: (pendingMove.activationDelaySec ?? 0) > 0
+        ? pendingMove.category === 'fleetUpgrade' ? 'Fleet refit booked' : 'Property work started' : 'Purchase completed',
+        subtitle: pendingMove.label }
+      : { variant: 'warning', title: 'Purchase unavailable', subtitle: 'Your balance or current work has changed.' });
+    setPendingMove(null);
+  };
 
   const [top, ...rest] = board.featured;
-
+  const workCount = Object.keys(purchases).length + Object.keys(improvements).length + Object.keys(repairs).length + Object.keys(fleetWork).length;
   return (
-    <Panel
-      title="The Analyst"
-      headerTone="indigo"
-      titleIcon={<Icon3D name="brain" size={18} material={glyphOn('indigo')} />}
-      titleRight={
-        <Btn3D
-          label={collapsed ? 'Show' : 'Hide'}
-          material="slate"
-          size="sm"
-          onPress={() => { haptics.tap(); setCollapsed(c => !c); }}
-        />
-      }
-      style={s.card}
-    >
-      {collapsed ? (
-        <Caption ink="muted">
-          {`${board.all.length} purchases ranked · best pays back in ${shortDuration(top.paybackSec)}`}
-        </Caption>
-      ) : (
-        <>
-          <Caption ink="muted" style={s.lede}>
-            Every purchase you can make, ranked by how long until it has paid for itself.
-          </Caption>
-
-          <TopMove move={top} onAct={act} />
-
-          {rest.length > 0 && (
-            <>
-              <Label ink="muted" style={s.alsoLabel}>ALSO WORTH IT</Label>
-              {rest.map(m => <MoveRow key={m.id} move={m} onAct={act} />)}
-            </>
-          )}
-
-          <PlaysSection />
-        </>
-      )}
-    </Panel>
+    <>
+      <Caption style={s.lede}>Estimated returns at current income rates</Caption>
+      {pendingMove && <Well contentStyle={s.top}>
+        <Label>REVIEW PURCHASE</Label>
+        <BodyBold>{pendingMove.label}</BodyBold>
+        <ValueSm ink="money">{fmt(pendingMove.cost)}</ValueSm>
+        <Caption>{(pendingMove.activationDelaySec ?? 0) > 0
+          ? `Extra income starts after ${shortDuration(pendingMove.activationDelaySec!)} of ${pendingMove.category === 'fleetUpgrade' ? 'fleet refitting' : 'property work'}.`
+          : 'Uses the normal game price and purchase rules.'}</Caption>
+        <View style={s.figures}>
+          <Btn3D label="Cancel" material="slate" style={s.figure} onPress={() => setPendingMove(null)} />
+          <Btn3D label="Confirm purchase" material="green" style={s.figure} onPress={confirm} />
+        </View>
+      </Well>}
+      {top ? <>
+        <TopMove move={top} onAct={act} />
+        {rest.length > 0 && <><Label style={s.alsoLabel}>ALSO WORTH IT</Label>
+          {rest.map(move => <MoveRow key={move.id} move={move} onAct={act} />)}</>}
+      </> : <Well contentStyle={s.top}>
+        <Icon3D name="brain" size={28} material="indigo" />
+        <BodyBold>No worthwhile income purchases right now</BodyBold>
+        <Caption>{workCount > 0 ? `${workCount} asset jobs are underway.` : 'Recommendations refresh as your empire changes.'}</Caption>
+      </Well>}
+      {workCount > 0 && top && <Caption size={11} style={s.alsoLabel}>{workCount} active asset jobs excluded from recommendations</Caption>}
+      <PlaysSection />
+    </>
   );
 }
 
@@ -575,7 +591,7 @@ const s = StyleSheet.create({
   // the risk — so it gets a Well of its own rather than sitting flush in the
   // list. Without the container those sentences read as belonging to whichever
   // row happens to be above them.
-  play:      { gap: 6, padding: 10, marginBottom: 8 },
+  play:      { gap: 6, padding: 10 },
   playHead:  { flexDirection: 'row', alignItems: 'center', gap: 10 },
 });
 

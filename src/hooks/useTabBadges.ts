@@ -18,6 +18,8 @@ import { useGameStore, PROPERTY_CATALOG, CARD_DRAW_INTERVAL_SEC, type GameState 
 import { getClaimableGoals } from '../data/goals';
 import { goalProgressState } from '../store/goalSelector';
 import { CONTRACT_SLOTS } from '../data/contracts';
+import { useAuthStore } from '../store/authStore';
+import { useWorldInbox, worldUnreadCount } from '../store/worldStore';
 
 export interface TabBadges {
   Dashboard: number;
@@ -89,7 +91,7 @@ function computeBadges(s: GameState): TabBadges {
   // ── Legal: tax overdue + audit + high suspicion + unread alerts ───────────
   let Legal = 0;
   if (s.auditActive)                             Legal++;
-  if (s.taxBillAmount > 0 && now > s.taxDueAt)   Legal++;
+  if (s.taxBillAmount > 0 && now >= s.taxDueAt)  Legal++;
   if (s.suspicionPoints >= 70)                   Legal++;
   Legal += s.legalNotifications.filter(n => !n.read).length;
 
@@ -115,6 +117,11 @@ export function useTabBadges(): TabBadges {
 
     const refresh = () => {
       const next = computeBadges(useGameStore.getState());
+      const userId = useAuthStore.getState().user?.id;
+      if (userId) {
+        const inbox = useWorldInbox.getState();
+        next.Army = worldUnreadCount(userId) + (inbox.userId === userId ? inbox.snapshot?.incoming.length ?? 0 : 0);
+      }
       // Returning the previous object when nothing moved means React skips the
       // re-render entirely — which is the whole point of polling here.
       setBadges(prev => (sameBadges(prev, next) ? prev : next));

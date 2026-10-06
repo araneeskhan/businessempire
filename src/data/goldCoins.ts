@@ -56,8 +56,8 @@ export const DAILY_AD_CAP = 10;
  * The free trickle, claimable once a day WITHOUT watching anything.
  *
  * This is the number that makes the system a shortcut rather than a paywall —
- * see the header. At 2/day the Analyst unlocks free in 25 days, or in ten
- * videos today.
+ * see the header. At 2/day the Analyst's 100 coins take 50 free claims.
+ * Videos earn 5 coins each, subject to the daily cap.
  */
 export const DAILY_FREE_COINS = 2;
 
@@ -99,7 +99,7 @@ export const COIN_SINKS: readonly CoinSink[] = [
   {
     id: 'analyst',
     name: 'Personal AI Agent',
-    pitch: 'Ranks every purchase in your empire by how fast it pays for itself.',
+    pitch: 'Ranks income investments by cost, completion time and expected payback.',
     cost: 100,
     grants: 'access',
   },

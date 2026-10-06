@@ -12,6 +12,7 @@
  */
 
 import React, { createContext, useContext, useMemo } from 'react';
+import { View } from 'react-native';
 import {
   materials, resolveMaterial, inkFor,
   type Material, type MaterialName, type Tone,
@@ -32,6 +33,16 @@ export function useTone(): Tone {
 /** The semantic ink palette that reads on the current surface. */
 export function useInk() {
   return inkFor(useContext(SurfaceCtx).tone);
+}
+
+/** A quiet separator that follows the surface it sits on. */
+export function Divider3D({ height = 26, horizontal = false }: { height?: number; horizontal?: boolean }) {
+  const tone = useTone();
+  return <View pointerEvents="none" style={{
+    width: horizontal ? '100%' : 1.5,
+    height: horizontal ? 1.5 : height,
+    backgroundColor: tone === 'light' ? 'rgba(15,23,42,0.14)' : 'rgba(255,255,255,0.14)',
+  }} />;
 }
 
 export function SurfaceProvider({

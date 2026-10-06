@@ -7,10 +7,15 @@ import { haptics } from '../theme/haptics';
 import { Icons } from '../theme/icons';
 import { useGameStore } from '../store/gameStore';
 import { CONTRACT_SLOTS } from '../data/contracts';
+import { STOCK_CATALOG } from '../data/stocks';
 import { WAREHOUSE_TIERS } from '../data/industry';
+import { getPropertyBaseNetPerSecond, PROPERTY_CATALOG } from '../data/properties';
+import { MEGA_PROJECTS_LIST } from '../data/megaProjects';
+import { COLLECTIBLES_LIST } from '../data/collectibles';
 import { useFocusSection } from '../lib/navFocus';
+import { useSkinTheme } from '../theme/skinTheme';
 import {
-  Header3D, Panel, Well, Btn3D, Slot3D, IconBtn3D, Surface3D, resolveMaterial,
+  Header3D, Panel, Well, Btn3D, Slot3D, IconBtn3D, Surface3D, Divider3D, resolveMaterial,
   T3D, Value, ValueSm, Caption, Label, Icon3D,
   inkOnDark, type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
@@ -128,7 +133,7 @@ const SECTORS: SectorDef[] = [
   },
   {
     id: 'stocks', icon: 'trending', title: 'Stock Market', badge: 'Trading',
-    desc: 'Trade 8 companies and collect dividends.',
+    desc: `Trade ${STOCK_CATALOG.length} companies and collect dividends.`,
     material: 'green',
   },
   {
@@ -143,7 +148,7 @@ const SECTORS: SectorDef[] = [
   },
   {
     id: 'mergers', icon: 'crown', title: 'Mergers', badge: 'Enterprise',
-    desc: 'Merge 10 properties into a 25× Enterprise.',
+    desc: 'Merge 10 properties into a 2× Enterprise.',
     material: 'gold',
   },
   {
@@ -219,8 +224,13 @@ const EmpireHubView = React.memo(function EmpireHubView({
   const ownedCollectibles     = useGameStore(s => s.ownedCollectibles) ?? {};
   const getCloutPerks         = useGameStore(s => s.getCloutPerks);
 
-  const propIPS      = incomePerSecond().toNumber();
+  const totalIPS     = incomePerSecond().toNumber();
   const transIPS     = transportIncomePerSec();
+  const propIPS = React.useMemo(() => Object.values(ownedProperties ?? {}).reduce((sum, owned) => {
+    const def = PROPERTY_CATALOG.find(p => p.id === owned.id);
+    if (!def) return sum;
+    return sum + getPropertyBaseNetPerSecond(def, owned, enterprises.includes(owned.id));
+  }, 0), [ownedProperties, enterprises]);
   const totalProps   = Object.values(ownedProperties ?? {}).reduce((s, p) => s + p.count, 0);
   const totalFleets  = Object.values(ownedFleets ?? {}).reduce((s: number, e: any) => s + (e?.count ?? 0), 0);
   const portfolioVal = stockPortfolioValue();
@@ -241,7 +251,7 @@ const EmpireHubView = React.memo(function EmpireHubView({
   // ── Per-sector live stats ──
   const sectionStats: Record<EmpireSection, Stat[]> = {
     properties: [
-      { val: `${fmt(propIPS)}/s`, ink: 'good',    lbl: 'Income' },
+      { val: `${fmt(propIPS)}/s`, ink: 'good',    lbl: 'Base net' },
       { val: String(totalProps),  ink: 'primary', lbl: 'Props'  },
     ],
     transport: [
@@ -253,12 +263,12 @@ const EmpireHubView = React.memo(function EmpireHubView({
       { val: `${whUsed}/${whCap}`, ink: whUsed >= whCap ? 'warn' : 'primary', lbl: 'Storage' },
     ],
     megaprojects: [
-      { val: `${completedProjectsCount}/5`, ink: completedProjectsCount > 0 ? 'good' : 'primary', lbl: 'Secured' },
+      { val: `${completedProjectsCount}/${MEGA_PROJECTS_LIST.length}`, ink: completedProjectsCount > 0 ? 'good' : 'primary', lbl: 'Secured' },
       { val: String(constructingProjectsCount), ink: constructingProjectsCount > 0 ? 'money' : 'muted', lbl: 'Underway' },
     ],
     collectibles: [
       { val: fmt(collectiblesVal), ink: 'good', lbl: 'Vault' },
-      { val: `${collectiblesCount}/15`, ink: 'primary', lbl: 'Owned' },
+      { val: `${collectiblesCount}/${COLLECTIBLES_LIST.length}`, ink: 'primary', lbl: 'Owned' },
       { val: `${clout} Clout`, ink: 'money', lbl: 'Prestige' },
     ],
     blackmarket: [
@@ -317,7 +327,7 @@ const EmpireHubView = React.memo(function EmpireHubView({
 
           <View style={s.heroValueRow}>
             <T3D variant="hero" size={32} ink="money" numberOfLines={1} adjustsFontSizeToFit>
-              {fmt(propIPS + transIPS)}
+              {fmt(totalIPS)}
             </T3D>
             <T3D variant="value" size={15} ink="money">/sec</T3D>
           </View>
@@ -325,7 +335,7 @@ const EmpireHubView = React.memo(function EmpireHubView({
           <View style={s.heroSplit}>
             <Well style={s.flex1} contentStyle={s.heroCell}>
               <Value size={15} ink="primary" numberOfLines={1} adjustsFontSizeToFit>{fmt(propIPS)}/s</Value>
-              <Label size={9}>Properties</Label>
+              <Label size={9}>Property base net</Label>
             </Well>
             <Well style={s.flex1} contentStyle={s.heroCell}>
               <Value size={15} ink="primary" numberOfLines={1} adjustsFontSizeToFit>{fmt(transIPS)}/s</Value>
@@ -385,7 +395,7 @@ export default function EmpireScreen() {
           {active === 'properties'   && <PropertiesContent />}
           {active === 'transport'    && <TransportationContent />}
           {active === 'industry'     && <IndustryContent />}
-          {active === 'megaprojects' && <MegaProjectsContent />}
+          {active === 'megaprojects' && <MegaProjectsContent onOpenIndustry={() => setActive('industry')} />}
           {active === 'collectibles' && <CollectiblesContent />}
           {active === 'blackmarket'  && <BlackMarketContent />}
           {active === 'stocks'      && <StocksContent />}
@@ -405,15 +415,16 @@ export default function EmpireScreen() {
 // ─── Sector card ──────────────────────────────────────────────────────────────
 
 const SectorCard = React.memo(function SectorCard({ def, stats, onPress }: { def: SectorDef; stats: Stat[]; onPress: () => void }) {
+  const theme = useSkinTheme();
   return (
     // `block` turns Btn3D into a pressable card — same press physics, arbitrary
     // content, no separate hover/scale wrapper needed.
-    <Btn3D material="steel" size="md" block fullWidth onPress={onPress} contentStyle={s.cardContent}>
+    <Btn3D material={theme.panel} size="md" block fullWidth onPress={onPress} contentStyle={s.cardContent}>
       <View style={s.cardTop}>
         <Slot3D
           size={50}
           material={def.material}
-          icon={<Icon3D name={def.icon} size={28} material={def.material} flat />}
+          icon={<Icon3D name={def.icon} size={28} material={resolveMaterial(def.material).tone === 'light' ? 'steel' : 'paper'} flat />}
         />
 
         <View style={s.cardBody}>
@@ -436,7 +447,7 @@ const SectorCard = React.memo(function SectorCard({ def, stats, onPress }: { def
         <Well style={s.statsWell} contentStyle={s.statsRow}>
           {stats.map((st, i) => (
             <React.Fragment key={st.lbl}>
-              {i > 0 && <View style={s.statDivider} />}
+              {i > 0 && <Divider3D height={22} />}
               <View style={s.stat}>
                 <ValueSm size={14} ink={st.ink} numberOfLines={1} adjustsFontSizeToFit>{st.val}</ValueSm>
                 <Label size={9} align="center" numberOfLines={1}>{st.lbl}</Label>
@@ -495,7 +506,6 @@ const s = StyleSheet.create({
   statsWell:   { alignSelf: 'stretch' },
   statsRow:    { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 6 },
   stat:        { flex: 1, alignItems: 'center', gap: 2 },
-  statDivider: { width: 1.5, height: 22, backgroundColor: 'rgba(255,255,255,0.12)' },
 
   badgeContent: { paddingHorizontal: 4, paddingVertical: 2 },
 

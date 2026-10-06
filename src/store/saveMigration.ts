@@ -13,8 +13,20 @@
 //   - Never change gameplay numbers; only add missing fields.
 //   - Returning the state object at the end of every case falls through to the next.
 
+import { normalizeOperations } from '../data/empireOperations';
+import { normalizeControlNetwork } from '../data/controlNetwork';
+import { normalizeWorldVenues } from '../data/worldVenues';
+import { ARMY_CAMPAIGNS } from '../data/warlords';
+import { SAVE_KEYS } from './saveSchema';
+import { normalizePropertyPurchases, normalizePropertyRefurbishments, normalizePropertyUpgrades } from '../data/propertyWork';
+import { CEO_EVENT_BY_ID } from '../data/ceoEvents';
+import { freshEventCareer, normalizeEventCareer, normalizeEventReports, EVENT_RESPONSE_MS } from '../data/empireEvents';
 import { deserializeDecimal } from '../lib/num';
+import { freshRiskCareer, normalizeRiskCareer, isLegalCase, isPlannedOperation } from '../data/riskDesk';
 import { CANDIDATE_PAIRS, ELECTION_CYCLE_MS } from '../data/politics';
+import { normalizeTaxOffice } from '../data/taxFiling';
+import { TAX_PERIOD_MS } from '../data/tax';
+import { normalizeFleetUpgradeJobs, normalizeFleetUpgradeReports } from '../data/fleetWork';
 
 function defaultElection(): Record<string, unknown> {
   const pair = CANDIDATE_PAIRS[0];
@@ -27,7 +39,7 @@ function defaultElection(): Record<string, unknown> {
   };
 }
 
-export const SAVE_VERSION = 26;
+export const SAVE_VERSION = 38;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -674,9 +686,7 @@ export function migrateSave(
     // eslint-disable-next-line no-fallthrough
     case v < 25: {
       s.saveVersion = 25;
-      if (s.earlyBirdDiscountExpiry === undefined) {
-        s.earlyBirdDiscountExpiry = Date.now() + 2 * 60 * 60 * 1000;
-      }
+
     }
 
     // eslint-disable-next-line no-fallthrough
@@ -688,8 +698,79 @@ export function migrateSave(
           : [];
       }
     }
-  }
 
+    // eslint-disable-next-line no-fallthrough
+    case v < 27: {
+      s.saveVersion = 27;
+      if (!Array.isArray(s.additionalMarches)) s.additionalMarches = [];
+    }
+    // eslint-disable-next-line no-fallthrough
+    case v < 28: {
+      s.saveVersion = 28;
+      if (!s.livingDistricts || typeof s.livingDistricts !== 'object' || Array.isArray(s.livingDistricts)) s.livingDistricts = {};
+      if (!Array.isArray(s.districtReports)) s.districtReports = [];
+      if (typeof s.lastDistrictTickAt !== 'number') s.lastDistrictTickAt = Date.now();
+    }
+    // eslint-disable-next-line no-fallthrough
+    case v < 29: {
+      s.saveVersion = 29;
+      s.plannedOperation = null;
+      s.operationCooldownAt = 0;
+      s.caseExposure = 0;
+      s.activeLegalCase = null;
+      s.legalDebt = 0;
+      s.riskReports = [];
+      s.riskCareer = freshRiskCareer();
+      s.lastFrontIncomeAt = Date.now();
+      s.complianceReview = null;
+      s.complianceCooldownAt = 0;
+    }
+    // eslint-disable-next-line no-fallthrough
+    case v < 30: {
+      s.saveVersion = 30;
+      s.pendingPropertyPurchases = {};
+      s.propertyRefurbishments = {};
+      delete s.earlyBirdDiscountExpiry;
+    }
+    // eslint-disable-next-line no-fallthrough
+    case v < 31: {
+      s.saveVersion = 31;
+      s.eventReports = [];
+      s.eventCareer = freshEventCareer();
+      s.ceoEventOpenedAt = s.activeCeoEvent ? Date.now() : 0;
+      s.ceoEventExpiresAt = s.activeCeoEvent ? Date.now() + EVENT_RESPONSE_MS : 0;
+      s.ceoEventIncomeSnapshot = 0;
+    }
+  }
+  if (v < 32) {
+    const now = Date.now();
+    // Old cloud copies omitted these fields; never inherit them from another local empire.
+    const missingDefaults: Record<string, unknown> = {
+      saveOwnerId: null, taxArrears: 0, lastTaxGarnishAt: now,
+      builtHubs: [], routeMarketShare: {}, seizedFleets: [],
+      fuelReserve: 100_000, fuelCapacity: 100_000, currentFuelPrice: 1.5,
+      activeAmbush: null, activeDemandEvent: null, lastTransportTick: now,
+      lastTransportSalaryTick: now, lastDemandEventCheck: now, lastIndustryTick: now,
+      floorLot: null, floorEscrow: 0, floorCooldownUntil: 0, floorSeed: 1, floorResults: [], sellListings: [],
+      nemesisIntroduced: false, nemesisChapter: 1, nemesisGrudge: 0, nemesisDefeated: false,
+      nemesisInbox: [], nemesisLastRaidAt: 0, nemesisLastTickAt: 0, nemesisBattleWon: false,
+      nemesisSeq: 0, nemesisStolen: 0, nemesisLastGatePct: 0, nemesisLastGateMetLogged: false,
+      seasonId: 0, seasonAnchorEarned: 0, seasonClaimedTiers: [], seasonBestRank: null,
+      seasonHistory: [], seasonTitles: [], seasonLastSubmitAt: 0,
+    };
+    for (const [key, fallback] of Object.entries(missingDefaults)) if (s[key] == null) s[key] = fallback;
+    Object.assign(s, normalizeOperations(s));
+  }
+  delete s.earlyBirdDiscountExpiry;
+  if (v < 33) {
+    s.armyDefensePosture = 'balanced';
+    s.armyCampaignWins = {};
+  }
+  if (v < 34) Object.assign(s, normalizeControlNetwork({}));
+  if (v < 35) Object.assign(s, normalizeWorldVenues({}));
+  if (v < 36) s.propertyUpgrades = normalizePropertyUpgrades(s.propertyUpgrades);
+  if (v < 37) Object.assign(s, normalizeTaxOffice({ ...s, taxPeriod: null, taxAutoPay: true, taxReceipts: [] }, Date.now()));
+  if (v < 38) { s.fleetUpgradeJobs = {}; s.fleetUpgradeReports = []; }
   s.saveVersion = SAVE_VERSION;
   return s;
 }
@@ -719,27 +800,30 @@ export const ARRAY_FIELDS = [
   'hiredCrew', 'bribedOfficials', 'ownedStreetGear', 'unlockedInfamyPerks',
   'ownedTerritories', 'activeRoutes', 'hiredTransportDrivers', 'transportUpgrades',
   'activeSmugRoutes', 'dailyChallenges', 'activeChallenges', 'completedChallengeIds',
-  'unlockedSinks', 'trainingQueue', 'activeHealing', 'spyMissions', 'battleReports',
+  'unlockedSinks', 'trainingQueue', 'activeHealing', 'additionalMarches', 'spyMissions', 'battleReports',
   'activeHeroIds', 'builtHubs', 'seizedFleets', 'floorResults', 'sellListings',
   'nemesisInbox', 'seasonClaimedTiers', 'seasonHistory', 'seasonTitles',
   'activeWaivers', 'ownedWaivers', 'chronicle', 'activeSurges', 'netWorthHistory',
   'transactions', 'crimeInventory', 'crimeTimeline', 'activeOperations',
-  'legalNotifications', 'enactedBills',
+  'legalNotifications', 'taxReceipts', 'enactedBills', 'districtReports', 'riskReports', 'eventReports',
+  'deliveryJobs', 'deliveryResults', 'storyHistory', 'controlConvoys', 'controlReports', 'venueReports',
+  'fleetUpgradeReports',
 ] as const;
 
 export const OBJECT_FIELDS = [
   'stockHoldings', 'stockPrices', 'stockAvgCost', 'shortHoldings', 'stockTradeWindows',
   'contrabandInventory', 'contrabandPrices', 'contrabandAvgCost',
   'crimeProficiency', 'policeIntel', 'statBoostExpiry', 'statBoostAmount', 'crimeStats',
-  'ownedProperties', 'ownedSubBusinesses',
+  'ownedProperties', 'ownedSubBusinesses', 'pendingPropertyPurchases', 'propertyRefurbishments', 'propertyUpgrades',
   'assignedCrew', 'crewLastRun', 'runs',
   'ownedFronts', 'activeBoosts', 'activeSynergies',
-  'ownedFleets', 'fleetSubUpgrades',
-  'troops', 'hospital', 'intelDossiers', 'militaryResearchLevels', 'targetCooldowns', 'armyPresets',
+  'ownedFleets', 'fleetSubUpgrades', 'fleetUpgradeJobs',
+  'troops', 'hospital', 'intelDossiers', 'militaryResearchLevels', 'targetCooldowns', 'armyPresets', 'armyCampaignWins',
   'heroShards', 'heroXp', 'ownedHeroes', 'nextFreeRecruitAt',
   'boostUses', 'warehouseStock', 'facilities', 'boardrooms', 'analystAffinity',
   'megaProjects', 'incorporatedHavens', 'ownedCollectibles', 'hiredExecs',
-  'notifSnoozes', 'factionReputation', 'routeMarketShare', 'activeAdCampaigns',
+  'eventCareer', 'notifSnoozes', 'factionReputation', 'routeMarketShare', 'activeAdCampaigns', 'livingDistricts',
+  'tenantLeases', 'leaseCampaigns', 'operationsCareer', 'riskCareer', 'controlSites', 'controlRivals', 'worldVenues',
 ] as const;
 
 /**
@@ -755,12 +839,34 @@ export const OBJECT_FIELDS = [
 export function ensureStateShape<T extends Record<string, unknown>>(state: T): T {
   if (!state || typeof state !== 'object') return state;
   const out: Record<string, unknown> = { ...state };
+  Object.assign(out, normalizeTaxOffice(out, Date.now()));
+  Object.assign(out, normalizeOperations(out));
+  Object.assign(out, normalizeControlNetwork(out));
+  Object.assign(out, normalizeWorldVenues(out));
+  if (!['balanced', 'fortified', 'mobile'].includes(String(out.armyDefensePosture))) out.armyDefensePosture = 'balanced';
+  if (typeof out.saveOwnerId !== 'string') out.saveOwnerId = null;
+  out.riskCareer = normalizeRiskCareer(out.riskCareer);
+  for (const field of ['caseExposure', 'legalDebt', 'operationCooldownAt', 'complianceCooldownAt']) {
+    if (typeof out[field] !== 'number' || !Number.isFinite(out[field]) || (out[field] as number) < 0) out[field] = 0;
+  }
+  if (!isPlannedOperation(out.plannedOperation)) out.plannedOperation = null;
+  if (!isLegalCase(out.activeLegalCase)) out.activeLegalCase = null;
+  const review = out.complianceReview as Record<string, unknown> | null;
+  if (!review || typeof review !== 'object' || typeof review.endsAt !== 'number' || !Number.isFinite(review.endsAt) || typeof review.cost !== 'number' || !Number.isFinite(review.cost) || review.cost < 0) out.complianceReview = null;
+  if (typeof out.lastFrontIncomeAt !== 'number' || !Number.isFinite(out.lastFrontIncomeAt)) out.lastFrontIncomeAt = Date.now();
 
   for (const field of ARRAY_FIELDS) {
     if (!Array.isArray(out[field])) {
       out[field] = [];
     }
   }
+  out.riskReports = (out.riskReports as unknown[]).filter((v): v is Record<string, unknown> => {
+    if (!v || typeof v !== 'object') return false;
+    const r = v as Record<string, unknown>;
+    return typeof r.id === 'string' && typeof r.title === 'string' && typeof r.detail === 'string'
+      && (r.kind === 'case' || r.kind === 'operation') && ['success', 'warning', 'failure'].includes(String(r.outcome))
+      && typeof r.at === 'number' && Number.isFinite(r.at) && typeof r.cash === 'number' && Number.isFinite(r.cash);
+  }).slice(0, 24);
 
   for (const field of OBJECT_FIELDS) {
     const v = out[field];
@@ -779,9 +885,34 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
     }
   }
 
+  const campaignWins = out.armyCampaignWins as Record<string, unknown>;
+  out.armyCampaignWins = Object.fromEntries(ARMY_CAMPAIGNS.flatMap(mission => {
+    const wins = campaignWins[mission.id];
+    return typeof wins === 'number' && Number.isSafeInteger(wins) && wins > 0
+      ? [[mission.id, Math.min(1_000_000, wins)]] : [];
+  }));
+
   if (!out.activeElection || typeof out.activeElection !== 'object' || !(out.activeElection as any).candidateA) {
     out.activeElection = defaultElection();
   }
+
+  out.eventCareer = normalizeEventCareer(out.eventCareer);
+  out.eventReports = normalizeEventReports(out.eventReports);
+  const savedEvent = out.activeCeoEvent as { id?: string; title?: string } | null;
+  const canonicalEvent = savedEvent && typeof savedEvent.id === 'string' ? CEO_EVENT_BY_ID[savedEvent.id] : undefined;
+  out.activeCeoEvent = canonicalEvent ? { ...canonicalEvent,
+    title: typeof savedEvent?.title === 'string' ? savedEvent.title.slice(0, 120) : canonicalEvent.title } : null;
+  for (const field of ['ceoEventOpenedAt', 'ceoEventExpiresAt', 'ceoEventIncomeSnapshot']) {
+    if (typeof out[field] !== 'number' || !Number.isFinite(out[field]) || (out[field] as number) < 0) out[field] = 0;
+  }
+  if (!out.activeCeoEvent) { out.ceoEventOpenedAt = 0; out.ceoEventExpiresAt = 0; out.ceoEventIncomeSnapshot = 0; }
+
+  out.pendingPropertyPurchases = normalizePropertyPurchases(out.pendingPropertyPurchases);
+  out.propertyRefurbishments = normalizePropertyRefurbishments(out.propertyRefurbishments);
+  out.propertyUpgrades = normalizePropertyUpgrades(out.propertyUpgrades);
+  out.fleetUpgradeJobs = normalizeFleetUpgradeJobs(out.fleetUpgradeJobs);
+  out.fleetUpgradeReports = normalizeFleetUpgradeReports(out.fleetUpgradeReports);
+  delete out.earlyBirdDiscountExpiry;
 
   out.money       = deserializeDecimal(out.money,       5000);
   out.totalEarned = deserializeDecimal(out.totalEarned, 5000);
@@ -793,7 +924,20 @@ export function normalizeSaveFields(
   persisted: Record<string, unknown>,
   current: Record<string, unknown>,
 ): Record<string, unknown> {
-  const merged: Record<string, unknown> = { ...current, ...persisted };
+  // Saved data can replace gameplay fields, never store actions or runtime flags.
+  const saved: Record<string, unknown> = {};
+  for (const key of SAVE_KEYS) if (Object.prototype.hasOwnProperty.call(persisted, key)) saved[key] = persisted[key];
+  const merged: Record<string, unknown> = { ...current, ...saved };
+  const taxDefaults: Record<string, unknown> = { taxBillAmount: 0, taxArrears: 0, totalTaxPaid: 0,
+    taxStreak: 0, taxDueAt: Date.now() + TAX_PERIOD_MS, lastTaxGarnishAt: Date.now() };
+  for (const [key, fallback] of Object.entries(taxDefaults)) {
+    if (!Object.prototype.hasOwnProperty.call(persisted, key)) merged[key] = fallback;
+  }
+  if (!Object.prototype.hasOwnProperty.call(persisted, 'taxPeriod')) merged.taxPeriod = null;
+  if (!Object.prototype.hasOwnProperty.call(persisted, 'taxReceipts')) merged.taxReceipts = [];
+  if (!Object.prototype.hasOwnProperty.call(persisted, 'taxAutoPay')) merged.taxAutoPay = true;
+  if (!Object.prototype.hasOwnProperty.call(persisted, 'fleetUpgradeJobs')) merged.fleetUpgradeJobs = {};
+  if (!Object.prototype.hasOwnProperty.call(persisted, 'fleetUpgradeReports')) merged.fleetUpgradeReports = [];
 
   for (const field of ARRAY_FIELDS) {
     if (!Array.isArray(merged[field])) merged[field] = (current[field] as unknown[]) ?? [];

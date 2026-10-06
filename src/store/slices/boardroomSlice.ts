@@ -1,11 +1,12 @@
 import type { StateCreator } from 'zustand';
-import { BOARDROOM_CATALOG, DIVIDEND_POLICIES, type DividendPolicy } from '../../data/boardrooms';
+import { BOARDROOM_CATALOG, DIVIDEND_POLICIES, boardroomTakeoverShares, type DividendPolicy } from '../../data/boardrooms';
 import type { GameState } from '../types';
 
 export interface BoardroomState {
   takenOver: boolean;
   dividendPolicy: DividendPolicy;
   lastDividendAt: number;
+  controlShares?: number;
 }
 
 export interface BoardroomSlice {
@@ -16,11 +17,19 @@ export interface BoardroomSlice {
   claimBoardroomDividends: () => number;
   hasBoardroomPerk: (perkKey: string) => boolean;
   getOwnershipPct: (stockId: string) => number;
+  getBoardroomTakeoverRequirement: (stockId: string) => number;
   tickBoardroomDividends: () => void;
 }
 
 export const createBoardroomSlice: StateCreator<GameState, [], [], BoardroomSlice> = (set, get) => ({
   boardrooms: {},
+
+  getBoardroomTakeoverRequirement: stockId => {
+    const s = get(), def = BOARDROOM_CATALOG[stockId];
+    if (!def || !Number.isSafeInteger(def.takeoverReqShares)) return Infinity;
+    return boardroomTakeoverShares(def.takeoverReqShares, s.getCloutPerks().takeoverDiscountPct,
+      s.getMegaProjectBuffs().takeoverReqDiscountPct);
+  },
 
   getOwnershipPct: (stockId: string) => {
     const s = get();
@@ -35,17 +44,13 @@ export const createBoardroomSlice: StateCreator<GameState, [], [], BoardroomSlic
     const def = BOARDROOM_CATALOG[stockId];
     if (!def) return false;
 
-    const stockDef = s.stockPrices?.[stockId] ? Object.keys(s.stockPrices).find(k => k === stockId) : undefined;
-    // Actually we don't have STOCK_CATALOG imported here. Let's just use stockId.
-
-    const cloutPerks = s.getCloutPerks ? s.getCloutPerks() : { pacDonationDiscountPct: 0, takeoverDiscountPct: 0 };
-    const reqShares = Math.floor(def.takeoverReqShares * (1 - (cloutPerks.takeoverDiscountPct || 0)));
+    const reqShares = s.getBoardroomTakeoverRequirement(stockId);
 
     const held = s.stockHoldings?.[stockId] || 0;
     if (held < reqShares) return false;
 
     const curr = s.boardrooms?.[stockId];
-    if (curr?.takenOver) return true; // Already chairman
+    if (curr?.takenOver && held >= (curr.controlShares ?? reqShares)) return true;
 
     set(state => {
       state.logChronicleEvent({
@@ -61,6 +66,7 @@ export const createBoardroomSlice: StateCreator<GameState, [], [], BoardroomSlic
             takenOver: true,
             dividendPolicy: 'income',
             lastDividendAt: Date.now(),
+            controlShares: reqShares,
           },
         },
       };
@@ -72,7 +78,7 @@ export const createBoardroomSlice: StateCreator<GameState, [], [], BoardroomSlic
   setDividendPolicy: (stockId: string, policy: DividendPolicy) => {
     const s = get();
     const curr = s.boardrooms?.[stockId];
-    if (!curr?.takenOver) return false;
+    if (!curr?.takenOver || (s.stockHoldings?.[stockId] ?? 0) < (curr.controlShares ?? BOARDROOM_CATALOG[stockId]?.takeoverReqShares ?? Infinity)) return false;
 
     set(state => ({
       boardrooms: {
@@ -96,7 +102,7 @@ export const createBoardroomSlice: StateCreator<GameState, [], [], BoardroomSlic
       if (!br.takenOver) continue;
       const held = s.stockHoldings?.[stockId] || 0;
       const sp = s.stockPrices?.[stockId]?.price || 0;
-      if (held <= 0 || sp <= 0) continue;
+      if (held < (br.controlShares ?? BOARDROOM_CATALOG[stockId]?.takeoverReqShares ?? Infinity) || sp <= 0) continue;
 
       const elapsedMs = now - (br.lastDividendAt || now);
       if (elapsedMs < 60_000) continue; // At least 1 minute
@@ -129,7 +135,8 @@ export const createBoardroomSlice: StateCreator<GameState, [], [], BoardroomSlic
     const s = get();
     const boardrooms = s.boardrooms || {};
     for (const [stockId, br] of Object.entries(boardrooms)) {
-      if (br.takenOver && BOARDROOM_CATALOG[stockId]?.perkKey === perkKey) {
+      if (br.takenOver && BOARDROOM_CATALOG[stockId]?.perkKey === perkKey &&
+          (s.stockHoldings?.[stockId] ?? 0) >= (br.controlShares ?? BOARDROOM_CATALOG[stockId].takeoverReqShares)) {
         return true;
       }
     }

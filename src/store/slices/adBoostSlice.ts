@@ -78,6 +78,7 @@ export const createAdBoostSlice: StateCreator<GameState, [], [], AdBoostSlice> =
   canUseBoost:   id => canUse(usesOf(get()), id, Date.now()),
 
   grantBoost: id => {
+    if (id === 'taxExtension') get().tickTaxOffice();
     const state = get();
     const now = Date.now();
     if (!canUse(usesOf(state), id, now)) return false;
@@ -121,6 +122,7 @@ export const createAdBoostSlice: StateCreator<GameState, [], [], AdBoostSlice> =
       }
 
       case 'taxExtension':
+        if (state.taxBillAmount <= 0 || state.taxDueAt <= now) return false;
         // ⚠️ Moves the DEADLINE. `taxArrears` and `taxBillAmount` are untouched
         // on purpose — see `data/adBoosts.ts`. An ad that erased a debt would
         // make the whole legal system optional.

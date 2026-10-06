@@ -3,7 +3,7 @@
  *
  * Variants:  success | error | warning | info
  * Anatomy:   icon medallion + title + optional subtitle + optional amount
- * Behaviour: slides in from top, auto-dismisses (3 s default), stacks max 2,
+ * Behaviour: slides in from top, auto-dismisses (1.5 s default), stacks max 2,
  *            swipe right/up past threshold to dismiss early,
  *            haptic on show (success/error fire notification haptics, others light).
  *
@@ -45,7 +45,7 @@ export interface ToastPayload {
   title: string;
   subtitle?: string;
   amount?: number;
-  /** ms before auto-dismiss; default 3000; 0 = never auto-dismiss */
+  /** ms before auto-dismiss; default 1500; 0 = never auto-dismiss */
   dismissAfter?: number;
 }
 
@@ -61,7 +61,7 @@ interface ToastContextValue {
 // ─── config ───────────────────────────────────────────────────────────────────
 
 const MAX_STACK = 2;
-const DEFAULT_DURATION_MS = 3000;
+const DEFAULT_DURATION_MS = 1500;
 
 const VARIANT_CONFIG: Record<ToastVariant, {
   icon: React.ComponentType<{ size: number; color: string }>;
@@ -108,7 +108,7 @@ export function useToast() {
  * The symptom was reported from the Profile sheet, which is itself a raw
  * `<Modal>`: pressing "Save to Cloud" fired a toast into the window underneath,
  * so the only way to learn whether the save reached the server was to close the
- * sheet — by which time the 3s auto-dismiss had usually eaten it. It looked like
+ * sheet — by which time auto-dismiss had usually eaten it. It looked like
  * "toasts only work on the Dashboard" because the Dashboard is the one surface
  * that is NOT a modal.
  *
@@ -217,7 +217,7 @@ function ToastEntry({ item, onDismiss }: { item: ToastItem; onDismiss: () => voi
 
     const ms = item.dismissAfter ?? DEFAULT_DURATION_MS;
     if (ms > 0) {
-      const timer = setTimeout(animateOut, ms);
+      const timer = setTimeout(animateOut, Math.max(0, ms - duration.fast));
       return () => clearTimeout(timer);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -226,10 +226,10 @@ function ToastEntry({ item, onDismiss }: { item: ToastItem; onDismiss: () => voi
   function animateOut() {
     Animated.parallel([
       Animated.timing(translateY, {
-        toValue: -72, duration: duration.base, useNativeDriver: true,
+        toValue: -72, duration: duration.fast, useNativeDriver: true,
       }),
       Animated.timing(opacity, {
-        toValue: 0, duration: duration.base, useNativeDriver: true,
+        toValue: 0, duration: duration.fast, useNativeDriver: true,
       }),
     ]).start(onDismiss);
   }
@@ -261,14 +261,14 @@ function ToastEntry({ item, onDismiss }: { item: ToastItem; onDismiss: () => voi
       style={[s.wrap, { transform: [{ translateY }, { translateX }], opacity }]}
       {...panResponder.panHandlers}
     >
-      <Surface3D material={cfg.material} radius={16} depth={4} stroke={2} grow={false} contentStyle={s.body}>
+      <Surface3D material={cfg.material} radius={8} depth={3} stroke={1.5} grow={false} contentStyle={s.body}>
         {/* Icon medallion — neutral steel so it reads against every variant colour. */}
         <View style={s.iconWrap}>
-          <Icon size={17} color="#FFFFFF" />
+          <Icon size={14} color="#FFFFFF" />
         </View>
 
         <View style={s.textBlock}>
-          <Value size={14} numberOfLines={2}>{item.title}</Value>
+          <Value size={12} numberOfLines={2}>{item.title}</Value>
           {/* Caption is stroke-0 by design (sub-pixel at this size, relies on
               the drop shadow instead) — but the shadow only turns on when
               strokeW > 0, so it silently got neither. On a neutral steel panel
@@ -279,7 +279,7 @@ function ToastEntry({ item, onDismiss }: { item: ToastItem; onDismiss: () => voi
           {!!item.subtitle && (
             <T3D
               variant="caption"
-              size={12}
+              size={11}
               color="rgba(255,255,255,0.85)"
               stroke={1}
               strokeColor="rgba(0,0,0,0.45)"
@@ -291,13 +291,13 @@ function ToastEntry({ item, onDismiss }: { item: ToastItem; onDismiss: () => voi
         </View>
 
         {item.amount !== undefined && (
-          <T3D variant="value" size={15} ink={item.amount >= 0 ? 'money' : 'bad'} style={s.amount}>
+          <T3D variant="value" size={12} ink={item.amount >= 0 ? 'money' : 'bad'} style={s.amount}>
             {fmtDelta(item.amount)}
           </T3D>
         )}
 
         <Pressable onPress={animateOut} hitSlop={10} style={s.closeBtn} accessibilityRole="button" accessibilityLabel="Dismiss notification">
-          <Icons.close size={14} color="rgba(255,255,255,0.75)" />
+          <Icons.close size={12} color="rgba(255,255,255,0.75)" />
         </Pressable>
       </Surface3D>
     </Animated.View>
@@ -377,9 +377,12 @@ const s = StyleSheet.create({
     right: space.base,
     zIndex: 9999,
     gap: space.sm,
+    alignItems: 'center',
     pointerEvents: 'box-none',
   },
   wrap: {
+    width: '94%',
+    maxWidth: 340,
     // Surface3D provides its own cast shadow via the caller; toasts want a
     // slightly stronger one since they float over arbitrary content.
     shadowColor: '#000',
@@ -391,14 +394,14 @@ const s = StyleSheet.create({
   body: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.sm,
-    paddingVertical: space.sm,
-    paddingHorizontal: space.sm,
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
   },
   iconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -412,7 +415,7 @@ const s = StyleSheet.create({
     flexShrink: 0,
   },
   closeBtn: {
-    padding: space.xs,
+    padding: 3,
     flexShrink: 0,
   },
 });

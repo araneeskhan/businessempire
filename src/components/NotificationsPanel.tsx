@@ -14,15 +14,23 @@
  */
 import React, { useCallback, useMemo } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 
 import { useGameStore } from '../store/gameStore';
+import { useAuthStore } from '../store/authStore';
+import { worldUnreadCount, useWorldInbox } from '../store/worldStore';
+import { WorldBrief } from './world/WorldBrief';
+import type { OperationsSection } from './EmpireOperations';
+import type { ControlSection } from './ControlNetwork';
 import { selectNotifications } from '../store/notificationSelector';
+import { armyFocus, scopeArmyNotifications } from '../lib/armyNavigation';
 import {
   visibleNotifications, pruneSnoozes, snoozeUntil, severityCounts, actionableCount,
   SEVERITY_LABEL, SNOOZE_MS, FOCUS_LABEL,
   type NotifDef, type NotifSeverity, type NotifTab, type NotifFocus,
 } from '../data/notifications';
 import { useScreenNow } from '../context/ClockContext';
+import { useToast } from './ui/Toast';
 import { haptics } from '../theme/haptics';
 import {
   Modal3D, Panel, Well, Surface3D, Btn3D, Icon3D, Slot3D,
@@ -68,18 +76,23 @@ const REFRESH_MS = 10_000;
  */
 export function useNotifBadge(): number {
   const [count, setCount] = React.useState(0);
+  const isFocused = useIsFocused();
   React.useEffect(() => {
+    if (!isFocused) return;
     const refresh = () => {
       const s = useGameStore.getState();
       const now = Date.now();
       const all = selectNotifications(s, now);
-      const next = actionableCount(visibleNotifications(all, s.notifSnoozes, now));
+      const userId = useAuthStore.getState().user?.id;
+      const inbox = useWorldInbox.getState();
+      const incoming = inbox.userId === userId ? inbox.snapshot?.incoming.length ?? 0 : 0;
+      const next = actionableCount(visibleNotifications(all, s.notifSnoozes, now)) + worldUnreadCount(userId) + incoming;
       setCount(prev => (prev === next ? prev : next));
     };
     refresh();
     const t = setInterval(refresh, 5_000);
     return () => clearInterval(t);
-  }, []);
+  }, [isFocused]);
   return count;
 }
 
@@ -93,16 +106,20 @@ export interface NotificationsPanelProps {
   onGoTab: (tab: NotifTab, focus?: NotifFocus) => void;
   /** Opens the CEO decision modal, which the Dashboard owns. */
   onOpenCeoEvent: () => void;
+  onOpenOperations?: (section: OperationsSection) => void;
+  onOpenControl?: (section: ControlSection) => void;
+  onOpenWorld?: () => void;
 }
 
 export function NotificationsPanel({
-  visible, onClose, onGoTab, onOpenCeoEvent,
+  visible, onClose, onGoTab, onOpenCeoEvent, onOpenWorld, onOpenOperations, onOpenControl,
 }: NotificationsPanelProps) {
-  useScreenNow(REFRESH_MS);
+  useScreenNow(visible ? REFRESH_MS : 60_000);
 
   const now = Date.now();
   const state = useGameStore.getState();
-  const all = visible ? selectNotifications(state, now) : [];
+  const userId = useAuthStore(s => s.user?.id);
+  const all = visible ? scopeArmyNotifications(selectNotifications(state, now), !!userId) : [];
   const snoozes = state.notifSnoozes;
   const list = visibleNotifications(all, snoozes, now);
   const counts = severityCounts(list);
@@ -111,6 +128,7 @@ export function NotificationsPanel({
     counts.critical > 0 ? 'red' : counts.warn > 0 ? 'orange' : 'blue';
 
   const claimDailyBonus = useGameStore(st => st.claimDailyBonus);
+  const toast = useToast();
   const snoozeNotification = useGameStore(st => st.snoozeNotification);
   const setNotifSnoozes = useGameStore(st => st.setNotifSnoozes);
 
@@ -147,11 +165,21 @@ export function NotificationsPanel({
   const act = useCallback((n: NotifDef) => {
     haptics.tap();
     snoozeNotification(n.id, snoozeUntil(n.severity, Date.now()));
-    if (n.intent === 'claimDaily') { claimDailyBonus(); onClose(); return; }
+    if (n.intent === 'claimDaily') {
+      const earned = claimDailyBonus();
+      onClose();
+      toast.show(earned > 0
+        ? { variant: 'success', title: 'Daily bonus claimed', amount: earned }
+        : { variant: 'info', title: 'Daily bonus already claimed' });
+      return;
+    }
+    if (n.intent === 'openDeliveries' || n.intent === 'openStories') { onClose(); onOpenOperations?.(n.intent === 'openDeliveries' ? 'deliveries' : 'stories'); return; }
+    if (n.intent === 'openControlSites' || n.intent === 'openControlRivals') { onClose(); onOpenControl?.(n.intent === 'openControlSites' ? 'territory' : 'rivals'); return; }
     if (n.intent === 'openCeoEvent') { onClose(); onOpenCeoEvent(); return; }
+    if (n.intent === 'openWorldVenues') { onClose(); if (onOpenWorld) onOpenWorld(); else onGoTab('Dashboard'); return; }
     onClose();
     onGoTab(n.tab, n.focus);
-  }, [claimDailyBonus, onClose, onGoTab, onOpenCeoEvent, snoozeNotification]);
+  }, [claimDailyBonus, onClose, onGoTab, onOpenCeoEvent, onOpenOperations, onOpenControl, onOpenWorld, snoozeNotification, toast]);
 
   const snooze = useCallback((n: NotifDef) => {
     haptics.tap();
@@ -216,6 +244,8 @@ export function NotificationsPanel({
         </View>
       }
     >
+      {onOpenWorld && <WorldBrief compact onOpen={() => { onClose(); onOpenWorld(); }}
+        onOpenArmy={tab => { onClose(); onGoTab('Army', armyFocus(tab)); }} />}
       <Panel padding={14} elevation="lg">
         <Label>Inbox</Label>
         <T3D
@@ -293,6 +323,7 @@ export function NotificationsPanel({
 
 /** "Tap to open · Legal › Vault" — verb, screen, panel. */
 function destLabel(row: NotifDef): string {
+  if (row.intent === 'openWorldVenues') return 'Tap to open World venues';
   if (row.intent === 'claimDaily') return 'Tap to claim';
   if (row.intent === 'openCeoEvent') return 'Tap to decide';
   const where = row.focus ? `${row.tab} › ${FOCUS_LABEL[row.focus]}` : row.tab;

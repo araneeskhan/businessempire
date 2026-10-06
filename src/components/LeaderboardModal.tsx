@@ -9,6 +9,8 @@ import { Icons } from '../theme/icons';
 import { fmt } from '../theme/tokens';
 import { useGameStore, RIVAL_CATALOG, getRivalNW } from '../store/gameStore';
 import { useAuthStore } from '../store/authStore';
+import { usePlayerName } from '../hooks/usePlayerProfile';
+import { currentPlayerName } from '../store/playerProfileStore';
 import { fetchLeaderboard, fetchMyRank, getCachedLeaderboard, type LeaderboardRow } from '../hooks/useCloudSync';
 import { resolveAvatarId } from '../data/avatars';
 import { haptics } from '../theme/haptics';
@@ -35,7 +37,10 @@ const TABS: Tab3DItem[] = [
 const rankMaterial = (rank: number): MaterialName =>
   rank === 1 ? 'gold' : rank === 2 ? 'slate' : rank === 3 ? 'orange' : 'steel';
 
-export function LeaderboardModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function LeaderboardModal({ visible, onClose, onOpenComms, onContact }: {
+  visible: boolean; onClose: () => void; onOpenComms?: () => void;
+  onContact?: (username: string) => void;
+}) {
   const [tab, setTab] = useState<TabKey>('net_worth');
   const [cloudBoard, setCloudBoard] = useState<LeaderboardRow[]>(() => getCachedLeaderboard());
   const [loading, setLoading] = useState(false);
@@ -50,12 +55,13 @@ export function LeaderboardModal({ visible, onClose }: { visible: boolean; onClo
   const lastPrestigeAt = useGameStore(st => st.lastPrestigeAt);
   const myAvatarId = useGameStore(st => st.avatarId) ?? 'don';
   const myEmpireName = useGameStore(st => st.empireNamee) || 'Empire';
-  const playerUsername = user?.user_metadata?.username ?? (user ? 'Player' : 'You');
+  const playerUsername = usePlayerName();
 
   const loadData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError(false);
+    setTrueRank(null);
 
     try {
       const { rows, error: fetchErr } = await fetchLeaderboard();
@@ -63,8 +69,7 @@ export function LeaderboardModal({ visible, onClose }: { visible: boolean; onClo
         setError(true);
       } else {
         setCloudBoard(rows);
-        const currentUser = useAuthStore.getState().user;
-        const currentUName = currentUser?.user_metadata?.username ?? (currentUser ? 'Player' : 'You');
+        const currentUName = currentPlayerName();
         const inWindow = rows.some(r => r.username === currentUName);
         const currentNW = useGameStore.getState().netWorth();
         if (!inWindow && currentNW > 0) {
@@ -166,7 +171,7 @@ export function LeaderboardModal({ visible, onClose }: { visible: boolean; onClo
     <Modal3D
       visible={visible}
       onClose={onClose}
-      title="Global Leaderboard"
+      title="Rankings"
       titleIcon={<Icon3D name="trophy" size={20} material="gold" flat />}
       headerTone="gold"
       tone="paper"
@@ -184,15 +189,10 @@ export function LeaderboardModal({ visible, onClose }: { visible: boolean; onClo
           }}
         />
       }
-      footer={
-        <Btn3D
-          label="Close"
-          material="steel"
-          size="md"
-          fullWidth
-          onPress={onClose}
-        />
-      }
+      footer={<View style={{ flexDirection: 'row', gap: 8 }}>
+        <Btn3D label="Close" material="steel" size="md" style={{ flex: 1 }} onPress={onClose} />
+        {onOpenComms && <Btn3D label="Comms" material="teal" size="md" style={{ flex: 1 }} onPress={onOpenComms} />}
+      </View>}
     >
       <View style={s.body}>
         {/* Metric Selector Tabs */}
@@ -206,6 +206,11 @@ export function LeaderboardModal({ visible, onClose }: { visible: boolean; onClo
           material="gold"
           style={s.tabsWrap}
         />
+        <Caption size={10} style={s.sourceLabel}>
+          {cloudBoard.length > 0
+            ? 'Community rankings · player-reported progress'
+            : error ? 'Offline rivals · simulated standings' : 'Loading community rankings'}
+        </Caption>
 
         {/* Current Player Standing Header Card */}
         {playerEntry && playerRank !== null && (
@@ -283,7 +288,13 @@ export function LeaderboardModal({ visible, onClose }: { visible: boolean; onClo
 
                 return (
                   <Panel.Row key={entry.id} first={idx === 0} style={isPlayer ? s.playerRowHighlight : undefined}>
-                    <View style={s.boardRow}>
+                    <Pressable
+                      style={s.boardRow}
+                      disabled={!onContact || isPlayer || error || cloudBoard.length === 0}
+                      onPress={() => onContact?.(entry.username)}
+                      accessibilityRole={!isPlayer && onContact && !error && cloudBoard.length > 0 ? 'button' : undefined}
+                      accessibilityLabel={`Contact ${entry.username}`}
+                    >
                       {/* Rank badge */}
                       <Slot3D
                         size={32}
@@ -333,7 +344,10 @@ export function LeaderboardModal({ visible, onClose }: { visible: boolean; onClo
                           </Caption>
                         )}
                       </View>
-                    </View>
+                      {!isPlayer && onContact && !error && cloudBoard.length > 0 && (
+                        <Icon3D name="speech" size={15} material="teal" flat />
+                      )}
+                    </Pressable>
                   </Panel.Row>
                 );
               })}
@@ -351,8 +365,9 @@ const s = StyleSheet.create({
     maxHeight: 520,
   },
   tabsWrap: {
-    marginBottom: 10,
+    marginBottom: 6,
   },
+  sourceLabel: { marginBottom: 10 },
   playerCard: {
     marginBottom: 10,
   },

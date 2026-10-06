@@ -2,6 +2,17 @@ import type { GlyphName, MaterialName } from '../components/ui3d';
 
 export type DividendPolicy = 'growth' | 'income' | 'aggressive';
 
+export function boardroomTakeoverShares(baseShares: number, cloutDiscount = 0, projectDiscount = 0): number {
+  const discount = (value: number) => Number.isFinite(value) ? Math.max(0, Math.min(0.8, value)) : 0;
+  return Math.max(1, Math.floor(baseShares * (1 - discount(cloutDiscount)) * (1 - discount(projectDiscount))));
+}
+
+export function boardroomMarketEffect(policy: DividendPolicy): { drift: number; volatilityMult: number } {
+  if (policy === 'growth') return { drift: 0.004, volatilityMult: 0.9 };
+  if (policy === 'aggressive') return { drift: -0.003, volatilityMult: 1.4 };
+  return { drift: 0, volatilityMult: 1 };
+}
+
 export interface BoardroomDef {
   stockId: string;
   totalShares: number;
@@ -120,16 +131,16 @@ export const DIVIDEND_POLICIES: Record<DividendPolicy, { label: string; ratePerH
   growth: {
     label: 'Capital Growth',
     ratePerHour: 0.001, // 0.1% per hour
-    desc: 'Reinvest 90% of earnings back into company R&D. Increases underlying equity value.',
+    desc: 'Lower cash payouts. Adds upward price pressure and steadier trading.',
   },
   income: {
     label: 'Balanced Dividends',
     ratePerHour: 0.0035, // 0.35% per hour
-    desc: 'Balanced cash payouts distributed hourly directly to Chairman funds.',
+    desc: 'Balanced cash payouts with no change to share price behavior.',
   },
   aggressive: {
     label: 'Aggressive Cash Drain',
     ratePerHour: 0.006, // 0.6% per hour
-    desc: 'Maximum cash extraction. Increases stock price volatility in public markets.',
+    desc: 'Higher cash payouts. Adds downward price pressure and sharper swings.',
   },
 };

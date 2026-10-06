@@ -28,7 +28,7 @@
 // Constants
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** One assessment per hour. */
+/** Filings close hourly; assessment accrues with actual credited profit. */
 export const TAX_PERIOD_MS = 60 * 60 * 1000;
 
 /**
@@ -38,17 +38,16 @@ export const TAX_PERIOD_MS = 60 * 60 * 1000;
  * arrears that are already carrying it. Compounding a percentage onto a debt
  * the player is, by definition, too poor to clear is a geometric series: the
  * balance outruns any fixed garnish rate and the run soft-locks. Same failure
- * mode `nemesis.ts` documents for the skim, and `settleOverdue` is where it is
- * prevented — it takes the *bill*, not the running balance.
+ * mode `nemesis.ts` documents for the skim. `taxOffice` applies this only to
+ * the unpaid filing balance, never the running debt.
  */
 export const OVERDUE_PENALTY = 0.20;
 
 /**
  * The share of income diverted to the debt while you are in arrears.
  *
- * ⚠️ A MULTIPLIER, never a subtraction. Income is scaled by `1 − rate`, so it
- * asymptotically approaches zero and never reaches it, which is what
- * guarantees the debt is always payable. A flat "$X/sec is taken" drain can
+ * Withholding is proportional to actual credited income and capped at debt,
+ * leaving at least 70% of each payment available. A flat "$X/sec is taken" drain can
  * exceed income at low earnings and pin the player at zero forever, owing a
  * balance they now have no mechanism to clear. This is the identical rule
  * `MAX_SKIM` encodes in `data/nemesis.ts` — it must sting and never stall.
@@ -67,17 +66,6 @@ export const GARNISH_RATE = 0.30;
  */
 export const ARREARS_AUDIT_MULTIPLE = 6;
 
-/**
- * Ceiling on how much elapsed time one garnish step may bill for.
- *
- * The paydown runs on the 60s legal tick, so a player returning after eight
- * hours would otherwise settle eight hours of garnishment in one step. Offline
- * earnings are only 6% efficient, so that would clear the debt far faster than
- * the income it was supposedly taken from actually accrued. Clamping errs
- * toward the player — the debt is forgiven down at the *online* rate for at
- * most an hour of absence — which is the right direction for a penalty.
- */
-export const MAX_GARNISH_CATCHUP_MS = 60 * 60 * 1000;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The overdue settlement
@@ -138,29 +126,16 @@ export function garnishMultiplier(arrears: number): number {
 /**
  * Recover the garnished amount from the POST-garnish income figure.
  *
- * Everything downstream (the ledger, the legal tick) only ever holds the net
+ * Display forecasts (the ledger and recovery ETA) hold the net
  * number, because that is what `incomePerSecond()` returns. Since
  * `net = gross × (1 − rate)`, the amount taken is `net × rate / (1 − rate)`.
- * Same inversion `ledgerSelector` already does for the skim.
+ * This is a forecast, never a repayment. Actual withholding lives in taxFiling.
  */
 export function garnishFromNet(netPerSec: number): number {
   if (!Number.isFinite(netPerSec) || netPerSec <= 0) return 0;
   return (netPerSec * GARNISH_RATE) / (1 - GARNISH_RATE);
 }
 
-/**
- * How much of the debt a stretch of time pays off.
- *
- * `elapsedMs` is clamped to `MAX_GARNISH_CATCHUP_MS`, and the result never
- * exceeds the outstanding balance — over-collecting would hand the player a
- * negative debt, which is a refund.
- */
-export function garnishStep(arrears: number, netIncomePerSec: number, elapsedMs: number): number {
-  if (!(arrears > 0)) return 0;
-  const ms = Math.max(0, Math.min(Number.isFinite(elapsedMs) ? elapsedMs : 0, MAX_GARNISH_CATCHUP_MS));
-  const taken = garnishFromNet(netIncomePerSec) * (ms / 1000);
-  return Math.min(arrears, taken);
-}
 
 /**
  * Milliseconds until the arrears clear at the current income, or `Infinity`

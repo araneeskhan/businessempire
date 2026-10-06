@@ -14,7 +14,7 @@ interface Props {
 }
 
 const WHAT_RESETS = ['All properties', 'All upgrades', 'All money & income', 'Market events'];
-const WHAT_KEEPS  = ['Achievements', 'Prestige multiplier', 'Daily streak', 'Leaderboard rank'];
+const WHAT_KEEPS  = ['Achievements', 'Prestige multiplier', 'Daily streak', 'Leaderboard rank', 'Taxes & outstanding debt'];
 
 const THRESHOLD = 1_000_000_000_000;
 
@@ -23,6 +23,7 @@ export function PrestigeModal({ visible, onClose }: Props) {
   const prestigeCount      = useGameStore(s => s.prestigeCount);
   const prestigeMultiplier = useGameStore(s => s.prestigeMultiplier);
   const prestige           = useGameStore(s => s.prestige);
+  const taxLiability       = useGameStore(s => s.taxBillAmount + s.taxArrears);
 
   const [confirmed, setConfirmed] = useState(false);
   // Gated on net worth, matching prestige()'s actual check in prestigeSlice.ts
@@ -58,7 +59,6 @@ export function PrestigeModal({ visible, onClose }: Props) {
       title="Prestige Reset"
       titleIcon={<Icons.crown size={20} color="#FFFFFF" />}
       headerTone="gold"
-      tone="steel"
       scrollable
       maxWidth={420}
       footer={
@@ -107,7 +107,8 @@ export function PrestigeModal({ visible, onClose }: Props) {
       </View>
 
       {/* Requirement progress */}
-      <Panel flush tone="steel">
+      {taxLiability > 0 && <Caption size={11} ink="warn">{formatMoney(taxLiability)} in accrued tax and arrears remains payable after prestige.</Caption>}
+      <Panel flush>
         <Panel.Row first>
           <View style={s.rowBetween}>
             <Caption size={13}>Prestige Count</Caption>

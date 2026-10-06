@@ -1,11 +1,16 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { throttledStorage } from './throttledStorage';
-import { SUB_BUSINESS_CATALOG, type OwnedSubBusiness } from '../data/subBusinesses';
+import { SUB_BUSINESS_CATALOG, getSubBusinessBaseGrossPerSecond, type OwnedSubBusiness } from '../data/subBusinesses';
 import { SYNERGIES } from '../data/synergies';
 import { SAVE_VERSION, migrateSave, normalizeSaveFields, ensureStateShape } from './saveMigration';
+import { extractGameSave } from './saveSchema';
 import { D } from '../lib/num';
 export { invalidateDerivedCaches } from './derived';
+import { createEmpireOperationsSlice } from './slices/empireOperationsSlice';
+import { createControlNetworkSlice } from './slices/controlNetworkSlice';
+import { createWorldVenuesSlice } from './slices/worldVenuesSlice';
+import { leaseIncomeMultiplier, type TenantLease } from '../data/empireOperations';
 import { createMetaSlice } from './slices/metaSlice';
 import { createLoansSlice } from './slices/loansSlice';
 import { createAdvisorsSlice } from './slices/advisorsSlice';
@@ -45,6 +50,10 @@ import { createMegaProjectsSlice } from './slices/megaProjectsSlice';
 import { createOffshoreSlice } from './slices/offshoreSlice';
 import { createCollectiblesSlice } from './slices/collectiblesSlice';
 import { createExecutiveSlice } from './slices/executiveSlice';
+import { createLivingDistrictsSlice } from './slices/livingDistrictsSlice';
+import { createRiskDeskSlice } from './slices/riskDeskSlice';
+import { createPropertyWorkSlice } from './slices/propertyWorkSlice';
+import { districtForProperty, districtIncomeMultiplier, type DistrictId, type DistrictState } from '../data/livingDistricts';
 
 export { COLLECTIBLES_CATALOG, COLLECTIBLES_LIST, CLOUT_TIERS, VIP_RIVAL_BIDDERS, getCloutTier, BROKERAGE_BUY_PREMIUM, LIQUIDATION_DISCOUNT } from '../data/collectibles';
 export type { CollectibleCategory, CollectibleDef, CloutTierDef, VipAuctionLot, VipRivalBidder } from '../data/collectibles';
@@ -129,9 +138,8 @@ export { calcBailCost, calcLawyerCost } from '../data/crimes';
 export { getRefurbishCost, getAdCampaignCost, estimatePropertyIncome } from './slices/propertiesSlice';
 
 import {
-  PROPERTY_CATALOG, PREMIUM_MEGA_TIERS, PREMIUM_HIGH_TIERS,
-  getMaintenanceRate, getMilestoneMultiplier,
-  type OwnedProperty, type PropertyTier,
+  PROPERTY_CATALOG, getPropertyBaseNetPerSecond,
+  type OwnedProperty,
 } from '../data/properties';
 import { GLOBAL_UPGRADES } from '../data/globalUpgrades';
 import type { GameState } from './types';
@@ -149,34 +157,28 @@ export function calcOfflineIncome(
   seconds: number,
   enterprises: string[] = [],
   activeSynergies: Record<string, number> = {},
+  livingDistricts: Partial<Record<DistrictId, DistrictState>> = {},
+  tenantLeases: Record<string, TenantLease> = {},
+  at = Date.now(),
 ): number {
-  const now = Date.now();
+  const now = at;
   let base = 0;
   for (const [id, owned] of Object.entries(ownedProperties)) {
     const def = PROPERTY_CATALOG.find(p => p.id === id);
     if (!def) continue;
-    const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.03 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.05 : 1.08;
-    const upgradeMultiplier = Math.pow(upgBase, owned.upgradeLevel);
-    const enterpriseBonus = enterprises.includes(id) ? 2 : 1;
-    const rawMilestone = getMilestoneMultiplier(owned.count);
-    const milestoneCap = PREMIUM_MEGA_TIERS.has(def.tier) ? 2 : PREMIUM_HIGH_TIERS.has(def.tier) ? 4 : Infinity;
-    const milestoneBonus = Math.min(rawMilestone, milestoneCap);
-    const grossIncome = def.baseIncome * owned.count * upgradeMultiplier * (owned.hasManager ? 1.5 : 1) * enterpriseBonus * milestoneBonus;
-    const maintenanceRate = getMaintenanceRate(def.tier as PropertyTier, owned.count);
-    base += grossIncome * (1 - maintenanceRate);
+    const districtId = districtForProperty(id);
+    base += getPropertyBaseNetPerSecond(def, owned, enterprises.includes(id))
+      * (districtId ? districtIncomeMultiplier(livingDistricts[districtId]) : 1)
+      * leaseIncomeMultiplier(tenantLeases[id], owned, now);
   }
   for (const [id, owned] of Object.entries(ownedSubBusinesses)) {
     const def = SUB_BUSINESS_CATALOG.find(s => s.id === id);
     if (!def) continue;
-    // Kept in sync with derived.ts's online formula: scale with the parent
-    // property's owned count so this doesn't flatline late-game.
+    // Scale with the parent property exactly as live income does.
     const parentOwned = ownedProperties[def.propertyId];
     const parentCount = parentOwned?.count ?? 1;
     const parentTier  = PROPERTY_CATALOG.find(p => p.id === def.propertyId)?.tier;
-    const rawMilestone = getMilestoneMultiplier(parentCount);
-    const milestoneCap = parentTier && PREMIUM_HIGH_TIERS.has(parentTier) ? 4 : Infinity;
-    const milestoneBonus = Math.min(rawMilestone, milestoneCap);
-    base += def.baseIncome * Math.pow(1.08, owned.level - 1) * parentCount * milestoneBonus;
+    base += getSubBusinessBaseGrossPerSecond(def, owned.level, parentCount, parentTier);
   }
   const globalMult = GLOBAL_UPGRADES
     .filter(u => purchasedUpgrades.includes(u.id))
@@ -193,6 +195,9 @@ export const useGameStore = create<GameState>()(
   persist(
     (set, get, api) => ({
   ...createMetaSlice(set, get, api),
+  ...createEmpireOperationsSlice(set, get, api),
+  ...createControlNetworkSlice(set, get, api),
+  ...createWorldVenuesSlice(set, get, api),
   ...createGoldSlice(set, get, api),
   ...createAdBoostSlice(set, get, api),
   ...createLoansSlice(set, get, api),
@@ -212,6 +217,9 @@ export const useGameStore = create<GameState>()(
   ...createStocksSlice(set, get, api),
   ...createMergersContractsSlice(set, get, api),
   ...createPropertiesSlice(set, get, api),
+  ...createPropertyWorkSlice(set, get, api),
+  ...createLivingDistrictsSlice(set, get, api),
+  ...createRiskDeskSlice(set, get, api),
   ...createSubBusinessesSlice(set, get, api),
   ...createPrestigeSlice(set, get, api),
   ...createLegalTaxSlice(set, get, api),
@@ -232,6 +240,7 @@ export const useGameStore = create<GameState>()(
   ...createCollectiblesSlice(set, get, api),
   ...createExecutiveSlice(set, get, api),
   saveVersion: SAVE_VERSION,
+  saveOwnerId: null,
 
   // Meta/settings — see slices/metaSlice.ts
   // Crime system — see slices/crimeSlice.ts
@@ -250,288 +259,7 @@ export const useGameStore = create<GameState>()(
         }
       },
       storage: createJSONStorage(() => throttledStorage),
-      partialize: (state) => ({
-        saveVersion:           state.saveVersion,
-        analyticsConsent:      state.analyticsConsent,
-        musicEnabled:          state.musicEnabled,
-        sfxEnabled:            state.sfxEnabled,
-        hapticsEnabled:        state.hapticsEnabled,
-        reducedMotion:         state.reducedMotion,
-        tutorialStep:          state.tutorialStep,
-        notificationsEnabled:  state.notificationsEnabled,
-        money:                 state.money.toString(),
-        totalEarned:           state.totalEarned.toString(),
-        ownedProperties:       state.ownedProperties,
-        ownedSubBusinesses:    state.ownedSubBusinesses,
-        activeAdCampaigns:     state.activeAdCampaigns,
-        lastTickTime:          state.lastTickTime,
-        purchasedUpgrades:     state.purchasedUpgrades,
-        unlockedAchievements:  state.unlockedAchievements,
-        totalUpgradesDone:     state.totalUpgradesDone,
-        prestigeMultiplier:    state.prestigeMultiplier,
-        prestigeCount:         state.prestigeCount,
-        lastPrestigeAt:        state.lastPrestigeAt,
-        xp:                    state.xp,
-        loans:                 state.loans,
-        recentLoanTimestamps:  state.recentLoanTimestamps,
-        dailyStreak:           state.dailyStreak,
-        lastDailyBonus:        state.lastDailyBonus,
-        lastDailySpinAt:       state.lastDailySpinAt,
-        lastSpinPromptAt:      state.lastSpinPromptAt,
-        notifSnoozes:          state.notifSnoozes,
-        analystAffinity:       state.analystAffinity,
-
-        // Gold coins. `unlockedSinks` is ACCESS the player paid for, so it is
-        // persisted like `seasonTitles` and deliberately NOT reset by prestige.
-        goldCoins:             state.goldCoins,
-        goldCoinsEarnedTotal:  state.goldCoinsEarnedTotal,
-        adsWatchedToday:       state.adsWatchedToday,
-        adDayStamp:            state.adDayStamp,
-        lastFreeClaimAt:       state.lastFreeClaimAt,
-        unlockedSinks:         state.unlockedSinks,
-
-        // ⚠️ AD BOOSTS. THESE WERE DECLARED IN `types.ts`, SEEDED BY THE v18
-        // MIGRATION, AND THEN NEVER LISTED HERE — so none of them survived a
-        // cold start. Three separate defects came out of that one omission:
-        //
-        //  · `lastSeenLevel` reset to 1 on every launch, so `checkLevelUp`
-        //    immediately fired `pendingLevelUp = <current level>` and the
-        //    celebration modal — WITH ITS CASH GRANT — paid out again on every
-        //    single app start. Reported from a live save as a repeatable
-        //    +$367.70M dialog at level 76. Capping the grant (see `levelUpCash`)
-        //    fixed the SIZE of that payout; this is what stops it repeating.
-        //  · `boostUses` reset, so every daily ad cap in `AD_BOOSTS` could be
-        //    refilled by force-quitting the app. The caps are the entire
-        //    "capped every day" half of the boost promise.
-        //  · `turboBoostUntil` reset, so a 30-minute turbo the player had just
-        //    watched up to six videos for vanished if the app was backgrounded
-        //    long enough to be killed.
-        //
-        // A field being in `types.ts` and in a migration is NOT persistence.
-        // Adding one means three lists: `types.ts`, this `partialize`, and
-        // `SAVE_KEYS` in `useCloudSync.ts`.
-        turboBoostUntil:       state.turboBoostUntil,
-        boostUses:             state.boostUses,
-        boostsWatchedTotal:    state.boostsWatchedTotal,
-        lastSeenLevel:         state.lastSeenLevel,
-
-        // ⚠️ `pendingLevelUp` is deliberately NOT persisted. It is a "show this
-        // modal now" flag, not progress: `lastSeenLevel` is the durable record
-        // of what has been celebrated, and `checkLevelUp` re-derives the flag on
-        // the next XP gain. Persisting it would re-open the dialog on launch for
-        // a level already claimed.
-
-        claimedGoalIds:        state.claimedGoalIds,
-        // Stock market
-        stockPrices:           state.stockPrices,
-        stockHoldings:         state.stockHoldings,
-        stockAvgCost:          state.stockAvgCost,
-        shortHoldings:         state.shortHoldings,
-        totalStockProfit:      state.totalStockProfit,
-        lastStockTick:         state.lastStockTick,
-        lastDividendTick:      state.lastDividendTick,
-        stockTradeWindows:     state.stockTradeWindows,
-        // Mergers & contracts
-        enterprises:            state.enterprises,
-        activeContracts:        state.activeContracts,
-        contractBoard:          state.contractBoard,
-        contractBoardRefreshAt: state.contractBoardRefreshAt,
-        contractRerollAt:       state.contractRerollAt,
-        contractsCompleted:     state.contractsCompleted,
-        contractsFailed:        state.contractsFailed,
-        contractStreak:         state.contractStreak,
-        contractBestStreak:     state.contractBestStreak,
-        totalContractEarnings:  state.totalContractEarnings,
-        contractResults:        state.contractResults,
-        factionReputation:      state.factionReputation,
-        // Advisors & research
-        hiredAdvisors:         state.hiredAdvisors,
-        lastSalaryTick:        state.lastSalaryTick,
-        completedResearch:     state.completedResearch,
-        activeResearch:        state.activeResearch,
-        activeBoosts:          state.activeBoosts,
-        activeSynergies:       state.activeSynergies,
-        // Economic cycle
-        economicPhase:              state.economicPhase,
-        economicPhaseEndsAt:        state.economicPhaseEndsAt,
-        foreclosureDeals:           state.foreclosureDeals,
-        // Reputation, regions, ops, prestige upgrades
-        reputation:                 state.reputation,
-        lastDonationAt:             state.lastDonationAt,
-        lastPRCampaignAt:           state.lastPRCampaignAt,
-        unlockedRegions:            state.unlockedRegions,
-        activeOperations:           state.activeOperations,
-        prestigeTokens:             state.prestigeTokens,
-        purchasedPrestigeUpgrades:  state.purchasedPrestigeUpgrades,
-        // Ventures
-        activeVentures:             state.activeVentures,
-        totalVentureProfit:         state.totalVentureProfit,
-        completedVentureCount:      state.completedVentureCount,
-        gameStartTime:              state.gameStartTime,
-        earlyBirdDiscountExpiry:    state.earlyBirdDiscountExpiry,
-        empireNamee:                state.empireNamee,
-        avatarId:                   state.avatarId,
-        playerBio:                  state.playerBio,
-        // Black market
-        blackMarketDeals:           state.blackMarketDeals,
-        blackMarketRefreshAt:       state.blackMarketRefreshAt,
-        blackMarketSeed:            state.blackMarketSeed,
-        propertyDiscountPct:        state.propertyDiscountPct,
-        propertyDiscountExpiry:     state.propertyDiscountExpiry,
-        activeSurges:               state.activeSurges,
-        incomeSurgeMult:            state.incomeSurgeMult,
-        incomeSurgeExpiry:          state.incomeSurgeExpiry,
-        // Power Cards
-        lastPowerCardTime:          state.lastPowerCardTime,
-        powerCardActiveSec:         state.powerCardActiveSec,
-        // CEO Events
-        lastCeoEventTime:           state.lastCeoEventTime,
-        completedCeoEventIds:       state.completedCeoEventIds,
-        // Auction
-        lastAuctionEnd:             state.lastAuctionEnd,
-        auctionWonCount:            state.auctionWonCount,
-        activeAuction:              state.activeAuction,
-        // Daily Challenges
-        dailyChallenges:            state.dailyChallenges,
-        activeChallenges:           state.activeChallenges,
-        lastChallengeDay:           state.lastChallengeDay,
-        completedChallengeIds:      state.completedChallengeIds,
-        // Net worth history
-        netWorthHistory:            state.netWorthHistory,
-        lastNetWorthSnap:           state.lastNetWorthSnap,
-        // Transactions
-        transactions:               state.transactions,
-        // Underground economy
-        heat:                       state.heat,
-        streetCred:                 state.streetCred,
-        influence:                  state.influence,
-        contrabandInventory:        state.contrabandInventory,
-        contrabandAvgCost:          state.contrabandAvgCost,
-        contrabandPrices:           state.contrabandPrices,
-        ownedTerritories:           state.ownedTerritories,
-        totalContrabandProfit:      state.totalContrabandProfit,
-        // Crime system
-        crimeStats:                 state.crimeStats,
-        crimeEnergy:                state.crimeEnergy,
-        crimeMaxEnergy:             state.crimeMaxEnergy,
-        lastEnergyRegen:            state.lastEnergyRegen,
-        dirtyMoney:                 state.dirtyMoney,
-        totalDirtyEarned:           state.totalDirtyEarned,
-        wantedLevel:                state.wantedLevel,
-        lastWantedDecay:            state.lastWantedDecay,
-        infamy:                     state.infamy,
-        bustUntil:                  state.bustUntil,
-        lastBustedCrimeId:          state.lastBustedCrimeId,
-        activeTraining:             state.activeTraining,
-        crimeInventory:             state.crimeInventory,
-        hiredCrew:                  state.hiredCrew,
-        crimeProficiency:           state.crimeProficiency,
-        policeIntel:                state.policeIntel,
-        crimeTimeline:              state.crimeTimeline,
-        witnessWindow:              state.witnessWindow,
-        witnessCount:               state.witnessCount,
-        witnessPayout:              state.witnessPayout,
-        lastFreeWitnessPay:         state.lastFreeWitnessPay,
-        bribedOfficials:            state.bribedOfficials,
-        totalCrimeEarnings:         state.totalCrimeEarnings,
-        statBoostExpiry:            state.statBoostExpiry,
-        statBoostAmount:            state.statBoostAmount,
-        lastCrimeTick:              state.lastCrimeTick,
-        ownedStreetGear:            state.ownedStreetGear,
-        unlockedInfamyPerks:        state.unlockedInfamyPerks,
-        assignedCrew:               state.assignedCrew,
-        crewLastRun:                state.crewLastRun,
-        // Transportation
-        ownedFleets:                state.ownedFleets,
-        activeRoutes:               state.activeRoutes,
-        hiredTransportDrivers:      state.hiredTransportDrivers,
-        transportUpgrades:          state.transportUpgrades,
-        fleetSubUpgrades:           state.fleetSubUpgrades,
-        activeSmugRoutes:           state.activeSmugRoutes,
-        totalTransportEarned:       state.totalTransportEarned,
-        // Legal & Tax System
-        govTrust:                   state.govTrust,
-        taxDueAt:                   state.taxDueAt,
-        taxBillAmount:              state.taxBillAmount,
-        taxStreak:                  state.taxStreak,
-        totalTaxPaid:               state.totalTaxPaid,
-        auditActive:                state.auditActive,
-        auditEndsAt:                state.auditEndsAt,
-        suspicionPoints:            state.suspicionPoints,
-        legalVaultBalance:          state.legalVaultBalance,
-        lastVaultInterestTick:      state.lastVaultInterestTick,
-        ownedFronts:                state.ownedFronts,
-        legalNotifications:               state.legalNotifications,
-        authorityInvestigationEndsAt:     state.authorityInvestigationEndsAt,
-        nextAuthorityInvestigationAt:     state.nextAuthorityInvestigationAt,
-        lastLifestyleCheck:         state.lastLifestyleCheck,
-        lastSuspicionDecay:         state.lastSuspicionDecay,
-        lastTrustPassiveTick:       state.lastTrustPassiveTick,
-        // Army & warfare
-        troops:                     state.troops,
-        trainingQueue:              state.trainingQueue,
-        supplies:                   state.supplies,
-        lastSupplyTick:             state.lastSupplyTick,
-        hospital:                   state.hospital,
-        activeHealing:              state.activeHealing,
-        activeMarch:                state.activeMarch,
-        spyMissions:                state.spyMissions,
-        intelDossiers:              state.intelDossiers,
-        barracksLevel:              state.barracksLevel,
-        hospitalLevel:              state.hospitalLevel,
-        activeBarracksUpgrade:      state.activeBarracksUpgrade,
-        activeHospitalUpgrade:      state.activeHospitalUpgrade,
-        militaryResearchLevels:     state.militaryResearchLevels,
-        activeMilitaryResearch:     state.activeMilitaryResearch,
-        battleReports:              state.battleReports,
-        targetCooldowns:            state.targetCooldowns,
-        totalBattlesWon:            state.totalBattlesWon,
-        totalBattlesLost:           state.totalBattlesLost,
-        totalLooted:                state.totalLooted,
-        troopsLostTotal:            state.troopsLostTotal,
-        lastArmyRaidCheck:          state.lastArmyRaidCheck,
-        armyShieldBroken:           state.armyShieldBroken,
-        armyIntroSeen:              state.armyIntroSeen,
-        armyPresets:                state.armyPresets,
-        // Heroes
-        heroShards:                 state.heroShards,
-        heroXp:                     state.heroXp,
-        ownedHeroes:                state.ownedHeroes,
-        activeHeroIds:              state.activeHeroIds,
-        nextFreeRecruitAt:          state.nextFreeRecruitAt,
-        // Industry & Supply Chain
-        warehouseStock:             state.warehouseStock,
-        warehouseTier:              state.warehouseTier,
-        facilities:                 state.facilities,
-        totalIndustryEarned:        state.totalIndustryEarned,
-        // Boardrooms
-        boardrooms:                 state.boardrooms,
-        // Politics & Lobbying
-        activeElection:             state.activeElection,
-        enactedBills:               state.enactedBills,
-        lastElectionResult:         state.lastElectionResult,
-        politicalCapital:           state.politicalCapital,
-        exposure:                   state.exposure,
-        activeWaivers:              state.activeWaivers,
-        ownedWaivers:               state.ownedWaivers,
-        scandalCooldownEnd:         state.scandalCooldownEnd,
-        politicalFaction:           state.politicalFaction,
-        // Mega-Projects & City Concessions
-        megaProjects:               state.megaProjects,
-        // C-Suite Executives
-        hiredExecs:                 state.hiredExecs,
-        chronicle:                  state.chronicle,
-        valePactEndsAt:             state.valePactEndsAt,
-        activeDisagreement:         state.activeDisagreement,
-        // Offshore Havens & Shell Companies
-        incorporatedHavens:         state.incorporatedHavens,
-        globalSuspicion:            state.globalSuspicion,
-        interpolInvestigationEndsAt: state.interpolInvestigationEndsAt,
-        // Collectibles & Alternative Assets
-        ownedCollectibles:          state.ownedCollectibles,
-        activeVipAuction:           state.activeVipAuction,
-        lastVipAuctionEnd:          state.lastVipAuctionEnd,
-      }),
+      partialize: extractGameSave,
       merge: (persisted: any, current: any) => {
         // Null-safety + Decimal round-trip live in normalizeSaveFields() so
         // this can't drift from the cloud-pull path in useCloudSync.ts, which
@@ -587,7 +315,6 @@ export function resetGameToFresh(): void {
     lastSalaryTick: now,
     economicPhaseEndsAt: now + 180_000,
     gameStartTime: now,
-    earlyBirdDiscountExpiry: now + 2 * 60 * 60 * 1000,
     lastPrestigeAt: now,
     lastEnergyRegen: now,
     lastWantedDecay: now,
@@ -605,6 +332,9 @@ export function resetGameToFresh(): void {
     lastLifestyleCheck: now,
     lastSuspicionDecay: now,
     lastTrustPassiveTick: now,
+    lastFrontIncomeAt: now,
+    lastDistrictTickAt: now,
+    lastIndustryTick: now, lastOperationsAt: now,
   }, true);
 }
 

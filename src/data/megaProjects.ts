@@ -1,6 +1,17 @@
 import type { GlyphName, MaterialName } from '../components/ui3d';
 import type { FinishedGoodId } from './industry';
 
+export interface MegaProjectState {
+  id: string;
+  status: 'unstarted' | 'constructing' | 'completed';
+  currentStage: number;
+  stageStartedAt?: number;
+  stageDurationMs?: number;
+  protestTriggeredAtPct?: number;
+  protestStatus?: 'none' | 'active' | 'cleared';
+  protestStartedAt?: number;
+}
+
 export interface ProjectGoodsCost {
   goodId: FinishedGoodId;
   qty: number;
@@ -83,7 +94,7 @@ export const MEGA_PROJECTS_CATALOG: Record<string, MegaProjectDef> = {
     desc: 'Deepen maritime channels and construct gantry crane docks to monopolize ocean trade.',
     glyph: 'globe',
     material: 'teal',
-    perkSummary: '-25% fleet transit duration & +15% factory export profit margins.',
+    perkSummary: '-25% freight transit duration & +15% factory export prices.',
     buffs: {
       fleetTransitDiscountPct: 0.25,
       exportPriceBonusPct: 0.15,
@@ -283,7 +294,7 @@ export const MEGA_PROJECTS_CATALOG: Record<string, MegaProjectDef> = {
     desc: 'The pinnacle of private industry: an equatorial rocket launch complex and satellite constellation.',
     glyph: 'terminal',
     material: 'purple',
-    perkSummary: '+30% defense procurement payouts & -15% corporate takeover float barrier.',
+    perkSummary: '+30% local arsenal supply output & -15% corporate takeover share requirement.',
     buffs: {
       defensePayoutMultiplier: 1.30,
       takeoverReqDiscountPct: 0.15,

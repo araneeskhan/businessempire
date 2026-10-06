@@ -9,10 +9,20 @@
  * array per call, so it is read imperatively via `getState()` and refreshed off
  * `useScreenNow`, which also unsubscribes while the tab is unfocused.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { View, ScrollView, StyleSheet } from 'react-native';
 
 import { useGameStore } from '../store/gameStore';
+import { EventsModal, EventBrief } from './EventsModal';
+import { WorldModal } from './world/WorldModal';
+import { WorldBrief } from './world/WorldBrief';
+import { CommsModal } from './CommsModal';
+import { ProfileModal } from './ProfileModal';
+import { useNavigation } from '@react-navigation/native';
+import { requestFocus } from '../lib/navFocus';
+import { OperationsBrief } from './EmpireOperations';
+import { ControlNetworkBrief } from './ControlNetwork';
+import { RiskBrief } from './RiskDesk';
 import { selectCommandBoard } from '../store/commandSelector';
 import { needsAttention, type CommandState, type CommandGlyph } from '../data/command';
 import { getCurrentChapter } from '../data/goals';
@@ -45,6 +55,12 @@ const STATE_LABEL: Record<CommandState, string> = {
 const REFRESH_MS = 15_000;
 
 export function CommandTab() {
+  const [eventsOpen, setEventsOpen] = useState(false);
+  const [worldOpen, setWorldOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [contactCode, setContactCode] = useState<string | null>(null);
+  const [worldQuery, setWorldQuery] = useState('');
+  const navigation = useNavigation<any>();
   useScreenNow(REFRESH_MS);
   const rows = selectCommandBoard(useGameStore.getState());
   const attention = needsAttention(rows);
@@ -59,7 +75,13 @@ export function CommandTab() {
   const chapterInfo = getCurrentChapter(claimedGoalIds?.length ?? 0);
 
   return (
+    <>
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      <ControlNetworkBrief />
+      <EventBrief onOpen={() => setEventsOpen(true)} />
+      <WorldBrief onOpen={() => { setWorldQuery(''); setWorldOpen(true); }} />
+      <RiskBrief />
+      <OperationsBrief />
 
       {/* CEO Strategic Directives / Corporate Roadmap */}
       <Panel padding={14} elevation="lg" headerTone={chapterInfo.current.material}>
@@ -158,6 +180,17 @@ export function CommandTab() {
         Locked systems are hidden until you unlock them.
       </Caption>
     </ScrollView>
+    {worldOpen && <WorldModal initialPlayerCode={worldQuery} onClose={() => setWorldOpen(false)}
+      onContact={setContactCode} onOpenProfile={() => setProfileOpen(true)} />}
+    {profileOpen && <ProfileModal visible onClose={() => setProfileOpen(false)}
+      onOpenWorld={() => { setProfileOpen(false); setWorldQuery(''); setWorldOpen(true); }} />}
+    {contactCode !== null && <CommsModal visible initialQuery={contactCode} initialContactCode={contactCode} onClose={() => setContactCode(null)}
+      onOpenWorld={code => { setContactCode(null); setWorldQuery(code); setWorldOpen(true); }} />}
+    {eventsOpen && <EventsModal visible onClose={() => setEventsOpen(false)} onNavigate={(tab, focus) => {
+      if (focus) requestFocus({ tab, focus });
+      navigation.navigate(tab);
+    }} />}
+    </>
   );
 }
 

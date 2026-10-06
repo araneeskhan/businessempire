@@ -1,7 +1,7 @@
 /**
  * Business Empire — 3D Game Skin  ("skin v1")
  * ────────────────────────────────────────────────────────────────────────────
- * The visual language for the chunky, glossy, extruded casual-game look.
+ * Satin surfaces, restrained extrusion, and colorful game accents.
  *
  * This file is PURELY presentational. It sits alongside `tokens.ts` (which stays
  * the source of truth for spacing / semantics / number formatting) and adds the
@@ -62,6 +62,8 @@ export interface Material {
   ink: string;
   /** Stroke colour for outlined text sitting on this material. */
   inkStroke: string;
+  /** Neutral materials can render clean type without decorative stroke copies. */
+  inkStrokeScale?: number;
   /** Drives which semantic ink palette descendants inherit. */
   tone: Tone;
 }
@@ -75,7 +77,7 @@ export const materials = {
     edge: '#1D57A8',
     stroke: '#12386E',
     rim: 'rgba(255,255,255,0.45)',
-    gloss: 0.34,
+    gloss: 0.14,
     ink: '#FFFFFF',
     inkStroke: '#123A72',
     tone: 'dark',
@@ -83,48 +85,50 @@ export const materials = {
 
   // ── Panel body on the dark canvas ───────────────────────────────────────
   steel: mat({
-    face: ['#557EBE', '#33507F'],
-    edge: '#24395E',
-    stroke: '#131F38',
-    rim: 'rgba(255,255,255,0.26)',
-    gloss: 0.16,
-    ink: '#FFFFFF',
-    inkStroke: '#16294A',
+    face: ['#343D43', '#293137'],
+    edge: '#1B2329',
+    stroke: '#151D22',
+    rim: 'rgba(255,255,255,0.16)',
+    gloss: 0.06,
+    ink: '#F4F7F8',
+    inkStroke: '#11191E',
+    inkStrokeScale: 0,
     tone: 'dark',
   }),
 
   // ── Recessed wells, tracks, inset content areas ─────────────────────────
   well: mat({
-    face: ['#22334F', '#2B3F60'], // NOTE: inverted (dark top) — reads as carved-in
-    edge: '#4E6E9E',
-    stroke: '#15243C',
-    rim: 'rgba(0,0,0,0.35)',
+    face: ['#1D252B', '#263037'],
+    edge: '#46535D',
+    stroke: '#131C22',
+    rim: 'rgba(0,0,0,0.18)',
     gloss: 0,
-    ink: '#C8DBF2',
-    inkStroke: '#0E1B30',
+    ink: '#D5DFE5',
+    inkStroke: '#11191E',
+    inkStrokeScale: 0,
     tone: 'dark',
   }),
 
   // ── Light modal / dialog body ───────────────────────────────────────────
   paper: mat({
-    face: ['#E4EFFA', '#C2D8ED'],
-    edge: '#9DBAD8',
-    stroke: '#3F6799',
+    face: ['#F7FAFB', '#E8EEF1'],
+    edge: '#C3CFD5',
+    stroke: '#A7B9C3',
     rim: 'rgba(255,255,255,0.90)',
-    gloss: 0.20,
-    ink: '#1E3153',
+    gloss: 0.08,
+    ink: '#24353F',
     inkStroke: 'rgba(255,255,255,0.85)',
     tone: 'light',
   }),
 
   // ── Light inset inside a paper panel ────────────────────────────────────
   paperWell: mat({
-    face: ['#CBDCEE', '#E6F0FA'],
+    face: ['#E0E8ED', '#EDF3F6'],
     edge: '#FFFFFF',
-    stroke: '#9BB8D8',
-    rim: 'rgba(0,0,0,0.10)',
+    stroke: '#BDCDD6',
+    rim: 'rgba(0,0,0,0.06)',
     gloss: 0,
-    ink: '#28405F',
+    ink: '#344A57',
     inkStroke: 'rgba(255,255,255,0.85)',
     tone: 'light',
   }),
@@ -135,7 +139,7 @@ export const materials = {
     edge: '#C67A0C',
     stroke: '#7A4405',
     rim: 'rgba(255,255,255,0.62)',
-    gloss: 0.40,
+    gloss: 0.18,
     ink: '#FFFFFF',
     inkStroke: '#8A4E06',
     tone: 'dark',
@@ -147,7 +151,7 @@ export const materials = {
     edge: '#2A7A17',
     stroke: '#13470A',
     rim: 'rgba(255,255,255,0.50)',
-    gloss: 0.34,
+    gloss: 0.14,
     ink: '#FFFFFF',
     inkStroke: '#155009',
     tone: 'dark',
@@ -159,7 +163,7 @@ export const materials = {
     edge: '#B3231A',
     stroke: '#6E110C',
     rim: 'rgba(255,255,255,0.48)',
-    gloss: 0.32,
+    gloss: 0.14,
     ink: '#FFFFFF',
     inkStroke: '#75130E',
     tone: 'dark',
@@ -171,7 +175,7 @@ export const materials = {
     edge: '#5B21B6',
     stroke: '#2F0C69',
     rim: 'rgba(255,255,255,0.45)',
-    gloss: 0.32,
+    gloss: 0.14,
     ink: '#FFFFFF',
     inkStroke: '#33107A',
     tone: 'dark',
@@ -179,11 +183,11 @@ export const materials = {
 
   // ── Neutral / cancel / disabled-but-tappable ────────────────────────────
   slate: mat({
-    face: ['#A8BBD2', '#7A93B2'],
-    edge: '#5D7593',
-    stroke: '#2E4462',
-    rim: 'rgba(255,255,255,0.42)',
-    gloss: 0.24,
+    face: ['#718592', '#536A79'],
+    edge: '#3A4E5D',
+    stroke: '#263A48',
+    rim: 'rgba(255,255,255,0.24)',
+    gloss: 0.10,
     ink: '#FFFFFF',
     inkStroke: '#33496A',
     tone: 'dark',
@@ -191,14 +195,27 @@ export const materials = {
 
   // ── Locked / unaffordable ───────────────────────────────────────────────
   dim: mat({
-    face: ['#54637E', '#3E4C63'],
-    edge: '#2E3A4D',
-    stroke: '#1A2333',
-    rim: 'rgba(255,255,255,0.14)',
-    gloss: 0.08,
-    ink: '#95A6BF',
+    face: ['#4B5962', '#394750'],
+    edge: '#293740',
+    stroke: '#1D2A32',
+    rim: 'rgba(255,255,255,0.10)',
+    gloss: 0.04,
+    ink: '#B2C0C9',
     inkStroke: '#1A2333',
+    inkStrokeScale: 0,
     tone: 'dark',
+  }),
+
+  dimLight: mat({
+    face: ['#E9EFF2', '#D8E3E8'],
+    edge: '#BCCBD2',
+    stroke: '#A9BBC4',
+    rim: 'rgba(255,255,255,0.70)',
+    gloss: 0.03,
+    ink: '#536A77',
+    inkStroke: 'rgba(255,255,255,0.70)',
+    inkStrokeScale: 0,
+    tone: 'light',
   }),
 
   // ── Teal / portfolio ────────────────────────────────────────────────────
@@ -207,7 +224,7 @@ export const materials = {
     edge: '#0D8478',
     stroke: '#053F39',
     rim: 'rgba(255,255,255,0.50)',
-    gloss: 0.32,
+    gloss: 0.14,
     ink: '#FFFFFF',
     inkStroke: '#064B43',
     tone: 'dark',
@@ -219,7 +236,7 @@ export const materials = {
     edge: '#C25708',
     stroke: '#7A3403',
     rim: 'rgba(255,255,255,0.52)',
-    gloss: 0.34,
+    gloss: 0.14,
     ink: '#FFFFFF',
     inkStroke: '#7E3704',
     tone: 'dark',
@@ -231,7 +248,7 @@ export const materials = {
     edge: '#3E45B8',
     stroke: '#1E2470',
     rim: 'rgba(255,255,255,0.46)',
-    gloss: 0.32,
+    gloss: 0.14,
     ink: '#FFFFFF',
     inkStroke: '#232878',
     tone: 'dark',
@@ -241,12 +258,12 @@ export const materials = {
   // On a light canvas, `paper` doesn't separate enough — a near-white face
   // with a strong blue outline is what reads as "raised" against sky blue.
   paperRaised: mat({
-    face: ['#FFFFFF', '#DCE9F7'],
-    edge: '#A9C4E0',
-    stroke: '#3A628F',
+    face: ['#FFFFFF', '#F0F5F7'],
+    edge: '#CCD8DE',
+    stroke: '#AABDC8',
     rim: 'rgba(255,255,255,1)',
-    gloss: 0.26,
-    ink: '#1E3153',
+    gloss: 0.08,
+    ink: '#24353F',
     inkStroke: 'rgba(255,255,255,0.92)',
     tone: 'light',
   }),
@@ -257,7 +274,7 @@ export const materials = {
     edge: '#BE2A72',
     stroke: '#6D0F3D',
     rim: 'rgba(255,255,255,0.50)',
-    gloss: 0.32,
+    gloss: 0.14,
     ink: '#FFFFFF',
     inkStroke: '#7A1244',
     tone: 'dark',
@@ -350,45 +367,38 @@ export interface CanvasSpec {
   /** Vertical gradient stops for the app background. */
   gradient: [string, string, string];
   locations: [number, number, number];
-  /** Colour of the radial key light high on the screen. */
+  /** Colour of the directional light across the canvas. */
   glow: string;
-  /** Peak opacity of that key light at its centre. */
+  /** Strength of the directional light. */
   glowOpacity: number;
   /** Edge vignette drawn over the gradient (top-down + bottom-up pair). */
   vignette: string;
   /** Backdrop behind modals. */
   scrim: string;
+  /** Static micro-grain, kept faint enough to preserve text contrast. */
+  textureOpacity: number;
 }
 
-/**
- * Deep navy. The default.
- *
- * The top stop is deliberately much lighter than the bottom — the wide
- * light-to-dark falloff is what makes panels feel lit rather than pasted on.
- */
+/** Graphite canvas for the dark theme. */
 export const canvas: CanvasSpec = {
-  gradient: ['#3A5A8C', '#1C2E4D', '#0A1220'],
+  gradient: ['#2B363E', '#202A31', '#131C22'],
   locations: [0, 0.42, 1],
-  glow: '#6FA8E8',
-  glowOpacity: 0.30,
-  vignette: 'rgba(4,9,18,0.62)',
-  scrim: 'rgba(6,12,24,0.74)',
+  glow: '#C7E3ED',
+  glowOpacity: 0.06,
+  vignette: 'rgba(9,16,21,0.24)',
+  scrim: 'rgba(9,16,21,0.76)',
+  textureOpacity: 0.18,
 };
 
-/**
- * Sky blue. Panels go near-white on top of it.
- *
- * Note this is a MEDIUM blue, not near-white — in this art style the canvas is
- * normally a rendered scene, and panels are the light element. A pale canvas
- * under pale panels loses all separation and the extrusions stop reading.
- */
+/** Cool porcelain canvas, with enough separation from white panel faces. */
 export const canvasLight: CanvasSpec = {
-  gradient: ['#C6DEF6', '#8DB3DD', '#5E88BC'],
+  gradient: ['#EEF4F6', '#DDE8ED', '#CBDCE4'],
   locations: [0, 0.5, 1],
   glow: '#FFFFFF',
-  glowOpacity: 0.42,
-  vignette: 'rgba(34,62,102,0.30)',
-  scrim: 'rgba(28,50,84,0.58)',
+  glowOpacity: 0.14,
+  vignette: 'rgba(59,86,103,0.07)',
+  scrim: 'rgba(24,43,55,0.58)',
+  textureOpacity: 0.12,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -416,30 +426,30 @@ export const themes: Record<'dark' | 'light', SkinTheme> = {
 
 /** Extrusion depth in px, per component size. */
 export const depth = {
-  xs: 3,
-  sm: 4,
-  md: 5,
-  lg: 6,
-  xl: 7,
+  xs: 2,
+  sm: 3,
+  md: 3,
+  lg: 4,
+  xl: 5,
 } as const;
 
 /** Outline width in px, per component size. */
 export const strokeWidth = {
-  xs: 1.5,
-  sm: 2,
-  md: 2,
-  lg: 2.5,
-  xl: 3,
+  xs: 1,
+  sm: 1,
+  md: 1.25,
+  lg: 1.5,
+  xl: 2,
 } as const;
 
-/** Corner radii. Chunkier than a typical app — that's the point. */
+/** Compact radii for controls and panels; dialogs keep a softer frame. */
 export const round = {
-  chip: 10,
-  btn: 16,
-  btnSm: 12,
-  panel: 20,
-  panelLg: 26,
-  well: 14,
+  chip: 6,
+  btn: 10,
+  btnSm: 8,
+  panel: 8,
+  panelLg: 12,
+  well: 8,
   pill: 999,
   circle: 999,
 } as const;
@@ -471,27 +481,27 @@ const tabular = ['tabular-nums'] as ['tabular-nums'];
  */
 export const type3d = {
   /** Screen titles — "Alliance", "Welcome Back" */
-  display: { fontFamily: face.bold, fontSize: 26, letterSpacing: 0.4, stroke: 2.5 },
+  display: { fontFamily: face.bold, fontSize: 26, letterSpacing: 0, stroke: 1.5 },
   /** Panel / modal titles */
-  title: { fontFamily: face.bold, fontSize: 20, letterSpacing: 0.3, stroke: 2 },
+  title: { fontFamily: face.bold, fontSize: 20, letterSpacing: 0, stroke: 1 },
   /** Section headers inside a panel */
-  heading: { fontFamily: face.bold, fontSize: 16, letterSpacing: 0.2, stroke: 1.5 },
+  heading: { fontFamily: face.bold, fontSize: 16, letterSpacing: 0, stroke: 0.75 },
   /** Button labels */
-  button: { fontFamily: face.bold, fontSize: 16, letterSpacing: 0.5, stroke: 1.5 },
-  buttonSm: { fontFamily: face.bold, fontSize: 13, letterSpacing: 0.4, stroke: 0 },
+  button: { fontFamily: face.bold, fontSize: 16, letterSpacing: 0, stroke: 1.25 },
+  buttonSm: { fontFamily: face.bold, fontSize: 13, letterSpacing: 0, stroke: 0 },
   /** Big numbers — money, counters */
-  hero: { fontFamily: face.bold, fontSize: 32, letterSpacing: 0, stroke: 2.5, fontVariant: tabular },
-  value: { fontFamily: face.bold, fontSize: 18, letterSpacing: 0, stroke: 1.5, fontVariant: tabular },
+  hero: { fontFamily: face.bold, fontSize: 32, letterSpacing: 0, stroke: 1.5, fontVariant: tabular },
+  value: { fontFamily: face.bold, fontSize: 18, letterSpacing: 0, stroke: 0.75, fontVariant: tabular },
   valueSm: { fontFamily: face.bold, fontSize: 14, letterSpacing: 0, stroke: 0, fontVariant: tabular },
   /** Body copy inside light panels — no stroke, it hurts legibility at size */
   body: { fontFamily: face.medium, fontSize: 14, letterSpacing: 0, stroke: 0 },
   bodyBold: { fontFamily: face.semiBold, fontSize: 14, letterSpacing: 0, stroke: 0 },
-  caption: { fontFamily: face.medium, fontSize: 12, letterSpacing: 0.1, stroke: 0 },
+  caption: { fontFamily: face.medium, fontSize: 12, letterSpacing: 0, stroke: 0 },
   /** All-caps micro labels — "CONTRIBUTION REWARDS" */
   label: {
     fontFamily: face.bold,
     fontSize: 11,
-    letterSpacing: 0.9,
+    letterSpacing: 0,
     textTransform: 'uppercase' as const,
     stroke: 0,
   },
@@ -509,8 +519,8 @@ export function splitType(name: TypeName): { style: TextStyle; stroke: number } 
 
 /** The drop shadow that sits under outlined text. */
 export const inkShadow = {
-  textShadowColor: 'rgba(0,0,0,0.38)',
-  textShadowOffset: { width: 0, height: 2 },
+  textShadowColor: 'rgba(0,0,0,0.24)',
+  textShadowOffset: { width: 0, height: 1 },
   textShadowRadius: 0,
 } as const;
 
@@ -522,17 +532,13 @@ export const inkShadow = {
  * component can say `role="good"` and get a green that is actually legible on
  * whichever surface it landed on. Never reach for a raw hex in a screen.
  *
- * Contrast checked against the surfaces each palette is used on:
- *   onDark  vs steel #3A5686 — primary 8.9:1, soft 5.4:1, muted 3.6:1(large),
- *                              good 5.9:1, bad 4.3:1(large), money 6.5:1
- *   onLight vs paperRaised #DCE9F7 — primary 11.2:1, soft 4.9:1, muted 4.5:1,
- *                              good 5.1:1, bad 4.6:1, money 4.9:1
+ * Neutral inks follow the surface tone; accent inks retain their game meaning.
  */
 export const inkOnDark = {
   primary: '#FFFFFF',
-  soft: '#BBD0EA',
-  muted: '#8AA3C4',
-  ambient: '#627A9B',
+  soft: '#D1DDE3',
+  muted: '#A7B9C4',
+  ambient: '#798F9D',
   good: '#5EE07A',
   bad: '#FF7A6B',
   warn: '#FFD24A',
@@ -544,12 +550,9 @@ export const inkOnDark = {
 } as const;
 
 export const inkOnLight = {
-  primary: '#1E3153',
-  soft: '#4A6488',
-  // Darkened from the original #7C93B0 / #12833B / #A56A00: those cleared 4.5:1
-  // on `paper` (#C2D8ED) but only managed ~3.4–3.9:1 on the brighter
-  // `paperRaised` (#DCE9F7) that the light theme uses for panels.
-  muted: '#56698A',
+  primary: '#24353F',
+  soft: '#455F70',
+  muted: '#526B7D',
   ambient: '#8EA1B9',
   good: '#0E6E31',
   bad: '#C42B1C',
@@ -591,9 +594,9 @@ export const ink = {
 // ─────────────────────────────────────────────────────────────────────────────
 export const cast = {
   none: {},
-  sm: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  md: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  lg: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  sm: { shadowColor: '#0C1820', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 3, elevation: 2 },
+  md: { shadowColor: '#0C1820', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.10, shadowRadius: 6, elevation: 3 },
+  lg: { shadowColor: '#0C1820', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.14, shadowRadius: 10, elevation: 5 },
 } as const;
 
 /** Coloured outer glow, for "ready to claim" states. */

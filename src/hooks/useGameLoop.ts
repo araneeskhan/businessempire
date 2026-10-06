@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import { useGameStore } from '../store/gameStore';
+import { PROPERTY_CATALOG } from '../data/properties';
+import { FLEET_CATALOG } from '../data/transportation';
+import { fleetUpgradeLabel } from '../data/fleetWork';
+import { useToast } from '../components/ui';
 
 const TICK_MS = 1000;
 
@@ -31,8 +35,6 @@ const INTERVALS = {
   // The slice rate-limits itself to 15s internally; 5s here just means it
   // never misses a raid deadline by more than five seconds.
   nemesis:        5,
-  // Rollover is an integer compare in the common case; 30s is plenty.
-  season:         30,
   crime:          10,
   assignedCrew:   30,
   transport:      5,
@@ -49,9 +51,18 @@ const INTERVALS = {
 } as const;
 
 export function useGameLoop() {
+  const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   // Hold action refs so the interval never needs to be torn down when store refs change
   const actionsRef = useRef({
     tick:                 useGameStore.getState().tick,
+    tickEmpireOperations: useGameStore.getState().tickEmpireOperations,
+    tickControlNetwork: useGameStore.getState().tickControlNetwork,
+    tickWorldVenues: useGameStore.getState().tickWorldVenues,
+    tickPropertyWork:     useGameStore.getState().tickPropertyWork,
+    tickFleetUpgrades:    useGameStore.getState().tickFleetUpgrades,
+    expireCeoEvent:       useGameStore.getState().expireCeoEvent,
     checkLevelUp:         useGameStore.getState().checkLevelUp,
     tryFireMarketEvent:   useGameStore.getState().tryFireMarketEvent,
     checkAchievements:    useGameStore.getState()._checkAchievements,
@@ -81,6 +92,7 @@ export function useGameLoop() {
     tickArmy:                   useGameStore.getState().tickArmy,
     tickNemesis:                useGameStore.getState().tickNemesis,
     tickSeason:                 useGameStore.getState().tickSeason,
+    tickTaxOffice:              useGameStore.getState().tickTaxOffice,
     tickIndustry:               useGameStore.getState().tickIndustry,
     tickPolitics:               useGameStore.getState().tickPolitics,
     tickBoardrooms:             useGameStore.getState().tickBoardroomDividends,
@@ -90,6 +102,8 @@ export function useGameLoop() {
     tickVipAuction:             useGameStore.getState().tickVipAuction,
     tickCollectibles:           useGameStore.getState().tickCollectibles,
     tickPropertyCondition:      useGameStore.getState().tickPropertyCondition,
+    tickLivingDistricts:       useGameStore.getState().tickLivingDistricts,
+    tickRiskDesk:              useGameStore.getState().tickRiskDesk,
   });
 
   // Zustand actions are permanently bound and stable; no subscribe needed.
@@ -105,17 +119,39 @@ export function useGameLoop() {
       if (!isActiveRef.current) return; // double-guard on Android
 
       const a = actionsRef.current;
-      a.tick();
       // Every tick, and deliberately not gated behind an interval: XP arrives
       // from properties, crimes, contracts, battles and challenges, so hanging
       // the check off any one of them would miss the rest. It is a compare of
       // two integers and does nothing at all until a level actually changes.
-      a.checkLevelUp();
       tickCountRef.current++;
       const t = tickCountRef.current;
 
       // ── High-frequency / 1-second ticks ──────────────────────────────────────
+      // Roll the week before posting income to its earnings ledger.
+      a.tickSeason();
       a.tick();
+      a.tickTaxOffice();
+      // Settle after the income tick so newly handed-over units cannot earn retroactively.
+      const completed = a.tickPropertyWork();
+      if (completed.length) {
+        const job = completed[0];
+        const name = PROPERTY_CATALOG.find(p => p.id === job.propertyId)?.name ?? 'Property';
+        toastRef.current.show({ variant: 'success',
+          title: completed.length > 1 ? `${completed.length} property jobs completed`
+            : job.kind === 'purchase' ? 'Ownership confirmed' : job.kind === 'upgrade' ? 'Improvements commissioned' : 'Refurbishment complete',
+          subtitle: completed.length > 1 ? 'Your portfolio is up to date'
+            : job.kind === 'purchase' ? `${name} x${job.quantity} now earning` : job.kind === 'upgrade' ? `${name} upgrade now earning` : `${name} restored to 100%`,
+        });
+      }
+      const fleetCompleted = a.tickFleetUpgrades();
+      if (fleetCompleted.length) {
+        const job = fleetCompleted[0];
+        const name = FLEET_CATALOG.find(fleet => fleet.id === job.fleetId)?.name ?? 'Fleet';
+        toastRef.current.show({ variant: 'success',
+          title: fleetCompleted.length > 1 ? `${fleetCompleted.length} fleet upgrades completed` : 'Fleet refit complete',
+          subtitle: fleetCompleted.length > 1 ? 'Your transport upgrades are now active' : `${name}: ${fleetUpgradeLabel(job)} now active`,
+        });
+      }
       a.checkLevelUp();
       if (t % INTERVALS.floor === 0) a.tickFloor();
 
@@ -136,17 +172,18 @@ export function useGameLoop() {
       if ((t + 8) % INTERVALS.auction === 0) a.checkAuction();
       if ((t + 9) % INTERVALS.underground === 0) a.tickUnderground();
       if ((t + 3) % INTERVALS.crime === 0) a.tickCrime();
+      if ((t + 6) % 5 === 0) { a.tickRiskDesk(); a.tickEmpireOperations(); a.tickControlNetwork(); a.tickWorldVenues(); }
       if ((t + 7) % INTERVALS.army === 0) a.tickArmy();
       if ((t + 4) % INTERVALS.industry === 0) a.tickIndustry();
 
       // Property Condition Decay (60s)
       if ((t + 25) % 60 === 0) a.tickPropertyCondition();
+      if ((t + 34) % 60 === 0) a.tickLivingDistricts();
 
       // ── 30-second cadence (staggered) ────────────────────────────────────────
       if ((t + 8) % INTERVALS.blackMarket === 0) a.checkBlackMarket();
       if ((t + 16) % INTERVALS.assignedCrew === 0) a.tickAssignedCrew();
       if ((t + 22) % INTERVALS.authority === 0) a.tickAuthorityInvestigation();
-      if ((t + 28) % INTERVALS.season === 0) a.tickSeason();
       if ((t + 11) % INTERVALS.politics === 0) a.tickPolitics();
       if ((t + 19) % INTERVALS.politics === 0) a.tickMegaProjects();
       if ((t + 25) % INTERVALS.politics === 0) a.tickExecutives();
@@ -185,6 +222,11 @@ export function useGameLoop() {
     const handleAppStateChange = (nextState: AppStateStatus) => {
       if (nextState === 'active') {
         isActiveRef.current = true;
+        actionsRef.current.tickRiskDesk();
+        actionsRef.current.tickEmpireOperations();
+        actionsRef.current.tickControlNetwork();
+        actionsRef.current.tickWorldVenues();
+        actionsRef.current.expireCeoEvent();
         startLoop();
       } else {
         isActiveRef.current = false;

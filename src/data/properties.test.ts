@@ -232,10 +232,12 @@ describe('getRefurbishCost and getAdCampaignCost', () => {
     purchasedUpgrades: [],
   };
 
-  it('calculates refurbish cost as 2.5 minutes of income (150 * ips)', () => {
+  it('prices refurbishment by missing condition, not a flat fee', () => {
     // baseIncome is 1.0, count 1, mult 1 -> ips = 1
     const cost = getRefurbishCost(apt, owned, mockState);
-    expect(cost).toBe(150);
+    expect(cost).toBe(20);
+    expect(getRefurbishCost(apt, { ...owned, condition: 99 }, mockState)).toBe(1);
+    expect(getRefurbishCost(apt, { ...owned, condition: 100 }, mockState)).toBe(0);
   });
 
   it('calculates ad campaign cost as 1 minute of income (60 * ips)', () => {
@@ -247,12 +249,12 @@ describe('getRefurbishCost and getAdCampaignCost', () => {
     const upgraded = {
       ...owned,
       count: 10,
-      upgradeLevel: 1, // 2x
-      hasManager: true, // 2x
+      upgradeLevel: 1, // 1.04x for apartments
+      hasManager: true, // 1.25x
     };
     // count 10 -> milestoneMult 1.2
-    // ips = 1 * 10 * 2 * 2 * 1.2 = 48
-    expect(getRefurbishCost(apt, upgraded, mockState)).toBe(48 * 150);
-    expect(getAdCampaignCost(apt, upgraded, mockState)).toBe(48 * 60);
+    // ips = 1 * 10 * 1.04 * 1.25 * 1.2 = 15.6
+    expect(getRefurbishCost(apt, upgraded, mockState)).toBe(312);
+    expect(getAdCampaignCost(apt, upgraded, mockState)).toBe(936);
   });
 });

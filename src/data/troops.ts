@@ -1,9 +1,10 @@
+import type { ImageSourcePropType } from 'react-native';
 import type { MaterialName } from '../theme/skin';
 import type { IconName } from '../theme/icons';
 
 export type TroopClassId = 'infantry' | 'ranged' | 'raider' | 'guard' | 'spy' | 'heavy' | 'air';
 
-/** The four classes that actually fight. Spies resolve separately (see combat.ts). */
+/** The six combat classes. Spies resolve separately (see combat.ts). */
 export type CombatClassId = Exclude<TroopClassId, 'spy'>;
 
 export const COMBAT_CLASSES: CombatClassId[] = ['infantry', 'ranged', 'raider', 'guard', 'heavy', 'air'];
@@ -12,7 +13,7 @@ export interface TroopClassDef {
   id: TroopClassId;
   name: string;
   icon: IconName;
-  image?: any;
+  image?: ImageSourcePropType;
   description: string;
   /** One-line flavour, shown under the name on a recruit card. */
   flavour: string;
@@ -55,10 +56,8 @@ export interface TroopClassDef {
 // A clean 3-cycle: exactly one strength and one weakness each, so no composition
 // is universally correct and the matchup is readable at a glance.
 //
-// WARDENS SIT OUTSIDE THE RING. They neither counter nor are countered — their
-// identity is defensive, paid out as WARDEN_HOME_DEFENSE on your own ground
-// (combat.ts) rather than as an offensive multiplier. Bringing Wardens on a raid
-// is deliberately a stat play, never a counter play.
+// Heavy and air units extend the original triangle. Wardens counter drones
+// and also receive WARDEN_HOME_DEFENSE on their own ground (combat.ts).
 //
 // Kept as DATA, not branching logic, so balance lives in exactly one place.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -82,14 +81,12 @@ export const COUNTER_MATRIX: Record<CombatClassId, Record<CombatClassId, number>
  */
 const perMin = (n: number) => n / 60;
 
-export const TROOP_IMAGES: Record<TroopClassId, any> = {
+export const TROOP_IMAGES: Partial<Record<TroopClassId, ImageSourcePropType>> = {
   infantry: require('../../assets/images/troops/troop_enforcer.png'),
   ranged:   require('../../assets/images/troops/troop_sharpshooter.png'),
   raider:   require('../../assets/images/troops/troop_raider.png'),
   guard:    require('../../assets/images/troops/troop_warden.png'),
   spy:      require('../../assets/images/troops/troop_operative.png'),
-  heavy:    require('../../assets/images/troops/troop_warden.png'),
-  air:      require('../../assets/images/troops/troop_operative.png'),
 };
 
 export const TROOP_CATALOG: TroopClassDef[] = [
@@ -225,7 +222,7 @@ export function unitPower(def: TroopClassDef): number {
 /**
  * Derived from COUNTER_MATRIX, never hand-authored — a typed-out hint silently
  * goes stale the first time someone retunes the matrix, and a wrong hint is
- * worse than none. Wardens correctly return two empty arrays.
+ * worse than none. Wardens' anti-air role follows this same matrix.
  */
 export function counterHint(id: CombatClassId): {
   beats: CombatClassId[];

@@ -2,6 +2,7 @@ import {
   SEASON_EPOCH, SEASON_MS, SEASON_TIERS, MAX_SEASON_HISTORY,
   seasonIdAt, seasonWindow, timeLeftMs, tierFor, nextTier, tierProgress,
   seasonScore, rewardsFor, claimableTiers, checkRollover, pushHistory,
+  seasonDateLabel, simulateDivision, divisionBenchmark, mutatorForSeason, advanceSeasonLedger,
   type SeasonHistoryEntry,
 } from './season';
 
@@ -48,6 +49,18 @@ describe('season windows', () => {
     expect(timeLeftMs(w.startsAt)).toBe(SEASON_MS);
     expect(timeLeftMs(w.endsAt - 1000)).toBe(1000);
     expect(timeLeftMs(w.endsAt)).toBe(SEASON_MS); // already rolled into the next
+  });
+
+  it('shows a UTC week instead of the internal epoch counter', () => {
+    expect(seasonDateLabel(1)).toBe('Jan 1 - 7, 2024');
+    expect(seasonDateLabel(5)).toBe('Jan 29 - Feb 4, 2024');
+  });
+
+  it('normalizes malformed windows, themes and countdowns', () => {
+    expect(seasonWindow(NaN)).toEqual(seasonWindow(1));
+    expect(mutatorForSeason(NaN)).toEqual(mutatorForSeason(1));
+    expect(timeLeftMs(NaN)).toBe(SEASON_MS);
+    expect(tierProgress(NaN)).toBe(0);
   });
 });
 
@@ -153,6 +166,54 @@ describe('rollover', () => {
   it('clamps a negative carried score when archiving', () => {
     const d = checkRollover(1, seasonWindow(2).startsAt, -50, null);
     expect(d.archive?.score).toBe(0);
+  });
+
+  it('cannot reopen older weeks after moving the clock backwards', () => {
+    expect(checkRollover(20, seasonWindow(19).startsAt, 1e9, 2))
+      .toEqual({ rolled: false, newSeasonId: 20, archive: null });
+  });
+
+  it('initializes invalid stored weeks without archiving invented results', () => {
+    expect(checkRollover(0, seasonWindow(20).startsAt, 1e9, 2).archive).toBeNull();
+    expect(checkRollover(2.5, seasonWindow(2).startsAt, 1e9, 2).archive).toBeNull();
+  });
+});
+
+describe('NPC season division', () => {
+  it('does not make opponents richer just because the player earns a new tier', () => {
+    const now = seasonWindow(20).startsAt + SEASON_MS / 2;
+    const benchmark = divisionBenchmark(1e7);
+    const rivals = (score: number) => simulateDivision(20, score, now, benchmark)
+      .filter(entry => !entry.isPlayer).map(entry => [entry.id, entry.score]).sort();
+    expect(rivals(1e5)).toEqual(rivals(1e13));
+  });
+
+  it('starts competitors at zero and advances them deterministically', () => {
+    const start = seasonWindow(20).startsAt;
+    expect(simulateDivision(20, 0, start).every(entry => entry.score === 0)).toBe(true);
+    expect(simulateDivision(20, 0, start)).toEqual(simulateDivision(20, 0, start));
+    expect(simulateDivision(20, 0, start + SEASON_MS).some(entry => entry.score > 0)).toBe(true);
+  });
+});
+
+describe('season earnings ledger', () => {
+  it('splits an offline credit at the boundary without mutating the saved ledger', () => {
+    const ledger = { seasonId: 12, seasonAnchorEarned: 400, seasonClaimedTiers: [] as const,
+      seasonBestRank: 2, seasonHistory: [] };
+    const state = { ...ledger, seasonClaimedTiers: [] };
+    const patch = advanceSeasonLedger(state, 1000, seasonWindow(13).startsAt + 1000, 100)!;
+    expect(patch.seasonHistory?.[0].score).toBe(700);
+    expect(patch.seasonAnchorEarned).toBe(1100);
+    // Of a 300 credit, 100 belongs to last week and 200 belongs to this one.
+    expect(seasonScore(1000 + 300, patch.seasonAnchorEarned!)).toBe(200);
+    expect(state.seasonHistory).toEqual([]);
+    expect(state.seasonAnchorEarned).toBe(400);
+  });
+
+  it('does not modify a live week and anchors a new player at current earnings', () => {
+    const ledger = { seasonId: 13, seasonAnchorEarned: 400, seasonClaimedTiers: [], seasonBestRank: null, seasonHistory: [] };
+    expect(advanceSeasonLedger(ledger, 1000, seasonWindow(13).startsAt)).toBeNull();
+    expect(advanceSeasonLedger({ ...ledger, seasonId: 0 }, 1e15, seasonWindow(13).startsAt)?.seasonAnchorEarned).toBe(1e15);
   });
 });
 

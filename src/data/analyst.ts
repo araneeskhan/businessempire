@@ -83,6 +83,8 @@ export const CATEGORY_LABEL: Record<MoveCategory, string> = {
 // ─── Inputs ───────────────────────────────────────────────────────────────────
 
 export interface Candidate {
+  /** Delay before the extra yield starts, after the purchase is paid for. */
+  activationDelaySec?: number;
   /** Stable across ticks — `${category}:${targetId}`. The affinity model and
    *  the card's press handler both key on it. */
   id: string;
@@ -123,7 +125,7 @@ export interface Move extends Candidate {
   paybackSec: number;
   /** Seconds of saving before it can be bought. 0 when already affordable. */
   waitSec: number;
-  /** `waitSec + paybackSec`. The honest objective: how long from NOW until this
+  /** `waitSec + activationDelaySec + paybackSec`. How long from NOW until this
    *  money is back. Ranking on payback alone recommends things you cannot buy
    *  for two hours; ranking on affordability alone recommends whatever is
    *  cheapest, forever. */
@@ -278,13 +280,15 @@ export function rankMoves(snap: AnalystSnapshot): Move[] {
 
     const pay = paybackSec(cost, gain);
     const wait = waitSec(cost, cash, ips);
-    const ttv = pay + wait;
+    const activationDelaySec = Math.max(0, finite(c.activationDelaySec));
+    const ttv = pay + wait + activationDelaySec;
     if (!Number.isFinite(ttv)) continue;
 
     moves.push({
       ...c,
       cost,
       gain,
+      activationDelaySec,
       paybackSec: pay,
       waitSec: wait,
       timeToValue: ttv,
@@ -344,8 +348,9 @@ export function explain(m: Move): string {
   const pays = m.paybackSec < 1
     ? 'pays for itself instantly'
     : `pays for itself in ${shortDuration(m.paybackSec)}`;
-  if (m.affordable) return `Affordable now · ${pays}`;
-  return `Save ${shortDuration(m.waitSec)} · then ${pays}`;
+  const starts = (m.activationDelaySec ?? 0) > 0 ? ` · yield starts after ${shortDuration(m.activationDelaySec!)}` : '';
+  if (m.affordable) return `Affordable now · ${pays}${starts}`;
+  return `Save ${shortDuration(m.waitSec)} · then ${pays}${starts}`;
 }
 
 /**

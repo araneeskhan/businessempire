@@ -5,14 +5,21 @@ import {
   Pressable,
   Image,
   KeyboardAvoidingView,
+  Keyboard,
+  Platform,
   Animated,
   ScrollView,
+  BackHandler,
+  type TextInputProps,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { supabase } from "../lib/supabase";
 import { useAuthStore } from "../store/authStore";
+import { useGameStore } from "../store/gameStore";
+import { getAvatar } from "../data/avatars";
+import { empireName, empireNameError, normalizeIdentityName, normalizePlayerBio, playerNameError, PLAYER_NAME_MAX, EMPIRE_NAME_MAX } from "../utils/playerName";
 import { Icons, type IconName } from "../theme/icons";
 import { shakeDurations } from "../theme/motion";
 import { GameBackground } from "../components/ui/GameBackground";
@@ -76,7 +83,10 @@ function Field({
   keyboardType,
   autoCapitalize,
   autoComplete,
+  maxLength,
   rightEl,
+  returnKeyType,
+  onSubmitEditing,
 }: {
   icon: IconName;
   placeholder: string;
@@ -86,7 +96,10 @@ function Field({
   keyboardType?: any;
   autoCapitalize?: any;
   autoComplete?: any;
+  maxLength?: number;
   rightEl?: React.ReactNode;
+  returnKeyType?: TextInputProps["returnKeyType"];
+  onSubmitEditing?: () => void;
 }) {
   const [focused, setFocused] = useState(false);
 
@@ -105,6 +118,11 @@ function Field({
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize ?? "none"}
         autoComplete={autoComplete}
+        autoCorrect={false}
+        maxLength={maxLength}
+        returnKeyType={returnKeyType}
+        onSubmitEditing={onSubmitEditing}
+        accessibilityLabel={placeholder}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
       />
@@ -186,11 +204,22 @@ export default function AuthScreen() {
   const [confirmPass, setConfirmPass] = useState("");
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
+  const [empire, setEmpire] = useState(() => empireName(useGameStore.getState().empireNamee));
   const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [checking, setChecking] = useState(false);
   const [oauthBusy, setOauthBusy] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible());
+
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setKeyboardVisible(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   /**
    * The 'we sent you an email' dialog.
    *
@@ -257,9 +286,20 @@ export default function AuthScreen() {
 
   const shakeAnim = useRef(new Animated.Value(0)).current;
   const setGuest = useAuthStore((s) => s.setGuest);
+  const guestSignInOpen = useAuthStore((s) => s.guestSignInOpen);
+  const closeGuestSignIn = useAuthStore((s) => s.closeGuestSignIn);
   const setSession = useAuthStore((s) => s.setSession);
   const passwordResetMode = useAuthStore((s) => s.passwordResetMode);
   const setResetMode = useAuthStore((s) => s.setPasswordResetMode);
+
+  useEffect(() => {
+    if (!guestSignInOpen || passwordResetMode) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!inFlight.current) closeGuestSignIn();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [guestSignInOpen, passwordResetMode, closeGuestSignIn]);
 
   useEffect(() => {
     if (passwordResetMode) setMode("reset");
@@ -321,6 +361,7 @@ export default function AuthScreen() {
       }
       if (inFlight.current) return;
       inFlight.current = true;
+      Keyboard.dismiss();
       setLoading(true);
       try {
         const { error: err } = await supabase.auth.updateUser({ password });
@@ -344,8 +385,14 @@ export default function AuthScreen() {
       shake();
       return;
     }
-    if (mode === "signup" && !username.trim()) {
-      setError("Please enter a username.");
+    if (!looksLikeEmail(email.trim())) {
+      setError("That does not look like an email address.");
+      shake();
+      return;
+    }
+    const identityError = mode === "signup" ? playerNameError(username) || empireNameError(empire) : null;
+    if (identityError) {
+      setError(identityError);
       shake();
       return;
     }
@@ -356,13 +403,14 @@ export default function AuthScreen() {
     }
     if (inFlight.current) return;
     inFlight.current = true;
+    Keyboard.dismiss();
     setLoading(true);
     try {
       if (mode === "signup") {
         setChecking(true);
         const { data: taken, error: rpcErr } = await supabase.rpc(
           "is_username_taken",
-          { uname: username.trim() }
+          { uname: normalizeIdentityName(username) }
         );
         setChecking(false);
         if (rpcErr) {
@@ -379,13 +427,18 @@ export default function AuthScreen() {
         const { data, error: err } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { username: username.trim() } },
+          options: { data: {
+            username: normalizeIdentityName(username), empire_name: normalizeIdentityName(empire),
+            avatar_id: getAvatar(useGameStore.getState().avatarId).id,
+            player_bio: normalizePlayerBio(useGameStore.getState().playerBio),
+          } },
         });
         if (err) {
           setError(err.message);
           shake();
           return;
         }
+        useGameStore.getState().setEmpireNamee(normalizeIdentityName(empire));
         if (data.session) setSession(data.session);
         else {
           // Order matters: `switchMode` clears the banners, so the dialog is
@@ -577,14 +630,16 @@ export default function AuthScreen() {
   return (
     <GameBackground style={s.root}>
       <SafeAreaView style={s.safe} edges={["top", "bottom"]}>
-        <KeyboardAvoidingView style={s.kav} behavior="height">
+        <KeyboardAvoidingView style={s.kav} behavior={Platform.OS === "ios" ? "padding" : "height"}>
           <ScrollView
-            contentContainerStyle={s.scroll}
+            style={s.formScroll}
+            contentContainerStyle={[s.scroll, keyboardVisible && s.scrollFocused]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
           >
             {/* ══ HERO ══════════════════════════════════════════════════════ */}
-            <View style={s.hero}>
+            {!keyboardVisible && <View style={s.hero}>
               {/* The wordmark is the brand mark itself, so it is a bare
                   transparent <Image> — NOT a Slot3D. A slot paints a material:
                   a gold gradient face, a 2.5px stroke, a rim hairline and a
@@ -609,7 +664,7 @@ export default function AuthScreen() {
                   ? "Welcome Back"
                   : "Start Your Empire"}
               </T3D>
-            </View>
+            </View>}
 
             {/* ══ FORM CARD ═════════════════════════════════════════════════ */}
             <Panel padding={16} elevation="lg">
@@ -695,18 +750,23 @@ export default function AuthScreen() {
                       value={confirmPass}
                       onChange={setConfirmPass}
                       secureTextEntry={!showPass}
+                      returnKeyType="done"
+                      onSubmitEditing={() => { void handleSubmit(); }}
                     />
                   </>
                 ) : (
                   <>
-                    {mode === "signup" && (
+                    {mode === "signup" && (<>
                       <Field
                         icon="user"
-                        placeholder="Username"
+                        placeholder="Public player name"
                         value={username}
                         onChange={setUsername}
+                        maxLength={PLAYER_NAME_MAX}
                       />
-                    )}
+                      <Field icon="briefcase" placeholder="Empire name" value={empire} onChange={setEmpire}
+                        autoCapitalize="words" maxLength={EMPIRE_NAME_MAX} />
+                    </>)}
                     <Field
                       icon="mail"
                       placeholder="Your e-mail address"
@@ -722,6 +782,8 @@ export default function AuthScreen() {
                       onChange={setPassword}
                       secureTextEntry={!showPass}
                       rightEl={passwordToggle}
+                      returnKeyType="done"
+                      onSubmitEditing={() => { void handleSubmit(); }}
                     />
                   </>
                 )}
@@ -771,28 +833,6 @@ export default function AuthScreen() {
                 </Well>
               )}
 
-              <Btn3D
-                label={
-                  busy
-                    ? checking
-                      ? "Checking…"
-                      : "Please wait…"
-                    : isReset
-                    ? "Update Password"
-                    : isSignIn
-                    ? "Sign In"
-                    : "Sign Up"
-                }
-                material="blue"
-                size="lg"
-                fullWidth
-                glow={!busy}
-                disabled={busy}
-                haptic="success"
-                onPress={handleSubmit}
-                style={s.cta}
-              />
-
               {/* The escape hatch. See handleCancelReset — without it this
                   form is the only screen in the app with no way off it. */}
               {isReset && (
@@ -831,13 +871,6 @@ export default function AuthScreen() {
                       busy={oauthBusy}
                       onPress={() => handleOAuth("google")}
                     />
-                    <SocialButton
-                      label="Guest"
-                      material="purple"
-                      image={require('../../assets/icons/guest-pic.png')}
-                      disabled={busy}
-                      onPress={setGuest}
-                    />
                   </View>
 
                   <View style={s.switchRow}>
@@ -863,6 +896,25 @@ export default function AuthScreen() {
               )}
             </Panel>
           </ScrollView>
+          {!resetDone && <View style={s.actionFooter}>
+            <Btn3D
+              label={busy ? checking ? "Checking…" : "Please wait…" : isReset ? "Update Password" : isSignIn ? "Sign In" : "Sign Up"}
+              material="blue"
+              size="lg"
+              fullWidth
+              glow={!busy}
+              disabled={busy}
+              haptic="success"
+              onPress={handleSubmit}
+            />
+            {!isReset && !keyboardVisible && <Btn3D label={guestSignInOpen ? 'Back to Empire' : 'Continue as Guest'} material="steel" fullWidth
+              disabled={busy} onPress={() => {
+                if (inFlight.current) return;
+                Keyboard.dismiss();
+                if (guestSignInOpen) closeGuestSignIn();
+                else setGuest();
+              }} />}
+          </View>}
         </KeyboardAvoidingView>
       </SafeAreaView>
 
@@ -880,6 +932,8 @@ const s = StyleSheet.create({
   root: { flex: 1 },
   safe: { flex: 1 },
   kav: { flex: 1 },
+  actionFooter: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, gap: 8, flexShrink: 0 },
+  formScroll: { flex: 1, minHeight: 0 },
   scroll: {
     flexGrow: 1,
     justifyContent: "center",
@@ -887,6 +941,7 @@ const s = StyleSheet.create({
     paddingVertical: 24,
     gap: 22,
   },
+  scrollFocused: { justifyContent: "flex-start", paddingVertical: 12 },
   shrink: { flex: 1, minWidth: 0 },
 
   hero: { alignItems: "center", gap: 8 },

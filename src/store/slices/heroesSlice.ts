@@ -2,7 +2,7 @@ import type { StateCreator } from 'zustand';
 import {
   HERO_BY_ID, RECRUIT_SHARD_COST, EVOLVE_SHARD_COST, LEVEL_CAP_BY_STAR, MAX_STAR,
   MAX_ACTIVE_HEROES, SHARDS_PER_PULL, RECRUIT_COST, RECRUIT_FREE_INTERVAL_SEC,
-  heroStatsAt, heroPowerOf, heroLevelUpCostRange,
+  heroStatsAt, heroPowerOf, heroLevelUpCostRange, heroVeterancy,
   heroAttackBonus as _heroAttackBonus, heroDefenseBonus as _heroDefenseBonus, heroHealthBonus as _heroHealthBonus,
   rollHeroId,
   type HeroOwned, type RecruitPool,
@@ -45,27 +45,9 @@ export const createHeroesSlice: StateCreator<GameState, [], [], HeroesSlice> = (
   nextFreeRecruitAt: { standard: Date.now(), premium: Date.now() },
   lastHeroRecruitResult: null,
 
-  heroAttackBonus:  () => { 
-    const s = get(); 
-    let base = _heroAttackBonus(s.activeHeroIds, s.ownedHeroes);
-    // Apply Veterancy (+1% per 100 XP)
-    let vetMult = 0;
-    for (const hid of s.activeHeroIds) {
-       vetMult += Math.floor((s.heroXp?.[hid] ?? 0) / 100) * 0.01;
-    }
-    return base * (1 + vetMult);
-  },
-  heroDefenseBonus: () => { const s = get(); return _heroDefenseBonus(s.activeHeroIds, s.ownedHeroes); },
-  heroHealthBonus:  () => { 
-    const s = get(); 
-    let base = _heroHealthBonus(s.activeHeroIds, s.ownedHeroes);
-    // Apply Veterancy (+1% per 100 XP)
-    let vetMult = 0;
-    for (const hid of s.activeHeroIds) {
-       vetMult += Math.floor((s.heroXp?.[hid] ?? 0) / 100) * 0.01;
-    }
-    return base * (1 + vetMult);
-  },
+  heroAttackBonus: () => { const s = get(); return _heroAttackBonus(s.activeHeroIds, s.ownedHeroes, s.heroXp); },
+  heroDefenseBonus: () => { const s = get(); return _heroDefenseBonus(s.activeHeroIds, s.ownedHeroes, s.heroXp); },
+  heroHealthBonus: () => { const s = get(); return _heroHealthBonus(s.activeHeroIds, s.ownedHeroes, s.heroXp); },
 
   heroPower: (heroId) => {
       const s = get();
@@ -73,8 +55,7 @@ export const createHeroesSlice: StateCreator<GameState, [], [], HeroesSlice> = (
       const owned = s.ownedHeroes[heroId];
       if (!def || !owned) return 0;
       let power = heroPowerOf(heroStatsAt(def, owned.level, owned.star));
-      const vetLevel = Math.floor((s.heroXp?.[heroId] ?? 0) / 100);
-      return power * (1 + vetLevel * 0.01);
+      return power * (1 + heroVeterancy(s.heroXp?.[heroId] ?? 0));
     },
 
   totalActiveHeroPower: () => {
@@ -85,7 +66,8 @@ export const createHeroesSlice: StateCreator<GameState, [], [], HeroesSlice> = (
   // ── Recruitment ────────────────────────────────────────────────────────────
   recruitDraw: (pool, count, free) => {
     const s = get();
-    const n = Math.max(1, Math.floor(count));
+    if ((pool !== 'standard' && pool !== 'premium') || !Number.isSafeInteger(count) || count < 1 || count > 10) return false;
+    const n = count;
 
     if (free) {
       // A free pull is exactly one hero — never bundled into a x10.
@@ -131,17 +113,12 @@ export const createHeroesSlice: StateCreator<GameState, [], [], HeroesSlice> = (
     if ((s.heroShards[heroId] ?? 0) < RECRUIT_SHARD_COST) return false;
 
     set(st => {
-      st.logChronicleEvent({
-        message: `${def.name} joined the roster.`,
-        glyph: 'star',
-        material: 'gold',
-        tab: 'HQ',
-      });
       return {
         heroShards: { ...st.heroShards, [heroId]: (st.heroShards[heroId] ?? 0) - RECRUIT_SHARD_COST },
         ownedHeroes: { ...st.ownedHeroes, [heroId]: { level: 1, star: 0 } },
       };
     });
+    get().logChronicleEvent({ message: `${def.name} joined the roster.`, glyph: 'star', material: 'gold', tab: 'HQ' });
     return true;
   },
 
@@ -160,6 +137,7 @@ export const createHeroesSlice: StateCreator<GameState, [], [], HeroesSlice> = (
   },
 
   levelUpHero: (heroId, levels = 1) => {
+    if (!Number.isSafeInteger(levels) || levels < 1) return false;
     const s = get();
     const def = HERO_BY_ID[heroId];
     const owned = s.ownedHeroes[heroId];

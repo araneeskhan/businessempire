@@ -132,7 +132,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     }
 
     // Crew bonus — only crew deployed AND hired
-    const validCrew = deployedCrew.filter(id => state.hiredCrew.includes(id));
+    const validCrew = [...new Set(deployedCrew)].filter(id => state.hiredCrew.includes(id) && !state.plannedOperation?.crew.includes(id));
     let crewBonus = 0;
     for (const crewId of validCrew) {
       const cm = CREW_CATALOG.find(c => c.id === crewId);
@@ -196,6 +196,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
       ...state.crimeTimeline,
     ].slice(0, 30);
 
+    get().recordCaseExposure(Math.max(1, Math.round(def.heatGain * (success ? 0.5 : 1))));
     if (success) {
       // Payout — apply infamy perk multipliers
       const infamyPayoutMult = (state.unlockedInfamyPerks ?? []).reduce((m: number, id: string) => {
@@ -240,6 +241,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
       newTimeline[0].payout = payout;
       set(s => ({
         crimeEnergy:        newEnergy,
+        lastEnergyRegen:    state.crimeEnergy === state.crimeMaxEnergy ? now : state.lastEnergyRegen,
         money:              s.money.add(clean),
         totalEarned:        s.totalEarned.add(payout),
         dirtyMoney:         s.dirtyMoney + dirty,
@@ -296,6 +298,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
         ].slice(0, 30);
         set((s: GameState) => ({
           crimeEnergy:      failEnergy,
+          lastEnergyRegen:  state.crimeEnergy === state.crimeMaxEnergy ? now : state.lastEnergyRegen,
           bustUntil,
           lastBustedCrimeId: crimeId,
           wantedLevel:      newWanted,
@@ -324,6 +327,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
       ].slice(0, 30);
       set((s: GameState) => ({
         crimeEnergy:      failEnergy,
+        lastEnergyRegen:  state.crimeEnergy === state.crimeMaxEnergy ? now : state.lastEnergyRegen,
         wantedLevel:      newWanted,
         money:            Decimal.max(D(0), s.money.subtract(slipFine)),
         reputation:       Math.max(0, s.reputation - slipRep),
@@ -420,6 +424,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
   },
 
   fireCrew: (crewId) => {
+    if (get().plannedOperation?.crew.includes(crewId)) return;
     set(s => {
       const assignedCrew = { ...s.assignedCrew };
       delete assignedCrew[crewId];
@@ -430,6 +435,8 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
   },
 
   assignCrewToCrime: (crewId, crimeId) => {
+    const state = get();
+    if (!state.hiredCrew.includes(crewId) || state.plannedOperation?.crew.includes(crewId) || !CRIME_CATALOG.some(c => c.id === crimeId)) return;
     // Seed the run timer — without this the first tick treats epoch 0 as the
     // last run and simulates millions of missed intervals
     set(s => ({
@@ -465,10 +472,12 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     let moneyEarned = 0;
     let dirtyEarned = 0;
     let heatGained  = 0;
-    const newTimeline = [...(state.crimeTimeline ?? [])];
+    const newTimeline: GameState['crimeTimeline'] = [];
+    let clockAdvanced = false;
 
     for (const [crewId, crimeId] of entries) {
       if (!state.hiredCrew.includes(crewId)) continue;
+      if (state.plannedOperation?.crew.includes(crewId)) continue;
       const def = CRIME_CATALOG.find(c => c.id === crimeId);
       if (!def) continue;
 
@@ -476,7 +485,11 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
       // Unseeded timer (old saves) starts now; cap missed runs at the 4h offline window
       const lastRun = crewLastRun[crewId] || now;
       const totalTicksPassed = Math.floor((now - lastRun) / intervalMs);
-      if (totalTicksPassed <= 0) { if (!crewLastRun[crewId]) crewLastRun[crewId] = now; continue; }
+      if (totalTicksPassed <= 0) {
+        if (!crewLastRun[crewId]) { crewLastRun[crewId] = now; clockAdvanced = true; }
+        continue;
+      }
+      clockAdvanced = true;
 
       crewLastRun[crewId] = lastRun + totalTicksPassed * intervalMs;
       const ticksMissed = Math.min(totalTicksPassed, Math.ceil(1 * 3_600_000 / intervalMs));
@@ -496,20 +509,23 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
 
       for (let i = 0; i < ticksMissed; i++) {
         const success = Math.random() < successRate;
+        heatGained += def.heatGain;
         if (success) {
           const payout = def.cashMin + Math.random() * (def.cashMax - def.cashMin);
           const clean = payout * (1 - def.dirtyMoneyRatio);
           const dirty = payout * def.dirtyMoneyRatio;
           moneyEarned += clean;
           dirtyEarned += dirty;
-          heatGained  += def.heatGain;
           newTimeline.push({ crimeId, success: true, payout, t: now - (ticksMissed - i) * intervalMs, emoji: def.emoji });
+        } else {
+          newTimeline.push({ crimeId, success: false, payout: 0, t: now - (ticksMissed - i) * intervalMs, emoji: def.emoji });
         }
       }
     }
 
     const totalEarned = moneyEarned + dirtyEarned;
-    const trimmedTimeline = newTimeline.slice(-100);
+    if (!clockAdvanced) return;
+    const trimmedTimeline = [...newTimeline.reverse(), ...(state.crimeTimeline ?? [])].slice(0, 30);
     set({
       money:               state.money.add(moneyEarned),
       dirtyMoney:          state.dirtyMoney + dirtyEarned,
@@ -521,6 +537,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
       crewLastRun,
       crimeTimeline:       trimmedTimeline,
     });
+    if (heatGained > 0) get().recordCaseExposure(Math.max(1, Math.round(heatGained * 0.5)));
   },
 
   dismissOfflineCrimeReport: () => {

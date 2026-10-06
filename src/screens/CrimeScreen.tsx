@@ -6,6 +6,9 @@ import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { useGameStore } from '../store/gameStore';
 import { useFocusSection } from '../lib/navFocus';
+import { OperationBoard, RiskBrief } from '../components/RiskDesk';
+import { OperationsBrief } from '../components/EmpireOperations';
+import { ActionCue } from '../components/ActionCue';
 import { AdRescueButton } from '../components/AdRescueButton';
 import {
   CRIME_CATALOG,
@@ -193,12 +196,13 @@ const PERK_TYPE_GLYPH: Record<string, GlyphName> = {
 };
 
 // ─── sub-tabs ─────────────────────────────────────────────────────────────────
-type SubTab = 'overview' | 'crimes' | 'training' | 'shop' | 'crew' | 'loot';
+type SubTab = 'overview' | 'operations' | 'crimes' | 'training' | 'shop' | 'crew' | 'loot';
 
 /** Which `NotifFocus` values name a tab on THIS screen. See useFocusSection. */
-const CRIME_FOCUS = new Set<string>(['overview', 'crimes', 'training', 'crew']);
+const CRIME_FOCUS = new Set<string>(['overview', 'operations', 'crimes', 'training', 'crew']);
 const SUB_TABS = [
   { key: 'overview', label: 'Overview', glyph: 'trending' as const },
+  { key: 'operations', label: 'Operations', glyph: 'spy' as const },
   { key: 'crimes',   label: 'Crimes',   glyph: 'crime'    as const },
   { key: 'training', label: 'Training', glyph: 'dumbbell' as const },
   { key: 'shop',     label: 'Shop',     glyph: 'store'    as const },
@@ -206,7 +210,7 @@ const SUB_TABS = [
   { key: 'loot',     label: 'Loot',     glyph: 'gem'      as const },
 ];
 
-const TIER_TABS = ['all', 'petty', 'street', 'organized', 'elite'] as const;
+const TIER_TABS = ['all', 'best', 'petty', 'street', 'organized', 'elite'] as const;
 type TierFilter = (typeof TIER_TABS)[number];
 
 const STAT_MILESTONES = [
@@ -1019,6 +1023,8 @@ const CrimesTab = memo(function CrimesTab() {
   const wantedLevel      = useGameStore(s => s.wantedLevel);
   const attemptCrime     = useGameStore(s => s.attemptCrime);
   const hiredCrew        = useGameStore(s => s.hiredCrew);
+  const plannedOperation = useGameStore(s => s.plannedOperation);
+  const availableCrew = hiredCrew.filter(id => !plannedOperation?.crew.includes(id));
   const xp = useGameStore(s => s.xp);
   const playerLevel = getPlayerLevel(xp);
   const [tierFilter, setTierFilter] = useState<TierFilter>('all');
@@ -1028,8 +1034,6 @@ const CrimesTab = memo(function CrimesTab() {
   const isBusted = bustUntil > Date.now();
   const isDark = useSkinThemeName() === 'dark';
 
-  const filtered = CRIME_CATALOG.filter(c => tierFilter === 'all' || c.tier === tierFilter);
-
   function attempt(crimeId: string) {
     const curNow = Date.now();
     if (bustUntil > curNow) {
@@ -1038,19 +1042,32 @@ const CrimesTab = memo(function CrimesTab() {
     }
     // Your whole crew backs you up on every job you personally run — you're
     // already paying their weekly salary, so there's no separate "deploy" step.
-    const r = attemptCrime(crimeId, hiredCrew);
+    const r = attemptCrime(crimeId, availableCrew);
     if (r.outcome !== 'blocked') setCrimeResult({ crimeId, ...r });
   }
 
   /** Mirrors attemptCrime's own crew-bonus math so the preview rate matches reality. */
   function crewBonusFor(tier: string): number {
-    return hiredCrew.reduce((acc, crewId) => {
+    return availableCrew.reduce((acc, crewId) => {
       const cm = CREW_CATALOG.find(c => c.id === crewId);
       if (!cm) return acc;
       const isSpecial = cm.specialTiers.includes(tier as any);
       return acc + cm.successBonus * (isSpecial ? 2 : 1);
     }, 0);
   }
+
+  const filtered = tierFilter === 'best'
+    ? CRIME_CATALOG.filter(c => !isBusted && playerLevel >= c.minPlayerLevel && crimeEnergy >= c.energyCost
+        && boosted.strength >= c.minStrength && boosted.iq >= c.minIQ
+        && boosted.agility >= c.minAgility && boosted.charisma >= c.minCharisma)
+      .sort((a, b) => {
+        const score = (c: typeof CRIME_CATALOG[number]) =>
+          calcSuccessRate(c, boosted, Math.min((crimeProficiency[c.id] ?? 0) / 20, 1),
+            policeIntel[c.id] ?? 0, wantedLevel, crewBonusFor(c.tier))
+          * (c.cashMin + c.cashMax) / 2 / Math.max(1, c.energyCost);
+        return score(b) - score(a);
+      })
+    : CRIME_CATALOG.filter(c => tierFilter === 'all' || c.tier === tierFilter);
 
   return (
     <View style={s.flex1}>
@@ -1059,16 +1076,33 @@ const CrimesTab = memo(function CrimesTab() {
       <View style={s.stickyHeader}>
         <EnergyRow crimeEnergy={crimeEnergy} crimeMaxEnergy={crimeMaxEnergy} />
         <Tabs3D
-          tabs={TIER_TABS.map(t => ({ key: t, label: t === 'all' ? 'All' : TIER_LABEL[t as Exclude<TierFilter, 'all'>] }))}
+          tabs={TIER_TABS.map(t => ({ key: t, label: t === 'all' ? 'All'
+            : t === 'best' ? 'Best Fit' : TIER_LABEL[t] }))}
           active={tierFilter}
           onChange={k => setTierFilter(k as TierFilter)}
-          material={tierFilter === 'all' ? CRIME_MATERIAL : TIER_MATERIAL[tierFilter as Exclude<TierFilter, 'all'>]}
+          material={tierFilter === 'all' ? CRIME_MATERIAL
+            : tierFilter === 'best' ? 'green' : TIER_MATERIAL[tierFilter]}
           scrollable
           style={s.mt10}
         />
       </View>
 
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+        {tierFilter === 'best' && (
+          <Well contentStyle={{ padding: 12 }}>
+            <Label size={9}>JOB BOARD</Label>
+            <ValueSm size={13}>Expected payout per energy</ValueSm>
+            <Caption size={11}>Available jobs only. Success estimates include your skills, crew and current police attention.</Caption>
+          </Well>
+        )}
+        {tierFilter === 'best' && filtered.length === 0 && (
+          <Panel padding={14}>
+            <Caption size={12} align="center">
+              {isBusted ? 'Jobs resume after release. Return to Overview to post bail or wait it out.'
+                : 'No job is available right now. Recover energy or train to unlock more options.'}
+            </Caption>
+          </Panel>
+        )}
         {filtered.map(crime => {
           const levelLocked = playerLevel < crime.minPlayerLevel;
           const material = TIER_MATERIAL[crime.tier];
@@ -1677,6 +1711,7 @@ const HiredCrewCard = memo(function HiredCrewCard({
   onAssign,
   onFire,
 }: HiredCrewCardProps) {
+  const reserved = useGameStore(st => st.plannedOperation?.crew.includes(member.id) ?? false);
   const roleMaterial = ROLE_MATERIAL[member.role];
   const crimeDef = crimeId ? CRIME_CATALOG.find(c => c.id === crimeId) : null;
   const isDeployed = !!crimeId;
@@ -1698,7 +1733,7 @@ const HiredCrewCard = memo(function HiredCrewCard({
               <CrewCountdown crewId={member.id} intervalMs={intervalMs} />
             </View>
           ) : (
-            <Caption size={11}>Idle — not assigned</Caption>
+            <Caption size={11} ink={reserved ? 'good' : 'muted'}>{reserved ? 'Deployed on a planned operation' : 'Idle — not assigned'}</Caption>
           )}
         </View>
       </View>
@@ -1710,10 +1745,10 @@ const HiredCrewCard = memo(function HiredCrewCard({
       </View>
 
       <View style={s.actionRow}>
-        <Btn3D label={isDeployed ? 'Change Job' : 'Assign'} material={CRIME_MATERIAL} size="md" style={s.flex1}
+        <Btn3D label={reserved ? 'Deployed' : isDeployed ? 'Change Job' : 'Assign'} disabled={reserved} material={CRIME_MATERIAL} size="md" style={s.flex1}
           onPress={() => onAssign(member.id)}
         />
-        <Btn3D label="Fire" material="red" size="md"
+        <Btn3D label="Fire" disabled={reserved} material="red" size="md"
           onPress={() => onFire(member.id, member.name)}
         />
       </View>
@@ -1769,6 +1804,7 @@ const AvailableCrewCard = memo(function AvailableCrewCard({
 
 const CrewTab = memo(function CrewTab() {
   const hiredCrew        = useGameStore(s => s.hiredCrew);
+  const plannedOperation = useGameStore(s => s.plannedOperation);
   const fireCrew         = useGameStore(s => s.fireCrew);
   const assignedCrew     = useGameStore(s => s.assignedCrew);
   const assignCrewToCrime = useGameStore(s => s.assignCrewToCrime);
@@ -1777,7 +1813,7 @@ const CrewTab = memo(function CrewTab() {
   const [pickerCrewId, setPickerCrewId] = useState<string | null>(null);
 
   const totalSalary = CREW_CATALOG.filter(c => hiredCrew.includes(c.id)).reduce((sum, c) => sum + c.weeklySalary, 0);
-  const deployedCount = Object.keys(assignedCrew ?? {}).filter(id => hiredCrew.includes(id)).length;
+  const deployedCount = new Set([...Object.keys(assignedCrew ?? {}), ...(plannedOperation?.crew ?? [])].filter(id => hiredCrew.includes(id))).size;
   const hiredMembers = CREW_CATALOG.filter(c => hiredCrew.includes(c.id));
   const availableMembers = CREW_CATALOG.filter(c => !hiredCrew.includes(c.id));
 
@@ -2128,6 +2164,11 @@ function HeroCard({ onDrawer }: { onDrawer: () => void }) {
 export default function CrimeScreen() {
   const offlineCrimeReport = useGameStore(st => st.offlineCrimeReport);
   const dismissOfflineCrimeReport = useGameStore(st => st.dismissOfflineCrimeReport);
+  const heat = useGameStore(st => st.heat);
+  const wantedLevel = useGameStore(st => st.wantedLevel);
+  const energy = useGameStore(st => st.crimeEnergy);
+  const activeTraining = useGameStore(st => st.activeTraining);
+  const crewCount = useGameStore(st => st.hiredCrew.length);
   // The offline report is written by the resume pass, whatever tab the player
   // is on. CrimeScreen stays mounted after its first visit and a <Modal>
   // portals to the root, so without this the report — which is
@@ -2146,9 +2187,31 @@ export default function CrimeScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <Header3D eyebrow="UNDERWORLD OPS" title="Crime" />
 
-      <View style={s.heroWrap}>
+      {activeTab === 'overview' && <View style={s.heroWrap}>
         <HeroCard onDrawer={() => setDrawerOpen(true)} />
-      </View>
+      </View>}
+
+      {activeTab === 'overview' && <View style={s.cueWrap}><RiskBrief /></View>}
+
+      {activeTab === 'overview' && wantedLevel < 4 && heat < 70 && <View style={s.cueWrap}>
+        <ActionCue
+          eyebrow="UNDERWORLD PRIORITY"
+          title={activeTraining ? 'Training in progress'
+            : crewCount === 0 ? 'Build your first crew'
+            : energy > 0 ? 'A job is ready to run' : 'Use the downtime'}
+          detail={activeTraining ? 'See the current course and your next stat milestone.'
+            : crewCount === 0 ? 'A crew opens up automated operations.'
+            : energy > 0 ? 'Pick a job that fits your skills and risk tolerance.'
+            : 'Train a skill while energy recovers.'}
+          action={activeTraining ? 'Open Training' : crewCount === 0 ? 'Open Crew'
+            : energy > 0 ? 'Open Crimes' : 'Open Training'}
+          glyph={activeTraining ? 'dumbbell'
+            : crewCount === 0 ? 'user' : energy > 0 ? 'crime' : 'brain'}
+          material="purple"
+          onPress={() => setActiveTab(activeTraining ? 'training' : crewCount === 0 ? 'crew'
+            : energy > 0 ? 'crimes' : 'training')}
+        />
+      </View>}
 
       <View style={s.tabsWrap}>
         <Tabs3D tabs={SUB_TABS} active={activeTab} onChange={k => setActiveTab(k as SubTab)} material={CRIME_MATERIAL} scrollable />
@@ -2156,6 +2219,7 @@ export default function CrimeScreen() {
 
       <View style={s.flex1}>
         {activeTab === 'overview' && <OverviewTab onDrawer={() => setDrawerOpen(true)} />}
+        {activeTab === 'operations' && <View style={s.flex1}><View style={s.cueWrap}><OperationsBrief section="stories" /></View><OperationBoard /></View>}
         {activeTab === 'crimes' && <CrimesTab />}
         {activeTab === 'training' && <TrainingTab />}
         {activeTab === 'shop' && <ShopTab />}
@@ -2182,6 +2246,7 @@ const s = StyleSheet.create({
   dim: { opacity: 0.55 },
 
   heroWrap: { paddingHorizontal: 12, paddingBottom: 4 },
+  cueWrap: { paddingHorizontal: 12, paddingBottom: 8 },
   tabsWrap: { paddingHorizontal: 12, paddingBottom: 4 },
   stickyHeader: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8 },
 

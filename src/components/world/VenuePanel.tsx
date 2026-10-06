@@ -1,0 +1,123 @@
+import React, { memo, useEffect, useRef, useState } from 'react';
+import { Animated, AppState, ScrollView, StyleSheet, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
+import { CircleDollarSign, Crosshair, Hammer, Trophy, X } from 'lucide-react-native';
+import Svg from 'react-native-svg';
+import { VenueArt } from './WorldAtlas';
+import { WORLD_VENUES, newVenue, venueQuote, stadiumTicket, stadiumTarget, stadiumPosition, type VenueId, type StadiumMatch } from '../../data/worldVenues';
+import { useGameStore } from '../../store/gameStore';
+import { useScreenNow } from '../../context/ClockContext';
+import { Bar3D, Btn3D, Caption, IconBtn3D, Label, Tabs3D, Value, ValueSm, Well, useInk } from '../ui3d';
+import { useToast } from '../ui/Toast';
+import { fmt } from '../../theme/tokens';
+import { militaryTime } from './WorldWarRoom';
+
+export const VenuePanel = memo(function VenuePanel({ id, onClose }: { id: VenueId; onClose: () => void }) {
+  const rule = WORLD_VENUES.find(v => v.id === id)!;
+  const venue = useGameStore(s => s.worldVenues[id]) ?? newVenue();
+  const match = useGameStore(s => s.stadiumMatch);
+  const best = useGameStore(s => s.stadiumBest);
+  const entries = useGameStore(s => s.stadiumEntries);
+  const day = useGameStore(s => s.stadiumDay);
+  const reports = useGameStore(s => s.venueReports);
+  const develop = useGameStore(s => s.developWorldVenue);
+  const enter = useGameStore(s => s.enterStadium);
+  const [tab, setTab] = useState(id === 'stadium' ? 'play' : 'develop');
+  const now = useScreenNow(1000);
+  const ink = useInk(), toast = useToast();
+  const quote = venueQuote(id, venue.level, useGameStore.getState().incomePerSecond().toNumber());
+  const ticket = stadiumTicket(useGameStore.getState().incomePerSecond().toNumber());
+  const money = useGameStore.getState().money;
+  const today = day >= Math.floor(now / 86400000) ? entries : 0;
+  useEffect(() => { useGameStore.getState().tickWorldVenues(); }, [id]);
+  const perform = (action: () => { ok: boolean; reason?: string }, title: string) => {
+    const result = action(); toast.show({ variant: result.ok ? 'success' : 'warning', title: result.ok ? title : result.reason ?? 'Action unavailable', dismissAfter: 1500 });
+  };
+  const project = venue.project;
+  return <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    <View style={s.row}><View style={s.art}><Svg width={96} height={90} viewBox="-50 -53 100 95"><VenueArt id={id} /></Svg></View>
+      <View style={s.flex}><Label size={9}>LOCAL DISTRICT VENUE / LEVEL {venue.level}</Label><Value size={19}>{rule.name}</Value><Caption size={11}>{rule.detail}</Caption></View>
+      <IconBtn3D size={32} icon={<X size={16} color="#FFFFFF" />} accessibilityLabel="Close venue" material="steel" onPress={onClose} /></View>
+    <Tabs3D active={tab} onChange={setTab} tabs={[...(id === 'stadium' ? [{ key: 'play', label: 'Match Day' }] : []), { key: 'develop', label: 'Development' }, { key: 'record', label: 'Record' }]} material="teal" />
+    {tab === 'play' && <>
+      <View style={s.metrics}><View style={s.flex}><Label size={9}>PERSONAL BEST</Label><ValueSm size={20}>{best}%</ValueSm></View>
+        <View style={s.flex}><Label size={9}>MATCHES TODAY</Label><ValueSm size={20}>{today}/3</ValueSm></View></View>
+      {match ? <StadiumChallenge match={match} /> : <>
+        <View style={s.row}><Trophy size={20} color={ink.warn} /><ValueSm size={16}>Five-shot precision challenge</ValueSm></View>
+        <Caption size={12}>XP and Leisure Coast morale / No cash prize</Caption>
+        <Btn3D label={today >= 3 ? 'Stadium closed until tomorrow' : 'Play a match'} sublabel={`Ticket ${fmt(ticket)} / Business cash`} icon={<Trophy size={17} color="#FFFFFF" />} material="red" fullWidth
+          disabled={today >= 3 || money.lt(ticket)} onPress={() => perform(enter, 'Match started')} />
+        {money.lt(ticket) && <Caption size={10} ink="warn">Not enough business cash for the ticket</Caption>}
+      </>}
+    </>}
+    {tab === 'develop' && <>
+      <View style={s.row}><Hammer size={19} color={ink.good} /><ValueSm size={15}>{rule.project}</ValueSm></View>
+      <Bar3D value={venue.level / 3} material="teal" height={8} />
+      <Caption size={12}>{rule.metric} target +{venue.level * 3} / +3 per completed level</Caption>
+      <Caption size={11}>District infrastructure supports linked properties. No standalone passive cash grant.</Caption>
+      <View style={s.row}><CircleDollarSign size={16} color={ink.warn} /><Caption size={11}>Capital committed {fmt(venue.invested)}</Caption></View>
+      {project ? <Well contentStyle={s.project}><ValueSm size={14}>Level {project.level} under construction</ValueSm>
+        <Bar3D value={(now - project.startedAt) / (project.completesAt - project.startedAt)} material="gold" height={7} />
+        <Caption size={12}>{project.completesAt <= now ? 'Completing development...' : `${militaryTime((project.completesAt - now) / 1000)} remaining`} / {fmt(project.cost)} committed</Caption></Well>
+        : <Btn3D label={venue.level >= 3 ? 'District venue fully developed' : `Develop level ${quote.next}`} sublabel={`${fmt(quote.cost)} / ${militaryTime(quote.seconds)} / +25 XP`}
+          icon={<Hammer size={16} color="#FFFFFF" />} material="gold" fullWidth disabled={venue.level >= 3 || money.lt(quote.cost)} onPress={() => perform(() => develop(id), 'Development started')} />}
+      {!project && venue.level < 3 && money.lt(quote.cost) && <Caption size={10} ink="warn">Not enough business cash for this project</Caption>}
+    </>}
+    {tab === 'record' && <>
+      {reports.filter(r => r.venue === id).map(report => <View key={report.id} style={s.record}><ValueSm size={13}>{report.title}</ValueSm><Caption size={10}>{new Date(report.at).toLocaleString()}</Caption><Caption size={11}>{report.detail}</Caption></View>)}
+      {!reports.some(r => r.venue === id) && <Caption size={12}>No venue activity recorded yet.</Caption>}
+    </>}
+  </ScrollView>;
+});
+
+export const VenueCapitalRecord = memo(function VenueCapitalRecord() {
+  const venues = useGameStore(s => s.worldVenues);
+  const rows = Object.values(venues);
+  if (!rows.length) return null;
+  const invested = rows.reduce((n, v) => n + (v?.invested ?? 0), 0);
+  const committed = rows.reduce((n, v) => n + (v?.project?.cost ?? 0), 0);
+  return <View style={s.project}><ValueSm size={16}>District development</ValueSm>
+    <View style={s.metrics}><View style={s.flex}><Label size={9}>COMPLETED CAPITAL</Label><ValueSm size={17}>{fmt(invested)}</ValueSm></View>
+      <View style={s.flex}><Label size={9}>UNDER CONSTRUCTION</Label><ValueSm size={17}>{fmt(committed)}</ValueSm></View></View>
+    <Caption size={11}>{rows.reduce((n, v) => n + (v?.level ?? 0), 0)} completed levels / Community infrastructure, not liquid portfolio assets</Caption>
+  </View>;
+});
+
+function StadiumChallenge({ match }: { match: StadiumMatch }) {
+  const now = useScreenNow(1000), ink = useInk(), toast = useToast();
+  const focused = useIsFocused();
+  const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  const [width, setWidth] = useState(1);
+  const progress = useRef(new Animated.Value(0)).current;
+  const shot = match.scores.length;
+  const target = stadiumTarget(match.id, shot);
+  useEffect(() => { const sub = AppState.addEventListener('change', state => setForeground(state === 'active')); return () => sub.remove(); }, []);
+  useEffect(() => {
+    if (!focused || !foreground) return;
+    let frame = 0, last = 0;
+    const move = () => {
+      const time = Date.now(); if (time >= match.expiresAt) return;
+      if (time - last >= 30) { progress.setValue(stadiumPosition(time - match.shotAt)); last = time; }
+      frame = requestAnimationFrame(move);
+    };
+    move(); return () => cancelAnimationFrame(frame);
+  }, [focused, foreground, match.shotAt, match.expiresAt, progress]);
+  return <View style={s.challenge}>
+    <View style={s.row}><Crosshair size={20} color={ink.good} /><ValueSm size={15}>Shot {shot + 1}/5</ValueSm><View style={s.flex} /><Caption size={11}>{militaryTime((match.expiresAt - now) / 1000)}</Caption></View>
+    <View style={s.scoreboard}>{Array.from({ length: 5 }, (_, i) => <View style={s.score} key={i}><Label size={8}>{i + 1}</Label><ValueSm size={13}>{match.scores[i] == null ? '-' : `${match.scores[i]}%`}</ValueSm></View>)}</View>
+    <View style={[s.rail, { backgroundColor: ink.muted }]} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
+      <View style={[s.target, { left: `${Math.max(0, target - 0.08) * 100}%`, width: '16%' }]} />
+      <Animated.View style={[s.pointer, { transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [0, Math.max(1, width - 8)] }) }] }]} />
+    </View>
+    <Btn3D label="Shoot" icon={<Crosshair size={18} color="#FFFFFF" />} material="teal" fullWidth disabled={now >= match.expiresAt}
+      onPress={() => { const result = useGameStore.getState().takeStadiumShot(); if (!result.ok) toast.show({ variant: 'info', title: result.reason ?? 'Match ended', dismissAfter: 1500 }); else if (!useGameStore.getState().stadiumMatch) toast.show({ variant: 'success', title: 'Match complete', dismissAfter: 1500 }); }} />
+  </View>;
+}
+
+const s = StyleSheet.create({ content: { padding: 12, gap: 12 }, row: { flexDirection: 'row', alignItems: 'center', gap: 8 }, flex: { flex: 1, minWidth: 0 },
+  art: { width: 82, height: 82, overflow: 'hidden', alignItems: 'center' }, metrics: { flexDirection: 'row', gap: 12 }, project: { padding: 10, gap: 8 },
+  record: { paddingVertical: 10, gap: 5, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#809B9B' }, challenge: { gap: 12 },
+  scoreboard: { flexDirection: 'row', gap: 5 }, score: { flex: 1, alignItems: 'center', gap: 5 },
+  rail: { height: 34, borderRadius: 5, overflow: 'hidden' }, target: { position: 'absolute', top: 0, bottom: 0, backgroundColor: '#4CAA83' },
+  pointer: { position: 'absolute', width: 8, top: 3, bottom: 3, borderRadius: 2, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#315F67' },
+});

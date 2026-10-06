@@ -89,7 +89,13 @@ export interface CommandSnapshot {
   // Legal
   taxBill: number;
   taxDueAt: number;
+  taxAutoPay?: boolean;
+  taxCashCovered?: boolean;
   auditActive: boolean;
+  caseDeadlineAt?: number;
+  legalDebt?: number;
+  fieldOperationPhase?: 'recon' | 'decision' | 'extraction';
+  complianceEndsAt?: number;
 
   // Properties
   propertyCount: number;
@@ -117,6 +123,10 @@ function mins(ms: number): string {
 export function buildCommandBoard(s: CommandSnapshot): CommandRow[] {
   const rows: CommandRow[] = [];
   const now = n(s.now);
+  if (s.caseDeadlineAt) rows.push({ id: 'casework', label: 'Legal casework', glyph: 'legal', state: s.caseDeadlineAt - now < 300_000 ? 'bad' : 'warn', status: `Response due in ${mins(s.caseDeadlineAt - now)}`, hint: 'Legal / Casework' });
+  if ((s.legalDebt ?? 0) > 0) rows.push({ id: 'judgment', label: 'Legal judgment', glyph: 'legal', state: 'bad', status: 'Unpaid balance blocks new operations', hint: 'Legal / Casework' });
+  if (s.fieldOperationPhase) rows.push({ id: 'fieldoperation', label: 'Field operation', glyph: 'crime', state: s.fieldOperationPhase === 'decision' ? 'bad' : 'active', status: s.fieldOperationPhase === 'decision' ? 'Extraction decision required' : s.fieldOperationPhase === 'recon' ? 'Reconnaissance underway' : 'Extraction committed', hint: 'Crime / Operations' });
+  if (s.complianceEndsAt) rows.push({ id: 'compliance', label: 'Compliance review', glyph: 'legal', state: 'active', status: `Records review completes in ${mins(s.complianceEndsAt - now)}`, hint: 'Legal / Casework' });
 
   // ── R&D ───────────────────────────────────────────────────────────────────
   rows.push(s.researchActive
@@ -248,14 +258,14 @@ export function buildCommandBoard(s: CommandSnapshot): CommandRow[] {
   if (s.auditActive) {
     rows.push({
       id: 'audit', label: 'Audit in progress', glyph: 'legal', state: 'bad',
-      status: 'Property income frozen until it clears', hint: 'Legal',
+      status: 'Vault frozen; tax debt payments remain available', hint: 'Legal',
     });
   } else if (n(s.taxBill) > 0) {
     const overdue = n(s.taxDueAt) <= now;
     rows.push({
       id: 'tax', label: overdue ? 'Tax OVERDUE' : 'Tax due', glyph: 'legal',
-      state: overdue ? 'bad' : 'warn',
-      status: overdue ? 'Unpaid — an audit is coming' : `Due in ${mins(n(s.taxDueAt) - now)}`,
+      state: overdue ? 'bad' : s.taxAutoPay && s.taxCashCovered ? 'active' : 'warn',
+      status: overdue ? 'Filing is closing; uncovered tax becomes debt' : `${s.taxAutoPay ? 'Automatic filing' : 'Payment due'} in ${mins(n(s.taxDueAt) - now)}`,
       hint: 'Legal → Tax',
     });
   }

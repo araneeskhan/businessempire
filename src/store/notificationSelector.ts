@@ -19,8 +19,17 @@ import { VENTURE_CATALOG } from '../data/ventures';
 import { STOCK_CATALOG } from '../data/stocks';
 import { contractProgress } from '../data/contracts';
 import { contractMetrics } from './slices/mergersContractsSlice';
-import { claimableTiers, seasonScore } from '../data/season';
+import { claimableTiers, seasonScore, seasonIdAt } from '../data/season';
 import { COMBAT_CLASSES } from '../data/troops';
+import { LIVING_DISTRICTS } from '../data/livingDistricts';
+import { HERO_CATALOG, RECRUIT_SHARD_COST } from '../data/heroes';
+import { siteStockAt } from '../data/controlNetwork';
+import { INDUSTRY_FACILITIES } from '../data/industry';
+import { facilityStatus } from '../data/industryPlanning';
+import { MEGA_PROJECTS_LIST } from '../data/megaProjects';
+import { projectConstruction } from '../data/megaProjectPlanning';
+import { fleetUpgradeLabel } from '../data/fleetWork';
+import { FLEET_CATALOG } from '../data/transportation';
 
 /** Contracts this close to expiry are worth warning about. */
 const CONTRACT_WARN_WINDOW_MS = 30 * 60_000;
@@ -77,13 +86,21 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
   const latestLegal = (s.legalNotifications ?? []).find(
     n => !n.read && n.type !== 'tax_paid' && n.type !== 'vault_interest',
   );
+  const industryCapacity = s.getWarehouseCapacity?.() ?? 0, industryItems = s.getWarehouseTotalItems?.() ?? 0;
+  const projectSchedules = MEGA_PROJECTS_LIST.map(def => projectConstruction(def, s.megaProjects?.[def.id], now));
 
   return {
+    controlPressureCount: Object.values(s.controlRivals ?? {}).filter(r => r.pressure && r.pressure.deadlineAt > now).length,
+    controlLowStockCount: Object.values(s.controlSites ?? {}).filter(site => site && siteStockAt(site, now) < 10).length,
     now,
+    caseDeadlineAt: s.activeLegalCase?.deadlineAt,
+    legalDebt: s.legalDebt,
+    operationDecisionAt: s.plannedOperation && (s.plannedOperation.phase === 'decision' || s.plannedOperation.phase === 'recon' && s.plannedOperation.stageEndsAt <= now) ? s.plannedOperation.decisionEndsAt : undefined,
 
     dailyBonusReady: s.isDailyBonusReady?.() ?? false,
     dailyStreak: s.dailyStreak ?? 0,
-    ceoEventTitle: s.activeCeoEvent?.title ?? null,
+    ceoEventTitle: s.activeCeoEvent && (!s.ceoEventExpiresAt || s.ceoEventExpiresAt > now) ? s.activeCeoEvent.title : null,
+    ceoEventExpiresAt: s.ceoEventExpiresAt,
     surgeMult: surges.length > 0 ? Math.max(...surges.map(x => x.mult)) : 1,
     surgeExpiresAt: surges.length > 0 ? Math.max(...surges.map(x => x.expiresAt)) : 0,
     economicPhase: s.economicPhase,
@@ -98,6 +115,18 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
     completedVentureCount,
     fleetCount: Object.values(s.ownedFleets ?? {}).reduce((n, f) => n + f.count, 0),
     activeRouteCount: (s.activeRoutes ?? []).length,
+    blockedIndustryCount: INDUSTRY_FACILITIES.filter(def => {
+      const status = facilityStatus(def, s.facilities?.[def.id], s.warehouseStock ?? {}, industryCapacity, industryItems);
+      return status === 'inputs' || status === 'storage';
+    }).length,
+    readyProjectCount: projectSchedules.filter(schedule => schedule.ready).length,
+    blockedProjectCount: projectSchedules.filter(schedule => schedule.paused).length,
+    districtRequests: LIVING_DISTRICTS.flatMap(d => {
+      const incident = s.livingDistricts?.[d.id]?.incident;
+      return incident && incident.expiresAt > now
+        ? [{ name: d.name, metric: incident.metric, expiresAt: incident.expiresAt }]
+        : [];
+    }),
 
     researchCompletesAt: s.activeResearch?.completesAt ?? null,
     completedOpCount: (s.activeOperations ?? []).filter(op => op.completesAt <= now).length,
@@ -106,10 +135,10 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
     loanTotalDue: (s.loans ?? []).reduce((t, l) => t + l.totalDue, 0),
     claimableGoalCount,
     claimableChallengeCount: (s.activeChallenges ?? []).filter(c => !c.claimed).length,
-    claimableSeasonTiers: claimableTiers(
+    claimableSeasonTiers: s.seasonId === seasonIdAt(now) ? claimableTiers(
       seasonScore(num(s.totalEarned), s.seasonAnchorEarned),
       s.seasonClaimedTiers ?? [],
-    ).length,
+    ).length : 0,
     bigMover,
     activeSynergyExpiresAt: synergyExpiry.length > 0 ? Math.max(...synergyExpiry) : null,
 
@@ -117,6 +146,8 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
     auditEndsAt: s.auditEndsAt,
     taxBillAmount: s.taxBillAmount,
     taxDueAt: s.taxDueAt,
+    taxAutoPay: s.taxAutoPay,
+    taxCashCovered: s.money.gte(s.taxBillAmount),
     taxArrears: s.taxArrears,
     suspicionPoints: s.suspicionPoints,
     govTrust: s.govTrust,
@@ -133,6 +164,13 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
     readyTrainingBatches: (s.trainingQueue ?? []).filter(b => b.completesAt <= now).length,
     woundedTroops: COMBAT_CLASSES.reduce((n, id) => n + (s.hospital?.[id] ?? 0), 0),
     unreadBattleReports: (s.battleReports ?? []).filter(r => !r.read).length,
+    hospitalOccupiedBeds: COMBAT_CLASSES.reduce((sum, id) => sum + (s.hospital?.[id] ?? 0), 0)
+      + (s.activeHealing ?? []).reduce((sum, batch) => sum + batch.count, 0),
+    hospitalBedCapacity: typeof s.hospitalCapacity === 'function' ? s.hospitalCapacity() : 0,
+    commanderOpportunities: s.armyIntroSeen ? HERO_CATALOG.filter(hero => !s.ownedHeroes?.[hero.id]
+      && (s.heroShards?.[hero.id] ?? 0) >= RECRUIT_SHARD_COST).length
+      + Number((s.nextFreeRecruitAt?.standard ?? Infinity) <= now)
+      + Number((s.nextFreeRecruitAt?.premium ?? Infinity) <= now) : 0,
 
     nemesisUnread: s.nemesisIntroduced && typeof s.nemesisUnreadCount === 'function' ? s.nemesisUnreadCount() : 0,
     nemesisName: 'Cassian Vale',
@@ -141,5 +179,24 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
 
 /** The full, severity-sorted list. Fresh array per call — read imperatively. */
 export function selectNotifications(s: GameState, now = Date.now()): NotifDef[] {
-  return buildNotifications(buildNotifSnapshot(s, now));
+  const rows = buildNotifications(buildNotifSnapshot(s, now));
+  const fleetReport = s.fleetUpgradeReports?.[0];
+  if (fleetReport && now >= fleetReport.at && now - fleetReport.at < 15 * 60_000) {
+    const name = FLEET_CATALOG.find(fleet => fleet.id === fleetReport.fleetId)?.name ?? 'Fleet';
+    rows.push({ id: `fleet_refit_${fleetReport.id}`, severity: 'info', glyph: 'truck',
+      title: 'Fleet refit complete', body: `${name}: ${fleetUpgradeLabel(fleetReport)} now active.`, tab: 'Empire', focus: 'transport' });
+  }
+  if (s.storyArc && s.storyArc.dueAt > now) rows.push({ id: s.storyArc.id, severity: 'warn', glyph: 'contract',
+    title: 'Negotiation awaiting a response', body: 'Your current chapter has an open decision.', tab: 'Dashboard', intent: 'openStories' });
+  const disrupted = s.deliveryJobs.filter(j => j.phase === 'disrupted' && j.decisionEndsAt > now);
+  if (disrupted.length) rows.push({ id: 'freight_disruption_' + disrupted[0].id, severity: 'critical', glyph: 'truck',
+    title: 'Freight route interrupted', body: `${disrupted.length} shipment decisions pending.`, tab: 'Dashboard', intent: 'openDeliveries' });
+  const latestDelivery = s.deliveryResults[0];
+  if (latestDelivery && now - latestDelivery.at < 15 * 60_000) rows.push({ id: 'freight_result_' + latestDelivery.id, severity: 'info', glyph: 'truck',
+    title: 'Freight settlement recorded', body: 'Cargo outcome and payment are available in Operations.', tab: 'Dashboard', intent: 'openDeliveries' });
+  const venueReport = s.venueReports[0];
+  if (venueReport && now - venueReport.at >= 0 && now - venueReport.at < 15 * 60_000) rows.push({
+    id: `venue_report_${venueReport.id}`, severity: 'info', glyph: 'globe', title: venueReport.title,
+    body: venueReport.detail, tab: 'Dashboard', intent: 'openWorldVenues' });
+  return rows.sort((a, b) => ['critical', 'warn', 'opportunity', 'info'].indexOf(a.severity) - ['critical', 'warn', 'opportunity', 'info'].indexOf(b.severity));
 }

@@ -400,7 +400,7 @@ export const EmpireCity = React.memo(function EmpireCity({ onPressProperty, titl
   if (title === false) return scene;
 
   return (
-    <Panel tone="steel" title={title} flush>
+    <Panel title={title} flush>
       {scene}
       <View style={s.footer}>
         <Caption size={11}>

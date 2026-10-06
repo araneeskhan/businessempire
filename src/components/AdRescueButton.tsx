@@ -25,9 +25,10 @@
  * on its own.
  */
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { Btn3D, Icon3D } from './ui3d';
+import { Btn3D, Icon3D, Caption } from './ui3d';
+import { useSkinTheme } from '../theme/skinTheme';
 import { glyphOn, type MaterialName } from '../theme/skin';
 import { useAdBoost } from '../hooks/useAdBoost';
 import type { BoostId, BoostFailure } from '../data/adBoosts';
@@ -57,6 +58,7 @@ export function AdRescueButton({
   successTitle, successSubtitle, onGranted,
   size = 'md', fullWidth = true,
 }: AdRescueButtonProps) {
+  const theme = useSkinTheme();
   const ad = useAdBoost(boost, {
     canRun, blockedReason, successTitle, successSubtitle, onGranted,
   });
@@ -64,37 +66,40 @@ export function AdRescueButton({
   if (!ad.available) return null;
 
   const capped = ad.left <= 0;
-  const shown = ad.busy ? 'Loading video…'
+  const shown = ad.busy ? (ad.phase === 'showing' ? 'Video playing...' : 'Loading video...')
               : !canRun ? (blockedLabel ?? label)
               : capped ? 'Back tomorrow'
               : label;
 
   const sub = ad.busy ? undefined
             : capped ? 'Your daily boosts reset at midnight'
-            : ad.simulated ? `Simulated · no real ad · ${ad.left} left today`
-            : sublabel ? `${sublabel} · ${ad.left} left today`
-            : `${ad.left} left today`;
+            : sublabel;
 
-  const mat: MaterialName = ad.ready ? material : 'dim';
+  const mat: MaterialName = ad.ready ? material : theme.panel;
 
   return (
+    <View style={s.btn}>
     <Btn3D
       label={shown}
       sublabel={sub}
       material={mat}
-      muted={!ad.ready}
-      disabled={ad.busy}
+      disabled={!ad.ready}
       size={size}
       fullWidth={fullWidth}
-      style={s.btn}
       icon={<Icon3D name="play" size={size === 'sm' ? 13 : 15} material={glyphOn(mat)} />}
       onPress={() => { void ad.run(); }}
     />
+    <Caption size={10} align="center" style={s.note}>
+      {ad.simulated ? 'Development simulation' : 'Optional rewarded video'}
+      {' · '}{ad.left} left today
+    </Caption>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
   btn: { marginTop: 8 },
+  note: { marginTop: 4 },
 });
 
 export default AdRescueButton;

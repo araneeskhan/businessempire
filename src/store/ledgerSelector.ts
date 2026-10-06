@@ -108,7 +108,11 @@ export function ledgerSnapshot(s: GameState): LedgerSnapshot {
     loanCount: loans.length,
     taxBill: num(s.taxBillAmount),
     taxDueInMs: num(s.taxDueAt) - Date.now(),
+    taxAutoPay: s.taxAutoPay,
     taxArrears,
+    legalDebt: num(s.legalDebt),
+    caseLiability: num(s.activeLegalCase?.liability),
+    caseExposure: num(s.caseExposure),
 
     heat: num(s.heat),
     wantedLevel: num(s.wantedLevel),

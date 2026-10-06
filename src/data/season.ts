@@ -52,9 +52,9 @@ export const SEASON_MUTATORS: SeasonMutator[] = [
     emoji: '🐂',
     glyph: 'trending',
     material: 'green',
-    tagline: 'High Equity Volatility & Cheap Trading',
-    description: 'Stock volatility increases by 50%, trading transaction fees slashed to 1%.',
-    modifierBadge: 'VOL +50% · FEES -50%',
+    tagline: 'The equity edition',
+    description: 'Weekly earnings ladder / Titles and vault trophies',
+    modifierBadge: 'WEEKLY THEME',
   },
   {
     id: 'supply_crunch',
@@ -62,9 +62,9 @@ export const SEASON_MUTATORS: SeasonMutator[] = [
     emoji: '🚢',
     glyph: 'plane',
     material: 'orange',
-    tagline: 'Export Commodity Boom',
-    description: 'Heavy industry finished goods export prices +100%, input materials cost +40%.',
-    modifierBadge: 'EXPORTS 2× · INPUTS +40%',
+    tagline: 'The industrial edition',
+    description: 'Weekly earnings ladder / Titles and vault trophies',
+    modifierBadge: 'WEEKLY THEME',
   },
   {
     id: 'deregulation',
@@ -72,9 +72,9 @@ export const SEASON_MUTATORS: SeasonMutator[] = [
     emoji: '🏛️',
     glyph: 'briefcase',
     material: 'purple',
-    tagline: 'Political Influence & Offshore Haven Surge',
-    description: 'Offshore haven annual retainers slashed 40%; Political PAC bills last 50% longer.',
-    modifierBadge: 'HAVENS -40% · BILLS +50%',
+    tagline: 'The enterprise edition',
+    description: 'Weekly earnings ladder / Titles and vault trophies',
+    modifierBadge: 'WEEKLY THEME',
   },
   {
     id: 'gold_standard',
@@ -82,9 +82,9 @@ export const SEASON_MUTATORS: SeasonMutator[] = [
     emoji: '🪙',
     glyph: 'coins',
     material: 'gold',
-    tagline: 'Safe Haven Bullion Hegemony',
-    description: 'Collectible vault trophies appreciate at 2× speed; $GOLD dividend doubled.',
-    modifierBadge: 'APPRAISAL 2× · GOLD 2×',
+    tagline: 'The collector edition',
+    description: 'Weekly earnings ladder / Titles and vault trophies',
+    modifierBadge: 'WEEKLY THEME',
   },
   {
     id: 'silicon_breakthrough',
@@ -92,9 +92,9 @@ export const SEASON_MUTATORS: SeasonMutator[] = [
     emoji: '💻',
     glyph: 'terminal',
     material: 'teal',
-    tagline: 'Deep Tech & Semiconductor Surge',
-    description: 'Tech Venture contract payouts +35%; Microchip factory output +50%.',
-    modifierBadge: 'VENTURES +35% · CHIPS +50%',
+    tagline: 'The innovation edition',
+    description: 'Weekly earnings ladder / Titles and vault trophies',
+    modifierBadge: 'WEEKLY THEME',
   },
   {
     id: 'great_deflation',
@@ -102,14 +102,14 @@ export const SEASON_MUTATORS: SeasonMutator[] = [
     emoji: '📉',
     glyph: 'target',
     material: 'blue',
-    tagline: 'Cheaper Expansion, Tighter Margins',
-    description: 'Commercial property expansion cost reduced by 25%; global baseline income -15%.',
-    modifierBadge: 'PROPERTY -25% · INCOME -15%',
+    tagline: 'The expansion edition',
+    description: 'Weekly earnings ladder / Titles and vault trophies',
+    modifierBadge: 'WEEKLY THEME',
   },
 ];
 
 export function mutatorForSeason(seasonId: number): SeasonMutator {
-  const safeId = Math.max(1, Math.floor(seasonId));
+  const safeId = Number.isFinite(seasonId) ? Math.max(1, Math.floor(seasonId)) : 1;
   return SEASON_MUTATORS[(safeId - 1) % SEASON_MUTATORS.length];
 }
 
@@ -126,7 +126,7 @@ export interface SeasonWindow {
 }
 
 export function seasonWindow(id: number): SeasonWindow {
-  const safe = Math.max(1, Math.floor(id));
+  const safe = Number.isFinite(id) ? Math.max(1, Math.floor(id)) : 1;
   const startsAt = SEASON_EPOCH + (safe - 1) * SEASON_MS;
   return { id: safe, startsAt, endsAt: startsAt + SEASON_MS };
 }
@@ -134,7 +134,17 @@ export function seasonWindow(id: number): SeasonWindow {
 /** Milliseconds until the current season closes. Never negative. */
 export function timeLeftMs(now: number): number {
   const w = seasonWindow(seasonIdAt(now));
-  return Math.max(0, w.endsAt - now);
+  return Math.max(0, w.endsAt - (Number.isFinite(now) ? now : w.startsAt));
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function seasonDateLabel(id: number): string {
+  const window = seasonWindow(id);
+  const start = new Date(window.startsAt), end = new Date(window.endsAt - 1);
+  const from = `${MONTHS[start.getUTCMonth()]} ${start.getUTCDate()}`;
+  const to = `${start.getUTCMonth() === end.getUTCMonth() ? '' : `${MONTHS[end.getUTCMonth()]} `}${end.getUTCDate()}`;
+  return `${from} - ${to}, ${end.getUTCFullYear()}`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -191,7 +201,8 @@ export function tierProgress(score: number): number {
   if (!nxt) return 1;
   const span = nxt.min - cur.min;
   if (span <= 0) return 1;
-  return Math.min(1, Math.max(0, (Math.max(0, score) - cur.min) / span));
+  const safe = Number.isFinite(score) ? Math.max(0, score) : 0;
+  return Math.min(1, Math.max(0, (safe - cur.min) / span));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -210,7 +221,7 @@ export function tierProgress(score: number): number {
 export function seasonScore(totalEarned: number, anchorTotalEarned: number): number {
   const delta = (Number.isFinite(totalEarned) ? totalEarned : 0)
     - (Number.isFinite(anchorTotalEarned) ? anchorTotalEarned : 0);
-  return Math.max(0, delta);
+  return Math.min(Number.MAX_VALUE, Math.max(0, delta));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -253,7 +264,7 @@ export interface SeasonHistoryEntry {
   seasonId: number;
   score: number;
   tier: SeasonTierId;
-  /** Best rank seen while the season was live, or null if never fetched. */
+  /** Best NPC division rank seen while the season was live, or null if unseen. */
   rank: number | null;
 }
 
@@ -277,8 +288,9 @@ export function checkRollover(
   bestRank: number | null,
 ): RolloverDecision {
   const current = seasonIdAt(now);
-  if (storedSeasonId === current) {
-    return { rolled: false, newSeasonId: current, archive: null };
+  // Moving the device clock backwards must not reopen an archived reward week.
+  if (Number.isSafeInteger(storedSeasonId) && storedSeasonId >= current) {
+    return { rolled: false, newSeasonId: storedSeasonId, archive: null };
   }
   // A player gone for a month skips several seasons. Only the one they were
   // actually playing gets archived — inventing empty rows for the weeks they
@@ -286,11 +298,11 @@ export function checkRollover(
   return {
     rolled: true,
     newSeasonId: current,
-    archive: {
+    archive: !Number.isSafeInteger(storedSeasonId) || storedSeasonId < 1 ? null : {
       seasonId: storedSeasonId,
-      score: Math.max(0, score),
+      score: Number.isFinite(score) ? Math.max(0, score) : 0,
       tier: tierFor(score).id,
-      rank: bestRank,
+      rank: bestRank != null && Number.isSafeInteger(bestRank) && bestRank > 0 ? bestRank : null,
     },
   };
 }
@@ -303,6 +315,33 @@ export function pushHistory(
 ): SeasonHistoryEntry[] {
   if (history.some(h => h.seasonId === entry.seasonId)) return history;
   return [entry, ...history].slice(0, MAX_SEASON_HISTORY);
+}
+
+export interface SeasonLedger {
+  seasonId: number;
+  seasonAnchorEarned: number;
+  seasonClaimedTiers: SeasonTierId[];
+  seasonBestRank: number | null;
+  seasonHistory: SeasonHistoryEntry[];
+}
+
+/** A patch that can be committed atomically with an earnings transaction. */
+export function advanceSeasonLedger(state: SeasonLedger, totalEarned: number, now: number,
+  priorWeekCredit = 0): Partial<SeasonLedger> | null {
+  const earnedAtBoundary = (Number.isFinite(totalEarned) ? totalEarned : 0)
+    + (Number.isFinite(priorWeekCredit) ? Math.max(0, priorWeekCredit) : 0);
+  if (!Number.isSafeInteger(state.seasonId) || state.seasonId < 1) {
+    return { seasonId: seasonIdAt(now), seasonAnchorEarned: earnedAtBoundary,
+      seasonClaimedTiers: [], seasonBestRank: null };
+  }
+  const decision = checkRollover(state.seasonId, now,
+    seasonScore(earnedAtBoundary, state.seasonAnchorEarned), state.seasonBestRank);
+  if (!decision.rolled) return null;
+  return {
+    seasonId: decision.newSeasonId, seasonAnchorEarned: earnedAtBoundary,
+    seasonClaimedTiers: [], seasonBestRank: null,
+    seasonHistory: decision.archive ? pushHistory(state.seasonHistory, decision.archive) : state.seasonHistory,
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -359,21 +398,27 @@ function pseudoRandom(seed: number, salt: string): number {
   return Math.abs((Math.sin(h) * 10000) % 1);
 }
 
+/** Freeze the NPC cohort using the previous week's result, not the live score. */
+export function divisionBenchmark(previousScore: number): number {
+  return (nextTier(previousScore)?.min ?? SEASON_TIERS[SEASON_TIERS.length - 1].min) * 1.2;
+}
+
 export function simulateDivision(
   seasonId: number,
   playerScore: number,
-  now: number
+  now: number,
+  benchmark: number = divisionBenchmark(0),
 ): DivisionLeaderboardEntry[] {
   const window = seasonWindow(seasonId);
-  const elapsed = Math.max(0, Math.min(SEASON_MS, now - window.startsAt));
+  const elapsed = Number.isFinite(now) ? Math.max(0, Math.min(SEASON_MS, now - window.startsAt)) : 0;
   const weekProgress = elapsed / SEASON_MS;
 
   const currentTier = tierFor(playerScore);
-  const benchmarkBase = Math.max(100_000, (currentTier.min || 100_000) * 1.2);
+  const benchmarkBase = Number.isFinite(benchmark) ? Math.max(100_000, benchmark) : divisionBenchmark(0);
 
   const rivalEntries: DivisionLeaderboardEntry[] = SYNDICATE_RIVALS.map(r => {
     const variance = 0.85 + pseudoRandom(seasonId, r.id) * 0.30;
-    const progressFactor = Math.max(0.15, weekProgress);
+    const progressFactor = weekProgress;
     const score = Math.round(benchmarkBase * r.scoreMult * variance * progressFactor);
     return {
       id: r.id,
@@ -389,15 +434,15 @@ export function simulateDivision(
 
   const playerEntry: DivisionLeaderboardEntry = {
     id: 'player',
-    name: 'You (CEO)',
+    name: 'Your empire',
     title: currentTier.title || 'Contender',
     avatarGlyph: 'user',
     material: (currentTier.id === 'unranked' ? 'teal' : currentTier.material) as MaterialName,
-    score: Math.round(playerScore),
+    score: Number.isFinite(playerScore) ? Math.round(Math.max(0, playerScore)) : 0,
     isPlayer: true,
     rank: 0,
   };
 
-  const allEntries = [...rivalEntries, playerEntry].sort((a, b) => b.score - a.score);
+  const allEntries = [...rivalEntries, playerEntry].sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   return allEntries.map((e, idx) => ({ ...e, rank: idx + 1 }));
 }

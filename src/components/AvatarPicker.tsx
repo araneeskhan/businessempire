@@ -24,8 +24,9 @@ import { View, Pressable, StyleSheet } from 'react-native';
 
 import { AVATAR_DEFS, getAvatar } from '../data/avatars';
 import { haptics } from '../theme/haptics';
+import { useSkinTheme } from '../theme/skinTheme';
 import {
-  Surface3D, Icon3D, AvatarEmblem, T3D, ValueSm, Caption, Label, resolveMaterial,
+  Surface3D, SurfaceProvider, Icon3D, AvatarEmblem, T3D, ValueSm, Caption, Label, resolveMaterial,
 } from './ui3d';
 
 /**
@@ -53,6 +54,8 @@ export interface AvatarPickerProps {
 }
 
 export default function AvatarPicker({ selected, onSelect, showHeader = true }: AvatarPickerProps) {
+  const theme = useSkinTheme();
+  const neutral = resolveMaterial(theme.panel);
   const current     = getAvatar(selected);
   const currentPerk = IDENTITY_PERKS[current.id] ?? 'High Society Influence';
 
@@ -85,13 +88,14 @@ export default function AvatarPicker({ selected, onSelect, showHeader = true }: 
               style={[
                 s.pickerCard,
                 active
-                  ? [s.pickerCardActive, { borderColor: avMat.rim, backgroundColor: avMat.face[1] + '26', borderBottomColor: avMat.stroke }]
-                  : s.pickerCardInactive
+                  ? [s.pickerCardActive, { borderColor: avMat.rim, backgroundColor: avMat.face[1], borderBottomColor: avMat.stroke }]
+                  : [s.pickerCardInactive, { borderColor: neutral.stroke, backgroundColor: neutral.face[1], borderBottomColor: neutral.stroke }]
               ]}
               accessibilityRole="button"
               accessibilityLabel={`${av.label} — ${av.title}`}
               accessibilityState={{ selected: active }}
             >
+              <SurfaceProvider material={active ? avMat : neutral}>
               {/* Active Badge indicator */}
               {active && (
                 <View style={[s.pickerActivePill, { backgroundColor: avMat.face[0], borderColor: avMat.stroke }]}>
@@ -113,13 +117,14 @@ export default function AvatarPicker({ selected, onSelect, showHeader = true }: 
                   {av.title.split(' ')[0]}
                 </Caption>
               </View>
+              </SurfaceProvider>
             </Pressable>
           );
         })}
       </View>
 
       {/* High-Tech Syndicate Dossier Card */}
-      <Surface3D material={current.material} radius={16} depth={3} stroke={2} contentStyle={s.dossierBody}>
+      <Surface3D material={current.material} radius={8} depth={3} stroke={2} contentStyle={s.dossierBody}>
         <View style={s.dossierRow}>
           <AvatarEmblem avatar={current.id} size={48} material={current.material} />
           <View style={s.shrink}>
@@ -134,7 +139,7 @@ export default function AvatarPicker({ selected, onSelect, showHeader = true }: 
             </Caption>
             <View style={s.dossierPerkRow}>
               <Icon3D name="sparkle" size={11} material={current.material} flat />
-              <Caption size={10} ink="primary" style={s.dossierPerkText} numberOfLines={1}>
+              <Caption size={10} ink="primary" style={s.dossierPerkText} numberOfLines={2}>
                 {currentPerk}
               </Caption>
             </View>
@@ -146,11 +151,13 @@ export default function AvatarPicker({ selected, onSelect, showHeader = true }: 
 }
 
 const s = StyleSheet.create({
-  shrink: { flex: 1 },
+  shrink: { flex: 1, minWidth: 0 },
 
   pickerWrap: { gap: 8, marginTop: 6 },
   pickerHeaderRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 2,
@@ -175,17 +182,15 @@ const s = StyleSheet.create({
   pickerCard: {
     width: '31.5%',
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingTop: 24,
+    paddingBottom: 10,
     paddingHorizontal: 4,
-    borderRadius: 14,
+    borderRadius: 8,
     borderWidth: 1.5,
     position: 'relative',
   },
   pickerCardInactive: {
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    backgroundColor: 'rgba(0, 0, 0, 0.18)',
     borderBottomWidth: 3,
-    borderBottomColor: 'rgba(0, 0, 0, 0.4)',
   },
   pickerCardActive: {
     borderBottomWidth: 3.5,
@@ -226,6 +231,7 @@ const s = StyleSheet.create({
   },
   dossierTitleRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,

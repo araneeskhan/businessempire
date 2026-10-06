@@ -17,7 +17,8 @@
  * `adFailure.test.ts` is the other half: it proves the STORE grants nothing for
  * every non-`earned` status. Together they cover the whole path.
  */
-import { makeAdMobProvider, AD_LOAD_TIMEOUT_MS, type AdResult } from '../lib/rewardedAds';
+import { makeAdMobProvider, AD_LOAD_TIMEOUT_MS, __resetAdProvider, showRewardedAd, type AdResult } from '../lib/rewardedAds';
+import { getAdPresentation } from '../lib/adPresentation';
 
 // ── a fake AdMob ─────────────────────────────────────────────────────────────
 
@@ -33,6 +34,7 @@ class FakeAd {
   handlers = new Map<string, Handler[]>();
   shown = false;
   showThrows = false;
+  showRejects = false;
 
   addAdEventListener(type: string, fn: Handler) {
     const list = this.handlers.get(type) ?? [];
@@ -43,6 +45,7 @@ class FakeAd {
   load() { /* the test drives LOADED by hand */ }
   show() {
     if (this.showThrows) throw new Error('show blew up');
+    if (this.showRejects) return Promise.reject(new Error('show rejected'));
     this.shown = true;
   }
   /** Fire an SDK event exactly as the real one would. */
@@ -70,8 +73,8 @@ jest.mock('../lib/adsSdk', () => ({
 }));
 
 beforeAll(() => { (global as any).__FAKE_ADS_SDK__ = fakeSdk; });
-beforeEach(() => { live = null; jest.useFakeTimers(); });
-afterEach(() => { jest.useRealTimers(); });
+beforeEach(() => { live = null; __resetAdProvider(); jest.useFakeTimers(); });
+afterEach(() => { __resetAdProvider(); jest.useRealTimers(); });
 
 /**
  * Start a show() and wait until the provider has created its ad and attached
@@ -90,6 +93,33 @@ async function begin(format: 'rewarded' | 'rewardedInterstitial' = 'rewarded') {
 }
 
 describe('the rewarded-ad event contract', () => {
+  it('refuses overlapping videos instead of sharing one earned result', async () => {
+    let finish!: (result: AdResult) => void;
+    const show = jest.fn(() => new Promise<AdResult>(resolve => { finish = resolve; }));
+    __resetAdProvider({ name: 'controlled', show });
+    const first = showRewardedAd();
+    expect(getAdPresentation()).toBe('loading');
+    await expect(showRewardedAd()).resolves.toMatchObject({ status: 'unavailable' });
+    expect(show).toHaveBeenCalledTimes(1);
+    finish({ status: 'earned' });
+    await expect(first).resolves.toEqual({ status: 'earned' });
+    expect(getAdPresentation()).toBe('idle');
+  });
+  it('cleans up a timed-out ad so late loading cannot unexpectedly show it', async () => {
+    const { promise, ad } = await begin();
+    jest.advanceTimersByTime(AD_LOAD_TIMEOUT_MS + 1);
+    await promise;
+    ad.fire(R.LOADED);
+    expect(ad.shown).toBe(false);
+    expect([...ad.handlers.values()].flat()).toHaveLength(0);
+  });
+  it('handles a rejected asynchronous presentation and removes every listener', async () => {
+    const { promise, ad } = await begin();
+    ad.showRejects = true;
+    ad.fire(R.LOADED);
+    await expect(promise).resolves.toEqual({ status: 'error', reason: 'show rejected' });
+    expect([...ad.handlers.values()].flat()).toHaveLength(0);
+  });
   it('⚠️ BACKGROUNDED MID-VIDEO: closing without EARNED pays nothing', async () => {
     const { promise, ad } = await begin();
 

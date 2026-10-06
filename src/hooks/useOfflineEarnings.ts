@@ -1,15 +1,18 @@
 import { useEffect, useRef } from 'react';
 import { useGameStore, calcOfflineIncome } from '../store/gameStore';
-import { D } from '../lib/num';
+import { propertyWorkOfflineIncome } from '../data/propertyWork';
+import { D, toNumberSafe } from '../lib/num';
 import { ADVISOR_CATALOG } from '../data/advisors';
 import { RESEARCH_CATALOG } from '../data/research';
 import { REGION_CATALOG } from '../data/regions';
 import { CRIME_CATALOG, calcSuccessRate } from '../data/crimes';
 import { CREW_CATALOG } from '../data/crewMembers';
+import { MAX_OFFLINE_SECONDS, OFFLINE_EFFICIENCY } from '../data/rewardTiming';
+import { advanceSeasonLedger, seasonIdAt, seasonWindow } from '../data/season';
+import { track } from '../lib/analytics';
+import { creditTaxIncome } from '../store/taxOffice';
 
 const MIN_OFFLINE_SECONDS = 30;
-const MAX_OFFLINE_SECONDS = 30 * 60;     // 30-min cap
-const OFFLINE_EFFICIENCY  = 0.0125;      // earn 1.25% of online rate while away
 const MAX_SANITY_SECONDS  = 30 * 86400;  // 30 days — anything larger = device clock tamper, clamp hard
 
 export function useOfflineEarnings() {
@@ -30,7 +33,16 @@ export function useOfflineEarnings() {
     const effectiveSeconds = Math.min(gapSeconds, MAX_OFFLINE_SECONDS);
 
     if (gapSeconds < MIN_OFFLINE_SECONDS) {
+      state.tickSeason();
+      state.tickTaxOffice();
       useGameStore.setState({ lastTickTime: now });
+      state.tickEmpireOperations(now);
+      state.tickControlNetwork(now);
+      state.tickLivingDistricts(now);
+      state.tickRiskDesk();
+      state.tickPropertyWork(now);
+      state.tickFleetUpgrades(now);
+      state.expireCeoEvent(now);
       return;
     }
 
@@ -53,19 +65,27 @@ export function useOfflineEarnings() {
     }, 0);
     const reputationMult = 0.5 + (state.reputation / 100);
 
-    const baseEarned = calcOfflineIncome(
-      state.ownedProperties,
-      state.ownedSubBusinesses,
-      state.purchasedUpgrades,
-      state.prestigeMultiplier,
-      effectiveSeconds,
-      state.enterprises,
-      state.activeSynergies,
+    const offlineStart = now - effectiveSeconds * 1000;
+    const liveSeason = seasonIdAt(now);
+    const seasonStart = seasonWindow(liveSeason).startsAt;
+    const crossedSeason = state.seasonId > 0 && state.seasonId < liveSeason;
+    const offlineIncomeBetween = (from: number, to: number) => to <= from ? 0 : propertyWorkOfflineIncome(
+      state.ownedProperties, state.pendingPropertyPurchases, state.propertyRefurbishments,
+      from, to,
+      (properties, seconds, at) => {
+        const end = at + seconds * 1000;
+        const boundaries = [at, ...Object.values(state.tenantLeases).map(l => l.expiresAt).filter(t => t > at && t < end), end].sort((a, b) => a - b);
+        return boundaries.slice(1).reduce((sum, to, i) => sum + calcOfflineIncome(
+          properties, state.ownedSubBusinesses, state.purchasedUpgrades, state.prestigeMultiplier,
+          (to - boundaries[i]) / 1000, state.enterprises, state.activeSynergies, state.livingDistricts, state.tenantLeases, boundaries[i],
+        ), 0);
+      }, state.propertyUpgrades,
     );
 
     // Apply the extra offline-safe multipliers on top of base, then offline efficiency penalty
-    const earned = baseEarned * advisorIncomeMult * researchIncomeMult * regionBonus * reputationMult * OFFLINE_EFFICIENCY;
-
+    const offlineMultiplier = advisorIncomeMult * researchIncomeMult * regionBonus * reputationMult * OFFLINE_EFFICIENCY;
+    const earned = offlineIncomeBetween(offlineStart, now) * offlineMultiplier;
+    let previousSeasonEarned = crossedSeason ? offlineIncomeBetween(offlineStart, seasonStart) * offlineMultiplier : 0;
     // ── Offline crew auto-crimes ──────────────────────────────────────────────
     const TIER_INTERVAL_S: Record<string, number> = {
       petty:      5  * 60,
@@ -83,6 +103,7 @@ export function useOfflineEarnings() {
 
     for (const [crewId, crimeId] of Object.entries(assigned)) {
       if (!state.hiredCrew.includes(crewId)) continue;
+      if (state.plannedOperation?.crew.includes(crewId)) continue;
       const def = CRIME_CATALOG.find(c => c.id === crimeId);
       if (!def) continue;
 
@@ -93,7 +114,7 @@ export function useOfflineEarnings() {
       if (totalRuns <= 0) continue;
 
       newCrewLastRun[crewId] = (lastRun + totalRuns * intervalS) * 1000;
-      const runCount = Math.min(totalRuns, Math.ceil((1 * 3600) / intervalS));
+      const runCount = Math.min(totalRuns, Math.ceil(effectiveSeconds / intervalS));
 
       const cm = CREW_CATALOG.find(c => c.id === crewId);
       const isSpecial = cm?.specialTiers.includes(def.tier) ?? false;
@@ -108,7 +129,10 @@ export function useOfflineEarnings() {
       for (let i = 0; i < runCount; i++) {
         if (Math.random() < successRate) {
           successes++;
-          runPayout += def.cashMin + Math.random() * (def.cashMax - def.cashMin);
+          const payout = def.cashMin + Math.random() * (def.cashMax - def.cashMin);
+          runPayout += payout;
+          const runAt = (lastRun + (totalRuns - runCount + i + 1) * intervalS) * 1000;
+          if (crossedSeason && runAt < seasonStart) previousSeasonEarned += payout;
         }
       }
 
@@ -125,38 +149,50 @@ export function useOfflineEarnings() {
 
     const totalCrewEarned = crewEarned + crewDirty;
 
-    if (earned > 0 || totalCrewEarned > 0) {
-      useGameStore.setState(prev => ({
-        money:              prev.money.add(earned + crewEarned),
-        dirtyMoney:         prev.dirtyMoney + crewDirty,
-        totalEarned:        prev.totalEarned.add(earned + totalCrewEarned),
-        totalCrimeEarnings: prev.totalCrimeEarnings + totalCrewEarned,
-        totalDirtyEarned:   prev.totalDirtyEarned + crewDirty,
-        heat:               Math.min(100, prev.heat + crewHeat),
-        crewLastRun:        newCrewLastRun,
-        offlineEarnings:    earned,
-        offlineSeconds:     Math.floor(effectiveSeconds),
-        lastTickTime:       now,
-        offlineCrimeReport: crewReportRuns.length > 0 ? {
-          runs:         crewReportRuns,
-          totalEarned:  totalCrewEarned,
-          heatGained:   crewHeat,
-          gapSeconds:   Math.floor(gapSeconds),
-        } : prev.offlineCrimeReport,
-      }));
+    // Plan the split without intermediate saves; wallet and ledger commit together.
+    const priorCredit = Math.min(earned + totalCrewEarned, Math.max(0, previousSeasonEarned));
 
-      // Army catch-up runs AFTER the money/heat commit above, so supply
-      // production, marches and incoming raids all resolve against the state
-      // the player actually returns to.
-      //
-      // `effectiveSeconds`, NOT `gapSeconds` — the army must respect the same
-      // 1-hour offline cap as everything else. Passing the raw gap here meant a
-      // week away paid out a week of supply production against one hour of
-      // income, which is the wrong way round for the resource that gates
-      // recruitment.
-      useGameStore.getState().processOfflineArmy(Math.floor(effectiveSeconds));
+    if (earned > 0 || totalCrewEarned > 0) {
+      useGameStore.setState(prev => {
+        const credit = creditTaxIncome(prev, earned, offlineStart, now, OFFLINE_EFFICIENCY, 'cash',
+          (from, to) => offlineIncomeBetween(from, to) * offlineMultiplier);
+        return {
+          ...credit.patch,
+          ...advanceSeasonLedger(prev, toNumberSafe(prev.totalEarned), now, priorCredit),
+          money:              (credit.patch.money ?? prev.money).add(crewEarned),
+          dirtyMoney:         prev.dirtyMoney + crewDirty,
+          totalEarned:        prev.totalEarned.add(earned + totalCrewEarned),
+          totalCrimeEarnings: prev.totalCrimeEarnings + totalCrewEarned,
+          totalDirtyEarned:   prev.totalDirtyEarned + crewDirty,
+          heat:               Math.min(100, prev.heat + crewHeat),
+          crewLastRun:        newCrewLastRun,
+          offlineEarnings:    credit.net > 0 ? credit.net : null,
+          offlineSeconds:     Math.floor(gapSeconds),
+          lastTickTime:       now,
+          offlineCrimeReport: crewReportRuns.length > 0 ? {
+            runs:         crewReportRuns,
+            totalEarned:  totalCrewEarned,
+            heatGained:   crewHeat,
+            gapSeconds:   Math.floor(gapSeconds),
+          } : prev.offlineCrimeReport,
+        };
+      });
+
     } else {
-      useGameStore.setState({ lastTickTime: now });
+      useGameStore.setState(prev => ({ ...advanceSeasonLedger(prev, toNumberSafe(prev.totalEarned), now), lastTickTime: now }));
+      state.tickTaxOffice();
     }
+    if (state.seasonId > 0 && state.seasonId !== useGameStore.getState().seasonId) {
+      track('season_rollover', { from: state.seasonId, to: useGameStore.getState().seasonId });
+    }
+    state.tickControlNetwork(now);
+    state.tickLivingDistricts(now);
+    // Army deadlines and supplies advance even when the player earns no cash.
+    if (crewHeat > 0) useGameStore.getState().recordCaseExposure(Math.max(1, Math.round(crewHeat * 0.5)));
+    useGameStore.getState().processOfflineArmy(Math.floor(effectiveSeconds));
+    useGameStore.getState().tickRiskDesk();
+    useGameStore.getState().tickPropertyWork(now);
+    useGameStore.getState().tickFleetUpgrades(now);
+    useGameStore.getState().expireCeoEvent(now);
   }, [hasHydrated]);
 }

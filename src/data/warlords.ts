@@ -11,7 +11,7 @@
 // Kept free of store/hook imports (GhostSource is structural, not the real
 // LeaderboardRow type) so this stays a pure data module like every other catalog.
 // ─────────────────────────────────────────────────────────────────────────────
-import type { ArmyComposition } from './combat';
+import type { ArmyComposition, SideMods } from './combat';
 import type { IconName } from '../theme/icons';
 import { compositionPower } from './combat';
 
@@ -34,6 +34,42 @@ export interface WarlordDef {
   marchSec: number;
   /** Cooldown after you hit them, so a single soft target can't be farmed. */
   cooldownSec: number;
+  enemyMods?: SideMods;
+  campaign?: { chapter: number; barracks: number; prerequisite?: string; objective: string; intelRequired?: boolean };
+}
+
+export const ARMY_CAMPAIGNS: WarlordDef[] = [
+  { id: 'campaign_checkpoint', name: 'Checkpoint Zero', icon: 'crosshair', title: 'Chapter 1',
+    backstory: 'A dockside checkpoint is choking your supply routes.', color: '#2DD4BF', tier: 1,
+    army: { infantry: 45, ranged: 12, raider: 0, guard: 8, heavy: 0, air: 0 }, spies: 0,
+    lootFloor: 25_000, lootPoolPct: 0.002, marchSec: 45, cooldownSec: 600,
+    campaign: { chapter: 1, barracks: 1, objective: 'Break the blockade. Keep a force at home.' } },
+  { id: 'campaign_overpass', name: 'Overpass Ambush', icon: 'car', title: 'Chapter 2',
+    backstory: 'An armored escort is waiting under the eastern overpass.', color: '#F87171', tier: 2,
+    army: { infantry: 120, ranged: 35, raider: 95, guard: 20, heavy: 30, air: 0 }, spies: 8,
+    lootFloor: 300_000, lootPoolPct: 0.005, marchSec: 60, cooldownSec: 900,
+    campaign: { chapter: 2, barracks: 3, prerequisite: 'campaign_checkpoint', objective: 'Counter the armor without exposing your sharpshooters.' } },
+  { id: 'campaign_skyline', name: 'Skyline Intercept', icon: 'crosshair', title: 'Chapter 3',
+    backstory: 'Drone patrols cover a hidden rooftop command post.', color: '#60A5FA', tier: 3,
+    army: { infantry: 150, ranged: 150, raider: 40, guard: 90, heavy: 25, air: 90 }, spies: 20,
+    lootFloor: 1_500_000, lootPoolPct: 0.01, marchSec: 90, cooldownSec: 1200,
+    campaign: { chapter: 3, barracks: 5, prerequisite: 'campaign_overpass', intelRequired: true,
+      objective: 'Secure fresh intelligence, then neutralize the drone wing.' } },
+  { id: 'campaign_citadel', name: 'Citadel Breakthrough', icon: 'landmark', title: 'Chapter 4',
+    backstory: 'A fortified command center controls the district. Every unit has a role here.', color: '#FBBF24', tier: 4,
+    army: { infantry: 380, ranged: 220, raider: 100, guard: 420, heavy: 140, air: 70 }, spies: 45,
+    lootFloor: 8_000_000, lootPoolPct: 0.02, marchSec: 120, cooldownSec: 1800,
+    enemyMods: { attackMult: 1.05, defenseMult: 1.2, healthMult: 1.1, speedMult: 1, rangeMult: 1 },
+    campaign: { chapter: 4, barracks: 6, prerequisite: 'campaign_skyline', intelRequired: true,
+      objective: 'Breach the fortified line with a combined-arms force.' } },
+];
+
+export function campaignLock(def: WarlordDef, barracks: number, wins: Record<string, number>): string | null {
+  const mission = def.campaign;
+  if (!mission) return null;
+  if (mission.prerequisite && !(wins[mission.prerequisite] > 0)) return 'Clear the previous chapter';
+  if (barracks < mission.barracks) return `Barracks level ${mission.barracks} required`;
+  return null;
 }
 
 export const WARLORD_CATALOG: WarlordDef[] = [
@@ -133,7 +169,8 @@ export const WARLORD_CATALOG: WarlordDef[] = [
     lootPoolPct: 0.045, lootFloor: 600_000_000,
     marchSec: 150, cooldownSec: 90 * 60,
   },
-];
+  ...ARMY_CAMPAIGNS,
+].sort((a, b) => a.lootFloor - b.lootFloor) as WarlordDef[];
 
 export const WARLORD_BY_ID: Record<string, WarlordDef> = WARLORD_CATALOG.reduce(
   (acc, w) => { acc[w.id] = w; return acc; },

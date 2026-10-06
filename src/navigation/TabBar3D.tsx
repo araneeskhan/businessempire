@@ -16,8 +16,8 @@
  * ── State, and how it reads ────────────────────────────────────────────────
  * Colour carries selection; every inactive icon shares ONE neutral material,
  * so the resting bar is calm and the active tab is the only saturated thing in
- * it. The active tab additionally lifts and scales, and sits in the bar's
- * colour-matched glow. There is no opaque cap: a coloured icon on a coloured
+ * it. The active tab additionally lifts and scales, and follows a colored
+ * selection rail. There is no opaque cap: a coloured icon on a coloured
  * cap muddies both, and the icon is already an extruded object in its own
  * right — it can simply rise out of the bar.
  */
@@ -32,6 +32,7 @@ import Animated, {
   useSharedValue, useAnimatedStyle, withSpring, type SharedValue,
 } from 'react-native-reanimated';
 import { Badge3D, T3D, SurfaceProvider, Icon3D, type GlyphName } from '../components/ui3d';
+import { NanoTexture } from '../components/ui3d/Surface3D';
 import { resolveMaterial, cast, round as R, press as PRESS } from '../theme/skin';
 import { useSkinTheme } from '../theme/skinTheme';
 import { useTabBadges } from '../hooks/useTabBadges';
@@ -46,18 +47,18 @@ const TAB_COACHMARK: Partial<Record<string, CoachmarkKey>> = {
 };
 
 const BAR_H = 62;
-const BAR_DEPTH = 5;
+const BAR_DEPTH = 3;
 const CAP = 44;
 /** Icon box. One number for every tab — the glyphs are already on a shared grid. */
 const ICON = 27;
 /** How far the active icon lifts above its resting position. */
-const LIFT = 9;
+const LIFT = 5;
 /** How much the active icon grows. Small on purpose — see MOTION below. */
-const ACTIVE_SCALE = 1.16;
-/** Diameter of the soft colour-wash that follows the active tab across the bar. */
-const GLOW = 130;
+const ACTIVE_SCALE = 1.08;
+const INDICATOR_WIDTH = 28;
 
 export const TAB_BAR_TOTAL_H = BAR_H + BAR_DEPTH;
+export const TAB_BAR_MIN_BOTTOM_PADDING = 8;
 
 /**
  * A calm settle, used for every transition in the bar.
@@ -110,22 +111,19 @@ export function TabBar3D({ state, navigation }: BottomTabBarProps) {
   const level = getPlayerLevel(xp);
   const reduced = useReducedMotion();
 
-  // The glow follows the active tab across the bar, so the bar reads as LIT
-  // rather than a flat painted strip. Width comes from onLayout (a real
-  // re-render), the chase itself runs on a shared value so it springs
-  // alongside the cap lift instead of snapping.
+  // The selection rail moves on the UI thread without changing item layout.
   const [barWidth, setBarWidth] = useState(0);
-  const glowX = useSharedValue(0);
+  const indicatorX = useSharedValue(0);
   const count = state.routes.length;
   const activeSpec = TABS[state.routes[state.index].name] ?? FALLBACK;
-  const glowColor = resolveMaterial(activeSpec.material).face[0];
+  const activeColor = resolveMaterial(activeSpec.material).face[0];
 
   useEffect(() => {
     if (!barWidth) return;
-    const target = ((state.index + 0.5) / count) * barWidth - GLOW / 2;
+    const target = ((state.index + 0.5) / count) * barWidth - INDICATOR_WIDTH / 2;
     // Same SETTLE as the icon lift, so the wash arrives WITH the icon instead
     // of overshooting past it and swinging back.
-    glowX.value = reduced ? target : withSpring(target, SETTLE);
+    indicatorX.value = reduced ? target : withSpring(target, SETTLE);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.index, barWidth, count, reduced]);
 
@@ -140,14 +138,14 @@ export function TabBar3D({ state, navigation }: BottomTabBarProps) {
   }, [navigation]);
 
   return (
-    <View style={[s.outer, { paddingBottom: Math.max(insets.bottom, 8) }]} pointerEvents="box-none">
+    <View style={[s.outer, { paddingBottom: Math.max(insets.bottom, TAB_BAR_MIN_BOTTOM_PADDING) }]} pointerEvents="box-none">
       <View
         style={s.barBox}
         pointerEvents="box-none"
         onLayout={e => setBarWidth(e.nativeEvent.layout.width)}
       >
-        {/* Layer 1 — the painted bar. Clips its own gloss, glow and rim. */}
-        <BarSurface glowX={glowX} glowColor={glowColor} />
+        {/* Layer 1 — the painted bar, grain, and selection rail. */}
+        <BarSurface indicatorX={indicatorX} activeColor={activeColor} />
 
         {/* Layer 2 — tab items. No clipping, so active caps can overhang. */}
         <View style={s.row} pointerEvents="box-none">
@@ -177,20 +175,15 @@ export function TabBar3D({ state, navigation }: BottomTabBarProps) {
   );
 }
 
-/** The soft colour-wash that chases the active tab, tinted to its material. */
-function TabGlow({ x, color }: { x: SharedValue<number>; color: string }) {
+function TabIndicator({ x, color }: { x: SharedValue<number>; color: string }) {
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
-    <Animated.View pointerEvents="none" style={[s.glowWrap, style]}>
-      <View style={[s.glowRing, { width: GLOW, height: GLOW, borderRadius: GLOW / 2, backgroundColor: color, opacity: 0.16 }]} />
-      <View style={[s.glowRing, { width: GLOW * 0.66, height: GLOW * 0.66, borderRadius: GLOW * 0.33, top: GLOW * 0.17, left: GLOW * 0.17, backgroundColor: color, opacity: 0.24 }]} />
-      <View style={[s.glowRing, { width: GLOW * 0.36, height: GLOW * 0.36, borderRadius: GLOW * 0.18, top: GLOW * 0.32, left: GLOW * 0.32, backgroundColor: color, opacity: 0.34 }]} />
-    </Animated.View>
+    <Animated.View pointerEvents="none" style={[s.indicator, { backgroundColor: color }, style]} />
   );
 }
 
 /** The bar's own 3D surface — steel face, hard extrusion, lit top rim. */
-const BarSurface = React.memo(function BarSurface({ glowX, glowColor }: { glowX: SharedValue<number>; glowColor: string }) {
+const BarSurface = React.memo(function BarSurface({ indicatorX, activeColor }: { indicatorX: SharedValue<number>; activeColor: string }) {
   const m = resolveMaterial(useSkinTheme().bar);
   return (
     <View
@@ -208,13 +201,14 @@ const BarSurface = React.memo(function BarSurface({ glowX, glowColor }: { glowX:
           start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
-        <TabGlow x={glowX} color={glowColor} />
+        <NanoTexture opacity={m.tone === 'light' ? 0.10 : 0.15} />
         <LinearGradient
-          colors={[`rgba(255,255,255,${Math.min(m.gloss + 0.10, 0.5)})`, 'rgba(255,255,255,0)']}
+          colors={[`rgba(255,255,255,${m.gloss})`, 'rgba(255,255,255,0)']}
           start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
           style={[StyleSheet.absoluteFill, { bottom: '55%' }]}
         />
         <View style={[StyleSheet.absoluteFill, s.barRim, { borderTopColor: m.rim }]} />
+        <TabIndicator x={indicatorX} color={activeColor} />
       </View>
     </View>
   );
@@ -314,7 +308,7 @@ const TabItem = React.memo(function TabItem({
             variant="label"
             size={9.5}
             ink={focused && !locked ? 'primary' : 'soft'}
-            stroke={focused ? 1 : 0}
+            stroke={0}
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.8}
@@ -340,18 +334,16 @@ const s = StyleSheet.create({
   },
   barSocket: {
     borderRadius: R.panelLg,
-    borderWidth: 2.5,
+    borderWidth: 1.5,
     paddingBottom: BAR_DEPTH,
   },
   barFace: {
     flex: 1,
-    borderRadius: R.panelLg - 2.5,
+    borderRadius: R.panelLg - 1.5,
     overflow: 'hidden',
   },
-  barRim: { borderRadius: R.panelLg - 2.5, borderTopWidth: 1.5 },
-
-  glowWrap: { position: 'absolute', top: -GLOW * 0.58, width: GLOW, height: GLOW },
-  glowRing: { position: 'absolute' },
+  barRim: { borderRadius: R.panelLg - 1.5, borderTopWidth: 1 },
+  indicator: { position: 'absolute', bottom: 0, width: INDICATOR_WIDTH, height: 3, borderRadius: 2 },
 
   row: {
     ...StyleSheet.absoluteFillObject,

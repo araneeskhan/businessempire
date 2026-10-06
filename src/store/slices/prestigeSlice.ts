@@ -33,23 +33,11 @@ export const createPrestigeSlice: StateCreator<GameState, [], [], PrestigeSlice>
   // persists through prestige). Do not "helpfully" expand this to a full
   // reset, and do not let future slices assume prestige clears their state.
   //
-  // ONE explicit exception: taxBillAmount/taxDueAt. These aren't a persistent
-  // legal consequence like govTrust/suspicionPoints/ownedFronts (which DO
-  // correctly survive prestige) — they're a plain cache of "current income ×
-  // tax rate", only refreshed every 60s by processLegalTick. Left alone, a
-  // player who just prestiged from a $1B+ run sees (for up to a minute) a
-  // multi-million-dollar bill computed against income that no longer exists,
-  // already past its due date — which their new $500 balance can't possibly
-  // pay, auto-triggering an audit on turn one of the new run. Refreshing both
-  // here doesn't erase any real consequence (trust/suspicion/fronts/audit
-  // state all still persist untouched below) — it just stops a stale derived
-  // number from nuking every fresh run.
-  //
-  // `taxArrears` is deliberately NOT in that exception. It is a real debt the
-  // state is already collecting on, not a recomputed cache — same category as
-  // `loans`, which this function also leaves standing. Wiping it would make
-  // prestige a way to default on the tax office for free.
+  // Accrued filing tax and arrears are real earned liabilities, not income
+  // forecasts. Both survive prestige, alongside the other legal consequences.
   prestige: () => {
+    get().tickSeason();
+    get().tickTaxOffice();
     const state = get();
     if (state.netWorth() < 1_000_000_000_000) return; // require $1T net worth to prestige
 
@@ -77,10 +65,19 @@ export const createPrestigeSlice: StateCreator<GameState, [], [], PrestigeSlice>
     set({
       money: D(5000 + startingBonus),
       totalEarned: D(5000 + startingBonus),
-      earlyBirdDiscountExpiry: Date.now() + 2 * 60 * 60 * 1000,
+      // Prestige resets run earnings, not the current week's earned progress.
+      seasonAnchorEarned: 5000 + startingBonus - state.seasonScoreNow(),
       reputation: Math.max(reputationFloor, 50),
       prestigeTokens: state.prestigeTokens + tokensEarned,
+      activeCeoEvent: null, ceoEventOpenedAt: 0, ceoEventExpiresAt: 0, ceoEventIncomeSnapshot: 0,
       ownedProperties: {},
+      pendingPropertyPurchases: {}, propertyRefurbishments: {}, propertyUpgrades: {},
+      activeAdCampaigns: {},
+      livingDistricts: {}, tenantLeases: {}, leaseCampaigns: {}, storyArc: null, storyNextAt: Date.now() + 8 * 60_000,
+      plannedOperation: null,
+      // Legal cases, evidence and debt survive prestige; it is not an amnesty.
+      districtReports: [],
+      lastDistrictTickAt: Date.now(),
       ownedSubBusinesses: {},
       purchasedUpgrades: [],
       // loans intentionally NOT reset — debt persists through prestige
@@ -90,9 +87,7 @@ export const createPrestigeSlice: StateCreator<GameState, [], [], PrestigeSlice>
       prestigeCount: newPrestigeCount,
       lastPrestigeAt: Date.now(),
       lastTickTime: Date.now(),
-      // See the exception note above — refresh the stale income-derived bill.
-      taxBillAmount: 0,
-      taxDueAt: Date.now() + 60 * 60 * 1000,
+      // Accrued tax, arrears and the filing schedule survive the run reset.
       // Reset stocks
       stockPrices:      Object.fromEntries(STOCK_CATALOG.map(s => [s.id, { price: s.basePrice, history: Array(20).fill(s.basePrice) }])),
       stockHoldings:    {},
@@ -128,8 +123,15 @@ export const createPrestigeSlice: StateCreator<GameState, [], [], PrestigeSlice>
       trainingQueue: [],
       activeHealing: [],
       activeMarch: null,
+      additionalMarches: [],
       spyMissions: [],
       intelDossiers: {},
+      controlSites: {},
+      controlConvoys: [],
+      controlIntel: null,
+      controlRivals: Object.fromEntries(Object.entries(state.controlRivals).map(([id, rival]) => [id,
+        { ...rival, pressure: null, truceUntil: 0, intelUntil: 0, nextMoveAt: Date.now() + 10 * 60_000 }])) as typeof state.controlRivals,
+      lastControlTickAt: 0,
       targetCooldowns: {},
       supplies: 0,
       lastSupplyTick: Date.now(),

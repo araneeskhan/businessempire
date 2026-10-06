@@ -19,7 +19,7 @@
  * Rule of thumb: call `useNow()` in the SMALLEST component that displays the
  * changing value — a countdown label — never at the top of a screen.
  */
-import React, { useCallback, useSyncExternalStore } from 'react';
+import React, { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 import { useIsFocused } from '@react-navigation/native';
 
 let currentNow = Date.now();
@@ -46,6 +46,13 @@ function subscribe(listener: () => void): () => void {
 }
 
 const NOOP_UNSUB = () => {};
+const ClockActivityContext = createContext(true);
+
+/** Pauses descendant screen clocks while a retained sub-tab is hidden. */
+export function ClockActivityProvider({ active, children }: { active: boolean; children: React.ReactNode }) {
+  return <ClockActivityContext.Provider value={active}>{children}</ClockActivityContext.Provider>;
+}
+
 function noopSubscribe(): () => void {
   return NOOP_UNSUB;
 }
@@ -62,9 +69,10 @@ function bucket(resolutionMs: number): number {
  * Current timestamp, updated every `resolutionMs` (default 1s).
  * Pass a larger value for anything coarser than a second.
  */
-export function useNow(resolutionMs: number = 1_000): number {
+export function useNow(resolutionMs: number = 1_000, active = true): number {
+  const sub = useCallback((listener: () => void) => active ? subscribe(listener) : noopSubscribe(), [active]);
   const getSnapshot = useCallback(() => bucket(resolutionMs), [resolutionMs]);
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return useSyncExternalStore(sub, getSnapshot, getSnapshot);
 }
 
 /**
@@ -73,9 +81,10 @@ export function useNow(resolutionMs: number = 1_000): number {
  */
 export function useScreenNow(resolutionMs: number = 1_000): number {
   const isFocused = useIsFocused();
+  const isActive = useContext(ClockActivityContext);
   const sub = useCallback(
-    (listener: () => void) => (isFocused ? subscribe(listener) : noopSubscribe()),
-    [isFocused],
+    (listener: () => void) => (isFocused && isActive ? subscribe(listener) : noopSubscribe()),
+    [isFocused, isActive],
   );
   const getSnapshot = useCallback(() => bucket(resolutionMs), [resolutionMs]);
   return useSyncExternalStore(sub, getSnapshot, getSnapshot);

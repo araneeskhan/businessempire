@@ -1,7 +1,9 @@
 import type { StateCreator } from 'zustand';
 import { track } from '../../lib/analytics';
 import {
-  PROPERTY_CATALOG, getPriceMult, getPlayerLevel, getMilestoneMultiplier, type OwnedProperty,
+  PROPERTY_CATALOG, PROPERTY_CARE, PROPERTY_CAMPAIGNS, getPropertyCare, getPropertyCampaign,
+  getPriceMult, getPlayerLevel, getPropertyBaseGrossPerSecond,
+  type OwnedProperty, type PropertyDef, type PropertyCarePolicy, type PropertyCampaignGoal,
 } from '../../data/properties';
 import { GLOBAL_UPGRADES } from '../../data/globalUpgrades';
 import { MARKET_EVENTS, type ActiveMarketEvent } from '../../data/marketEvents';
@@ -9,24 +11,13 @@ import { PRESTIGE_UPGRADES } from '../../data/prestigeUpgrades';
 import { ADVISOR_CATALOG } from '../../data/advisors';
 import { RESEARCH_CATALOG, ECONOMIC_PHASES } from '../../data/research';
 import type { GameState } from '../types';
-
-export const EARLY_BIRD_REAL_ESTATE_DISCOUNT = 0.25; // 25% discount on real estate
-export const EARLY_BIRD_DURATION_MS = 2 * 60 * 60 * 1000; // 2 hours
-
-export function earlyBirdPropertyDiscount(state: { earlyBirdDiscountExpiry?: number }): number {
-  return (state.earlyBirdDiscountExpiry ?? 0) > Date.now() ? EARLY_BIRD_REAL_ESTATE_DISCOUNT : 0;
-}
-
-export function earlyBirdRemainingMs(state: { earlyBirdDiscountExpiry?: number }): number {
-  return Math.max(0, (state.earlyBirdDiscountExpiry ?? 0) - Date.now());
-}
+import { clampMetric, districtForProperty, newDistrictState } from '../../data/livingDistricts';
 
 /** Advisor costDiscount is permanent while hired; research costDiscount only
  * counts while its boost is active (activeBoosts expiry) — matches how every
  * other research bonus in this game works (see transportationSlice.ts's
  * identical pattern for fleetCostDiscount).
- * Also factors in the Macroeconomic phase property discount (e.g. 20% in trough),
- * and the 25% Early Bird discount during the first 2 hours of play. */
+ * Also factors in the macroeconomic phase property discount. */
 export function propertyCostDiscount(state: GameState): number {
   const advisorDiscount = (state.hiredAdvisors || []).reduce((d, id) => {
     const a = ADVISOR_CATALOG.find(x => x.id === id);
@@ -39,11 +30,10 @@ export function propertyCostDiscount(state: GameState): number {
     return d + (r?.costDiscount ?? 0);
   }, 0);
   const econDiscount = ECONOMIC_PHASES[state.economicPhase]?.propertyDiscount ?? 0;
-  const earlyBird = earlyBirdPropertyDiscount(state);
-  return advisorDiscount + researchDiscount + econDiscount + earlyBird;
+  return advisorDiscount + researchDiscount + econDiscount;
 }
 
-/** Total combined property discount across prestige, black market, early bird,
+/** Total combined property discount across prestige, black market,
  * advisors, research, and macroeconomic phases, capped at 80%. */
 export function getActivePropertyDiscount(state: GameState): number {
   const prestigeDiscount = (state.purchasedPrestigeUpgrades || []).reduce((acc, id) => {
@@ -84,37 +74,42 @@ export interface PropertiesSlice {
   buyGlobalUpgrade: (id: string) => boolean;
   tryFireMarketEvent: () => void;
   refurbishProperty: (id: string) => boolean;
+  setPropertyCarePolicy: (id: string, policy: PropertyCarePolicy) => boolean;
   buyRenovation: (id: string, renovationId: string) => boolean;
-  runAdCampaign: (id: string) => boolean;
+  runAdCampaign: (id: string, goal?: PropertyCampaignGoal) => boolean;
   sellProperty: (id: string, qty: number) => boolean;
-  propertySales: { count: number; windowStart: number };
   tickPropertyCondition: () => void;
 }
 
-export function estimatePropertyIncome(def: any, existing: any, state: any): number {
+type PropertyPricingState = Pick<GameState, 'purchasedPrestigeUpgrades' | 'purchasedUpgrades'>;
+type PropertyPricingOwned = Pick<OwnedProperty, 'count' | 'upgradeLevel' | 'hasManager' | 'condition'>;
+
+export function estimatePropertyIncome(def: PropertyDef, existing: PropertyPricingOwned, state: PropertyPricingState): number {
   if (!def || !existing || !existing.count) return 0;
-  const base = def.baseIncome || 0;
-  const count = existing.count || 0;
-  const upgradeMult = Math.pow(2, existing.upgradeLevel || 0);
-  const managerMult = existing.hasManager ? 2 : 1;
-  const milestoneMult = getMilestoneMultiplier(count);
+  const gross = getPropertyBaseGrossPerSecond(
+    def, existing.count, existing.upgradeLevel ?? 0, !!existing.hasManager
+  );
   
-  const prestigeMilestoneMult = (state?.purchasedPrestigeUpgrades || []).includes('milestone_boost_1') ? 1.5 : 1;
-  const globalMult = state?.purchasedUpgrades ? GLOBAL_UPGRADES
-    .filter((u: any) => state.purchasedUpgrades.includes(u.id))
-    .reduce((acc: number, u: any) => acc * u.multiplier, 1) : 1;
+  const prestigeMilestoneMult = state.purchasedPrestigeUpgrades.includes('milestone_boost_1') ? 1.5 : 1;
+  const globalMult = GLOBAL_UPGRADES
+    .filter(u => state.purchasedUpgrades.includes(u.id))
+    .reduce((acc, u) => acc * u.multiplier, 1);
     
-  return base * count * upgradeMult * managerMult * milestoneMult * prestigeMilestoneMult * globalMult;
+  return gross * prestigeMilestoneMult * globalMult;
 }
 
-export function getRefurbishCost(def: any, existing: any, state: any): number {
+export function getRefurbishCost(def: PropertyDef, existing: PropertyPricingOwned, state: PropertyPricingState): number {
   const ips = estimatePropertyIncome(def, existing, state);
-  return Math.floor(ips * 150);
+  const missing = Math.min(100, Math.max(0, 100 - (existing.condition ?? 100)));
+  return missing === 0 ? 0 : Math.max(1, Math.ceil(ips * missing));
 }
 
-export function getAdCampaignCost(def: any, existing: any, state: any): number {
+export function getAdCampaignCost(
+  def: PropertyDef, existing: PropertyPricingOwned, state: PropertyPricingState,
+  goal: PropertyCampaignGoal = 'flash',
+): number {
   const ips = estimatePropertyIncome(def, existing, state);
-  return Math.floor(ips * 60);
+  return Math.floor(ips * getPropertyCampaign(goal).costSeconds);
 }
 
 export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSlice> = (set, get) => ({
@@ -123,24 +118,41 @@ export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSl
   totalUpgradesDone: 0,
   marketEvent: null,
   activeAdCampaigns: {},
-  propertySales: { count: 0, windowStart: 0 },
 
-  runAdCampaign: (propertyId: string) => {
+  runAdCampaign: (propertyId: string, goal: PropertyCampaignGoal = 'flash') => {
     const state = get();
+    if (!Object.prototype.hasOwnProperty.call(PROPERTY_CAMPAIGNS, goal)) return false;
     const def = PROPERTY_CATALOG.find(p => p.id === propertyId);
     const existing = state.ownedProperties[propertyId];
     if (!def || !existing) return false;
+    if ((state.activeAdCampaigns[propertyId] ?? 0) > Date.now()) return false;
     
-    // Ad campaign costs 1 minute of income
-    const cost = getAdCampaignCost(def, existing, state); 
+    const campaign = PROPERTY_CAMPAIGNS[goal];
+    const cost = getAdCampaignCost(def, existing, state, goal);
     if (state.money.lt(cost)) return false;
 
-    // 1 minute duration (60_000 ms)
+    const districtId = districtForProperty(propertyId);
     set(s => ({
       money: s.money.subtract(cost),
+      reputation: Math.min(100, s.reputation + campaign.reputation),
+      livingDistricts: districtId ? {
+        ...s.livingDistricts,
+        [districtId]: (() => {
+          const district = s.livingDistricts[districtId] ?? newDistrictState();
+          return {
+            ...district,
+            demand: clampMetric(district.demand + (goal === 'flash' ? 4 : 2)),
+            reputation: clampMetric(district.reputation + (goal === 'brand' ? 5 : 0)),
+          };
+        })(),
+      } : s.livingDistricts,
+      ownedProperties: {
+        ...s.ownedProperties,
+        [propertyId]: { ...s.ownedProperties[propertyId], campaignGoal: goal },
+      },
       activeAdCampaigns: {
-        ...((s as any).activeAdCampaigns || {}),
-        [propertyId]: Date.now() + 60_000,
+        ...s.activeAdCampaigns,
+        [propertyId]: Date.now() + campaign.durationMs,
       }
     }));
     return true;
@@ -150,7 +162,8 @@ export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSl
     const state = get();
     const def = PROPERTY_CATALOG.find(p => p.id === propertyId);
     const existing = state.ownedProperties[propertyId];
-    if (!def || !existing || qty <= 0) return false;
+    if (!def || !existing || !Number.isSafeInteger(qty) || qty <= 0
+      || state.pendingPropertyPurchases[propertyId] || state.propertyRefurbishments[propertyId] || state.propertyUpgrades[propertyId]) return false;
 
     const level = getPlayerLevel(state.xp);
     // Limit: sell max (level * 5) properties per transaction
@@ -190,7 +203,6 @@ export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSl
       return {
         money: s.money.add(refund),
         ownedProperties: nextOwned,
-        propertySales: (s as any).propertySales // leave unmodified as we removed timer
       };
     });
     
@@ -198,124 +210,11 @@ export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSl
     return true;
   },
 
-  buyProperty: (propertyId) => {
-    const state = get();
-    const def = PROPERTY_CATALOG.find(p => p.id === propertyId);
-    if (!def) return false;
+  buyProperty: propertyId => get().startPropertyPurchase(propertyId, 1) === 1,
 
-    const existing = state.ownedProperties[propertyId];
-    const rawCost = existing ? existing.nextCost : def.cost;
-    const bmDiscount = (state.propertyDiscountExpiry ?? 0) > Date.now() ? (state.propertyDiscountPct ?? 0) : 0;
-    const totalDiscount = getActivePropertyDiscount(state);
-    const buyCost = Math.ceil(rawCost * (1 - totalDiscount));
-    if (!state.canAfford(buyCost)) {
-      track('purchase_attempt_failed', { item: propertyId });
-      return false;
-    }
-    // Consume the one-time black market discount
-    if (bmDiscount > 0) set({ propertyDiscountPct: 0, propertyDiscountExpiry: 0 });
+  buyPropertyMultiple: (propertyId, count) => get().startPropertyPurchase(propertyId, count),
 
-    const tierIndex = PROPERTY_CATALOG.indexOf(def);
-    const currentCount = existing?.count ?? 0;
-    const newCount  = currentCount + 1;
-    const mult = getPriceMult(tierIndex, currentCount);
-    const updated: OwnedProperty = existing
-      ? { ...existing, count: newCount, nextCost: Math.ceil(existing.nextCost * mult) }
-      : { id: propertyId, count: 1, upgradeLevel: 0, hasManager: false,
-          upgradeCost: Math.floor(def.cost * 12),
-          nextCost: Math.ceil(def.cost * getPriceMult(tierIndex, 0)) };
-
-    const prevXp = state.xp;
-    const prevLevel = getPlayerLevel(prevXp);
-    const wasFirstEver = Object.keys(state.ownedProperties).length === 0;
-    set(s => ({
-      money: s.money.subtract(buyCost),
-      xp: s.xp + (tierIndex + 1) * 10,
-      ownedProperties: { ...s.ownedProperties, [propertyId]: updated },
-    }));
-    get()._checkAchievements();
-    get()._logTx('buy_property', `Bought ${def.name}`, -buyCost);
-    if (wasFirstEver) track('first_property_bought');
-    const newLevel = getPlayerLevel(get().xp);
-    if (newLevel > prevLevel) {
-      track('level_up', { level: newLevel });
-      if (newLevel === 10) track('crime_tab_unlocked');
-    }
-    return true;
-  },
-
-  buyPropertyMultiple: (propertyId, count) => {
-    // Batch all purchases into a single set() call instead of N individual state updates
-    const state = get();
-    const def   = PROPERTY_CATALOG.find(p => p.id === propertyId);
-    if (!def) return 0;
-
-    const totalDiscount = getActivePropertyDiscount(state);
-    const bmDiscount   = (state.propertyDiscountExpiry ?? 0) > Date.now() ? (state.propertyDiscountPct ?? 0) : 0;
-
-    let existing       = state.ownedProperties[propertyId];
-    let nextCost       = existing ? existing.nextCost : def.cost;
-    let totalSpent     = 0;
-    let bought         = 0;
-    const tierIndex    = PROPERTY_CATALOG.indexOf(def);
-    let countSoFar     = existing?.count ?? 0;
-
-    for (let i = 0; i < count; i++) {
-      const buyCost = Math.ceil(nextCost * (1 - totalDiscount));
-      if (state.money.subtract(totalSpent).lt(buyCost)) break;
-      totalSpent += buyCost;
-      nextCost   = Math.ceil(nextCost * getPriceMult(tierIndex, countSoFar));
-      countSoFar++;
-      bought++;
-    }
-
-    if (bought === 0) return 0;
-
-    const newCount  = (existing?.count ?? 0) + bought;
-    const updated: OwnedProperty = existing
-      ? { ...existing, count: newCount, nextCost }
-      : { id: propertyId, count: bought, upgradeLevel: 0, hasManager: false,
-          upgradeCost: Math.floor(def.cost * 12), nextCost };
-
-    if (bmDiscount > 0) {
-      set(s => ({
-        money: s.money.subtract(totalSpent),
-        xp:    s.xp + (tierIndex + 1) * 10 * bought,
-        ownedProperties: { ...s.ownedProperties, [propertyId]: updated },
-        propertyDiscountPct: 0, propertyDiscountExpiry: 0,
-      }));
-    } else {
-      set(s => ({
-        money: s.money.subtract(totalSpent),
-        xp:    s.xp + (tierIndex + 1) * 10 * bought,
-        ownedProperties: { ...s.ownedProperties, [propertyId]: updated },
-      }));
-    }
-
-    get()._checkAchievements();
-    return bought;
-  },
-
-  upgradeProperty: (propertyId) => {
-    const state = get();
-    const owned = state.ownedProperties[propertyId];
-    if (!owned) return false;
-    const discount = Math.min(propertyUpgradeDiscount(state), 0.80);
-    const cost = Math.ceil(owned.upgradeCost * (1 - discount));
-    if (!state.canAfford(cost)) return false;
-
-    set(s => ({
-      money: s.money.subtract(cost),
-      totalUpgradesDone: s.totalUpgradesDone + 1,
-      xp: s.xp + 5,
-      ownedProperties: {
-        ...s.ownedProperties,
-        [propertyId]: { ...owned, upgradeLevel: owned.upgradeLevel + 1, upgradeCost: Math.floor(owned.upgradeCost * 5) },
-      },
-    }));
-    get()._checkAchievements();
-    return true;
-  },
+  upgradeProperty: propertyId => get().startPropertyUpgrade(propertyId),
 
   hireManager: (propertyId) => {
     const state = get();
@@ -355,25 +254,17 @@ export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSl
     set({ marketEvent: { def: ev, expiresAt: Date.now() + ev.durationMs } });
   },
 
-  refurbishProperty: (propertyId: string) => {
-    const state = get();
-    const existing = state.ownedProperties[propertyId];
-    if (!existing) return false;
-    
-    const def = PROPERTY_CATALOG.find(p => p.id === propertyId);
-    if (!def) return false;
-    
-    // Refurbish costs 5 minutes of income
-    const cost = getRefurbishCost(def, existing, state);
-    if (state.money.lt(cost)) return false;
-    
-    set(s => ({
-      money: s.money.subtract(cost),
-      ownedProperties: {
-        ...s.ownedProperties,
-        [propertyId]: { ...existing, condition: 100 }
-      }
-    }));
+  refurbishProperty: propertyId => get().startPropertyRefurbishment(propertyId),
+
+  setPropertyCarePolicy: (propertyId, policy) => {
+    if (!Object.prototype.hasOwnProperty.call(PROPERTY_CARE, policy)) return false;
+    const owned = get().ownedProperties[propertyId];
+    if (!owned || owned.count < 1) return false;
+    if ((owned.carePolicy ?? 'reactive') === policy) return true;
+    set(s => ({ ownedProperties: {
+      ...s.ownedProperties,
+      [propertyId]: { ...s.ownedProperties[propertyId], carePolicy: policy },
+    } }));
     return true;
   },
 
@@ -409,11 +300,11 @@ export const createPropertiesSlice: StateCreator<GameState, [], [], PropertiesSl
       Object.keys(newProps).forEach(id => {
         const prop = newProps[id];
         // Only properties we own degrade
-        if (prop.count > 0) {
+        if (prop.count > 0 && !s.propertyRefurbishments[id]) {
           const oldCond = prop.condition ?? 100;
           if (oldCond > 0) {
-            // degrade by 1% to 2% every tick (this tick runs every X seconds)
-            const decay = Math.random() * 2 + 1;
+            const decay = (Math.random() * 2 + 1)
+              * getPropertyCare(prop.carePolicy).decayMultiplier;
             newProps[id] = { ...prop, condition: Math.max(0, oldCond - decay) };
             changed = true;
           }

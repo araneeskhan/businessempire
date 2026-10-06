@@ -12,6 +12,8 @@ import {
   type HavenId,
 } from '../../data/offshoreHavens';
 import { toNumberSafe } from '../../lib/num';
+import { taxPolicy } from '../taxOffice';
+import { garnishMultiplier } from '../../data/tax';
 import type { GameState } from '../types';
 
 export interface IncorporatedHavenState {
@@ -87,7 +89,7 @@ export const createOffshoreSlice: StateCreator<GameState, [], [], OffshoreSlice>
       legalNotifications: [notif, ...(s.legalNotifications || [])].slice(0, 30),
     });
 
-    s._logTx?.('expense', `Offshore Incorporation: ${def.name}`, def.licenseFee);
+    s._logTx?.('expense', `Offshore Incorporation: ${def.name}`, -def.licenseFee);
     return { success: true };
   },
 
@@ -160,7 +162,7 @@ export const createOffshoreSlice: StateCreator<GameState, [], [], OffshoreSlice>
       legalNotifications: [notif, ...(s.legalNotifications || [])].slice(0, 30),
     });
 
-    s._logTx?.('expense', `Offshore Vault Deposit: ${def.name}`, amount);
+    s._logTx?.('expense', `Offshore Vault Deposit: ${def.name}`, -amount);
     return { success: true };
   },
 
@@ -256,7 +258,7 @@ export const createOffshoreSlice: StateCreator<GameState, [], [], OffshoreSlice>
       legalNotifications: [notif, ...(s.legalNotifications || [])].slice(0, 30),
     });
 
-    s._logTx?.('expense', 'Offshore Defense Counsel', COUNSEL_RETAINER_COST);
+    s._logTx?.('expense', 'Offshore Defense Counsel', -COUNSEL_RETAINER_COST);
     return { success: true };
   },
 
@@ -290,7 +292,7 @@ export const createOffshoreSlice: StateCreator<GameState, [], [], OffshoreSlice>
       legalNotifications: [notif, ...(s.legalNotifications || [])].slice(0, 30),
     });
 
-    s._logTx?.('expense', 'Nominee Directors Restructure', NOMINEE_DIRECTORS_COST);
+    s._logTx?.('expense', 'Nominee Directors Restructure', -NOMINEE_DIRECTORS_COST);
     return { success: true };
   },
 
@@ -408,35 +410,11 @@ export const createOffshoreSlice: StateCreator<GameState, [], [], OffshoreSlice>
 
   getOffshoreTaxShield: () => {
     const s = get();
-    const havens = s.incorporatedHavens || {};
-    const now = Date.now();
-    const hourlyIncome = Math.floor(s.incomePerSecond().toNumber() * 3600);
-
-    let totalRoutingFraction = 0;
-    let rateDiscount = 0;
-
-    for (const [id, haven] of Object.entries(havens)) {
-      if (!haven.active) continue;
-      const def = OFFSHORE_HAVENS_CATALOG[id as HavenId];
-      if (!def) continue;
-      
-      const { isExposed } = getHavenTreatyStatus(id as HavenId, now);
-      const penaltyMult = isExposed ? 0.5 : 1.0;
-
-      totalRoutingFraction += (haven.routingPct || 0) * penaltyMult;
-      if (def.taxRateDiscountPct) {
-        rateDiscount += def.taxRateDiscountPct * penaltyMult;
-      }
-    }
-
-    // Clamped so at least 25% of gross revenue remains in domestic tax base
-    const effectiveRoutingFraction = Math.min(0.75, totalRoutingFraction);
-    const totalShieldedPerHour = Math.floor(hourlyIncome * effectiveRoutingFraction);
-    const effectiveTaxRateDiscount = Math.min(0.30, rateDiscount);
-
+    const policy = taxPolicy(s, Date.now());
+    const hourlyIncome = s.incomePerSecond().toNumber() / garnishMultiplier(s.taxArrears) * 3600;
     return {
-      totalShieldedPerHour,
-      effectiveTaxRateDiscount,
+      totalShieldedPerHour: Math.floor(hourlyIncome * policy.routing),
+      effectiveTaxRateDiscount: policy.havenDiscount,
     };
   },
 });

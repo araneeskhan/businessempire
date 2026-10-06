@@ -18,7 +18,7 @@ export function formatMoney(amount: number, opts?: { decimals?: number; prefix?:
   if (abs < 1_000) return `${negative ? '−' : ''}${prefix}${abs.toFixed(decimals)}`;
 
   // Find the right suffix tier
-  const tier = Math.min(Math.floor(Math.log10(abs) / 3), SUFFIXES.length - 1);
+  const tier = Math.floor(Math.log10(abs) / 3);
 
   if (tier < SUFFIXES.length) {
     const scaled = abs / Math.pow(10, tier * 3);

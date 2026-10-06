@@ -5,137 +5,85 @@ import { playSfx } from '../lib/audio';
 import { useGameStore } from '../store/gameStore';
 import { fmt } from '../theme/tokens';
 import { AdRescueButton } from './AdRescueButton';
-import { Icons } from '../theme/icons';
-import {
-  Modal3D, Well, Btn3D, Slot3D, Icon3D,
-  T3D, Value, Body, Caption, Label,
-} from './ui3d';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { useAdPresentation } from '../hooks/useAdPresentation';
+import { getAdPresentation } from '../lib/adPresentation';
+import { MAX_OFFLINE_SECONDS, OFFLINE_EFFICIENCY } from '../data/rewardTiming';
+import { Modal3D, Well, Btn3D, Icon3D, T3D, Value, Caption, Label } from './ui3d';
 
 function formatDuration(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m ${s}s`;
-  return `${s}s`;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m ${Math.floor(seconds % 60)}s`;
 }
 
-export function OfflineEarningsModal() {
-  const offlineEarnings = useGameStore(s => s.offlineEarnings);
-  const offlineSeconds  = useGameStore(s => s.offlineSeconds);
-  const dismiss         = useGameStore(s => s.dismissOfflineEarnings);
-
-  const [visible, setVisible] = useState(false);
-  // One double per welcome-back, regardless of what the daily allowance says:
-  // the grant rewrites  in place, so a second press would
-  // compound off the already-doubled figure.
+export function OfflineEarningsModal({ enabled = true }: { enabled?: boolean }) {
+  const earnings = useGameStore(s => s.offlineEarnings);
+  const seconds = useGameStore(s => s.offlineSeconds);
+  const dismiss = useGameStore(s => s.dismissOfflineEarnings);
   const [doubled, setDoubled] = useState(false);
-
-  // The coin bob is the only bespoke animation left — Modal3D owns the
-  // entrance, so this just idles the medallion once the sheet has landed.
-  const coinFloat = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
+  const adPhase = useAdPresentation();
+  const float = useRef(new Animated.Value(0)).current;
+  const visible = enabled && earnings !== null && earnings > 0;
 
   useEffect(() => {
-    if (offlineEarnings !== null && offlineEarnings > 0) {
-      setVisible(true);
-      haptics.success();
-      playSfx('success');
+    if (earnings === null) setDoubled(false);
+  }, [earnings === null]);
+  useEffect(() => {
+    if (!visible) return;
+    haptics.success();
+    playSfx('success');
+    if (reduced) return;
+    const animation = Animated.loop(Animated.sequence([
+      Animated.timing(float, { toValue: -4, duration: 1600, useNativeDriver: true }),
+      Animated.timing(float, { toValue: 0, duration: 1600, useNativeDriver: true }),
+    ]));
+    animation.start();
+    return () => { animation.stop(); float.setValue(0); };
+  }, [visible, reduced, float]);
 
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(coinFloat, { toValue: 1, duration: 1600, useNativeDriver: true }),
-          Animated.timing(coinFloat, { toValue: 0, duration: 1600, useNativeDriver: true }),
-        ]),
-      ).start();
-    }
-  }, [offlineEarnings, coinFloat]);
-
-  if (!visible || offlineEarnings === null || offlineEarnings <= 0) return null;
-
-  const floatY = coinFloat.interpolate({ inputRange: [0, 1], outputRange: [0, -8] });
-
-  const handleCollect = () => {
-    setDoubled(false);
-    setVisible(false);
+  const close = () => {
+    if (getAdPresentation() !== 'idle') return;
     dismiss();
   };
+  if (!visible || earnings === null) return null;
 
   return (
-    <Modal3D
-      visible={visible}
-      onClose={handleCollect}
-      title="Welcome Back"
-      titleIcon={<Icon3D name="clock" size={20} material="paper" flat />}
-      headerTone="green"
-      dismissible={false}
-      backdropDismiss={false}
-      maxWidth={380}
-      footer={
-        <Btn3D
-          label="Collect & Play"
-          material="green"
-          size="lg"
-          fullWidth
-          glow
-          haptic="success"
-          onPress={handleCollect}
-        />
-      }
+    <Modal3D visible onClose={close} title="Welcome Back"
+      titleIcon={<Icon3D name="clock" size={20} material="paper" />}
+      headerTone="green" dismissible={false} backdropDismiss={false} scrollable maxWidth={380}
+      footer={<Btn3D label="Continue to empire" material="green" fullWidth
+        disabled={adPhase !== 'idle'} onPress={close} />}
     >
-      <View style={s.center}>
-        <Animated.View style={{ transform: [{ translateY: floatY }] }}>
-          <Slot3D size={66} material="gold" icon={<Icons.money size={32} color="#FFFFFF" />} />
+      <View style={s.hero}>
+        <Animated.View style={{ transform: [{ translateY: float }] }}>
+          <Icon3D name="coins" size={56} material="gold" />
         </Animated.View>
-
-        <Body align="center" style={s.away}>
-          Away for <Body style={s.awayBold}>{formatDuration(offlineSeconds ?? 0)}</Body>
-        </Body>
+        <Label>YOUR EMPIRE KEPT WORKING</Label>
+        <T3D variant="hero" size={30} ink="money" numberOfLines={1} adjustsFontSizeToFit>
+          {fmt(earnings)}
+        </T3D>
+        <Caption align="center">{doubled ? 'Doubled and added to your balance' : 'Already added to your balance'}</Caption>
       </View>
-
-      <Well contentStyle={s.earnings}>
-        <View style={s.shrink}>
-          <Label>Offline Earnings</Label>
-          <T3D variant="hero" size={26} ink="money" numberOfLines={1} adjustsFontSizeToFit>
-            {fmt(offlineEarnings)}
-          </T3D>
-        </View>
-
-        <View style={s.rate}>
-          <Value size={14} ink="good">1.25%</Value>
-          <Label size={9}>Rate</Label>
-        </View>
+      <Well contentStyle={s.stats}>
+        <View style={s.stat}><Label size={9}>TIME AWAY</Label><Value size={14}>{formatDuration(seconds ?? 0)}</Value></View>
+        <View style={s.stat}><Label size={9}>PASSIVE RATE</Label><Value size={14} ink="good">{OFFLINE_EFFICIENCY * 100}%</Value></View>
       </Well>
-
-      <AdRescueButton
-        boost="offlineDouble"
-        material="gold"
-        label={doubled ? "Already doubled" : "Double these earnings"}
-        sublabel={doubled ? undefined : `Take ${fmt(offlineEarnings * 2)} instead`}
-        canRun={!doubled}
-        blockedLabel="Already doubled"
-        successTitle="Earnings doubled"
-        successSubtitle="The second half is already in your balance."
+      <AdRescueButton boost="offlineDouble" material="gold"
+        label={doubled ? 'Bonus received' : 'Double return income'}
+        sublabel={doubled ? undefined : `Extra ${fmt(earnings)}`}
+        canRun={!doubled} blockedLabel="Already doubled"
+        successTitle="Return income doubled" successSubtitle="The extra income is in your balance."
         onGranted={() => setDoubled(true)}
       />
-
-      <Caption align="center" style={s.foot}>Capped at 1 hour · earn more by staying active</Caption>
+      <Caption size={11} align="center">Offline income covers up to {MAX_OFFLINE_SECONDS / 60} minutes per return.</Caption>
     </Modal3D>
   );
 }
 
 const s = StyleSheet.create({
-  center:   { alignItems: 'center', gap: 12 },
-  shrink:   { flex: 1, minWidth: 0 },
-  away:     { marginTop: 2 },
-  awayBold: { fontVariant: ['tabular-nums'] },
-  earnings: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  rate: { alignItems: 'center', gap: 1 },
-  foot: { marginTop: 10 },
+  hero: { alignItems: 'center', gap: 6, paddingVertical: 6 },
+  stats: { flexDirection: 'row', gap: 12, padding: 12 },
+  stat: { flex: 1, minWidth: 0, alignItems: 'center', gap: 4 },
 });

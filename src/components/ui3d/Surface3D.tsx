@@ -17,7 +17,7 @@
  */
 
 import React from 'react';
-import { View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { type AnimatedStyle } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SurfaceProvider, useSurface } from './SurfaceContext';
@@ -30,6 +30,28 @@ import {
   type Material,
   type MaterialName,
 } from '../../theme/skin';
+
+// One tiny, shared bitmap keeps the grain static and independent of surface size.
+const NANO_GRAIN_SOURCE = {
+  uri: 'data:image/png;base64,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',
+  width: 32,
+  height: 32,
+};
+
+export const NanoTexture = React.memo(function NanoTexture({ opacity = 0.12 }: { opacity?: number }) {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Image
+        source={NANO_GRAIN_SOURCE}
+        resizeMode="repeat"
+        fadeDuration={0}
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        style={[StyleSheet.absoluteFill, { opacity }]}
+      />
+    </View>
+  );
+});
 
 export interface Surface3DProps {
   material: MaterialName | Material;
@@ -49,6 +71,8 @@ export interface Surface3DProps {
   gloss?: number;
   /** Hide the lit top hairline. */
   rim?: boolean;
+  /** Static micro-grain for larger surfaces; small controls stay lightweight. */
+  texture?: boolean;
   /**
    * Let the face grow to fill leftover space in a bounded ancestor (a Panel
    * forwarding `style={{flex:1}}` for a full-screen hero card). Defaults to
@@ -76,6 +100,7 @@ function Surface3DBase({
   contentStyle,
   gloss,
   rim = true,
+  texture = false,
   grow = true,
   hardwareTexture = false,
   children,
@@ -121,6 +146,8 @@ function Surface3DBase({
           style={StyleSheet.absoluteFill}
         />
 
+        {texture && <NanoTexture opacity={m.tone === 'light' ? 0.10 : 0.15} />}
+
         {glossStrength > 0 && (
           <LinearGradient
             colors={[`rgba(255,255,255,${glossStrength})`, 'rgba(255,255,255,0)']}
@@ -136,7 +163,13 @@ function Surface3DBase({
             pointerEvents="none"
             style={[
               StyleSheet.absoluteFill,
-              { borderRadius: radius, borderTopWidth: 1.5, borderTopColor: m.rim },
+              {
+                borderRadius: radius,
+                borderTopWidth: 1,
+                borderTopColor: m.rim,
+                borderLeftWidth: StyleSheet.hairlineWidth,
+                borderLeftColor: m.tone === 'light' ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.05)',
+              },
             ]}
           />
         )}
@@ -167,7 +200,7 @@ export interface WellProps {
 function WellBase({
   material,
   radius = R.well,
-  stroke = 1.5,
+  stroke = 1,
   style,
   contentStyle,
   children,
@@ -201,10 +234,10 @@ function WellBase({
       {/* Inner shadow cast by the top lip. Much lighter on pale materials —
           a 30% black wash on a near-white well just looks dirty. */}
       <LinearGradient
-        colors={[m.tone === 'light' ? 'rgba(30,52,86,0.13)' : 'rgba(0,0,0,0.30)', 'rgba(0,0,0,0)']}
+        colors={[m.tone === 'light' ? 'rgba(30,52,66,0.07)' : 'rgba(0,0,0,0.18)', 'rgba(0,0,0,0)']}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
-        style={[StyleSheet.absoluteFill, { bottom: '70%' }]}
+        style={[StyleSheet.absoluteFill, { bottom: '78%' }]}
         pointerEvents="none"
       />
       <View collapsable={true} style={contentStyle}>

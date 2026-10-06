@@ -3,22 +3,24 @@ import { useToast } from '../components/ui';
 import { View, StyleSheet, ScrollView, Pressable, Image } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { haptics } from '../theme/haptics';
-import { playSfx } from '../lib/audio';
 import {
-  useGameStore, PROPERTY_CATALOG, getMilestoneMultiplier, nextMilestone, getPriceMult,
+  useGameStore, PROPERTY_CATALOG, nextMilestone, getPriceMult,
   getRefurbishCost, getAdCampaignCost, type OwnedProperty,
 } from '../store/gameStore';
+import { PropertyWorkProgress } from '../components/PropertyWorkProgress';
+import { refurbishmentDurationMs, propertyPurchaseDurationMs } from '../data/propertyWork';
 import { getActivePropertyDiscount } from '../store/slices/propertiesSlice';
-import { getPropertyHourlyMaintenance } from '../data/properties';
+import { getPropertyHourlyMaintenance, getPropertyBaseNetPerSecond, getPropertyMilestoneMultiplier } from '../data/properties';
+import { useScreenNow } from '../context/ClockContext';
 import { PropertyDetailModal } from '../components/PropertyDetailModal';
+import { LivingDistrictsPanel } from '../components/LivingDistrictsPanel';
 import { MarketEventBanner } from '../components/MarketEventBanner';
 import { useRegisterCoachmark } from '../context/CoachmarkContext';
-import { fmt, fmtIPS, fmtTime } from '../theme/tokens';
+import { fmt, fmtIPS } from '../theme/tokens';
 import { Icons } from '../theme/icons';
 import { TIER_GLYPH } from '../components/glyphs';
 import {
-  Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Tabs3D, Icon3D,
+  Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Tabs3D, Icon3D, Divider3D,
   T3D, Value, ValueSm, Caption, Label,
   materialForColor, inkOnDark, glyphOn, type MaterialName, type InkRole,
 } from '../components/ui3d';
@@ -31,12 +33,6 @@ const BUY_OPTS = [
   { key: 'x25',  label: '×25',  n: 25 },
   { key: 'next', label: 'NEXT', n: -1 },
 ] as const;
-
-function eta(cost: number, money: number, ips: number): string | null {
-  if (typeof money === 'number' ? money >= cost : (money as any).gte?.(cost) ?? false) return null;
-  if (ips <= 0) return null;
-  return fmtTime((cost - money) / ips * 1000);
-}
 
 // ── Property Card ─────────────────────────────────────────────────────────────
 interface CardProps {
@@ -62,15 +58,19 @@ const PropertyCard = memo(function PropertyCard({
   def, owned, count, buyCost, rawBuyCost, income, buyCount, multiCost, rawMultiCost, discountPct,
   enterprises, onPress, onBuy, outerRef, buyBtnRef,
 }: CardProps) {
+  const purchase = useGameStore(s => s.pendingPropertyPurchases[def.id]);
+  const repair = useGameStore(s => s.propertyRefurbishments[def.id]);
+  const upgrade = useGameStore(s => s.propertyUpgrades[def.id]);
+  const busy = !!purchase || !!repair || !!upgrade;
   const totalCost = buyCount > 1 ? multiCost : buyCost;
   const rawTotalCost = buyCount > 1 ? rawMultiCost : rawBuyCost;
-  const hasDiscount = discountPct > 0 && rawTotalCost > totalCost;
+  const hasDiscount = !purchase && discountPct > 0 && rawTotalCost > totalCost;
   const canAfford = useGameStore(s => {
     const m = s.money;
     return typeof m === 'number' ? m >= buyCost : (m as any).gte?.(buyCost) ?? false;
   });
   const activeAdCampaigns = useGameStore(s => s.activeAdCampaigns || {});
-  const now = useGameStore(s => s.lastTickTime);
+  const now = useScreenNow(5_000);
   const toast = useToast();
   const canAffordThis = useGameStore(s => {
     const m = s.money;
@@ -97,12 +97,13 @@ const PropertyCard = memo(function PropertyCard({
     return typeof m === 'number' ? m >= cost : (m as any).gte?.(cost) ?? false;
   });
 
-  const mileMult       = getMilestoneMultiplier(count);
   const nextMile       = nextMilestone(count);
   const isOwned        = !!owned;
   const isEnterprise   = enterprises.includes(def.id);
   const milePct        = nextMile ? Math.min(count / nextMile, 1) : 0;
-  const rawMaint       = isOwned ? getPropertyHourlyMaintenance(def, count, owned?.upgradeLevel, owned?.hasManager) : 0;
+  const rawMaint = isOwned
+    ? getPropertyHourlyMaintenance(def, count, owned?.upgradeLevel, owned?.hasManager) * (isEnterprise ? 2 : 1)
+    : 0;
 
   const handlePress = useCallback(() => onPress(def.id), [onPress, def.id]);
   const handleBuy   = useCallback(() => onBuy(def.id, buyCount), [onBuy, def.id, buyCount]);
@@ -143,7 +144,9 @@ const PropertyCard = memo(function PropertyCard({
                   </Surface3D>
                 )}
               </View>
-              {isOwned
+              {purchase && !isOwned
+                ? <ValueSm size={12} ink="money">Ownership pending</ValueSm>
+                : isOwned
                 ? <Caption size={12}>×{count} owned{isEnterprise ? ' · enterprise' : ''}</Caption>
                 : canAfford
                   ? <ValueSm size={12} ink="good">Ready to buy</ValueSm>
@@ -166,28 +169,28 @@ const PropertyCard = memo(function PropertyCard({
           {/* ── Stats ── */}
           <Well style={s.statsWell} contentStyle={s.statsRow}>
             <View style={s.statCol}>
-              <Label size={9}>Income / sec</Label>
+              <Label size={9}>Base net / sec</Label>
               <ValueSm size={14} ink={isOwned ? 'good' : 'muted'}>
-                {isOwned ? fmt(income) : `${fmt(def.baseIncome)}/s`}
+                {isOwned ? fmt(income) : purchase ? 'Not active yet' : `${fmt(def.baseIncome)}/s`}
               </ValueSm>
             </View>
-            <View style={s.statDivider} />
+            <Divider3D />
             {isOwned && rawMaint > 0 && (
               <>
                 <View style={s.statCol}>
                   <Label size={9}>Maint / hr</Label>
                   <ValueSm size={13} ink="bad">-{fmt(rawMaint)}</ValueSm>
                 </View>
-                <View style={s.statDivider} />
+                <Divider3D />
               </>
             )}
             <View style={s.statCol}>
               <Label size={9}>
-                {buyCount === -1
+                {purchase ? 'Paid / pending' : buyCount === -1
                   ? (nextMile ? `Cost ×${nextMile - count}` : 'Cost')
                   : buyCount > 1 ? `Cost ×${buyCount}` : 'Cost'}
               </Label>
-              <ValueSm size={14} ink={canAffordThis ? 'money' : 'muted'}>{fmt(totalCost)}</ValueSm>
+              <ValueSm size={14} ink={purchase || canAffordThis ? 'money' : 'muted'}>{fmt(purchase?.cost ?? totalCost)}</ValueSm>
               {hasDiscount && (
                 <Caption size={10} style={{ textDecorationLine: 'line-through', opacity: 0.6 }}>{fmt(rawTotalCost)}</Caption>
               )}
@@ -200,7 +203,7 @@ const PropertyCard = memo(function PropertyCard({
               value={milePct}
               material={material}
               height={18}
-              label={`${count} / ${nextMile}  ·  ${mileMult}× at ${nextMile}`}
+              label={`${count} / ${nextMile}  ·  ${getPropertyMilestoneMultiplier(def, nextMile)}× at ${nextMile}`}
               style={s.bar}
             />
           )}
@@ -210,8 +213,8 @@ const PropertyCard = memo(function PropertyCard({
               const campaignEndsAt = activeAdCampaigns[def.id] || 0;
               const hasAd = campaignEndsAt > now;
               const adRemaining = Math.max(0, Math.ceil((campaignEndsAt - now) / 1000));
-              const condition = Math.round(owned?.condition ?? 100);
-              const isRefurbished = condition >= 100;
+              const condition = Math.floor(owned?.condition ?? 100);
+              const isRefurbished = (owned?.condition ?? 100) >= 100;
 
               return (
                 <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8, marginTop: 4 }}>
@@ -242,13 +245,14 @@ const PropertyCard = memo(function PropertyCard({
                     }}
                   />
                   <Btn3D
-                    label={condition < 100 ? `Refurbish (${condition}%)` : 'Refurbish'}
-                    sublabel={fmt(refurbishCost)}
+                    label={repair ? 'Refurbishing...' : condition < 100 ? `Refurbish (${condition}%)` : 'Refurbish'}
+                    sublabel={repair ? 'Work underway' : `${fmt(refurbishCost)} · ${refurbishmentDurationMs(owned?.condition ?? 100, def.id) / 1000}s`}
                     material="gold"
                     size="sm"
                     block
                     style={{ flex: 1 }}
                     contentStyle={{ paddingHorizontal: 6 }}
+                    disabled={busy}
                     muted={isRefurbished || !canAffordRefurbish}
                     onPress={() => {
                       if (isRefurbished) {
@@ -261,7 +265,7 @@ const PropertyCard = memo(function PropertyCard({
                       }
                       const ok = useGameStore.getState().refurbishProperty(def.id);
                       if (ok) {
-                        toast.show({ variant: 'success', title: 'Refurbished', subtitle: `${def.name} restored to 100% condition` });
+                        toast.show({ variant: 'success', title: 'Refurbishment started', subtitle: `${def.name} · ${refurbishmentDurationMs(owned?.condition ?? 100, def.id) / 1000}s` });
                       } else {
                         toast.show({ variant: 'error', title: 'Cannot Refurbish', subtitle: 'Failed to refurbish' });
                       }
@@ -271,19 +275,22 @@ const PropertyCard = memo(function PropertyCard({
               );
             })()}
 
+          <PropertyWorkProgress propertyId={def.id} />
+
           {/* ── BUY ── */}
           <View ref={buyBtnRef} collapsable={false} style={s.bar}>
             <Btn3D
-              label={canAffordThis
+              label={purchase ? 'Buying...' : repair ? 'Repairs underway' : upgrade ? 'Improvements underway' : canAffordThis
                 ? (buyCount === -1 && nextMile ? `Buy ×${nextMile - count} to milestone` : `Buy${buyCount > 1 ? ` ×${buyCount}` : ''}`)
                 : 'Not enough cash'}
-              sublabel={hasDiscount ? `${fmt(totalCost)} (-${Math.round(discountPct * 100)}%)` : fmt(totalCost)}
+              sublabel={purchase ? `${purchase.quantity} pending · paid ${fmt(purchase.cost)}` : repair ? 'Available after refurbishment' : upgrade ? 'Available after improvements' : hasDiscount ? `${fmt(totalCost)} (-${Math.round(discountPct * 100)}%)` : `${fmt(totalCost)} / ${propertyPurchaseDurationMs(def.id, count < 1) / 1000}s closing`}
               material={buyCount === -1 ? 'gold' : hasDiscount ? 'gold' : 'blue'}
               size="md"
               fullWidth
+              disabled={busy}
               muted={!canAffordThis}
-              glow={canAffordThis && (buyCount === -1 || hasDiscount)}
-              haptic="success"
+              glow={!busy && canAffordThis && (buyCount === -1 || hasDiscount)}
+              haptic="none"
               onPress={handleBuy}
             />
           </View>
@@ -301,6 +308,7 @@ function AffordableStat() {
     const money = s.money;
     const discount = getActivePropertyDiscount(s);
     for (const def of PROPERTY_CATALOG) {
+      if (s.pendingPropertyPurchases[def.id] || s.propertyRefurbishments[def.id] || s.propertyUpgrades[def.id]) continue;
       const owned = s.ownedProperties[def.id];
       const rawCost = owned ? owned.nextCost : def.cost;
       const cost = Math.ceil(rawCost * (1 - discount));
@@ -312,24 +320,29 @@ function AffordableStat() {
   return <StatCell value={String(count)} label="Affordable" />;
 }
 
+function PropertyIncomeStat() {
+  const income = useGameStore(s => s.incomePerSecond().toNumber());
+  return <StatCell value={fmtIPS(income)} label="Empire / sec" ink="good" />;
+}
+
 // ── Embeddable content (no SafeAreaView) ─────────────────────────────────────
 export const PropertiesContent = memo(function PropertiesContent() {
+  const toast = useToast();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [buyKey,     setBuyKey]     = useState<string>('x1');
   const buyOpt   = BUY_OPTS.find(o => o.key === buyKey) ?? BUY_OPTS[0];
   const buyCount = buyOpt.n;
 
   const ownedProperties = useGameStore(s => s.ownedProperties);
-  const activeAdCampaigns = useGameStore(s => s.activeAdCampaigns || {});
-  const now = useGameStore(s => s.lastTickTime);
-  const ownedSubBusinesses  = useGameStore(s => s.ownedSubBusinesses);
+  const pendingUnits = useGameStore(s => Object.values(s.pendingPropertyPurchases).reduce((sum, job) => sum + job.quantity, 0));
+  const repairsInProgress = useGameStore(s => Object.keys(s.propertyRefurbishments).length);
+  const upgradesInProgress = useGameStore(s => Object.keys(s.propertyUpgrades).length);
   const enterprises         = useGameStore(s => s.enterprises);
   const buyProperty         = useGameStore(s => s.buyProperty);
   const buyPropertyMultiple = useGameStore(s => s.buyPropertyMultiple);
   const tutorialStep        = useGameStore(s => s.tutorialStep);
   const advanceTutorial     = useGameStore(s => s.advanceTutorial);
   const tutorialMoney       = useGameStore(s => s.tutorialStep === 2 ? (typeof s.money === 'number' ? s.money : s.money.toNumber()) : 0);
-  const ips = useGameStore(s => s.incomePerSecond().toNumber());
 
   // Coachmark refs — registered globally so CoachmarkOverlay can measure them
   const buyBtnRef = useRef<View>(null);
@@ -354,8 +367,6 @@ export const PropertiesContent = memo(function PropertiesContent() {
   }, 0), [ownedProperties]);
 
   const totalDiscount = useGameStore(s => getActivePropertyDiscount(s));
-  const earlyBirdExpiry = useGameStore(s => s.earlyBirdDiscountExpiry ?? 0);
-  const isEarlyBirdActive = earlyBirdExpiry > now;
 
   const multiCost = useCallback((id: string, n: number): { total: number; rawTotal: number } => {
     const def       = PROPERTY_CATALOG.find(p => p.id === id)!;
@@ -380,19 +391,27 @@ export const PropertiesContent = memo(function PropertiesContent() {
     const count      = owned?.count ?? 0;
     const rawBuyCost = owned ? owned.nextCost : def.cost;
     const buyCost    = Math.ceil(rawBuyCost * (1 - totalDiscount));
-    const mult       = getMilestoneMultiplier(count)
-      * Math.pow(2, owned?.upgradeLevel ?? 0)
-      * (owned?.hasManager ? 2 : 1)
-      * (enterprises.includes(def.id) ? 25 : 1);
-    const income     = owned ? def.baseIncome * count * mult : 0;
+    const income = owned ? getPropertyBaseNetPerSecond(def, owned, enterprises.includes(def.id)) : 0;
     return { def, owned, count, buyCost, rawBuyCost, income };
   }), [ownedProperties, enterprises, totalDiscount]);
 
   const handleBuy = useCallback((id: string, overrideCount?: number) => {
+    const state = useGameStore.getState();
+    if (state.pendingPropertyPurchases[id] || state.propertyRefurbishments[id] || state.propertyUpgrades[id]) {
+      toast.show({ variant: 'info', title: 'Property work in progress', subtitle: 'Wait for the current job to finish' });
+      return;
+    }
     const n  = overrideCount ?? buyCount;
-    const ok = n === 1 ? buyProperty(id) : buyPropertyMultiple(id, n) > 0;
-    if (ok) { haptics.success(); playSfx('success'); }
-  }, [buyCount, buyProperty, buyPropertyMultiple]);
+    const bought = n === 1 ? (buyProperty(id) ? 1 : 0) : buyPropertyMultiple(id, n);
+    const name = PROPERTY_CATALOG.find(p => p.id === id)?.name ?? 'Property';
+    const job = useGameStore.getState().pendingPropertyPurchases[id];
+    const duration = job ? (job.completesAt - job.startedAt) / 1000 : 0;
+    toast.show(bought === 0
+      ? { variant: 'error', title: 'Purchase declined', subtitle: `Not enough cash for ${name}` }
+      : bought < n
+      ? { variant: 'warning', title: `${bought} of ${n} ordered`, subtitle: `${name} · ${duration}s closing · remaining units unaffordable` }
+      : { variant: 'success', title: 'Closing started', subtitle: `${name} x${bought} · ${duration}s until handover` });
+  }, [buyCount, buyProperty, buyPropertyMultiple, toast]);
 
   const renderItem = useCallback(({ item, index }: { item: typeof list[0]; index: number }) => {
     const { def, owned, count, buyCost, rawBuyCost, income } = item;
@@ -435,6 +454,14 @@ export const PropertiesContent = memo(function PropertiesContent() {
       <View style={s.header}>
         <Label>Real Estate</Label>
         <T3D variant="display" size={26}>Properties</T3D>
+        {(pendingUnits > 0 || repairsInProgress > 0 || upgradesInProgress > 0) && (
+          <Caption size={11} style={{ marginTop: 4 }}>
+            {pendingUnits > 0 ? `${pendingUnits} ${pendingUnits === 1 ? 'unit' : 'units'} awaiting handover` : ''}
+            {pendingUnits > 0 && repairsInProgress > 0 ? ' · ' : ''}
+            {repairsInProgress > 0 ? `${repairsInProgress} refurbishment ${repairsInProgress === 1 ? 'job' : 'jobs'} underway` : ''}
+            {upgradesInProgress > 0 ? `${pendingUnits > 0 || repairsInProgress > 0 ? ' · ' : ''}${upgradesInProgress} improvement ${upgradesInProgress === 1 ? 'job' : 'jobs'} underway` : ''}
+          </Caption>
+        )}
 
         <Tabs3D
           tabs={BUY_OPTS.map(o => ({ key: o.key, label: o.label }))}
@@ -447,7 +474,7 @@ export const PropertiesContent = memo(function PropertiesContent() {
         <Panel padding={8}>
           <View style={s.statsStrip}>
             <StatCell value={String(ownedTypes)}  label={`${totalProps} owned`} />
-            <StatCell value={fmtIPS(ips)}         label="Income / sec" ink="good" />
+            <PropertyIncomeStat />
             <AffordableStat />
             <StatCell value={fmt(propValue)}      label="Prop value" ink="money" />
           </View>
@@ -462,22 +489,8 @@ export const PropertiesContent = memo(function PropertiesContent() {
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View>
+            <LivingDistrictsPanel />
             <MarketEventBanner />
-            {isEarlyBirdActive && (
-              <Panel tone="gold" padding={12} style={{ marginBottom: 10 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Slot3D size={42} material="gold" icon={<Icon3D name="sparkle" size={22} material="paper" />} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Value size={14} ink="primary">Early Bird Special · 25% OFF</Value>
-                    <Caption size={11} ink="muted">25% discount automatically applied to all properties!</Caption>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Label size={9}>ENDS IN</Label>
-                    <ValueSm size={13} ink="money">{fmtTime(earlyBirdExpiry - now)}</ValueSm>
-                  </View>
-                </View>
-              </Panel>
-            )}
           </View>
         }
         ListFooterComponent={<View style={s.bottomPad} />}
@@ -532,7 +545,6 @@ const s = StyleSheet.create({
   statsWell:   { marginTop: 10 },
   statsRow:    { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 8 },
   statCol:     { flex: 1, alignItems: 'center', gap: 2 },
-  statDivider: { width: 1.5, height: 26, backgroundColor: 'rgba(255,255,255,0.12)' },
 
   bar:    { marginTop: 10 },
   etaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },

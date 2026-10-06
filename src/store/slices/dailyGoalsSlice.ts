@@ -4,9 +4,10 @@ import { goalProgressState } from '../goalSelector';
 import { pickWeightedReward, type SpinRewardDef } from '../../data/dailySpin';
 import { toNumberSafe } from '../../lib/num';
 import type { GameState } from '../types';
+import { DAILY_COOLDOWN_MS, nextDailyStreak } from '../../data/rewardTiming';
 
 /** Both dailies run on the same 23h clock — one constant, not two literals. */
-export const DAILY_COOLDOWN_MS = 23 * 3600 * 1000;
+export { DAILY_COOLDOWN_MS } from '../../data/rewardTiming';
 
 export interface DailyGoalsSlice {
   dailyStreak: number;
@@ -53,8 +54,7 @@ export const createDailyGoalsSlice: StateCreator<GameState, [], [], DailyGoalsSl
   claimDailyBonus: () => {
     const state = get();
     if (!state.isDailyBonusReady()) return 0;
-    const isStreakBroken = Date.now() - state.lastDailyBonus >= 49 * 3600 * 1000;
-    const newStreak = isStreakBroken ? 1 : state.dailyStreak + 1;
+    const newStreak = nextDailyStreak(state.dailyStreak, state.lastDailyBonus, Date.now());
     const reward = getDailyReward(newStreak);
     set(s => ({
       money: s.money.add(reward.cash),

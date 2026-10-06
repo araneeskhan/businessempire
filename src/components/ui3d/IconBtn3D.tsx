@@ -14,6 +14,7 @@ import {
 } from '../../theme/skin';
 import { haptics } from '../../theme/haptics';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useSkinTheme } from '../../theme/skinTheme';
 
 export interface IconBtn3DProps {
   icon: React.ReactNode;
@@ -42,8 +43,8 @@ export function IconBtn3D({
   material = 'blue',
   size = 40,
   shape = 'circle',
-  depth = 4,
-  stroke = 2,
+  depth = 3,
+  stroke = 1.25,
   disabled = false,
   glow,
   badge,
@@ -53,7 +54,8 @@ export function IconBtn3D({
   style,
   testID,
 }: IconBtn3DProps) {
-  const m = resolveMaterial(disabled ? materials.dim : material);
+  const theme = useSkinTheme();
+  const m = resolveMaterial(disabled ? (theme.name === 'light' ? materials.dimLight : materials.dim) : material);
   const reduced = useReducedMotion();
   const radius = shape === 'circle' ? size / 2 : Math.round(size * 0.3);
 
@@ -70,7 +72,7 @@ export function IconBtn3D({
     y.value = reduced ? 0 : withSpring(0, PRESS.up);
   }, [reduced, y]);
 
-  const glowColor = glow === true ? m.face[0] : typeof glow === 'string' ? glow : null;
+  const glowColor = disabled ? null : glow === true ? m.face[0] : typeof glow === 'string' ? glow : null;
 
   const body = (
     <>
@@ -112,7 +114,7 @@ export function IconBtn3D({
    */
   if (!onPress) {
     return (
-      <View style={[s.wrap, disabled && s.disabled, style]} pointerEvents="none">
+      <View style={[s.wrap, style]} pointerEvents="none">
         {body}
       </View>
     );
@@ -130,7 +132,7 @@ export function IconBtn3D({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
-      style={[s.wrap, disabled && s.disabled, style]}
+      style={[s.wrap, style]}
     >
       {body}
     </Pressable>
@@ -142,7 +144,6 @@ const s = StyleSheet.create({
     alignSelf: 'flex-start',
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
   },
-  disabled: { opacity: 0.55 },
   content: { alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -6, right: -6 },
 });

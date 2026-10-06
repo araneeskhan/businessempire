@@ -230,31 +230,36 @@ export const HERO_HEALTH_BASELINE = 18_000;
  *  percentage bonus that keeps climbing forever is a bug waiting to happen. */
 export const HERO_BONUS_CAP = 0.75;
 
+export function heroVeterancy(xp: number): number {
+  return Number.isFinite(xp) ? Math.min(0.25, Math.floor(Math.max(0, xp) / 100) * 0.01) : 0;
+}
+
 function activeStatTotal(
   activeHeroIds: string[],
   owned: Record<string, HeroOwned>,
   pick: (s: HeroStats) => number,
+  xp: Record<string, number> = {},
 ): number {
   let total = 0;
   for (const id of activeHeroIds) {
     const def = HERO_BY_ID[id];
     const o = owned[id];
     if (!def || !o) continue;
-    total += pick(heroStatsAt(def, o.level, o.star));
+    total += pick(heroStatsAt(def, o.level, o.star)) * (1 + heroVeterancy(xp[id] ?? 0));
   }
   return total;
 }
 
-export function heroAttackBonus(activeHeroIds: string[], owned: Record<string, HeroOwned>): number {
-  return Math.min(HERO_BONUS_CAP, activeStatTotal(activeHeroIds, owned, s => s.attack) / HERO_ATTACK_BASELINE);
+export function heroAttackBonus(activeHeroIds: string[], owned: Record<string, HeroOwned>, xp: Record<string, number> = {}): number {
+  return Math.min(HERO_BONUS_CAP, activeStatTotal(activeHeroIds, owned, s => s.attack, xp) / HERO_ATTACK_BASELINE);
 }
 
-export function heroDefenseBonus(activeHeroIds: string[], owned: Record<string, HeroOwned>): number {
-  return Math.min(HERO_BONUS_CAP, activeStatTotal(activeHeroIds, owned, s => s.defense) / HERO_DEFENSE_BASELINE);
+export function heroDefenseBonus(activeHeroIds: string[], owned: Record<string, HeroOwned>, xp: Record<string, number> = {}): number {
+  return Math.min(HERO_BONUS_CAP, activeStatTotal(activeHeroIds, owned, s => s.defense, xp) / HERO_DEFENSE_BASELINE);
 }
 
-export function heroHealthBonus(activeHeroIds: string[], owned: Record<string, HeroOwned>): number {
-  return Math.min(HERO_BONUS_CAP, activeStatTotal(activeHeroIds, owned, s => s.health) / HERO_HEALTH_BASELINE);
+export function heroHealthBonus(activeHeroIds: string[], owned: Record<string, HeroOwned>, xp: Record<string, number> = {}): number {
+  return Math.min(HERO_BONUS_CAP, activeStatTotal(activeHeroIds, owned, s => s.health, xp) / HERO_HEALTH_BASELINE);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

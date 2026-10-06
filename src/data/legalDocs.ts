@@ -14,7 +14,7 @@
 // ⚠️ This is drafted to accurately describe what the app in THIS REPO actually
 // does (Supabase auth + optional cloud save, a public leaderboard keyed to a
 // chosen username, AsyncStorage local persistence, Sentry crash reporting,
-// a currently-inert analytics stub, Google AdMob rewarded/interstitial ads
+// consent-gated aggregate gameplay analytics, Google AdMob rewarded/interstitial ads
 // (which collect the device Advertising ID — see §1), no in-app purchases for
 // real money, a fictional crime-satire setting). It is not a substitute for
 // review by a lawyer
@@ -41,7 +41,7 @@ export const COMPANY_NAME = 'Business Empire';
  * read this constant, and `npm run build:legal` republishes the hosted copies.
  */
 export const SUPPORT_EMAIL = 'bachashai@gmail.com';
-export const LEGAL_LAST_UPDATED = 'January 15, 2026';
+export const LEGAL_LAST_UPDATED = 'September 30, 2026';
 /**
  * The developer is established in France — which is also the identity the Play
  * Console account is verified under, and those two must not disagree.
@@ -75,7 +75,7 @@ export const PRIVACY_POLICY: LegalDoc = {
   title: 'Privacy Policy',
   intro: [
     `This Privacy Policy explains how ${COMPANY_NAME} ("the Game", "we", "us", or "our") collects, uses, stores, and protects information when you play Business Empire (the "Game"), a mobile and web idle-tycoon game. It applies to every version of the Game distributed through any app store or web build.`,
-    'We built the Game so that you can play the entire single-player experience without ever creating an account. Cloud save, the leaderboard, and cross-device sync are optional features you choose to turn on. This policy is written to reflect that choice honestly: what we collect depends on what you decide to use.',
+    'We built the Game so that you can play the entire single-player experience without ever creating an account. Cloud save, the leaderboard, Community, and cross-device sync are account features you choose to use. What we collect depends on those choices.',
   ],
   sections: [
     {
@@ -87,8 +87,10 @@ export const PRIVACY_POLICY: LegalDoc = {
         'Account information — if you create an account or sign in with Google, we (via our backend provider, Supabase) receive your email address, a hashed password or OAuth token, and the display username you choose. If you play as a Guest, none of this is collected and no account is created.',
         'Save data — your progress (in-game currency, properties, upgrades, prestige level, achievements, and similar game state) is stored locally on your device at all times. If you enable cloud save, an encrypted copy of this same save data is also stored on our backend so you can restore it on another device.',
         'Public leaderboard data — if you opt into the leaderboard, your chosen username and in-game net worth are visible to other players. We do not display your email address, real name, or any other account information on the leaderboard.',
+        'Community identity — signed-in accounts appear in the player directory with their username, public player code, empire name, avatar and account join date. Guests do not have a public player identity. Email addresses, authentication IDs and private save data are not shown in the directory.',
+        'Friends and messages — we store friend requests, friendships, blocks, reports and messages for account-based Community features. Messages are available to the conversation participants, not to the public directory. Players can block or report abusive contact.',
         'Diagnostic and crash data — we use Sentry, a third-party crash-reporting service, to automatically capture technical details (device model, OS version, app version, and the state of the app) when the Game crashes or encounters an error, so we can fix it. We configure Sentry not to collect personally identifiable information by default.',
-        'Gameplay analytics — the Game includes an internal analytics system that can record anonymous, aggregate events (such as "a player reached level 10" or "a session lasted N minutes") to help us understand which features are used. These events are not tied to your name, email, or any other identifying information, and analytics is off entirely unless a provider is actively configured for your build of the Game.',
+        'Gameplay analytics — with analytics enabled in Settings, signed-in players can submit limited gameplay event and category counts to our Supabase backend. Aggregate records contain no names, messages, financial balances or player IDs. A separate private submission budget uses your account ID and a time window to limit excessive requests. Guests do not submit gameplay analytics. You can disable analytics at any time in Settings.',
         'Advertising data — the Game shows optional rewarded and interstitial ads through Google AdMob. When an ad is requested, AdMob receives your device\'s Advertising ID (a resettable identifier you control from your device settings), along with coarse device, network, and ad-interaction information, in order to select and measure ads and to prevent ad fraud. Watching an ad is always optional: every reward an ad accelerates is also reachable without watching one, and no ad is ever required to progress. You can reset or delete your Advertising ID at any time from Android Settings → Privacy → Ads.',
         'Device permissions — if you enable notifications, we schedule local, on-device reminders (for example, "your offline earnings are about to cap"). These notifications are generated entirely on your device and are never sent through a remote push server, and no data about you leaves your device to create them.',
       ],
@@ -97,7 +99,7 @@ export const PRIVACY_POLICY: LegalDoc = {
       heading: '2. How We Use Information',
       body: ['We use the information described above only for the following purposes:'],
       bullets: [
-        'To operate the core features you choose to use — creating your account, saving and restoring your progress across devices, and displaying the public leaderboard.',
+        'To operate the features you choose to use — creating your account, saving and restoring progress across devices, displaying the leaderboard, and providing player discovery, friends and chats.',
         'To maintain and improve the Game — diagnosing crashes, fixing bugs, and understanding which features are popular or confusing so we can improve them.',
         'To communicate with you — responding to support requests you send us, and delivering the local, on-device reminders described above if you enable them.',
         'To keep the Game and its community fair and safe — for example, detecting abuse of the username system or the leaderboard.',
@@ -116,7 +118,7 @@ export const PRIVACY_POLICY: LegalDoc = {
         'We do not sell your personal information, and we do not share it with third parties for their own marketing purposes. We use a small number of service providers to operate the Game, and each of them processes data on our behalf, under their own privacy and security commitments:',
       ],
       bullets: [
-        'Supabase — provides authentication and database hosting for accounts, cloud saves, and the leaderboard.',
+        'Supabase — provides authentication and database hosting for accounts, cloud saves, the leaderboard and Community.',
         'Sentry — provides crash and error reporting so we can identify and fix technical problems.',
         'Google AdMob — serves rewarded and interstitial ads to support optional in-game boosts and rewards.',
         'Your device\'s app store (Google Play or a web browser) — processes basic install and update information under its own privacy policy, entirely outside our control.',
@@ -125,7 +127,7 @@ export const PRIVACY_POLICY: LegalDoc = {
     {
       heading: '5. Data Retention',
       body: [
-        'Local save data remains on your device until you uninstall the Game or clear its storage yourself. Cloud save data, account information, and leaderboard entries are retained for as long as your account remains active. If you delete your account (available at any time from Settings → Account → Delete Account), we permanently delete your account record, your cloud save, and your leaderboard entry within a reasonable operational period, except where we are required to retain limited records for legal, security, or fraud-prevention purposes.',
+        'Local save data remains on your device until you uninstall the Game or clear its storage yourself. Cloud save data, account information, leaderboard entries and Community data are retained while your account remains active. If you delete your account (available from Settings → Account → Delete Account), the account, cloud save and associated Community records are removed, except where limited records must be retained for legal, security or fraud-prevention purposes.',
         'Crash and diagnostic data is retained by our crash-reporting provider for a limited rolling window (typically 90 days) before automatic deletion.',
       ],
     },
@@ -224,7 +226,7 @@ export const TERMS_OF_SERVICE: LegalDoc = {
     },
     {
       heading: '6. User Conduct',
-      body: ['When choosing a username, interacting with the leaderboard, or contacting support, you agree not to:'],
+      body: ['When choosing a username, interacting with the leaderboard or Community, or contacting support, you agree not to:'],
       bullets: [
         'Impersonate any person or entity, or misrepresent your affiliation with any person or entity.',
         'Choose a username or submit any content that is unlawful, harassing, hateful, sexually explicit, or otherwise objectionable.',
@@ -339,6 +341,7 @@ export const ACCOUNT_DELETION: LegalDoc = {
         'Your cloud save — every piece of game progress synced from any device.',
         'Your profile and chosen username.',
         'Your leaderboard entry, so your username stops appearing on any public board.',
+        'Your public player code, friend relationships, message history, blocks and reports associated with your account.',
         'Your season ladder scores and any ranking history attached to them.',
       ],
     },

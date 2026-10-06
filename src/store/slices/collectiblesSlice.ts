@@ -93,7 +93,7 @@ export const createCollectiblesSlice: StateCreator<GameState, [], [], Collectibl
       legalNotifications: [notif, ...(s.legalNotifications || [])].slice(0, 30),
     });
 
-    s._logTx?.('expense', `Luxury Acquisition: ${def.name}`, cost);
+    s._logTx?.('expense', `Luxury Acquisition: ${def.name}`, -cost);
     return { success: true };
   },
 
@@ -135,6 +135,9 @@ export const createCollectiblesSlice: StateCreator<GameState, [], [], Collectibl
     const s = get();
     if (s.activeVipAuction) {
       return { success: false, reason: 'A VIP Auction is already active' };
+    }
+    if (s.lastVipAuctionEnd > 0 && Date.now() - s.lastVipAuctionEnd < VIP_AUCTION_COOLDOWN_MS) {
+      return { success: false, reason: 'The next VIP lot is still being curated' };
     }
 
     const unowned = Object.keys(COLLECTIBLES_CATALOG).filter(id => !s.ownedCollectibles?.[id]);
@@ -183,7 +186,7 @@ export const createCollectiblesSlice: StateCreator<GameState, [], [], Collectibl
       return { success: false, reason: 'Auction has ended' };
     }
 
-    if (amount <= auction.currentBid) {
+    if (!Number.isSafeInteger(amount) || amount <= auction.currentBid) {
       return { success: false, reason: 'Bid must exceed current highest bid' };
     }
 
@@ -252,6 +255,24 @@ export const createCollectiblesSlice: StateCreator<GameState, [], [], Collectibl
     const wonByPlayer = auction.bidLeader === 'player';
     const def = COLLECTIBLES_CATALOG[auction.collectibleId];
 
+    if (wonByPlayer && def && s.money.lt(auction.playerBid)) {
+      const notif = {
+        id: `vip_forfeit_${now}`,
+        type: 'vip_auction_forfeit',
+        title: 'VIP Auction Forfeited',
+        body: `Your ${def.name} bid could not settle. Keep the full bid available until an auction closes.`,
+        t: now,
+        read: false,
+        severity: 'warning' as const,
+      };
+      set({
+        activeVipAuction: null,
+        lastVipAuctionEnd: now,
+        legalNotifications: [notif, ...(s.legalNotifications || [])].slice(0, 30),
+      });
+      return;
+    }
+
     if (wonByPlayer && def) {
       const updatedOwned = {
         ...(s.ownedCollectibles || {}),
@@ -281,7 +302,7 @@ export const createCollectiblesSlice: StateCreator<GameState, [], [], Collectibl
         legalNotifications: [notif, ...(s.legalNotifications || [])].slice(0, 30),
       });
 
-      s._logTx?.('expense', `VIP Auction Win: ${def.name}`, auction.playerBid);
+      s._logTx?.('expense', `VIP Auction Win: ${def.name}`, -auction.playerBid);
     } else {
       // Won by NPC rival
       set({
@@ -301,7 +322,7 @@ export const createCollectiblesSlice: StateCreator<GameState, [], [], Collectibl
 
     const hoursPassed = deltaMs / (60 * 60 * 1000);
     const owned = s.ownedCollectibles || {};
-    let totalHourlyUpkeep = 0;
+    let totalUpkeep = 0;
     const updatedOwned: Record<string, OwnedCollectibleState> = {};
 
     for (const [id, item] of Object.entries(owned)) {
@@ -311,10 +332,10 @@ export const createCollectiblesSlice: StateCreator<GameState, [], [], Collectibl
         continue;
       }
 
-      totalHourlyUpkeep += Math.floor(def.hourlyUpkeep * hoursPassed);
+      totalUpkeep += def.hourlyUpkeep * hoursPassed;
 
       // Subtle market appreciation
-      const appreciation = Math.floor(item.currentAppraisal * def.appreciationRatePerHour * hoursPassed);
+      const appreciation = item.currentAppraisal * def.appreciationRatePerHour * hoursPassed;
       updatedOwned[id] = {
         ...item,
         currentAppraisal: item.currentAppraisal + appreciation,
@@ -322,8 +343,8 @@ export const createCollectiblesSlice: StateCreator<GameState, [], [], Collectibl
     }
 
     let updatedMoney = s.money;
-    if (totalHourlyUpkeep > 0) {
-      updatedMoney = updatedMoney.subtract(totalHourlyUpkeep);
+    if (totalUpkeep > 0) {
+      updatedMoney = updatedMoney.subtract(totalUpkeep);
     }
 
     set({

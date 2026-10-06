@@ -14,7 +14,7 @@
 import React from 'react';
 import { View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Surface3D, Well } from './Surface3D';
+import { Surface3D, Well, NanoTexture } from './Surface3D';
 import { SurfaceProvider, useSurface } from './SurfaceContext';
 import { T3D } from './T3D';
 import {
@@ -81,6 +81,7 @@ function PanelBase({
       gloss={hasHeader ? 0 : undefined}
       rim={!hasHeader}
       hardwareTexture={true}
+      texture
       contentStyle={s.face}
     >
       {hasHeader && (
@@ -91,6 +92,7 @@ function PanelBase({
             end={{ x: 0.5, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
+          <NanoTexture opacity={0.08} />
           <LinearGradient
             colors={[`rgba(255,255,255,${header.gloss})`, 'rgba(255,255,255,0)']}
             start={{ x: 0.5, y: 0 }}
@@ -106,7 +108,7 @@ function PanelBase({
           <SurfaceProvider material={header}>
             {titleIcon}
             {!!title && (
-              <T3D variant="title" numberOfLines={1} containerStyle={s.titleFlex} style={s.titleText}>
+              <T3D variant="title" size={16} numberOfLines={2} containerStyle={s.titleFlex} style={s.titleText}>
                 {title}
               </T3D>
             )}
@@ -159,13 +161,13 @@ const s = StyleSheet.create({
     minHeight: 46,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderBottomWidth: 2,
+    borderBottomWidth: 1,
   },
   headerRim: {
     ...StyleSheet.absoluteFillObject,
-    borderTopWidth: 1.5,
+    borderTopWidth: 1,
   },
-  titleFlex: { flex: 1 },
+  titleFlex: { flex: 1, minWidth: 0 },
   titleText: { flexShrink: 1 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   row: { paddingHorizontal: 14, paddingVertical: 11 },

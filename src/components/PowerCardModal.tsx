@@ -55,7 +55,6 @@ export function PowerCardModal({ card, onDismiss }: Props) {
       title={card.rarity.toUpperCase()}
       titleIcon={<Icon3D name={CARD_GLYPH[card.effect.type]} size={20} material={glyphOn(material)} flat />}
       headerTone={material}
-      tone="steel"
       dismissible={false}
       backdropDismiss={false}
       maxWidth={360}

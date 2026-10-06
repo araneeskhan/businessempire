@@ -60,13 +60,14 @@
  *         `android.blockedPermissions` list must NOT block it or ads break.
  *
  * This app ships to ANDROID ONLY (`platforms` in app.config.ts), so `adUnitId`
- * has one key family rather than a per-OS lookup. Where no unit resolves at all,
- * `makeAdMobProvider` falls back to the SDK's test ids, and if the SDK is absent
- * it is the stub. Nothing crashes on the way down.
+ * has one key family rather than a per-OS lookup. Development uses test units;
+ * release builds require configured units. A missing SDK only uses the stub
+ * in development.
  *
  * Until step 4 happens, everything below still runs — on the stub.
  */
 import { Platform } from 'react-native';
+import { getAdPresentation, setAdPresentation } from './adPresentation';
 
 import { loadAdsSdk } from './adsSdk';
 import Constants from 'expo-constants';
@@ -186,85 +187,70 @@ export function makeAdMobProvider(format: AdFormat): AdProvider | null {
   const sdk = loadAdsSdk();
   if (!sdk) return null;
   const interstitial = format === 'rewardedInterstitial';
-  const unit = adUnitId(format)
-    ?? (interstitial ? sdk.TestIds?.REWARDED_INTERSTITIAL : sdk.TestIds?.REWARDED);
+  const testUnit = interstitial ? sdk.TestIds?.REWARDED_INTERSTITIAL : sdk.TestIds?.REWARDED;
+  const unit = __DEV__ ? testUnit : adUnitId(format);
   if (!unit) return null;
-  // Both formats expose the same load/show/event surface; only the class differs.
   const Ad = interstitial && sdk.RewardedInterstitialAd ? sdk.RewardedInterstitialAd : sdk.RewardedAd;
 
   return {
     name: 'admob',
     show: () => new Promise<AdResult>(resolve => {
       let settled = false;
-      const done = (r: AdResult) => { if (!settled) { settled = true; resolve(r); } };
-
+      let earned = false;
+      let loadTimer: ReturnType<typeof setTimeout> | null = null;
+      const off: Array<() => void> = [];
+      const clearLoadTimer = () => {
+        if (loadTimer) clearTimeout(loadTimer);
+        loadTimer = null;
+      };
+      const done = (result: AdResult) => {
+        if (settled) return;
+        settled = true;
+        clearLoadTimer();
+        off.splice(0).forEach(unsubscribe => { try { unsubscribe(); } catch { /* already removed */ } });
+        resolve(result);
+      };
       try {
-        const ad = Ad.createForAdRequest(unit, {
-          requestNonPersonalizedAdsOnly: true,
-        });
-
-        // Cleared by OPENED — see AD_LOAD_TIMEOUT_MS.
-        let loadTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
-          done({ status: 'unavailable', reason: 'No ad loaded in time.' });
+        const ad = Ad.createForAdRequest(unit, { requestNonPersonalizedAdsOnly: true });
+        loadTimer = setTimeout(() => {
+          done({ status: 'unavailable', reason: 'No video loaded in time. Please try again.' });
         }, AD_LOAD_TIMEOUT_MS);
-        const clearLoadTimer = () => {
-          if (loadTimer) { clearTimeout(loadTimer); loadTimer = null; }
-        };
-
-        /**
-         * ⚠️ `earned` is tracked here and ONLY reported by the close handler.
-         * The two events arrive in the order EARNED → CLOSED, and a player who
-         * dismisses early produces CLOSED with no EARNED at all — which is
-         * precisely the case that must not pay.
-         */
-        let earned = false;
         const T = sdk.AdEventType;
         const R = sdk.RewardedAdEventType;
-        const off: Array<() => void> = [];
-
         off.push(ad.addAdEventListener(R.LOADED, () => {
-          /**
-           * ⚠️ CLEARED HERE, NOT ON `OPENED`.
-           *
-           * The timeout measures the LOAD, and the load has just succeeded.
-           * Leaving it armed until the ad presents opens a window that is
-           * normally milliseconds — but is UNBOUNDED if the player backgrounds
-           * the app at this exact moment, because the ad cannot present until
-           * they come back. Past 20s the timer resolved `unavailable`, `settled`
-           * then swallowed the `EARNED_REWARD` that followed, and a player who
-           * watched a full video was told no ad was available and paid nothing.
-           *
-           * It fails safe (it can never over-pay) but it cheats the player, and
-           * backgrounding mid-ad is the single most common thing that happens
-           * to a rewarded video.
-           */
+          if (settled) return;
           clearLoadTimer();
-          try { ad.show(); }
-          catch (e: any) { done({ status: 'error', reason: String(e?.message ?? e) }); }
+          try {
+            Promise.resolve(ad.show()).catch((e: unknown) => {
+              done({ status: 'error', reason: e instanceof Error ? e.message : String(e) });
+            });
+          } catch (e: unknown) {
+            done({ status: 'error', reason: e instanceof Error ? e.message : String(e) });
+          }
         }));
-        // Redundant after the line above, kept because it costs nothing and the
-        // invariant is "the load timer is dead once the ad is real".
-        off.push(ad.addAdEventListener(T.OPENED, () => { clearLoadTimer(); }));
-        off.push(ad.addAdEventListener(R.EARNED_REWARD, () => { earned = true; }));
-        off.push(ad.addAdEventListener(T.CLOSED, () => {
+        off.push(ad.addAdEventListener(T.OPENED, () => {
+          if (settled) return;
           clearLoadTimer();
-          off.forEach(f => { try { f(); } catch { /* listener already gone */ } });
+          setAdPresentation('showing');
+        }));
+        off.push(ad.addAdEventListener(R.EARNED_REWARD, () => {
+          if (!settled) earned = true;
+        }));
+        off.push(ad.addAdEventListener(T.CLOSED, () => {
           done(earned ? { status: 'earned' } : { status: 'dismissed' });
         }));
-        off.push(ad.addAdEventListener(T.ERROR, (e: any) => {
-          clearLoadTimer();
-          done({ status: 'unavailable', reason: String(e?.message ?? 'no fill') });
+        off.push(ad.addAdEventListener(T.ERROR, (e: { message?: string }) => {
+          done({ status: 'unavailable', reason: e?.message ?? 'No video available right now.' });
         }));
-
-        // The load waits on init, but the timeout is already armed above, so a
-        // slow initialise resolves through the same no-fill path as a slow fill
-        // rather than adding a second way to hang.
         void ensureInitialized(sdk).then(() => {
+          if (settled) return;
           try { ad.load(); }
-          catch (e: any) { clearLoadTimer(); done({ status: 'error', reason: String(e?.message ?? e) }); }
+          catch (e: unknown) {
+            done({ status: 'error', reason: e instanceof Error ? e.message : String(e) });
+          }
         });
-      } catch (e: any) {
-        done({ status: 'error', reason: String(e?.message ?? e) });
+      } catch (e: unknown) {
+        done({ status: 'error', reason: e instanceof Error ? e.message : String(e) });
       }
     }),
   };
@@ -342,12 +328,18 @@ export function adsAreSimulated(): boolean {
  * on screen. The caller grants coins if and only if the status is `earned`.
  */
 export async function showRewardedAd(format: AdFormat = 'rewarded'): Promise<AdResult> {
-  const p = getProvider(format);
-  if (!p) return { status: 'unavailable', reason: 'Ads are not available in this build.' };
+  if (getAdPresentation() !== 'idle') return { status: 'unavailable', reason: 'Another video is already running.' };
+  let ownsPresentation = false;
   try {
+    const p = getProvider(format);
+    if (!p) return { status: 'unavailable', reason: 'Ads are not available in this build.' };
+    ownsPresentation = true;
+    setAdPresentation(p.name === 'simulated' ? 'showing' : 'loading');
     return await p.show();
   } catch (e: any) {
     return { status: 'error', reason: String(e?.message ?? e) };
+  } finally {
+    if (ownsPresentation) setAdPresentation('idle');
   }
 }
 
@@ -365,6 +357,7 @@ export function showInterstitial(): void {
 
 /** Test seam. Resets the memoised providers so a suite can swap them. */
 export function __resetAdProvider(p?: AdProvider | null): void {
+  setAdPresentation('idle');
   for (const k of Object.keys(providers)) delete (providers as any)[k];
   if (p !== undefined) { providers.rewarded = p; providers.rewardedInterstitial = p; }
 }

@@ -2,14 +2,17 @@ import React, { useState, useRef, memo, useCallback, useMemo } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { CommandTab } from '../components/CommandTab';
+import { PropertyWorkProgress } from '../components/PropertyWorkProgress';
 import { useRegisterCoachmark } from '../context/CoachmarkContext';
 import {
   useGameStore, ADVISOR_CATALOG, RESEARCH_CATALOG, ECONOMIC_PHASES,
   PRESTIGE_UPGRADES, GLOBAL_UPGRADES,
 } from '../store/gameStore';
 import { useFocusSection } from '../lib/navFocus';
+import { ActionCue } from '../components/ActionCue';
 import { AdRescueButton } from '../components/AdRescueButton';
 import { RESEARCH_RUSH_MS } from '../data/adBoosts';
 import { ResearchDef, type EconomicPhase } from '../data/research';
@@ -18,7 +21,7 @@ import { useToast } from '../components/ui';
 import {
   Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Icon3D,
   T3D, Value, ValueSm, BodyBold, Caption, Label,
-  materialForColor, inkOnDark, glyphOn,
+  materialForColor, glyphOn, useInk,
   type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
 import { Icons, type IconName } from '../theme/icons';
@@ -188,7 +191,9 @@ function SectionTitle({ title, action }: { title: string; action?: string }) {
 
 // ── Hero ──────────────────────────────────────────────────────────────────────
 const HQHero = memo(function HQHero() {
+  const navigation = useNavigation<any>();
   const economicPhase   = useGameStore(st => st.economicPhase);
+  const activeDecision = useGameStore(st => st.activeCeoEvent);
   const incomePerSecond = useGameStore(st => st.incomePerSecond);
   const reputation      = useGameStore(st => st.reputation);
   const prestigeTokens  = useGameStore(st => st.prestigeTokens);
@@ -213,6 +218,16 @@ const HQHero = memo(function HQHero() {
           <Cell value={String(prestigeTokens)}         label="Tokens"     ink="money" />
         </View>
       </Panel>
+      {activeDecision && (
+        <Panel padding={12} title="Decision pending" headerTone="orange" style={{ marginTop: 10 }}>
+          <Value size={14}>{activeDecision.title}</Value>
+          <Caption size={11} numberOfLines={2} style={{ marginTop: 4, marginBottom: 10 }}>
+            {activeDecision.situation}
+          </Caption>
+          <Btn3D label="Review decision" size="sm" material="orange" fullWidth
+            onPress={() => navigation.navigate('Dashboard')} />
+        </Panel>
+      )}
     </View>
   );
 });
@@ -975,13 +990,16 @@ const ForeclosureDealCard = memo(function ForeclosureDealCard({
   deal,
   onBuy,
 }: {
-  deal: { id: string; propertyName: string; discountPct: number; originalCost: number; discountedCost: number; claimed: boolean };
+  deal: { id: string; propertyId: string; propertyName: string; discountPct: number; originalCost: number; discountedCost: number; claimed: boolean };
   onBuy: (id: string, name: string, orig: number, disc: number) => void;
 }) {
   const canAfford = useGameStore(st => {
     const m = st.money;
     return typeof m === 'number' ? m >= deal.discountedCost : (m as any).gte?.(deal.discountedCost) ?? false;
   });
+  const purchase = useGameStore(st => st.pendingPropertyPurchases[deal.propertyId]);
+  const repair = useGameStore(st => st.propertyRefurbishments[deal.propertyId]);
+  const upgrade = useGameStore(st => st.propertyUpgrades[deal.propertyId]);
 
   return (
     <Panel key={deal.id} padding={12} style={{ marginBottom: 8 }}>
@@ -998,11 +1016,12 @@ const ForeclosureDealCard = memo(function ForeclosureDealCard({
         <Btn3D
           material={deal.claimed ? 'slate' : canAfford ? 'gold' : 'dim'}
           size="sm"
-          label={deal.claimed ? 'CLAIMED' : 'ACQUIRE'}
-          disabled={deal.claimed || !canAfford}
+          label={purchase ? 'CLOSING' : deal.claimed ? 'ACQUIRED' : repair ? 'REPAIRING' : upgrade ? 'UPGRADING' : 'ACQUIRE'}
+          disabled={deal.claimed || !!purchase || !!repair || !!upgrade || !canAfford}
           onPress={() => onBuy(deal.id, deal.propertyName, deal.originalCost, deal.discountedCost)}
         />
       </View>
+      <PropertyWorkProgress propertyId={deal.propertyId} />
     </Panel>
   );
 });
@@ -1023,9 +1042,11 @@ const EconomyTab = memo(function EconomyTab() {
     if (ok) {
       toast.show({
         variant: 'success',
-        title: `Acquired ${propertyName}!`,
-        subtitle: `Saved ${fmt(originalCost - discountedCost)} in distressed sale`,
+        title: `Closing started: ${propertyName}`,
+        subtitle: `Saved ${fmt(originalCost - discountedCost)} · ownership activates after handover`,
       });
+    } else {
+      toast.show({ variant: 'warning', title: 'Deal unavailable', subtitle: 'Check cash, expiry and current property work' });
     }
   }, [buyForeclosureDeal, toast]);
 
@@ -1132,11 +1153,12 @@ const EconomyTab = memo(function EconomyTab() {
 function MultRow({ label, value, active = true, first }: {
   label: string; value: string; active?: boolean; first?: boolean;
 }) {
+  const ink = useInk();
   return (
     <Panel.Row first={first}>
       <View style={s.rowBetween}>
         <View style={s.multLabel}>
-          <View style={[s.multDot, { backgroundColor: active ? inkOnDark.good : 'rgba(255,255,255,0.18)' }]} />
+          <View style={[s.multDot, { backgroundColor: active ? ink.good : ink.muted }]} />
           <Caption size={12} ink={active ? 'soft' : 'muted'}>{label}</Caption>
         </View>
         <ValueSm size={14} ink={active ? 'good' : 'muted'}>{value}</ValueSm>
@@ -1483,11 +1505,15 @@ const HQTabsBar = memo(function HQTabsBar({
   const auditActive    = useGameStore(st => st.auditActive);
   const taxBill        = useGameStore(st => st.taxBillAmount);
   const taxDueAt       = useGameStore(st => st.taxDueAt);
+  const caseCount      = useGameStore(st => Number(!!st.activeLegalCase) + Number(st.legalDebt > 0));
+  const decisionDue    = useGameStore(st => st.plannedOperation?.phase === 'decision');
   const now = useScreenNow(5000);
 
   const researchBadge = (activeResearch && activeResearch.completesAt <= now) ? 1 : 0;
   const noResearch    = !activeResearch;
   const commandBadge =
+    caseCount + Number(decisionDue)
+    +
     (auditActive ? 1 : 0)
     + (taxBill > 0 && taxDueAt <= now ? 1 : 0)
     + (noResearch ? 1 : 0);
@@ -1516,11 +1542,12 @@ const HQTabsBar = memo(function HQTabsBar({
 
 export default function HQScreen() {
   const [activeTab, setActiveTab] = useState<Tab>('economy');
-  const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>(['economy']));
+  const activeResearch = useGameStore(st => st.activeResearch);
+  const auditActive = useGameStore(st => st.auditActive);
+  const hiredAdvisors = useGameStore(st => st.hiredAdvisors);
 
   const handleTabChange = useCallback((nextTab: Tab) => {
     setActiveTab(nextTab);
-    setVisitedTabs(prev => (prev.has(nextTab) ? prev : new Set(prev).add(nextTab)));
   }, []);
 
   // "Research complete" lands on R&D. Guarded — see lib/navFocus.ts.
@@ -1537,29 +1564,38 @@ export default function HQScreen() {
       <Header3D eyebrow="Headquarters" title="Empire HQ" />
       <HQHero />
 
+      {activeTab === 'economy' && <View style={s.cueWrap}>
+        <ActionCue
+          eyebrow="EXECUTIVE PRIORITY"
+          title={auditActive ? 'Audit underway' : !activeResearch ? 'R&D team is idle'
+            : hiredAdvisors.length === 0 ? 'Build your C-Suite' : 'Expand your infrastructure'}
+          detail={auditActive ? 'Coordinate the response from Command.'
+            : !activeResearch ? 'Start a project to keep permanent improvements moving.'
+            : hiredAdvisors.length === 0 ? 'A specialist can change the economics of every purchase.'
+            : 'Choose a permanent upgrade for this run.'}
+          action={auditActive ? 'Open Command' : !activeResearch ? 'Open R&D'
+            : hiredAdvisors.length === 0 ? 'Open C-Suite' : 'Open Upgrades'}
+          glyph={auditActive ? 'warning' : !activeResearch ? 'research'
+            : hiredAdvisors.length === 0 ? 'user' : 'upgrade'}
+          material={auditActive ? 'red' : !activeResearch ? 'purple' : 'blue'}
+          onPress={() => handleTabChange(auditActive ? 'command' : !activeResearch ? 'research'
+            : hiredAdvisors.length === 0 ? 'advisors' : 'upgrades')}
+        />
+      </View>}
+
       <HQTabsBar
         activeTab={activeTab}
         onChangeTab={handleTabChange}
         tabsRef={tabsRef}
       />
 
-      <View style={[s.tabPane, activeTab !== 'command' && s.hidden]}>
-        {visitedTabs.has('command') && <CommandTab />}
-      </View>
-      <View style={[s.tabPane, activeTab !== 'economy' && s.hidden]}>
-        {visitedTabs.has('economy') && <EconomyTab />}
-      </View>
-      <View style={[s.tabPane, activeTab !== 'advisors' && s.hidden]}>
-        {visitedTabs.has('advisors') && <AdvisorsTab />}
-      </View>
-      <View style={[s.tabPane, activeTab !== 'research' && s.hidden]}>
-        {visitedTabs.has('research') && <ResearchTab />}
-      </View>
-      <View style={[s.tabPane, activeTab !== 'upgrades' && s.hidden]}>
-        {visitedTabs.has('upgrades') && <UpgradesTab />}
-      </View>
-      <View style={[s.tabPane, activeTab !== 'legacy' && s.hidden]}>
-        {visitedTabs.has('legacy') && <LegacyTab />}
+      <View style={s.tabPane}>
+        {activeTab === 'command' && <CommandTab />}
+        {activeTab === 'economy' && <EconomyTab />}
+        {activeTab === 'advisors' && <AdvisorsTab />}
+        {activeTab === 'research' && <ResearchTab />}
+        {activeTab === 'upgrades' && <UpgradesTab />}
+        {activeTab === 'legacy' && <LegacyTab />}
       </View>
     </SafeAreaView>
   );
@@ -1570,13 +1606,13 @@ const s = StyleSheet.create({
   safe:    { flex: 1 },
   content: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
   tabPane: { flex: 1 },
-  hidden:  { display: 'none' },
 
   flex1:    { flex: 1 },
   shrink:   { flex: 1, minWidth: 0 },
   alignEnd: { alignItems: 'flex-end', gap: 1 },
 
   heroWrap: { paddingHorizontal: 12, paddingBottom: 8 },
+  cueWrap: { paddingHorizontal: 12, paddingBottom: 8 },
   heroRow:  { flexDirection: 'row', gap: 6 },
   tabsWrap: { paddingHorizontal: 12, paddingBottom: 4 },
 

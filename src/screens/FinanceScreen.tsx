@@ -1,4 +1,4 @@
-import { xpForLevel } from "../data/properties";
+import { xpForLevel, getPropertyBaseNetPerSecond } from "../data/properties";
 import React, { useState, useEffect, useCallback, useMemo, memo } from "react";
 import { useScreenNow } from "../context/ClockContext";
 import {
@@ -10,7 +10,6 @@ import {
 } from "react-native";
 import {
   useGameStore,
-  STOCK_CATALOG,
   PROPERTY_CATALOG,
   VENTURE_CATALOG,
   DEAL_REFRESH_SEC,
@@ -19,15 +18,8 @@ import {
   TERRITORY_CATALOG,
   DEAL_RARITY_LABEL,
   getPlayerLevel,
-  PREMIUM_MEGA_TIERS,
-  PREMIUM_HIGH_TIERS,
 } from "../store/gameStore";
-import {
-  type StockDef,
-  type StockShortPosition,
-  type StockWhisper,
-  type StockTradeWindow,
-} from "../data/stocks";
+import { StocksDesk } from '../components/stocks/StocksDesk';
 // The three level gates live in one table with the LEVEL_UNLOCKS list the
 // level-up celebration reads, so a retune moves the gate and the promise the
 // modal made about it together, and cannot move only one.
@@ -79,15 +71,6 @@ import { FloorTab } from "../components/blackmarket/FloorTab";
 import { StashTab } from "../components/blackmarket/StashTab";
 import { ConfirmDialog, EmptyState, useToast } from "../components/ui";
 import { useSkinThemeName } from "../theme/skinTheme";
-import { BOARDROOM_CATALOG } from "../data/boardrooms";
-import { BoardroomModal } from "../components/BoardroomModal";
-import Svg, {
-  Path as SvgPath,
-  Circle as SvgCircle,
-  Defs,
-  LinearGradient as SvgGradient,
-  Stop,
-} from "react-native-svg";
 import { Icons } from "../theme/icons";
 import { fmt, fmtIPS, fmtMult } from "../theme/tokens";
 import {
@@ -107,8 +90,6 @@ import {
   Caption,
   Label,
   materialForColor,
-  resolveMaterial,
-  inkOnDark,
   glyphOn,
   INK_MATERIAL,
   type MaterialName,
@@ -116,58 +97,7 @@ import {
   type GlyphName,
 } from "../components/ui3d";
 
-/**
- * UI POLISH PASS (presentation only)
- * ───────────────────────────────────
- * Nothing below changes what the store returns, what a handler computes, or
- * which branch any condition takes — every `useGameStore` selector,
- * calculation and `onPress` body is untouched. The edits are limited to:
- *
- *  1. A `hero` size on the shared `Cell` tile, so each tab's headline KPI
- *     (Portfolio Value, Merged, Earned, Total P&L, Street Cred, Won, Net
- *     Flow) reads at a glance instead of tying visually with its neighbours.
- *  2. Swapping the Stocks trading-limit strip from a hard-coded dark box
- *     (#131B2E / #1F2C47) to a themed `Well`, so it actually renders
- *     correctly in light mode instead of only in the dark skin it was
- *     authored against.
- *  3. Two "looks locked, isn't" fixes in Black Market (`TerritoryCard`,
- *     `OfficialCard`): both slots were hard-coded to the kit's `dim`
- *     ("locked / unaffordable") material any time the item hadn't been
- *     claimed yet — even once it was fully affordable. Both now reuse the
- *     `canAfford`/`blocked` booleans the card already computed to show the
- *     real state, with a small "Can Claim" / "Can Bribe" chip mirroring the
- *     "CAN MERGE" chip `MergerCard` already uses for the same moment.
- *  4. Small consistency passes: matching empty-state icon sizing/material
- *     across tabs, a `glow` on a few genuinely rare, worth-noticing CTAs
- *     (claim dividends, claim territory, bribe an official) rather than the
- *     high-frequency buy/sell/sign buttons, and tightened spacing in a
- *     couple of panels.
- */
 
-/**
- * Sector → glyph.
- *
- * The catalogue is 1:1 sector-to-stock, so this is effectively a per-stock
- * glyph — but keying it on SECTOR means a new listing in an existing sector
- * inherits the right mark for free, and a new sector is a compile error here
- * rather than a silent fallback in the list.
- *
- * Replaces `stock.emoji`, which had the usual two problems in a compared
- * column: the system emoji font differs per device, and `₿`, `🏛️` and `✈️`
- * arrive at wildly different optical weights beside each other.
- */
-const SECTOR_GLYPH: Record<string, GlyphName> = {
-  Business: "briefcase",
-  "Real Estate": "property",
-  Finance: "money",
-  Consumer: "crown",
-  Industrial: "factory",
-  Technology: "terminal",
-  Mining: "gem",
-  Aviation: "plane",
-  Aerospace: "rocket",
-  Crypto: "coins",
-};
 
 // ─── Shared presentation ──────────────────────────────────────────────────────
 
@@ -239,15 +169,6 @@ function Chip({
   );
 }
 
-function volLabel(v: number): string {
-  return v >= 0.18 ? "VOLATILE" : v >= 0.1 ? "NORMAL" : "STABLE";
-}
-function volMaterial(v: number): MaterialName {
-  return v >= 0.18 ? "red" : v >= 0.1 ? "orange" : "green";
-}
-function volIcon(v: number): GlyphName {
-  return v >= 0.18 ? "trending" : v >= 0.1 ? "legal" : "shield";
-}
 
 function SectionTitle({ title, action }: { title: string; action?: string }) {
   return (
@@ -265,80 +186,6 @@ function SectionTitle({ title, action }: { title: string; action?: string }) {
   );
 }
 
-/** Tiny 20-tick sparkline. Kept as a plain View bar chart — no kit primitive needed. */
-/**
- * The price sparkline.
- *
- * ── Why this is a LINE and not the bar chart it replaced ────────────────────
- * The old version drew twenty `<View>`s per stock, each with its height set to
- * `(v − min) / range`. Two problems, one visual and one structural:
- *
- * · **It normalised away the thing you wanted to see.** Every stock filled the
- *   full height of the box regardless of how much it had actually moved, so
- *   CryptoBit swinging 40% and BizCorp drifting 1% drew the identical jagged
- *   shape. The range row under the card is the only reason the difference was
- *   readable at all.
- * · **240 views.** Ten stocks × twenty bars, all re-rendering on every price
- *   tick, on a screen that also mounts a five-segment `Tabs3D` per card.
- *
- * One `<Svg>` with two paths and a dot is four nodes instead of twenty, and a
- * continuous line is what a price series actually looks like. The fill under
- * the line is what makes the direction legible at 54×22 without a legend.
- */
-const MiniChart = React.memo(function MiniChart({
-  history,
-  width = 54,
-  height = 22,
-}: {
-  history: number[];
-  width?: number;
-  height?: number;
-}) {
-  const pts = history.slice(-24);
-  if (pts.length < 2) return <View style={{ width, height }} />;
-
-  const min = Math.min(...pts);
-  const max = Math.max(...pts);
-  const range = max - min || 1;
-  const up = pts[pts.length - 1] >= pts[0];
-  const c = up ? inkOnDark.good : inkOnDark.bad;
-
-  const dx = width / (pts.length - 1);
-  const yOf = (v: number) => height - 2 - ((v - min) / range) * (height - 4);
-  const line = pts
-    .map(
-      (v, i) =>
-        `${i === 0 ? "M" : "L"}${(i * dx).toFixed(1)} ${yOf(v).toFixed(1)}`
-    )
-    .join(" ");
-  const area = `${line} L${width.toFixed(1)} ${height} L0 ${height} Z`;
-  const gid = `spark-${up ? "u" : "d"}`;
-
-  return (
-    <Svg width={width} height={height}>
-      <Defs>
-        <SvgGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={c} stopOpacity={0.38} />
-          <Stop offset="1" stopColor={c} stopOpacity={0} />
-        </SvgGradient>
-      </Defs>
-      <SvgPath d={area} fill={`url(#${gid})`} />
-      <SvgPath
-        d={line}
-        fill="none"
-        stroke={c}
-        strokeWidth={1.6}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-      <SvgCircle cx={width} cy={yOf(pts[pts.length - 1])} r={2} fill={c} />
-    </Svg>
-  );
-});
-
-// ────────────────────────────────────────────────────────────────────────────
-// STOCKS TAB
-// ────────────────────────────────────────────────────────────────────────────
 /**
  * Volatility, as a word.
  *
@@ -356,1095 +203,7 @@ function fmtTimeShort(sec: number): string {
   return `${Math.round(sec / 86_400)}d`;
 }
 
-type StockFilter = "all" | "owned" | "gainers" | "losers";
-const STOCK_QTY_OPTS = [
-  { key: "x1", label: "×1" },
-  { key: "x10", label: "×10" },
-  { key: "x25", label: "×25" },
-  { key: "x100", label: "×100" },
-  { key: "max", label: "MAX" },
-];
-
-interface StockCardProps {
-  stock: StockDef;
-  sp: { price: number; history: number[] };
-  held: number;
-  avgCost: number;
-  changePct: number;
-  unrealized: number;
-  holdVal: number;
-  shortPos?: StockShortPosition;
-  whisper?: StockWhisper;
-  qtySel: string;
-  buyQty: number;
-  buyCost: number;
-  sellQty: number;
-  sellProceeds: number;
-  remainingBuy: number;
-  remainingSell: number;
-  maxPerMin: number;
-  buySecLeft: number;
-  sellSecLeft: number;
-  onSelectQty: (stockId: string, qtyKey: string) => void;
-  onBuy: (
-    stockId: string,
-    qty: number,
-    cost: number,
-    ticker: string,
-    remainingBuy: number,
-    buySecLeft: number
-  ) => void;
-  onSell: (
-    stockId: string,
-    qty: number,
-    price: number,
-    avgCost: number,
-    ticker: string,
-    remainingSell: number,
-    sellSecLeft: number
-  ) => void;
-  onShort: (stockId: string, qty: number, ticker: string) => void;
-  onCover: (stockId: string) => void;
-  onOpenBoardroom?: (stockId: string) => void;
-}
-
-const StockCard = React.memo(function StockCard({
-  stock,
-  sp,
-  held,
-  avgCost,
-  changePct,
-  unrealized,
-  holdVal,
-  shortPos,
-  whisper,
-  qtySel,
-  buyQty,
-  buyCost,
-  sellQty,
-  sellProceeds,
-  remainingBuy,
-  remainingSell,
-  maxPerMin,
-  buySecLeft,
-  sellSecLeft,
-  onSelectQty,
-  onBuy,
-  onSell,
-  onShort,
-  onCover,
-  onOpenBoardroom,
-}: StockCardProps) {
-  const canBuy = useGameStore((s) => {
-    if (buyQty <= 0) return false;
-    return typeof s.money === "number"
-      ? s.money >= buyCost
-      : (s.money as any).gte?.(buyCost) ?? false;
-  });
-  const shortNotional = sp.price * buyQty;
-  const shortCollateral = Math.ceil(shortNotional * 0.5);
-  const shortTotalReq = Math.ceil(shortCollateral * 1.02);
-  const canShort = useGameStore((s) => {
-    return typeof s.money === "number"
-      ? s.money >= shortTotalReq
-      : (s.money as any).gte?.(shortTotalReq) ?? false;
-  });
-
-  const shortUnrealized = shortPos
-    ? (shortPos.entryPrice - sp.price) * shortPos.shares
-    : 0;
-  const boardroomDef = BOARDROOM_CATALOG[stock.id];
-  const boardroom = useGameStore((s) => s.boardrooms?.[stock.id]);
-  const isChairman = !!boardroom?.takenOver;
-  const floatPct = boardroomDef
-    ? Math.min(100, (held / boardroomDef.totalShares) * 100)
-    : 0;
-
-  const up = changePct >= 0;
-  const material = materialForColor(stock.color, "blue");
-  const histMin = sp.history.length ? Math.min(...sp.history) : sp.price;
-  const histMax = sp.history.length ? Math.max(...sp.history) : sp.price;
-  const rangePos =
-    histMax > histMin ? (sp.price - histMin) / (histMax - histMin) : 0.5;
-  const divPerClaim = sp.price * Math.max(held, 1) * stock.dividendPct;
-
-  return (
-    <Panel padding={12}>
-      <View style={s.row}>
-        <Slot3D
-          size={44}
-          material={material}
-          icon={
-            <Icon3D
-              name={SECTOR_GLYPH[stock.sector] ?? "trending"}
-              size={21}
-              material={material}
-            />
-          }
-        />
-        <View style={s.shrink}>
-          <View style={s.titleRow}>
-            <Value size={15} numberOfLines={1}>
-              {stock.ticker}
-            </Value>
-            <Chip
-              label={volLabel(stock.volatility)}
-              material={volMaterial(stock.volatility)}
-              icon={volIcon(stock.volatility)}
-            />
-          </View>
-          <Caption size={11} numberOfLines={1}>
-            {stock.name} · {stock.sector}
-          </Caption>
-        </View>
-        <MiniChart history={sp.history} />
-        <View style={s.alignEnd}>
-          <ValueSm size={14}>{fmt(sp.price)}</ValueSm>
-          <View style={s.pctRow}>
-            {up ? (
-              <Icons.arrowUp size={12} color={inkOnDark.good} />
-            ) : (
-              <Icons.arrowDown size={12} color={inkOnDark.bad} />
-            )}
-            <Caption size={11} ink={up ? "good" : "bad"}>
-              {Math.abs(changePct).toFixed(1)}%
-            </Caption>
-          </View>
-        </View>
-      </View>
-
-      {/* Price Range Bar */}
-      <View style={s.rangeRow}>
-        <Caption size={9}>Low {fmt(histMin)}</Caption>
-        <View style={s.rangeTrack}>
-          <View
-            style={[
-              s.rangeDot,
-              {
-                left: `${rangePos * 100}%`,
-                backgroundColor: up ? inkOnDark.good : inkOnDark.bad,
-              },
-            ]}
-          />
-        </View>
-        <Caption size={9}>High {fmt(histMax)}</Caption>
-      </View>
-
-      {/* Quick Stats Row */}
-      <View style={[s.rowBetween, s.mt4]}>
-        <Caption size={10} ink="muted">
-          Div Yield: {(stock.dividendPct * 100 * 60).toFixed(2)}%/hr
-        </Caption>
-        <Caption size={10} ink="muted">
-          Vol: {(stock.volatility * 100).toFixed(0)}% · Fee: 2%
-        </Caption>
-      </View>
-
-      {/* Inline Whisper/Intel */}
-      {whisper && (
-        <Well contentStyle={{ padding: 8 }} style={s.mt8}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Chip
-              label={whisper.sentiment === "bullish" ? "BULL" : "BEAR"}
-              material={whisper.sentiment === "bullish" ? "green" : "red"}
-              icon={
-                whisper.sentiment === "bullish" ? "trending" : "trendingDown"
-              }
-            />
-            <View style={s.shrink}>
-              <Caption size={10} ink="primary" numberOfLines={2}>
-                {whisper.headline}
-              </Caption>
-              <Caption size={9} ink="muted">
-                {whisper.source}
-              </Caption>
-            </View>
-          </View>
-        </Well>
-      )}
-
-      {/* Holdings Summary */}
-      {held > 0 && (
-        <Well contentStyle={s.wellPad} style={s.mt8}>
-          <View style={s.rowBetween}>
-            <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
-            >
-              <Icon3D name="portfolio" size={12} material="slate" flat />
-              <Caption size={11}>
-                {held.toLocaleString()} shares @ avg {fmt(avgCost)}
-              </Caption>
-            </View>
-            <ValueSm size={12}>{fmt(holdVal)}</ValueSm>
-          </View>
-          <View style={[s.rowBetween, s.mt4]}>
-            <Caption size={11}>Unrealized P&L</Caption>
-            <ValueSm size={12} ink={unrealized >= 0 ? "good" : "bad"}>
-              {unrealized >= 0 ? "+" : ""}
-              {fmt(unrealized)}
-              {avgCost > 0
-                ? ` (${unrealized >= 0 ? "+" : ""}${(
-                    (sp.price / avgCost - 1) *
-                    100
-                  ).toFixed(1)}%)`
-                : ""}
-            </ValueSm>
-          </View>
-          <View style={[s.rowBetween, s.mt4]}>
-            <Caption size={11}>Est. Dividend Payout</Caption>
-            <ValueSm size={12} ink="ambient">
-              {fmt(divPerClaim)} / 30m
-            </ValueSm>
-          </View>
-        </Well>
-      )}
-
-      {/* Short Position */}
-      {shortPos && (
-        <Well
-          contentStyle={s.wellPad}
-          style={[
-            s.mt8,
-            shortPos.marginCallWarning
-              ? { borderColor: inkOnDark.bad, borderWidth: 1 }
-              : undefined,
-          ]}
-        >
-          <View style={s.rowBetween}>
-            <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
-            >
-              <Caption size={11} ink="bad">
-                SHORT: {shortPos.shares.toLocaleString()} shares @{" "}
-                {fmt(shortPos.entryPrice)}
-              </Caption>
-              {shortPos.marginCallWarning && (
-                <Chip label="MARGIN CALL" material="red" icon="warning" />
-              )}
-            </View>
-            <ValueSm size={12}>{fmt(shortPos.collateral)} Margin</ValueSm>
-          </View>
-          <View style={[s.rowBetween, s.mt4]}>
-            <Caption size={11}>Unrealized Short P&L</Caption>
-            <ValueSm size={12} ink={shortUnrealized >= 0 ? "good" : "bad"}>
-              {shortUnrealized >= 0 ? "+" : ""}
-              {fmt(shortUnrealized)}
-            </ValueSm>
-          </View>
-          <Btn3D
-            label="Cover Short Position"
-            sublabel={
-              shortUnrealized >= 0
-                ? `+${fmt(shortUnrealized)} profit`
-                : `${fmt(shortUnrealized)} loss`
-            }
-            material={shortUnrealized >= 0 ? "green" : "orange"}
-            size="sm"
-            style={s.mt8}
-            onPress={() => onCover(stock.id)}
-          />
-        </Well>
-      )}
-
-      {/* Quantity Selector */}
-      <Tabs3D
-        tabs={STOCK_QTY_OPTS}
-        active={qtySel}
-        onChange={(v) => onSelectQty(stock.id, v)}
-        material={material}
-        scrollable
-        height={34}
-        style={s.mt10}
-      />
-
-      {/* Trading Quota & 1-Minute Cooldown */}
-      <Well style={s.mt6} contentStyle={s.quotaRow}>
-        <View style={s.quotaSide}>
-          <Icon3D
-            name="property"
-            size={11}
-            material={remainingBuy > 0 ? "green" : "dim"}
-            flat
-          />
-          <Caption
-            size={10}
-            ink={
-              buySecLeft > 0 && remainingBuy === 0
-                ? "bad"
-                : remainingBuy > 0
-                ? "primary"
-                : "muted"
-            }
-          >
-            Buy: {remainingBuy.toLocaleString()}/{maxPerMin.toLocaleString()}
-          </Caption>
-          {buySecLeft > 0 && (
-            <Chip
-              label={`${buySecLeft}s`}
-              material={remainingBuy === 0 ? "red" : "green"}
-              icon="legal"
-            />
-          )}
-        </View>
-
-        <View style={s.quotaSide}>
-          <Icon3D
-            name="money"
-            size={11}
-            material={remainingSell > 0 ? "red" : "dim"}
-            flat
-          />
-          <Caption
-            size={10}
-            ink={
-              sellSecLeft > 0 && remainingSell === 0
-                ? "bad"
-                : remainingSell > 0
-                ? "primary"
-                : "muted"
-            }
-          >
-            Sell: {remainingSell.toLocaleString()}/{maxPerMin.toLocaleString()}
-          </Caption>
-          {sellSecLeft > 0 && (
-            <Chip
-              label={`${sellSecLeft}s`}
-              material={remainingSell === 0 ? "red" : "orange"}
-              icon="legal"
-            />
-          )}
-        </View>
-      </Well>
-
-      {/* Action Buttons */}
-      <View style={[s.actionRow, s.mt8, { gap: 6 }]}>
-        <Btn3D
-          label={
-            buySecLeft > 0 && remainingBuy === 0
-              ? `Buy Limit (${buySecLeft}s)`
-              : buyQty > 0
-              ? canBuy
-                ? `Buy ×${buyQty.toLocaleString()}`
-                : "Need Cash"
-              : buySecLeft > 0
-              ? `Limit (${buySecLeft}s)`
-              : "Limit Reached"
-          }
-          sublabel={buyQty > 0 && canBuy ? fmt(buyCost) : undefined}
-          material={buyQty > 0 && canBuy ? "green" : "dim"}
-          size="sm"
-          style={s.flex1}
-          muted={buyQty === 0 || !canBuy}
-          haptic="success"
-          onPress={() =>
-            onBuy(
-              stock.id,
-              buyQty,
-              buyCost,
-              stock.ticker,
-              remainingBuy,
-              buySecLeft
-            )
-          }
-        />
-        {held > 0 && (
-          <Btn3D
-            label={
-              sellSecLeft > 0 && remainingSell === 0
-                ? `Sell Limit (${sellSecLeft}s)`
-                : sellQty > 0
-                ? `Sell ×${sellQty.toLocaleString()}`
-                : sellSecLeft > 0
-                ? `Limit (${sellSecLeft}s)`
-                : "Limit Reached"
-            }
-            sublabel={sellQty > 0 ? `+${fmt(sellProceeds)}` : undefined}
-            material={sellQty > 0 ? "red" : "dim"}
-            size="sm"
-            style={s.flex1}
-            muted={sellQty === 0}
-            haptic="success"
-            onPress={() =>
-              onSell(
-                stock.id,
-                sellQty,
-                sp.price,
-                avgCost,
-                stock.ticker,
-                remainingSell,
-                sellSecLeft
-              )
-            }
-          />
-        )}
-        <Btn3D
-          label={
-            buyQty > 0 ? `Short ×${buyQty.toLocaleString()}` : "Limit Reached"
-          }
-          sublabel={buyQty > 0 ? `${fmt(shortCollateral)} margin` : ""}
-          material={buyQty > 0 && canShort ? "orange" : "dim"}
-          size="sm"
-          style={s.flex1}
-          muted={buyQty === 0 || !canShort}
-          haptic="heavy"
-          onPress={() => onShort(stock.id, buyQty, stock.ticker)}
-        />
-      </View>
-
-      {/* Explain row */}
-      <Caption size={9} ink="muted" style={s.mt4}>
-        Buy = go long · Sell = cash out · Short = bet price falls (50% margin
-        required)
-      </Caption>
-
-      {/* Boardroom */}
-      {boardroomDef && (
-        <Btn3D
-          icon={
-            isChairman ? (
-              <Icon3D name="crown" size={14} material="gold" flat />
-            ) : floatPct >= 51 ? (
-              <Icon3D name="hq" size={14} material="gold" flat />
-            ) : undefined
-          }
-          label={
-            isChairman
-              ? "Boardroom: Chairman"
-              : floatPct >= 51
-              ? "Takeover Ready (51% Float)"
-              : `Board Seat (${floatPct.toFixed(1)}% / 51%)`
-          }
-          sublabel={
-            isChairman
-              ? "Policy & Hourly Dividends"
-              : floatPct >= 51
-              ? "Execute Majority Takeover"
-              : `${held.toLocaleString()} / ${boardroomDef.takeoverReqShares.toLocaleString()} shares`
-          }
-          material={isChairman ? "gold" : floatPct >= 51 ? "gold" : "slate"}
-          size="sm"
-          fullWidth
-          glow={floatPct >= 51}
-          style={s.mt8}
-          haptic="tap"
-          onPress={() => onOpenBoardroom?.(stock.id)}
-        />
-      )}
-    </Panel>
-  );
-});
-
-const DividendClaimButton = memo(function DividendClaimButton({
-  lastDividendTick,
-  estDividend,
-  claimDividends,
-}: {
-  lastDividendTick: number;
-  estDividend: number;
-  claimDividends: () => number;
-}) {
-  const now = useScreenNow();
-  const toast = useToast();
-  const DIVIDEND_INTERVAL_MS = 1_800_000; // 30 mins
-  const divReady = now - lastDividendTick >= DIVIDEND_INTERVAL_MS;
-
-  return (
-    <Btn3D
-      label={
-        divReady
-          ? "Claim Dividends"
-          : `Ready in ${Math.ceil(
-              (DIVIDEND_INTERVAL_MS - (now - lastDividendTick)) / 60_000
-            )}m`
-      }
-      sublabel={divReady ? fmt(estDividend) : undefined}
-      material="blue"
-      size="sm"
-      style={s.flex1}
-      muted={!divReady}
-      glow={divReady}
-      haptic="success"
-      onPress={() => {
-        const paid = claimDividends();
-        if (paid > 0)
-          toast.show({
-            variant: "success",
-            title: `+${fmt(paid)} dividends`,
-            subtitle: "Paid out across your holdings",
-          });
-      }}
-    />
-  );
-});
-
-const StocksTab = memo(function StocksTab() {
-  const now = useScreenNow();
-  const stockPrices = useGameStore((s) => s.stockPrices);
-  const stockHoldings = useGameStore((s) => s.stockHoldings);
-  const stockAvgCost = useGameStore((s) => s.stockAvgCost);
-  const shortHoldings = useGameStore((s) => s.shortHoldings);
-  const whispers = useGameStore((s) => s.whispers);
-  const totalStockProfit = useGameStore((s) => s.totalStockProfit);
-  const portfolioValue = useGameStore((s) => s.stockPortfolioValue)();
-  const buyStock = useGameStore((s) => s.buyStock);
-  const sellStock = useGameStore((s) => s.sellStock);
-  const sellAllStocks = useGameStore((s) => s.sellAllStocks);
-  const shortStock = useGameStore((s) => s.shortStock);
-  const coverShort = useGameStore((s) => s.coverShort);
-  const claimDividends = useGameStore((s) => s.claimDividends);
-  const lastDividendTick = useGameStore((s) => s.lastDividendTick);
-  const stockTradeWindows = useGameStore((s) => s.stockTradeWindows ?? {});
-  const xp = useGameStore((s) => s.xp);
-  const money = useGameStore((s) => s.money);
-  const level = getPlayerLevel(xp);
-  const maxPerMin = Math.max(50, level * 50);
-
-  const [qtySel, setQtySel] = useState<Record<string, string>>({});
-  const [filter, setFilter] = useState<StockFilter | "shorts">("all");
-  const [confirmSellAll, setConfirmSellAll] = useState(false);
-  const [boardroomStockId, setBoardroomStockId] = useState<string | null>(null);
-  const toast = useToast();
-
-  const totalHeld = Object.values(stockHoldings).reduce((a, b) => a + b, 0);
-  const totalShortsCount = Object.keys(shortHoldings).length;
-
-  const rows = STOCK_CATALOG.map((stock) => {
-    const sp = stockPrices[stock.id] || {
-      price: stock.basePrice,
-      history: [] as number[],
-    };
-    const held = stockHoldings[stock.id] || 0;
-    const avgCost = stockAvgCost[stock.id] ?? sp.price;
-    const changePct =
-      sp.history.length > 1
-        ? ((sp.price - sp.history[0]) / sp.history[0]) * 100
-        : 0;
-    const unrealized = held > 0 ? (sp.price - avgCost) * held : 0;
-    return {
-      stock,
-      sp,
-      held,
-      avgCost,
-      changePct,
-      unrealized,
-      holdVal: held * sp.price,
-    };
-  });
-
-  const ownedRows = rows.filter((r) => r.held > 0);
-  const totalVal = ownedRows.reduce((a, r) => a + r.holdVal, 0) || 1;
-  const totalUnrealized = ownedRows.reduce((a, r) => a + r.unrealized, 0);
-  const estDividend = ownedRows.reduce(
-    (a, r) => a + r.sp.price * r.held * r.stock.dividendPct,
-    0
-  );
-
-  const sorted = [...rows].sort((a, b) => b.changePct - a.changePct);
-  const topMover = sorted[0];
-  const worstMover = sorted[sorted.length - 1];
-
-  const filtered = rows.filter((r) =>
-    filter === "all"
-      ? true
-      : filter === "owned"
-      ? r.held > 0
-      : filter === "shorts"
-      ? !!shortHoldings[r.stock.id]
-      : filter === "gainers"
-      ? r.changePct >= 0
-      : r.changePct < 0
-  );
-
-  function getBuyQty(
-    stockId: string,
-    price: number,
-    remainingBuy: number
-  ): number {
-    if (remainingBuy <= 0) return 0;
-    const sel = qtySel[stockId] ?? "x1";
-    if (sel === "max") {
-      const curMoney =
-        typeof money === "number" ? money : (money as any).toNumber?.() ?? 0;
-      const affordable = Math.floor(curMoney / (price * 1.02));
-      return Math.max(0, Math.min(affordable, remainingBuy));
-    }
-    const requested = parseInt(sel.replace("x", ""), 10) || 1;
-    return Math.min(requested, remainingBuy);
-  }
-
-  function getSellQty(
-    stockId: string,
-    held: number,
-    remainingSell: number
-  ): number {
-    if (held <= 0 || remainingSell <= 0) return 0;
-    const sel = qtySel[stockId] ?? "x1";
-    if (sel === "max") {
-      return Math.min(held, remainingSell);
-    }
-    const requested = parseInt(sel.replace("x", ""), 10) || 1;
-    return Math.min(requested, held, remainingSell);
-  }
-
-  const handleSelectQty = useCallback((stockId: string, v: string) => {
-    setQtySel((p) => ({ ...p, [stockId]: v }));
-  }, []);
-
-  const handleBuy = useCallback(
-    (
-      stockId: string,
-      buyQty: number,
-      buyCost: number,
-      ticker: string,
-      remainingBuy: number,
-      buySecLeft: number
-    ) => {
-      if (buyQty <= 0) {
-        if (remainingBuy <= 0 && buySecLeft > 0) {
-          toast.show({
-            variant: "warning",
-            title: "Buy Limit Active",
-            subtitle: `Limit: ${maxPerMin.toLocaleString()} shares/min (Lvl ${level}). Resets in ${buySecLeft}s.`,
-          });
-        } else {
-          toast.show({
-            variant: "error",
-            title: "Cannot buy",
-            subtitle: "Select a valid quantity within your cash & quota.",
-          });
-        }
-        return;
-      }
-      const ok = buyStock(stockId, buyQty);
-      if (ok) {
-        const left = Math.max(0, remainingBuy - buyQty);
-        toast.show({
-          variant: "success",
-          title: `Bought ${buyQty.toLocaleString()}× ${ticker}`,
-          subtitle: `${fmt(
-            buyCost
-          )} incl. 2% fee · ${left.toLocaleString()} limit left this min`,
-        });
-      } else {
-        toast.show({
-          variant: "error",
-          title: "Cannot buy",
-          subtitle: "Not enough cash or trading limit reached",
-        });
-      }
-    },
-    [buyStock, toast, maxPerMin, level]
-  );
-
-  const handleSell = useCallback(
-    (
-      stockId: string,
-      qty: number,
-      price: number,
-      avgCost: number,
-      ticker: string,
-      remainingSell: number,
-      sellSecLeft: number
-    ) => {
-      if (qty <= 0) {
-        if (remainingSell <= 0 && sellSecLeft > 0) {
-          toast.show({
-            variant: "warning",
-            title: "Sell Limit Active",
-            subtitle: `Limit: ${maxPerMin.toLocaleString()} shares/min (Lvl ${level}). Resets in ${sellSecLeft}s.`,
-          });
-        } else {
-          toast.show({
-            variant: "error",
-            title: "Cannot sell",
-            subtitle: "Select a valid quantity within your holdings & quota.",
-          });
-        }
-        return;
-      }
-      const proceeds = price * qty * 0.98;
-      const pnl = proceeds - avgCost * qty;
-      const ok = sellStock(stockId, qty);
-      if (ok) {
-        const left = Math.max(0, remainingSell - qty);
-        toast.show({
-          variant: pnl >= 0 ? "success" : "warning",
-          title: `+${fmt(proceeds)} from ${ticker}`,
-          subtitle: `${pnl >= 0 ? "Profit" : "Loss"}: ${
-            pnl >= 0 ? "+" : ""
-          }${fmt(pnl)} · ${left.toLocaleString()} limit left this min`,
-        });
-      } else {
-        toast.show({
-          variant: "error",
-          title: "Cannot sell",
-          subtitle: "Trading limit or share count exceeded",
-        });
-      }
-    },
-    [sellStock, toast, maxPerMin, level]
-  );
-
-  const handleShort = useCallback(
-    (stockId: string, qty: number, ticker: string) => {
-      const ok = shortStock(stockId, qty);
-      if (ok)
-        toast.show({
-          variant: "warning",
-          title: `Short Sold ${qty}× ${ticker}`,
-          subtitle: "50% cash collateral reserved in margin escrow",
-        });
-      else
-        toast.show({
-          variant: "error",
-          title: "Cannot short",
-          subtitle: "Need 50% margin collateral + 2% borrow fee",
-        });
-    },
-    [shortStock, toast]
-  );
-
-  const handleCover = useCallback(
-    (stockId: string) => {
-      const res = coverShort(stockId);
-      if (res) {
-        toast.show({
-          variant: res.pnl >= 0 ? "success" : "warning",
-          title: `Covered short (${res.pnl >= 0 ? "+" : ""}${fmt(res.pnl)})`,
-          subtitle: `Collateral + P&L released: ${fmt(res.returnedCash)}`,
-        });
-      }
-    },
-    [coverShort, toast]
-  );
-
-  return (
-    <ScrollView
-      contentContainerStyle={s.content}
-      showsVerticalScrollIndicator={false}
-    >
-      <Label size={10} ink="muted" style={s.mt4}>
-        MARKET OVERVIEW
-      </Label>
-      <View style={s.tileRow}>
-        <Cell value={fmt(portfolioValue)} label="Portfolio Value" hero />
-        <Cell
-          value={`${totalUnrealized >= 0 ? "+" : ""}${fmt(totalUnrealized)}`}
-          label="Unrealized P&L"
-          ink={totalUnrealized >= 0 ? "good" : "bad"}
-        />
-        <Cell
-          value={`${totalStockProfit >= 0 ? "+" : ""}${fmt(totalStockProfit)}`}
-          label="Realized P&L"
-          ink={totalStockProfit >= 0 ? "good" : "bad"}
-        />
-      </View>
-
-      {topMover && worstMover && topMover !== worstMover && (
-        <View style={s.pulseRow}>
-          <Well style={s.flex1} contentStyle={s.pulseCell}>
-            <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-            >
-              <Icon3D name="trending" size={10} material="green" flat />
-              <Caption size={8} ink="good">
-                HOT
-              </Caption>
-            </View>
-            <ValueSm size={13} color={materialColor(topMover.stock.color)}>
-              {topMover.stock.ticker}
-            </ValueSm>
-            <ValueSm size={12} ink="good">
-              +{topMover.changePct.toFixed(1)}%
-            </ValueSm>
-          </Well>
-          <Well style={s.flex1} contentStyle={s.pulseCell}>
-            <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-            >
-              <Icon3D name="trendingDown" size={10} material="red" flat />
-              <Caption size={8} ink="bad">
-                COLD
-              </Caption>
-            </View>
-            <ValueSm size={13} color={materialColor(worstMover.stock.color)}>
-              {worstMover.stock.ticker}
-            </ValueSm>
-            <ValueSm size={12} ink="bad">
-              {worstMover.changePct.toFixed(1)}%
-            </ValueSm>
-          </Well>
-        </View>
-      )}
-
-      {/* Wall Street Whisper Network */}
-      {whispers.length > 0 && (
-        <Panel padding={12} style={{ marginBottom: 10 }}>
-          <View style={s.rowBetween}>
-            <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
-            >
-              <Icon3D name="terminal" size={16} material="blue" />
-              <Label size={10} ink="primary">
-                Wall Street Whisper Network
-              </Label>
-            </View>
-            <Chip label="LIVE INTEL" material="teal" />
-          </View>
-          <View style={{ marginTop: 8, gap: 6 }}>
-            {whispers.map((w) => (
-              <Well key={w.id} contentStyle={{ padding: 8 }}>
-                <View style={s.rowBetween}>
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 6,
-                    }}
-                  >
-                    <Chip
-                      label={w.sentiment.toUpperCase()}
-                      material={w.sentiment === "bullish" ? "green" : "red"}
-                    />
-                    <ValueSm size={12}>{w.ticker}</ValueSm>
-                  </View>
-                  <Caption size={10}>{w.source}</Caption>
-                </View>
-                <Caption size={11} style={{ marginTop: 4 }}>
-                  {w.headline}
-                </Caption>
-              </Well>
-            ))}
-          </View>
-        </Panel>
-      )}
-
-      {ownedRows.length > 0 && (
-        <Panel padding={12}>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 6,
-              marginBottom: 8,
-            }}
-          >
-            <Icon3D name="portfolio" size={12} material="slate" flat />
-            <Label size={10}>PORTFOLIO ALLOCATION</Label>
-          </View>
-          <View style={s.allocBar}>
-            {ownedRows.map((r) => (
-              <View
-                key={r.stock.id}
-                style={{
-                  flex: r.holdVal / totalVal,
-                  backgroundColor: r.stock.color,
-                }}
-              />
-            ))}
-          </View>
-          <View style={s.allocLegend}>
-            {ownedRows.map((r) => (
-              <View key={r.stock.id} style={s.allocLegendItem}>
-                <View
-                  style={[s.allocDot, { backgroundColor: r.stock.color }]}
-                />
-                <Caption size={11}>
-                  {r.stock.ticker} {((r.holdVal / totalVal) * 100).toFixed(0)}%
-                </Caption>
-              </View>
-            ))}
-          </View>
-        </Panel>
-      )}
-
-      {totalHeld > 0 && (
-        <View style={s.actionRow}>
-          <DividendClaimButton
-            lastDividendTick={lastDividendTick}
-            estDividend={estDividend}
-            claimDividends={claimDividends}
-          />
-          <Btn3D
-            label="Sell All"
-            material="slate"
-            size="sm"
-            style={s.flex1}
-            onPress={() => setConfirmSellAll(true)}
-          />
-        </View>
-      )}
-
-      {/* Market Guide */}
-      <Panel padding={12} style={s.guidePanel}>
-        <T3D variant="heading" size={14}>
-          Global Stock Market
-        </T3D>
-        <Caption size={11} style={s.mt4}>
-          Buy, hold, or short shares to build your wealth.
-        </Caption>
-        <View style={s.guideList}>
-          <Caption size={11} ink="muted">
-            • Trading Limit: Buy & sell up to {maxPerMin.toLocaleString()}{" "}
-            shares per stock every minute (Level {level} × 50). Trading starts a
-            60-second limit timer.
-          </Caption>
-          <Caption size={11} ink="muted">
-            • Dividends: Paid automatically every 30 mins on owned shares.
-          </Caption>
-          <Caption size={11} ink="muted">
-            • Shorting: Requires a 50% margin collateral. You profit if the
-            stock price goes down!
-          </Caption>
-        </View>
-      </Panel>
-
-      {/* Filter tabs */}
-      <Tabs3D
-        tabs={[
-          { key: "all", label: "All", glyph: "hq" },
-          {
-            key: "owned",
-            label: `Owned${ownedRows.length ? ` ${ownedRows.length}` : ""}`,
-            glyph: "briefcase",
-          },
-          {
-            key: "shorts",
-            label: `Shorts${totalShortsCount ? ` ${totalShortsCount}` : ""}`,
-            glyph: "trendingDown",
-          },
-          { key: "gainers", label: "Gainers", glyph: "trending" },
-          { key: "losers", label: "Losers", glyph: "trendingDown" },
-        ]}
-        active={filter}
-        onChange={(k) => setFilter(k as StockFilter | "shorts")}
-        material="green"
-        scrollable
-      />
-
-      {filtered.map(
-        ({ stock, sp, held, avgCost, changePct, unrealized, holdVal }) => {
-          const window = stockTradeWindows[stock.id] ?? {
-            buyWindowStart: 0,
-            boughtInWindow: 0,
-            sellWindowStart: 0,
-            soldInWindow: 0,
-          };
-
-          const buyElapsed = now - (window.buyWindowStart || 0);
-          const buyActive = window.buyWindowStart > 0 && buyElapsed < 60_000;
-          const buySecLeft = buyActive
-            ? Math.ceil((60_000 - buyElapsed) / 1000)
-            : 0;
-          const boughtSoFar = buyActive ? window.boughtInWindow || 0 : 0;
-          const remainingBuy = Math.max(0, maxPerMin - boughtSoFar);
-
-          const sellElapsed = now - (window.sellWindowStart || 0);
-          const sellActive = window.sellWindowStart > 0 && sellElapsed < 60_000;
-          const sellSecLeft = sellActive
-            ? Math.ceil((60_000 - sellElapsed) / 1000)
-            : 0;
-          const soldSoFar = sellActive ? window.soldInWindow || 0 : 0;
-          const remainingSell = Math.max(0, maxPerMin - soldSoFar);
-
-          const buyQty = getBuyQty(stock.id, sp.price, remainingBuy);
-          const buyCost = sp.price * buyQty * 1.02;
-          const sellQty = getSellQty(stock.id, held, remainingSell);
-          const sellProceeds = sp.price * sellQty * 0.98;
-          const whisper = whispers.find((w) => w.ticker === stock.ticker);
-
-          return (
-            <StockCard
-              key={stock.id}
-              stock={stock}
-              sp={sp}
-              held={held}
-              avgCost={avgCost}
-              changePct={changePct}
-              unrealized={unrealized}
-              holdVal={holdVal}
-              shortPos={shortHoldings[stock.id]}
-              qtySel={qtySel[stock.id] ?? "x1"}
-              buyQty={buyQty}
-              buyCost={buyCost}
-              sellQty={sellQty}
-              sellProceeds={sellProceeds}
-              remainingBuy={remainingBuy}
-              remainingSell={remainingSell}
-              maxPerMin={maxPerMin}
-              buySecLeft={buySecLeft}
-              sellSecLeft={sellSecLeft}
-              whisper={whisper}
-              onSelectQty={handleSelectQty}
-              onBuy={handleBuy}
-              onSell={handleSell}
-              onShort={handleShort}
-              onCover={handleCover}
-              onOpenBoardroom={setBoardroomStockId}
-            />
-          );
-        }
-      )}
-
-      {filtered.length === 0 && (
-        <EmptyState
-          icon="chart"
-          title={filter === "owned" ? "No holdings yet" : "Nothing here"}
-          caption={
-            filter === "owned"
-              ? "Buy shares from the All tab to build your portfolio."
-              : "No stocks match this filter right now."
-          }
-        />
-      )}
-
-      <ConfirmDialog
-        visible={confirmSellAll}
-        variant="warning"
-        title="Liquidate Portfolio"
-        description={`Sell available shares across your portfolio for ~${fmt(
-          portfolioValue * 0.98
-        )} (2% fee, capped at ${maxPerMin.toLocaleString()} shares/stock this min)? Unrealized P&L: ${
-          totalUnrealized >= 0 ? "+" : ""
-        }${fmt(totalUnrealized)}.`}
-        confirmLabel="Sell Everything"
-        onConfirm={() => {
-          const r = sellAllStocks();
-          setConfirmSellAll(false);
-          if (r.revenue > 0)
-            toast.show({
-              variant: r.profit >= 0 ? "success" : "warning",
-              title: `+${fmt(r.revenue)} liquidated`,
-              subtitle: `${r.profit >= 0 ? "Total profit" : "Total loss"}: ${
-                r.profit >= 0 ? "+" : ""
-              }${fmt(r.profit)}`,
-            });
-        }}
-        onCancel={() => setConfirmSellAll(false)}
-      />
-
-      {boardroomStockId && (
-        <BoardroomModal
-          stockId={boardroomStockId}
-          onClose={() => setBoardroomStockId(null)}
-        />
-      )}
-
-      <View style={s.bottomPad} />
-    </ScrollView>
-  );
-});
-
-/** Route a hex through the material palette and hand back its ink colour — for
- * spots (ticker labels next to a MiniChart) that need a plain string colour
- * rather than a <T3D> consuming SurfaceContext. */
-function materialColor(hex: string): string {
-  return resolveMaterial(materialForColor(hex, "blue")).ink;
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// MERGERS TAB
-// ────────────────────────────────────────────────────────────────────────────
+// Mergers
 const MergerKPIBar = memo(function MergerKPIBar({
   owned,
   totalMerged,
@@ -1613,7 +372,6 @@ const MergerModal = memo(function MergerModal({
         />
       }
       headerTone={accentMat}
-      tone="steel"
       maxWidth={420}
     >
       <Caption size={12}>
@@ -1764,14 +522,7 @@ const MergersTab = memo(function MergersTab() {
       if (!def) return null;
       const isEnt = enterprises.includes(id);
       const cost = mergeCost(def.cost, o.count);
-      const isMega = PREMIUM_MEGA_TIERS.has(def.tier);
-      const isHigh = PREMIUM_HIGH_TIERS.has(def.tier);
-      const upgBase = isMega ? 1.06 : isHigh ? 1.08 : 1.4;
-      const lineIncome =
-        def.baseIncome *
-        o.count *
-        Math.pow(upgBase, o.upgradeLevel) *
-        (o.hasManager ? 2 : 1);
+      const lineIncome = getPropertyBaseNetPerSecond(def, o);
       return {
         ...o,
         id,
@@ -3918,7 +2669,7 @@ const QuickBidBtn = memo(function QuickBidBtn({
   mult: number;
   label: string;
   currentBid: number;
-  onBid: (amt: number) => void;
+  onBid: (amt: number) => boolean;
 }) {
   const amt = Math.ceil(currentBid * mult);
   const canAfford = useGameStore((s) => {
@@ -3934,7 +2685,8 @@ const QuickBidBtn = memo(function QuickBidBtn({
       size="sm"
       style={s.flex1}
       muted={!canAfford}
-      haptic="success"
+      disabled={!canAfford}
+      haptic="none"
       onPress={() => onBid(amt)}
     />
   );
@@ -3945,7 +2697,7 @@ const LiveAuctionView = memo(function LiveAuctionView({
   onBid,
 }: {
   auction: any;
-  onBid: (amt: number) => void;
+  onBid: (amt: number) => boolean;
 }) {
   const now = useScreenNow();
   const [bidInput, setBidInput] = useState("");
@@ -3961,7 +2713,7 @@ const LiveAuctionView = memo(function LiveAuctionView({
   const minBid = Math.ceil(auction.currentBid * 1.05);
   const customAmt = parseFloat(bidInput.replace(/,/g, "")) || 0;
   const canBidCustom = useGameStore((s) => {
-    if (customAmt < minBid) return false;
+    if (!Number.isSafeInteger(customAmt) || customAmt < minBid) return false;
     const m = s.money;
     return typeof m === "number"
       ? m >= customAmt
@@ -3973,9 +2725,7 @@ const LiveAuctionView = memo(function LiveAuctionView({
   const assetHours = isAsset ? auction.payload % 1000 : 0;
 
   const handleCustomBid = () => {
-    if (customAmt <= 0) return;
-    onBid(customAmt);
-    setBidInput("");
+    if (canBidCustom && onBid(customAmt)) setBidInput("");
   };
 
   return (
@@ -4091,6 +2841,7 @@ const LiveAuctionView = memo(function LiveAuctionView({
         </View>
 
         <Label style={s.mt10}>Quick Bid</Label>
+        <Caption size={10}>Payment settles at close. Keep the bid available.</Caption>
         <View style={s.actionRow}>
           {QUICK_BID_MULTS.map((mult, idx) => (
             <QuickBidBtn
@@ -4118,7 +2869,8 @@ const LiveAuctionView = memo(function LiveAuctionView({
           size="md"
           fullWidth
           muted={!canBidCustom}
-          haptic="success"
+          disabled={!canBidCustom}
+          haptic="none"
           style={s.mt8}
           onPress={handleCustomBid}
         />
@@ -4176,6 +2928,14 @@ const AuctionTab = memo(function AuctionTab() {
   const lastEnd = useGameStore((s) => s.lastAuctionEnd);
   const placeBid = useGameStore((s) => s.placeBid);
   const tryStart = useGameStore((s) => s.tryStartAuction);
+  const toast = useToast();
+  const handleBid = useCallback((amount: number) => {
+    const placed = placeBid(amount);
+    toast.show(placed
+      ? { variant: 'success', title: 'Bid placed', subtitle: `${fmt(amount)} is now the leading bid.` }
+      : { variant: 'error', title: 'Bid rejected', subtitle: 'Check your balance, amount, and auction timer.' });
+    return placed;
+  }, [placeBid, toast]);
 
   return (
     <ScrollView
@@ -4195,7 +2955,7 @@ const AuctionTab = memo(function AuctionTab() {
       {!auction ? (
         <AuctionWaitingCard lastEnd={lastEnd} onTryStart={tryStart} />
       ) : (
-        <LiveAuctionView auction={auction} onBid={placeBid} />
+        <LiveAuctionView auction={auction} onBid={handleBid} />
       )}
       <View style={s.bottomPad} />
     </ScrollView>
@@ -4276,8 +3036,8 @@ function getTxMeta(type: string, amount: number): TxMeta {
   }
 }
 
-function fmtTxTime(ts: number): string {
-  const diff = Date.now() - ts;
+function fmtTxTime(ts: number, now: number): string {
+  const diff = Math.max(0, now - ts);
   if (diff < 60_000) return `${Math.floor(diff / 1000)}s ago`;
   if (diff < 3600_000) return `${Math.floor(diff / 60_000)}m ago`;
   if (diff < 86400_000) return `${Math.floor(diff / 3600_000)}h ago`;
@@ -4286,6 +3046,7 @@ function fmtTxTime(ts: number): string {
 
 const HistoryTab = memo(function HistoryTab() {
   const transactions = useGameStore((s) => s.transactions);
+  const now = useScreenNow(60_000);
   const [filter, setFilter] = useState<"all" | "income" | "expense">("all");
 
   const totalIn = transactions
@@ -4310,11 +3071,11 @@ const HistoryTab = memo(function HistoryTab() {
       showsVerticalScrollIndicator={false}
     >
       <View style={s.tileRow}>
-        <Cell value={fmt(totalIn)} label="Total In" ink="good" />
-        <Cell value={fmt(totalOut)} label="Total Out" ink="bad" />
+        <Cell value={fmt(totalIn)} label="Recent In" ink="good" />
+        <Cell value={fmt(totalOut)} label="Recent Out" ink="bad" />
         <Cell
           value={`${netFlow >= 0 ? "+" : ""}${fmt(netFlow)}`}
-          label="Net Flow"
+          label="Recent Net"
           ink={netFlow >= 0 ? "good" : "bad"}
           hero
         />
@@ -4376,7 +3137,7 @@ const HistoryTab = memo(function HistoryTab() {
                     </ValueSm>
                     <View style={s.titleRow}>
                       <Chip label={meta.label} material={meta.material} />
-                      <Caption size={10}>{fmtTxTime(tx.t)}</Caption>
+                      <Caption size={10}>{fmtTxTime(tx.t, now)}</Caption>
                     </View>
                   </View>
                   <ValueSm size={13} ink={isPos ? "good" : "bad"}>
@@ -4470,7 +3231,7 @@ export function BlackMarketContent() {
   return <BlackMarketTab />;
 }
 export function StocksContent() {
-  return <StocksTab />;
+  return <StocksDesk />;
 }
 export function ContractsContent() {
   return <ContractsTab />;
@@ -4631,75 +3392,6 @@ const s = StyleSheet.create({
   briefingBreakdown: { gap: 6, padding: 10 },
   p10: { padding: 10 },
 
-  // Stocks
-  pulseRow: { flexDirection: "row", gap: 8 },
-  pulseCell: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 8,
-  },
-  allocBar: {
-    flexDirection: "row",
-    height: 8,
-    borderRadius: 4,
-    overflow: "hidden",
-    marginTop: 8,
-    marginBottom: 8,
-  },
-  allocLegend: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  allocLegendItem: { flexDirection: "row", alignItems: "center", gap: 4 },
-  allocDot: { width: 6, height: 6, borderRadius: 3 },
-  wellPad: { paddingHorizontal: 10, paddingVertical: 8 },
-  rangeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 8,
-  },
-  rangeTrack: {
-    flex: 1,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.14)",
-    justifyContent: "center",
-  },
-  rangeDot: {
-    position: "absolute",
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    marginLeft: -5,
-    borderWidth: 2,
-    borderColor: "#0F1A2E",
-  },
-  positionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    flexWrap: "wrap",
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginTop: 8,
-  },
-  pctRow: { flexDirection: "row", alignItems: "center", gap: 3 },
-  guidePanel: { marginBottom: 4 },
-  guideList: { gap: 4, marginTop: 6 },
-  quotaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    gap: 8,
-  },
-  quotaSide: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    flexShrink: 1,
-  },
 
   // Ventures / auction inputs
   investRow: {

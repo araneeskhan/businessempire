@@ -1,33 +1,45 @@
 import { getPlayerLevel, xpLevelPct, xpToNextLevel, xpIntoLevel, xpLevelSpan } from '../data/properties';
-import React, { useState, useMemo, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, Pressable, Modal, type ViewStyle } from 'react-native';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { View, StyleSheet, ScrollView, Pressable, Modal, Keyboard } from 'react-native';
+import { Pencil } from 'lucide-react-native';
+import { OperationsRecord } from './EmpireOperations';
+import { SaveRecoveryPanel } from './SaveRecoveryPanel';
+import { CloudConflictPanel } from './CloudConflictPanel';
+import { RiskCareerPanel } from './RiskDesk';
+import { EventsModal } from './EventsModal';
+import { EventCareerPanel, ProfileFinancialOverview, ProfileIncomeHour, ProfileConnectionPanel } from './ProfilePanels';
+import { WorldBrief } from './world/WorldBrief';
+import { ProfileIdentityEditor } from './ProfileIdentityEditor';
+import SettingsScreen from '../screens/SettingsScreen';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  useGameStore, ACHIEVEMENT_DEFS, STOCK_CATALOG, LOAN_TIERS,
+  useGameStore, resetGameToFresh, ACHIEVEMENT_DEFS, LOAN_TIERS,
 } from '../store/gameStore';
 import { useAuthStore } from '../store/authStore';
-import { pushSave } from '../hooks/useCloudSync';
+import { useWorldInbox } from '../store/worldStore';
+import { worldArmyCount } from '../data/world';
+import { pushSave, useSyncStore } from '../hooks/useCloudSync';
 import { PrestigeModal } from './PrestigeModal';
 import { DailyBonusModal } from './DailyBonusModal';
 import { GuestUpgradeModal } from './GuestUpgradeModal';
 import { LeaderboardModal } from './LeaderboardModal';
+import { ActionCue } from './ActionCue';
 import { useToast, ToastPortal } from './ui';
 import {
   CanvasBackdrop, Header3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D,
-  Icon3D, AvatarEmblem, T3D, Value, ValueSm, Caption, Label, Input3D, SurfaceProvider,
-  inkOnDark, materialForColor, resolveMaterial, useInk,
+  Icon3D, AvatarEmblem, T3D, Value, ValueSm, Caption, Label, SurfaceProvider, Tabs3D, glyphOn,
+  materialForColor, resolveMaterial,
   type MaterialName, type InkRole, type GlyphName,
 } from './ui3d';
 import { useSkinTheme, useSkinThemeName } from '../theme/skinTheme';
 import { useScreenNow } from '../context/ClockContext';
 import { haptics } from '../theme/haptics';
-import { Icons, type IconName } from '../theme/icons';
-import { fmt, fmtIPS, fmtMult, fmtTime } from '../theme/tokens';
-import { empireName, accountName } from '../utils/playerName';
+import { Icons } from '../theme/icons';
+import { fmt, fmtMult, fmtTime } from '../theme/tokens';
+import { empireName, empireNameError, normalizeIdentityName, normalizePlayerBio, EMPIRE_NAME_MAX } from '../utils/playerName';
+import { usePlayerName } from '../hooks/usePlayerProfile';
 import { getAvatar } from '../data/avatars';
-import AvatarPicker from './AvatarPicker';
-import { D } from '../lib/num';
 import { SYNERGIES } from '../data/synergies';
 import {
   MAX_LOANS_PER_HOUR,
@@ -38,22 +50,13 @@ import {
 
 const EMPTY_ARRAY: any[] = [];
 
-/**
- * A field icon that reads its colour from the recess it sits in.
- */
-function WellIcon({ icon, size = 14, role = 'muted', style }: {
-  icon: IconName; size?: number; role?: InkRole; style?: ViewStyle;
-}) {
-  const palette = useInk();
-  const Ic = Icons[icon];
-  return <Ic size={size} color={palette[role]} style={style} />;
-}
-
 interface Props {
   visible: boolean;
   onClose: () => void;
   onOpenSettings?: () => void;
   onOpenLeaderboard?: () => void;
+  onOpenEvents?: () => void;
+  onOpenWorld?: () => void;
 }
 
 const WEALTH_MILESTONES = [
@@ -68,18 +71,10 @@ const TITLES = [
   { minLevel: 2,  title: 'Junior Investor'  },
   { minLevel: 4,  title: 'Smart Investor'   },
   { minLevel: 7,  title: 'Rising Tycoon'    },
-  { minLevel: 10, title: 'Property Mogul'   },
-  { minLevel: 15, title: 'Mega Billionaire' },
+  { minLevel: 10, title: 'Regional Operator'   },
+  { minLevel: 15, title: 'Empire Strategist' },
   { minLevel: 20, title: 'Tycoon Legend'    },
 ];
-
-function fmtPlayTime(ms: number): string {
-  const h = Math.floor(ms / 3_600_000);
-  const m = Math.floor((ms % 3_600_000) / 60_000);
-  if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}h`;
-  if (h > 0)   return `${h}h ${m}m`;
-  return `${m}m`;
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AVATAR CIRCLE — exported; DashboardScreen renders it in the HUD
@@ -99,7 +94,7 @@ const Cell = React.memo(function Cell({ glyph, material, value, label, ink = 'pr
     <Well style={s.cellWrap} contentStyle={s.cell}>
       <Icon3D name={glyph} size={22} material={material} />
       <Value size={15} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
-      <Label size={9} align="center" numberOfLines={1}>{label}</Label>
+      <Label size={10} align="center" numberOfLines={2}>{label}</Label>
     </Well>
   );
 });
@@ -108,56 +103,18 @@ const Chip = React.memo(function Chip({ label, glyph, material }: { label: strin
   const m = resolveMaterial(material);
   return (
     <Surface3D material={m} radius={9} depth={2} stroke={1.5} grow={false} contentStyle={s.chip}>
-      {glyph && <Icon3D name={glyph} size={12} material="paper" flat />}
+      {glyph && <Icon3D name={glyph} size={12} material={glyphOn(material)} flat />}
       <T3D variant="label" size={9} stroke={0}>{label}</T3D>
     </Surface3D>
   );
 });
 
-function trophyTierFor(reward: number, isDark = false): { material: MaterialName; border: string; bg: string; bottomBorder: string; tierLabel: string } {
-  if (reward >= 1_000_000_000) {
-    return {
-      material: 'purple',
-      border: isDark ? 'rgba(168, 85, 247, 0.38)' : '#D8B4FE',
-      bg: isDark ? 'rgba(168, 85, 247, 0.16)' : '#FAF5FF',
-      bottomBorder: isDark ? '#7E22CE' : '#A855F7',
-      tierLabel: 'MYTHIC',
-    };
-  }
-  if (reward >= 10_000_000) {
-    return {
-      material: 'teal',
-      border: isDark ? 'rgba(20, 184, 166, 0.38)' : '#99F6E4',
-      bg: isDark ? 'rgba(20, 184, 166, 0.16)' : '#F0FDFA',
-      bottomBorder: isDark ? '#0F766E' : '#14B8A6',
-      tierLabel: 'LEGEND',
-    };
-  }
-  if (reward >= 25_000) {
-    return {
-      material: 'gold',
-      border: isDark ? 'rgba(234, 179, 8, 0.38)' : '#FDE047',
-      bg: isDark ? 'rgba(234, 179, 8, 0.16)' : '#FEFCE8',
-      bottomBorder: isDark ? '#A16207' : '#EAB308',
-      tierLabel: 'GOLD',
-    };
-  }
-  if (reward >= 2_000) {
-    return {
-      material: 'steel',
-      border: isDark ? 'rgba(255, 255, 255, 0.18)' : '#CBD5E1',
-      bg: isDark ? 'rgba(255, 255, 255, 0.07)' : '#F8FAFC',
-      bottomBorder: isDark ? '#334155' : '#94A3B8',
-      tierLabel: 'SILVER',
-    };
-  }
-  return {
-    material: 'orange',
-    border: isDark ? 'rgba(249, 115, 22, 0.38)' : '#FED7AA',
-    bg: isDark ? 'rgba(249, 115, 22, 0.16)' : '#FFF7ED',
-    bottomBorder: isDark ? '#C2410C' : '#F97316',
-    tierLabel: 'BRONZE',
-  };
+function trophyTierFor(reward: number): { material: MaterialName; tierLabel: string } {
+  if (reward >= 1_000_000_000) return { material: 'purple', tierLabel: 'MYTHIC' };
+  if (reward >= 10_000_000) return { material: 'teal', tierLabel: 'LEGEND' };
+  if (reward >= 25_000) return { material: 'gold', tierLabel: 'GOLD' };
+  if (reward >= 2_000) return { material: 'steel', tierLabel: 'SILVER' };
+  return { material: 'orange', tierLabel: 'BRONZE' };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -172,6 +129,7 @@ const InModalConfirmDialog = React.memo(function InModalConfirmDialog({
   variant = 'danger',
   onConfirm,
   onCancel,
+  busy = false,
 }: {
   visible: boolean;
   title: string;
@@ -181,24 +139,25 @@ const InModalConfirmDialog = React.memo(function InModalConfirmDialog({
   variant?: 'danger' | 'warning';
   onConfirm: () => void;
   onCancel: () => void;
+  busy?: boolean;
 }) {
   if (!visible) return null;
   const mat: MaterialName = variant === 'danger' ? 'red' : 'orange';
 
   return (
     <View style={s.inModalScrim}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
+      <Pressable style={StyleSheet.absoluteFill} onPress={busy ? undefined : onCancel} />
       <Panel style={s.inModalCard} padding={16} elevation="lg">
         <View style={s.inModalHeader}>
-          <Slot3D size={38} material={mat} icon={<Icon3D name="warning" size={19} material={mat} />} />
+          <Slot3D size={38} material={mat} icon={<Icon3D name="warning" size={19} material={glyphOn(mat)} />} />
           <View style={s.shrink}>
             <T3D variant="title" size={16}>{title}</T3D>
             <Caption size={12} style={s.mt4}>{description}</Caption>
           </View>
         </View>
         <View style={s.inModalActions}>
-          <Btn3D label={cancelLabel} material="slate" size="sm" style={s.flex1} onPress={onCancel} />
-          <Btn3D label={confirmLabel} material={mat} size="sm" style={s.flex1} onPress={onConfirm} />
+          <Btn3D label={cancelLabel} material="slate" size="sm" style={s.flex1} disabled={busy} onPress={onCancel} />
+          <Btn3D label={busy ? 'Please wait...' : confirmLabel} material={mat} size="sm" style={s.flex1} disabled={busy} onPress={onConfirm} />
         </View>
       </Panel>
     </View>
@@ -247,6 +206,7 @@ const PrestigeActionBtn = React.memo(function PrestigeActionBtn({
 }: {
   onPress: () => void;
 }) {
+  const cardMaterial = useSkinTheme().panel;
   const totalEarned = useGameStore(s => s.totalEarned);
   const prestigeCount = useGameStore(s => s.prestigeCount);
   const prestigeMultiplier = useGameStore(s => s.prestigeMultiplier);
@@ -255,7 +215,7 @@ const PrestigeActionBtn = React.memo(function PrestigeActionBtn({
   const nextPrestigeMult = 1 + (prestigeCount + 1) * 0.1;
 
   return (
-    <Btn3D material="steel" size="md" block fullWidth
+    <Btn3D material={cardMaterial} size="md" block fullWidth
       disabled={!canPrestige}
       onPress={canPrestige ? onPress : undefined}
       contentStyle={s.blockBody}>
@@ -321,7 +281,7 @@ const ActiveDebtSection = React.memo(function ActiveDebtSection({
           <Panel.Row key={loan.id}>
             <View style={s.rowGap}>
               <View style={s.shrink}>
-                <ValueSm size={13}>{tier?.name} · owe {fmt(loan.totalDue)}</ValueSm>
+                <ValueSm size={13}>{tier?.name ?? 'Loan'} · owe {fmt(loan.totalDue)}</ValueSm>
                 {!canRepay && (
                   <Caption size={11}>Short by {fmt(loan.totalDue - money.toNumber())}</Caption>
                 )}
@@ -330,8 +290,9 @@ const ActiveDebtSection = React.memo(function ActiveDebtSection({
                 label={canRepay ? 'Repay' : 'No Funds'}
                 material="green" size="sm" muted={!canRepay} disabled={!canRepay}
                 onPress={() => {
-                  repayLoan(loan.id);
-                  toast.show({ variant: 'success', title: 'Loan repaid', subtitle: `${tier?.name} cleared` });
+                  const ok = repayLoan(loan.id);
+                  toast.show(ok ? { variant: 'success', title: 'Loan repaid', subtitle: `${tier?.name ?? 'Loan'} cleared` }
+                    : { variant: 'warning', title: 'Repayment declined', subtitle: 'Your available cash or loan balance changed' });
                 }}
               />
             </View>
@@ -348,17 +309,16 @@ const ActiveDebtSection = React.memo(function ActiveDebtSection({
 const LoansSection = React.memo(function LoansSection({
   loans,
   recentLoanTimestamps,
-  nw,
   takeLoan,
   toast,
 }: {
   loans: ActiveLoan[];
   recentLoanTimestamps: number[];
-  nw: number;
   takeLoan: (tierId: string) => boolean;
   toast: { show: (opts: any) => void };
 }) {
   const now = useScreenNow(1000);
+  const nw = useGameStore(s => s.netWorth());
   const recent = getRecentLoanTimestamps(recentLoanTimestamps, now);
   const remainingThisHour = Math.max(0, MAX_LOANS_PER_HOUR - recent.length);
   const msUntilNext = getTimeUntilNextLoan(recentLoanTimestamps, now);
@@ -471,7 +431,7 @@ const LoansSection = React.memo(function LoansSection({
 // ─────────────────────────────────────────────────────────────────────────────
 // MAIN MODAL
 // ─────────────────────────────────────────────────────────────────────────────
-function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderboard }: Props) {
+function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderboard, onOpenEvents, onOpenWorld }: Props) {
   // Phase 1 (instant 0ms mount): ID card + quick actions + financial overview
   // Phase 2 (at 60ms): remaining scrollable sections below the fold
   const [ready, setReady] = useState(false);
@@ -497,25 +457,51 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   const [draftBio,         setDraftBio]         = useState('');
   const [draftAvatar,      setDraftAvatar]      = useState('');
   const [signOutDialog,    setSignOutDialog]    = useState(false);
+  const [profileTab, setProfileTab] = useState('overview');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [eventsOpen, setEventsOpen] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const mounted = useRef(false);
+  const editOwner = useRef<string | null>(null);
+  const saveInFlight = useRef(false);
+  const signOutInFlight = useRef(false);
+  const scrollRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => { scrollRef.current?.scrollTo({ y: 0, animated: false }); }, [profileTab]);
+  const openEvents = () => onOpenEvents ? onOpenEvents() : setEventsOpen(true);
 
-  const { canvas } = useSkinTheme();
+  const { canvas, panel: cardMaterial } = useSkinTheme();
   const skinThemeName = useSkinThemeName();
   const isDark = skinThemeName === 'dark';
 
   const toast   = useToast();
   const user    = useAuthStore(s => s.user);
-  const isGuest = useAuthStore(s => s.isGuest);
   const signOut = useAuthStore(s => s.signOut);
+  const openGuestSignIn = useAuthStore(s => s.openGuestSignIn);
+  const syncStatus = useSyncStore(s => s.status);
+  const hasCloudConflict = useSyncStore(s => !!user && s.conflict?.userId === user.id);
+  const cloudBusy = syncStatus === 'saving' || syncStatus === 'loading';
+  const accountBusy = savingCloud || authBusy || cloudBusy;
+
+  useEffect(() => {
+    setEditingProfile(false);
+    setSignOutDialog(false);
+    setConfirmResetOpen(false);
+    setUpgradeOpen(false);
+    setSettingsOpen(false);
+  }, [user?.id]);
 
   // NOTE: money and totalEarned are DELIBERATELY not subscribed here to prevent
   // the entire profile modal from re-rendering on every 1-second passive income tick.
   const unlocked           = useGameStore(s => s.unlockedAchievements);
-  const ips                = useGameStore(s => s.incomePerSecond);
   const dailyStreak        = useGameStore(s => s.dailyStreak);
-  const isDailyReady       = useGameStore(s => s.isDailyBonusReady);
+  const dailyReady         = useGameStore(s => s.isDailyBonusReady());
+  const pendingEventTitle  = useGameStore(s => s.activeCeoEvent?.title ?? null);
   const loans              = useGameStore(s => s.loans);
   const recentLoanTimestamps = useGameStore(s => s.recentLoanTimestamps ?? EMPTY_ARRAY);
-  const netWorth           = useGameStore(s => s.netWorth);
   const takeLoan           = useGameStore(s => s.takeLoan);
   const repayLoan          = useGameStore(s => s.repayLoan);
   const xp                 = useGameStore(s => s.xp);
@@ -524,15 +510,11 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   const ownedSubs          = useGameStore(s => s.ownedSubBusinesses);
   const stockHoldings      = useGameStore(s => s.stockHoldings);
   const unlockedRegions    = useGameStore(s => s.unlockedRegions);
-  const gameStartTime      = useGameStore(s => s.gameStartTime);
   const hiredAdvisors      = useGameStore(s => s.hiredAdvisors);
   const completedResearch  = useGameStore(s => s.completedResearch);
   const empireNamee        = useGameStore(s => s.empireNamee);
   const avatarId           = useGameStore(s => s.avatarId);
   const playerBio          = useGameStore(s => s.playerBio);
-  const setEmpireNamee     = useGameStore(s => s.setEmpireNamee);
-  const setAvatarId        = useGameStore(s => s.setAvatarId);
-  const setPlayerBio       = useGameStore(s => s.setPlayerBio);
 
   const totalCrimeEarnings = useGameStore(s => s.totalCrimeEarnings);
   const dirtyMoney         = useGameStore(s => s.dirtyMoney);
@@ -549,8 +531,6 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   const totalLooted        = useGameStore(s => s.totalLooted);
   const ownedHeroes        = useGameStore(s => s.ownedHeroes);
 
-  const dailyReady       = isDailyReady();
-  const nw               = netWorth();
   const level            = getPlayerLevel(xp);
   const xpPct            = xpLevelPct(xp);
   const xpToNext         = xpToNextLevel(xp);
@@ -559,19 +539,16 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
 
   const totalProps = useMemo(() => Object.values(ownedProperties ?? {}).reduce((sum, p) => sum + p.count, 0), [ownedProperties]);
   const totalShares = useMemo(() => Object.values(stockHoldings ?? {}).reduce((sum, n) => sum + n, 0), [stockHoldings]);
-  const playTimeMs = gameStartTime > 0 ? Date.now() - gameStartTime : 0;
 
   const totalRenovations = useMemo(
-    () => Object.values(ownedProperties ?? {}).reduce((sum, p: any) => sum + (p.renovationIds?.length || 0), 0),
+    () => Object.values(ownedProperties ?? {}).reduce((sum, p) => sum + (p.count > 0 ? p.renovationIds?.length ?? 0 : 0), 0),
     [ownedProperties]
   );
-  const activeSynergyCount = useMemo(
-    () => SYNERGIES.filter((syn: any) => syn.requiredProperties.every((pid: string) => (ownedProperties ?? {})[pid] && (ownedProperties ?? {})[pid].count > 0)).length,
-    [ownedProperties]
-  );
+  const activeSynergyCount = useGameStore(s => SYNERGIES.filter(syn => (s.activeSynergies[syn.id] ?? 0) > Date.now()).length);
   const avgCondition = useMemo(() => {
-    const propsWithCondition = Object.values(ownedProperties ?? {}).filter((p: any) => typeof p.condition === 'number');
-    return propsWithCondition.length > 0 ? propsWithCondition.reduce((sum: number, p: any) => sum + p.condition, 0) / propsWithCondition.length : 100;
+    const properties = Object.values(ownedProperties).filter(p => p.count > 0);
+    const units = properties.reduce((sum, p) => sum + p.count, 0);
+    return units > 0 ? properties.reduce((sum, p) => sum + Math.max(0, Math.min(100, p.condition ?? 100)) * p.count, 0) / units : 100;
   }, [ownedProperties]);
 
   const totalFleet   = useMemo(() => Object.values(ownedFleets ?? {}).reduce((sum, f) => sum + f.count, 0), [ownedFleets]);
@@ -585,102 +562,104 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   const showWarfare    = totalTroops > 0 || totalBattles > 0 || heroCount > 0 || totalLooted > 0;
   const repInk: InkRole = reputation >= 70 ? 'good' : reputation >= 40 ? 'warn' : 'bad';
 
-  const ipsNum = typeof ips() === 'number' ? ips() : (ips() as any).toNumber?.() ?? 0;
 
   const unlockedAchs = useMemo(() => ACHIEVEMENT_DEFS.filter(d => unlocked.includes(d.id)).reverse(), [unlocked]);
   const displayAchs  = useMemo(() => showAllAchs ? unlockedAchs : unlockedAchs.slice(0, 4), [showAllAchs, unlockedAchs]);
 
   const shownEmpireName = empireName(empireNamee);
-  const playerName      = accountName(user);
+  const playerName      = usePlayerName();
 
   const av    = getAvatar(avatarId);
   const avMat = resolveMaterial(av.material);
+  const profileChanged = normalizeIdentityName(draftName) !== shownEmpireName
+    || normalizePlayerBio(draftBio) !== playerBio || getAvatar(draftAvatar).id !== av.id;
+  const canSaveProfile = profileChanged && !empireNameError(draftName) && !accountBusy && !hasCloudConflict;
+  const closeEditor = () => {
+    Keyboard.dismiss();
+    setEditingProfile(false);
+  };
 
   const openEdit = () => {
-    setDraftName(empireNamee);
+    if (accountBusy || hasCloudConflict) return;
+    editOwner.current = user?.id ?? null;
+    setDraftName(empireName(empireNamee));
     setDraftBio(playerBio);
     setDraftAvatar(avatarId);
     setEditingProfile(true);
   };
   const saveEdit = () => {
-    if (draftName.trim()) setEmpireNamee(draftName.trim());
-    setPlayerBio(draftBio.trim());
-    setAvatarId(draftAvatar);
+    if (!canSaveProfile || editOwner.current !== (useAuthStore.getState().user?.id ?? null)) return;
+    if (useSyncStore.getState().conflict || ['saving', 'loading'].includes(useSyncStore.getState().status)) return;
+    const name = normalizeIdentityName(draftName);
+    if (empireNameError(name)) {
+      toast.show({ variant: 'warning', title: 'Check your empire name', subtitle: `Use 2 to ${EMPIRE_NAME_MAX} characters` });
+      return;
+    }
+    const bio = normalizePlayerBio(draftBio);
+    useGameStore.setState({ empireNamee: name, playerBio: bio, avatarId: getAvatar(draftAvatar).id });
     setEditingProfile(false);
+    haptics.success();
+    toast.show({ variant: 'success', title: 'Profile updated', subtitle: name });
+    if (user) void pushSave(user.id).then(ok => {
+      if (!ok && mounted.current && useAuthStore.getState().user?.id === user.id) {
+        toast.show({ variant: 'warning', title: 'Saved on this device', subtitle: 'Cloud update is pending. Retry Save to Cloud.' });
+      }
+    });
   };
 
   const handleCloudSave = async () => {
-    if (!user) return;
+    if (!user || saveInFlight.current || accountBusy || hasCloudConflict || useAuthStore.getState().user?.id !== user.id) return;
+    const ownerId = user.id;
+    saveInFlight.current = true;
     setSavingCloud(true);
     try {
-      const ok = await pushSave(user.id);
+      const ok = await pushSave(ownerId);
+      if (!mounted.current || useAuthStore.getState().user?.id !== ownerId) return;
       if (ok) {
         haptics.success();
         toast.show({ variant: 'success', title: 'Saved to cloud', subtitle: 'Your progress is backed up' });
       } else {
-        toast.show({ variant: 'error', title: 'Save failed', subtitle: 'Check your connection and try again' });
+        const conflict = useSyncStore.getState().conflict?.userId === ownerId;
+        toast.show({ variant: conflict ? 'warning' : 'error', title: conflict ? 'Choose a progress copy' : 'Save pending',
+          subtitle: conflict ? 'Resolve the cloud conflict in Account first.' : 'Your local progress is kept. Reconnect and try again.' });
       }
     } catch {
-      toast.show({ variant: 'error', title: 'Save failed', subtitle: 'Check your connection and try again' });
-    } finally { setSavingCloud(false); }
+      if (mounted.current && useAuthStore.getState().user?.id === ownerId) {
+        toast.show({ variant: 'error', title: 'Save pending', subtitle: 'Your local progress is kept. Reconnect and try again.' });
+      }
+    } finally {
+      saveInFlight.current = false;
+      if (mounted.current) setSavingCloud(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (!user || signOutInFlight.current || accountBusy || hasCloudConflict || useAuthStore.getState().user?.id !== user.id) return;
+    const ownerId = user.id;
+    signOutInFlight.current = true;
+    setAuthBusy(true);
+    try {
+      const ok = await signOut();
+      const currentId = useAuthStore.getState().user?.id;
+      if (!mounted.current || (currentId && currentId !== ownerId)) return;
+      if (ok) { setSignOutDialog(false); onClose(); }
+      else toast.show({ variant: 'warning', title: 'Sign-out paused', subtitle: 'Cloud backup failed. Your local progress has been kept.' });
+    } catch {
+      if (mounted.current && useAuthStore.getState().user?.id === ownerId) {
+        toast.show({ variant: 'error', title: 'Could not sign out', subtitle: 'Your progress has been kept. Try again when connected.' });
+      }
+    } finally {
+      signOutInFlight.current = false;
+      if (mounted.current) setAuthBusy(false);
+    }
   };
 
   const doReset = () => {
-    useGameStore.setState({
-      money: D(5000), totalEarned: D(5000), ownedProperties: {}, ownedSubBusinesses: {},
-      purchasedUpgrades: [], unlockedAchievements: [], totalUpgradesDone: 0,
-      marketEvent: null, prestigeMultiplier: 1, prestigeCount: 0, prestigeTokens: 0,
-      purchasedPrestigeUpgrades: [],
-      lastTickTime: Date.now(), pendingAchievement: null,
-      loans: [], recentLoanTimestamps: [], dailyStreak: 0, lastDailyBonus: 0, lastDailySpinAt: 0,
-      claimedGoalIds: [], xp: 0, reputation: 50,
-      troops: { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0, heavy: 0, air: 0 },
-      hospital: { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 },
-      armyShieldBroken: false, armyIntroSeen: false,
-      trainingQueue: [], activeHealing: [], activeMarch: null, spyMissions: [],
-      intelDossiers: {}, battleReports: [], targetCooldowns: {},
-      barracksLevel: 1, hospitalLevel: 1, activeBarracksUpgrade: null, activeHospitalUpgrade: null,
-      militaryResearchLevels: {}, activeMilitaryResearch: null,
-      supplies: 0, lastSupplyTick: Date.now(), lastArmyRaidCheck: Date.now(),
-      totalBattlesWon: 0, totalBattlesLost: 0, totalLooted: 0, troopsLostTotal: 0,
-      offlineArmyReport: null,
-      heroShards: {}, ownedHeroes: {}, activeHeroIds: [],
-      nextFreeRecruitAt: { standard: Date.now(), premium: Date.now() },
-      lastHeroRecruitResult: null,
-      stockPrices: Object.fromEntries(
-        STOCK_CATALOG.map(st => [st.id, { price: st.basePrice, history: Array(20).fill(st.basePrice) }])
-      ),
-      stockHoldings: {}, stockAvgCost: {}, totalStockProfit: 0,
-      enterprises: [], activeContracts: [], contractBoard: [], contractResults: [],
-      contractBoardRefreshAt: 0, contractRerollAt: 0, contractsCompleted: 0,
-      contractsFailed: 0, contractStreak: 0, contractBestStreak: 0, totalContractEarnings: 0,
-      netWorthHistory: [], lastNetWorthSnap: 0,
-      crimeStats: { strength: 1, iq: 1, agility: 1, charisma: 1 },
-      crimeEnergy: 10, crimeMaxEnergy: 10, dirtyMoney: 0,
-      heat: 0, wantedLevel: 0, bustUntil: 0, infamy: 0,
-      totalCrimeEarnings: 0, totalDirtyEarned: 0,
-      hiredCrew: [], assignedCrew: {}, crewLastRun: {},
-      activeTraining: null, crimeTimeline: [],
-      witnessWindow: 0, witnessCount: 0,
-      bribedOfficials: [], ownedStreetGear: [], unlockedInfamyPerks: [],
-      crimeInventory: [], crimeProficiency: {}, policeIntel: {},
-      govTrust: 50, taxBillAmount: 0, taxStreak: 0, totalTaxPaid: 0,
-      taxDueAt: Date.now() + 60 * 60 * 1000,
-      taxArrears: 0, lastTaxGarnishAt: Date.now(),
-      auditActive: false, auditEndsAt: 0, suspicionPoints: 0,
-      authorityInvestigationEndsAt: 0,
-      nextAuthorityInvestigationAt: Date.now() + 60 * 60 * 1000,
-      legalVaultBalance: 0, lastVaultInterestTick: Date.now(),
-      ownedFronts: {}, legalNotifications: [],
-      lastLifestyleCheck: Date.now(), lastSuspicionDecay: Date.now(),
-      lastTrustPassiveTick: Date.now(),
-      ownedFleets: {}, activeRoutes: [], unlockedRegions: [],
-      activeOperations: [],
-      completedResearch: [], activeResearch: null,
-      hiredAdvisors: [],
-      economicPhase: 'expansion' as const,
-      gameStartTime: Date.now(),
-    });
+    if (accountBusy || hasCloudConflict) return;
+    const { avatarId, empireNamee, playerBio, musicEnabled, sfxEnabled, hapticsEnabled, reducedMotion, analyticsConsent, notificationsEnabled } = useGameStore.getState();
+    resetGameToFresh();
+    useGameStore.setState({ avatarId, empireNamee, playerBio, saveOwnerId: useAuthStore.getState().user?.id ?? null,
+      musicEnabled, sfxEnabled, hapticsEnabled, reducedMotion, analyticsConsent, notificationsEnabled });
     setConfirmResetOpen(false);
     onClose();
   };
@@ -694,28 +673,44 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
 
   return (
     <>
-      <Modal visible={visible} animationType="slide" statusBarTranslucent onRequestClose={onClose}>
+      <Modal visible={visible} animationType="slide" statusBarTranslucent onRequestClose={() => {
+        if (authBusy) return;
+        if (signOutDialog) setSignOutDialog(false);
+        else if (confirmResetOpen) setConfirmResetOpen(false);
+        else if (editingProfile) closeEditor();
+        else if (settingsOpen) setSettingsOpen(false);
+        else onClose();
+      }}>
         <ToastPortal />
         <View style={[s.root, { backgroundColor: canvas.gradient[1] }]}>
           <CanvasBackdrop canvas={canvas} />
 
+          <SurfaceProvider material={cardMaterial}>
           <SafeAreaView style={s.safe} edges={['top']}>
+            <View style={s.flex1} pointerEvents={editingProfile ? 'none' : 'auto'}
+              accessibilityElementsHidden={editingProfile} importantForAccessibility={editingProfile ? 'no-hide-descendants' : 'auto'}>
             <Header3D
               title="Profile"
               eyebrow="Your Empire"
+              style={s.pageWidth}
               actions={
                 <IconBtn3D
-                  icon={<Icon3D name="close" size={15} material="steel" />}
-                  material="steel"
+                  icon={<Icon3D name="close" size={15} material={isDark ? 'paper' : 'steel'} />}
+                  material={cardMaterial}
                   size={40}
                   shape="squircle"
                   accessibilityLabel="Close"
+                  disabled={authBusy}
                   onPress={onClose}
                 />
               }
             />
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.content}>
+            <View style={s.pageWidth}>
+              <Tabs3D tabs={[{ key: 'overview', label: 'Overview' }, { key: 'record', label: 'Record' }, { key: 'account', label: 'Account' }]}
+                active={profileTab} onChange={setProfileTab} material="blue" style={s.tabs} />
+            </View>
+            <ScrollView ref={scrollRef} style={s.flex1} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
 
               {/* ══ ID CARD ═════════════════════════════════════════════════════ */}
               <Panel flush elevation="lg">
@@ -744,9 +739,12 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
 
                 <View style={s.idBody}>
                   <View style={s.idTop}>
-                    <Pressable onPress={openEdit} accessibilityLabel="Edit profile" style={s.avatarWrap}>
+                    <View style={s.avatarWrap}>
+                      <Pressable onPress={openEdit} accessibilityRole="button" accessibilityLabel="Edit profile"
+                        disabled={accountBusy || hasCloudConflict} accessibilityState={{ disabled: accountBusy || hasCloudConflict }}>
                       <AvatarCircle avatarId={avatarId} size={84} />
-                      <View style={s.lvBadge}>
+                      </Pressable>
+                      <View style={s.lvBadge} pointerEvents="none">
                         <Surface3D material="gold" radius={10} depth={2} stroke={2} grow={false}
                           contentStyle={s.lvBadgeBody}>
                           <T3D variant="badge" size={10} stroke={0}>LV {level}</T3D>
@@ -754,18 +752,19 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                       </View>
                       <View style={s.editBadge}>
                         <IconBtn3D
-                          icon={<Icons.plus size={11} color="#FFFFFF" />}
+                          icon={<Pencil size={13} color="#FFFFFF" />}
                           material="green"
-                          size={24}
+                          size={32}
                           depth={2}
-                          accessibilityLabel="Edit"
+                          accessibilityLabel="Edit profile"
+                          disabled={accountBusy || hasCloudConflict}
                           onPress={openEdit}
                         />
                       </View>
-                    </Pressable>
+                    </View>
 
                     <View style={s.idInfo}>
-                      <Value size={18} numberOfLines={1}>{shownEmpireName}</Value>
+                      <Value size={18} numberOfLines={2}>{shownEmpireName}</Value>
                       {!!playerName && playerName !== shownEmpireName && (
                         <Caption size={12} numberOfLines={1}>{playerName}</Caption>
                       )}
@@ -778,135 +777,79 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                   </View>
 
                   <View style={s.xpLabels}>
-                    <Label size={9}>XP {xp % 500}</Label>
-                    <Label size={9}>{xpToNext} to Lv {level + 1}</Label>
+                    <Label size={10}>XP {xpIntoLevel(xp)}</Label>
+                    <Label size={10}>{xpToNext} to Lv {level + 1}</Label>
                   </View>
                   <Bar3D value={xpPct} material="gold" height={18} label={`${xpIntoLevel(xp)} / ${xpLevelSpan(level)}`} />
                 </View>
               </Panel>
 
+              {profileTab === 'overview' && <ActionCue
+                eyebrow="EMPIRE MOMENT"
+                title={dailyReady ? 'Your daily bonus is ready' : pendingEventTitle ?? 'Your event desk is clear'}
+                detail={dailyReady ? `${dailyStreak}-day streak`
+                  : pendingEventTitle ? 'A decision is waiting on your desk.' : 'No unanswered offers.'}
+                action={dailyReady ? 'Claim Daily' : 'Open Events'}
+                glyph={dailyReady ? 'gift' : 'contract'}
+                material={dailyReady ? 'gold' : 'blue'}
+                onPress={() => {
+                  if (dailyReady) setDailyOpen(true);
+                  else openEvents();
+                }}
+              />}
+
+              {profileTab === 'account' && <>
+              <ProfileConnectionPanel />
+              <CloudConflictPanel />
+              <SaveRecoveryPanel />
+              {onOpenWorld && <WorldBrief compact onOpen={onOpenWorld} />}
               {/* ══ QUICK ACTIONS ═════════════════════════════════════════════ */}
               <View style={s.actionCol}>
                 {user ? (
                   <Btn3D
-                    label={savingCloud ? 'Saving…' : 'Cloud Save'}
-                    material="green" size="md" fullWidth disabled={savingCloud}
+                    label={savingCloud || syncStatus === 'saving' ? 'Saving...' : syncStatus === 'loading' ? 'Syncing...' : 'Save to Cloud'}
+                    material="green" size="md" fullWidth disabled={accountBusy || hasCloudConflict}
                     icon={<Icons.savings size={16} color="#FFFFFF" />}
                     onPress={handleCloudSave}
                   />
                 ) : (
-                  <Btn3D label="Create Account" material="green" size="md" fullWidth
-                    icon={<Icons.user size={16} color="#FFFFFF" />}
-                    onPress={() => setUpgradeOpen(true)} />
+                  <>
+                    <Btn3D label="Create Account" material="green" size="md" fullWidth
+                      icon={<Icons.user size={16} color="#FFFFFF" />}
+                      onPress={() => setUpgradeOpen(true)} />
+                    <Btn3D label="Sign In" sublabel="Use an existing account" material="blue" size="md" fullWidth
+                      icon={<Icons.key size={16} color="#FFFFFF" />}
+                      onPress={() => { onClose(); openGuestSignIn(); }} />
+                  </>
                 )}
 
                 <View style={s.actionRow}>
-                  <Btn3D label="Edit Profile" material="blue" size="md" fullWidth style={s.flex1}
+                  <Btn3D label="Edit Profile" material="blue" size="md" style={s.accountAction} disabled={accountBusy || hasCloudConflict}
                     icon={<Icons.editProfile size={16} color="#FFFFFF" />} onPress={openEdit} />
 
                   <Btn3D
-                    label={user ? 'Sign Out' : isGuest ? 'Sign In' : 'Close'}
+                    label={user ? 'Sign Out' : 'Back to Empire'}
                     material={user ? 'red' : 'steel'}
-                    size="md" fullWidth style={s.flex1}
+                    size="md" style={s.accountAction} disabled={accountBusy || hasCloudConflict}
                     icon={<Icons.logout size={16} color="#FFFFFF" />}
                     onPress={() => {
                       if (user) setSignOutDialog(true);
-                      else if (isGuest) signOut();
                       else onClose();
                     }}
                   />
                 </View>
               </View>
 
-              {/* ══ EDIT IDENTITY ═════════════════════════════════════════════ */}
-              {editingProfile && (
-                <Panel
-                  title="Syndicate Identity"
-                  titleIcon={<Icon3D name="crown" size={18} material="gold" />}
-                  titleRight={<Caption size={11} ink="soft">Profile Customizer</Caption>}
-                  padding={16}
-                  style={s.editPanelGlow}
-                >
-                  <View style={s.fieldGroup}>
-                    <View style={s.fieldLabelRow}>
-                      <View style={s.fieldLabelLeft}>
-                        <Icon3D name="crown" size={12} material="gold" flat />
-                        <Label size={11}>Empire Designation</Label>
-                      </View>
-                      <Caption size={10} ink="muted">{draftName.length}/24</Caption>
-                    </View>
-                    <Well contentStyle={s.inputWell} style={s.inputSpacing}>
-                      <Slot3D size={28} material="gold" icon={<Icon3D name="crown" size={14} material="gold" />} />
-                      <Input3D
-                        style={s.input}
-                        value={draftName}
-                        onChangeText={setDraftName}
-                        placeholder="Name your criminal empire…"
-                        maxLength={24}
-                      />
-                    </Well>
-                  </View>
+              </>}
 
-                  <View style={s.fieldGroup}>
-                    <View style={s.fieldLabelRow}>
-                      <View style={s.fieldLabelLeft}>
-                        <Icon3D name="portfolio" size={12} material="blue" flat />
-                        <Label size={11}>Underworld Creed / Bio</Label>
-                      </View>
-                      <Caption size={10} ink="muted">{draftBio.length}/80</Caption>
-                    </View>
-                    <Well contentStyle={[s.inputWell, s.inputWellTall]} style={s.inputSpacing}>
-                      <Slot3D size={28} material="blue" icon={<Icon3D name="user" size={14} material="blue" />} style={s.inputIconTop} />
-                      <Input3D
-                        style={[s.input, s.inputMultiline]}
-                        value={draftBio}
-                        onChangeText={setDraftBio}
-                        placeholder="Tell the streets who you are…"
-                        multiline
-                        maxLength={80}
-                      />
-                    </Well>
-                  </View>
-
-                  <AvatarPicker selected={draftAvatar} onSelect={setDraftAvatar} />
-
-                  <View style={s.editActions}>
-                    <Btn3D
-                      label="Cancel"
-                      material="slate"
-                      size="md"
-                      style={s.flex1}
-                      icon={<Icon3D name="close" size={14} material="slate" />}
-                      onPress={() => setEditingProfile(false)}
-                    />
-                    <Btn3D
-                      label="Save Identity"
-                      material="green"
-                      size="md"
-                      style={s.flex2}
-                      haptic="success"
-                      icon={<Icons.success size={16} color="#FFFFFF" />}
-                      onPress={saveEdit}
-                    />
-                  </View>
-                </Panel>
-              )}
-
-              {/* ══ CORE STATS (Always rendered immediately) ══════════════════ */}
-              <View style={s.sectionRow}>
-                <Icon3D name="money" size={16} material="gold" flat />
-                <T3D variant="heading" size={15}>Financial Overview</T3D>
-              </View>
-              <View style={s.grid}>
-                <Cell glyph="money"    material="gold"  value={fmt(nw)}                                        label="Net Worth"  ink="money" />
-                <Cell glyph="trending" material="green" value={fmtIPS(ipsNum)}                                 label="Per Sec"    ink="good" />
-                <Cell glyph="sparkle"  material="gold"  value={String(dailyStreak)}                            label="Day Streak" ink="money" />
-                <Cell glyph="clock"    material="blue"  value={playTimeMs > 0 ? fmtPlayTime(playTimeMs) : '—'} label="Play Time" />
-              </View>
+              {profileTab === 'overview' && <ProfileFinancialOverview />}
 
               {/* ══ PHASE 2: BELOW-THE-FOLD SECTIONS (Rendered smoothly after 60ms) ═ */}
+              {profileTab === 'overview' && <RiskCareerPanel />}
+              {profileTab === 'record' && <><EventCareerPanel onOpen={openEvents} /><OperationsRecord /></>}
               {ready && (
                 <>
+                  {profileTab === 'overview' && <>
                   {/* ══ REAL ESTATE ═════════════════════════════════════════════ */}
                   {totalProps > 0 && (
                     <>
@@ -918,7 +861,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                         <Cell glyph="property"  material="indigo" value={String(totalProps)}                    label="Properties" />
                         <Cell glyph="store"     material="orange" value={String(Object.keys(ownedSubs ?? {}).length)} label="Sub-Biz" />
                         <Cell glyph="upgrade"   material="blue"   value={String(totalRenovations)}              label="Renovations" />
-                        <Cell glyph="star"      material="green"  value={String(activeSynergyCount)}            label="Synergies" />
+                        <Cell glyph="star"      material="green"  value={String(activeSynergyCount)}            label="Active Synergies" />
                         <Cell glyph="shield"    material={avgCondition < 50 ? 'red' : avgCondition < 80 ? 'orange' : 'green'} value={`${Math.round(avgCondition)}%`} label="Avg Condition" ink={avgCondition < 50 ? 'bad' : 'primary'} />
                       </View>
                     </>
@@ -930,13 +873,16 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                     <T3D variant="heading" size={15}>Empire Overview</T3D>
                   </View>
                   <View style={s.grid}>
-                    <Cell glyph="trending"  material="green"  value={fmt(ipsNum * 3600)}                     label="Income / hr" ink="good" />
+                    <ProfileIncomeHour />
                     <Cell glyph="star"      material="gold"   value={`${Math.round(reputation)}/100`}        label="Reputation"  ink={repInk} />
-                    <Cell glyph="portfolio" material="teal"   value={fmt(totalShares)}                       label="Stocks"      ink="money" />
+                    <Cell glyph="portfolio" material="teal"   value={totalShares.toLocaleString()}          label="Shares"      ink="money" />
                     <Cell glyph="globe"     material="teal"   value={String(unlockedRegions.length)}         label="Regions" />
                     <Cell glyph="user"      material="blue"   value={String(hiredAdvisors.length)}           label="Advisors" />
                     <Cell glyph="research"  material="purple" value={String(completedResearch.length)}       label="Research" />
                   </View>
+
+                  <ActiveDebtSection loans={loans} repayLoan={repayLoan} toast={toast} />
+                  <LoansSection loans={loans} recentLoanTimestamps={recentLoanTimestamps} takeLoan={takeLoan} toast={toast} />
 
                   {/* ══ UNDERWORLD ═════════════════════════════════════════════════ */}
                   {showUnderworld && (
@@ -973,12 +919,13 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                     </>
                   )}
 
+                  {user && <VerifiedMilitaryRecord userId={user.id} />}
                   {/* ══ WARFARE ═════════════════════════════════════════════════════ */}
                   {showWarfare && (
                     <>
                       <View style={s.sectionRow}>
                         <Icon3D name="army" size={16} material="orange" flat />
-                        <T3D variant="heading" size={15}>Warfare</T3D>
+                        <T3D variant="heading" size={15}>{user ? 'Offline Campaign Record' : 'Warfare'}</T3D>
                       </View>
                       <View style={s.grid}>
                         <Cell glyph="army"   material="orange" value={String(totalTroops)}                  label="Troops" />
@@ -991,13 +938,15 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                     </>
                   )}
 
+                  </>}
+                  {profileTab === 'record' && <>
                   {/* ══ ACTIONS ═════════════════════════════════════════════════════ */}
                   <View style={s.sectionRow}>
                     <Icon3D name="sparkle" size={16} material="gold" flat />
                     <T3D variant="heading" size={15}>Actions</T3D>
                   </View>
 
-                  <Btn3D material="steel" size="md" block fullWidth
+                  <Btn3D material={cardMaterial} size="md" block fullWidth
                     onPress={() => setDailyOpen(true)} contentStyle={s.blockBody}>
                     <View style={s.rowGap}>
                       <Slot3D size={44} material={dailyReady ? 'gold' : 'dim'}
@@ -1027,54 +976,40 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                           <T3D variant="heading" size={15} containerStyle={s.shrink}>Trophies & Milestones</T3D>
                         </View>
                         <Chip
-                          label={`${unlocked.length} / ${ACHIEVEMENT_DEFS.length} EARNED`}
+                          label={`${unlockedAchs.length} / ${ACHIEVEMENT_DEFS.length} EARNED`}
                           material="gold"
                         />
                       </View>
 
                       <View style={s.trophyGrid}>
                         {displayAchs.map(def => {
-                          const tier = trophyTierFor(def.reward, isDark);
+                          const tier = trophyTierFor(def.reward);
                           return (
-                            <View
-                              key={def.id}
-                              style={[
-                                s.trophyCard3D,
-                                {
-                                  backgroundColor: tier.bg,
-                                  borderColor: tier.border,
-                                  borderBottomColor: tier.bottomBorder,
-                                },
-                              ]}
-                            >
+                            <Surface3D key={def.id} material={cardMaterial} radius={8} depth={3} stroke={1.5}
+                              style={s.trophyCard3D} contentStyle={s.trophyContent}>
                               <View style={s.trophySlotWrap}>
                                 <Slot3D
                                   size={42}
                                   material={tier.material}
-                                  icon={<Icon3D name={def.glyph as any} size={22} material={tier.material} />}
+                                  icon={<Icon3D name={def.glyph as GlyphName} size={22} material={glyphOn(tier.material)} />}
                                 />
-                                <View style={[s.trophyTierBadge, { backgroundColor: tier.border }]}>
-                                  <T3D variant="label" size={6} ink="primary" stroke={0}>
-                                    {tier.tierLabel}
-                                  </T3D>
-                                </View>
                               </View>
-                              <ValueSm size={11} align="center" numberOfLines={2} style={s.trophyName}>
+                              <Chip label={tier.tierLabel} material={tier.material} />
+                              <ValueSm size={13} align="center" numberOfLines={2} style={s.trophyName}>
                                 {def.name}
                               </ValueSm>
-                              <View style={s.trophyRewardPill}>
-                                <ValueSm size={10} ink="money" numberOfLines={1} adjustsFontSizeToFit>
+                                <ValueSm size={12} ink="money" numberOfLines={1} adjustsFontSizeToFit>
                                   {def.reward > 0 ? `+${fmt(def.reward)}` : 'COMPLETED'}
                                 </ValueSm>
-                              </View>
-                            </View>
+                            </Surface3D>
                           );
                         })}
                       </View>
 
                       {unlockedAchs.length > 4 && (
                         <Btn3D
-                          label={showAllAchs ? '▲ Show Less' : `▼ View All (${unlockedAchs.length} Trophies)`}
+                          label={showAllAchs ? 'Show Less' : `All Trophies (${unlockedAchs.length})`}
+                          icon={showAllAchs ? <Icons.chevronUp size={14} color="#FFFFFF" /> : <Icons.chevronDown size={14} color="#FFFFFF" />}
                           material="slate"
                           size="sm"
                           fullWidth
@@ -1085,26 +1020,16 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                     </>
                   )}
 
-                  {/* ══ ACTIVE DEBT (Isolates money cash ticks) ═══════════════════ */}
-                  <ActiveDebtSection loans={loans} repayLoan={repayLoan} toast={toast} />
-
-                  {/* ══ LOANS (4 per hour with timer) ═════════════════════════════ */}
-                  <LoansSection
-                    loans={loans}
-                    recentLoanTimestamps={recentLoanTimestamps}
-                    nw={nw}
-                    takeLoan={takeLoan}
-                    toast={toast}
-                  />
-
+                  </>}
+                  {profileTab === 'account' && <>
                   {/* ══ SETTINGS & DATA ═══════════════════════════════════════════ */}
                   <T3D variant="heading" size={15} style={s.sectionHead}>Settings & Data</T3D>
-                  <View style={s.rowGap}>
+                  <View style={s.accountActions}>
                     <Btn3D
                       label="Leaderboard"
                       material="gold"
                       size="sm"
-                      style={s.flex1}
+                      style={s.accountAction}
                       icon={<Icon3D name="trophy" size={14} material="gold" />}
                       onPress={() => {
                         if (onOpenLeaderboard) {
@@ -1114,49 +1039,60 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                         }
                       }}
                     />
-                    <Btn3D label="Settings" material="blue" size="sm" style={s.flex1}
-                      onPress={() => onOpenSettings?.()} />
-                    {user ? (
-                      <Btn3D label="Log Out" material="slate" size="sm" style={s.flex1}
-                        onPress={() => setSignOutDialog(true)} />
-                    ) : (
-                      <Btn3D label="Save Progress" material="green" size="sm" style={s.flex1}
-                        onPress={() => setUpgradeOpen(true)} />
-                    )}
-                    <Btn3D label="Reset" material="red" size="sm" style={s.flex1}
+                    <Btn3D label="Settings" material="blue" size="sm" style={s.accountAction} disabled={authBusy}
+                      icon={<Icons.settings size={14} color="#FFFFFF" />}
+                      onPress={() => onOpenSettings ? onOpenSettings() : setSettingsOpen(true)} />
+                    <Btn3D label="Restart Empire" material="red" size="sm" style={s.accountAction} disabled={accountBusy || hasCloudConflict}
+                      icon={<Icons.refresh size={14} color="#FFFFFF" />}
                       haptic="heavy" onPress={() => setConfirmResetOpen(true)} />
                   </View>
+                  </>}
                 </>
               )}
 
               <View style={s.bottomPad} />
             </ScrollView>
-          </SafeAreaView>
-        </View>
-      </Modal>
-
+            </View>
+            {editingProfile && <ProfileIdentityEditor name={draftName} bio={draftBio} avatarId={draftAvatar}
+              canSave={canSaveProfile} onChangeName={setDraftName} onChangeBio={setDraftBio} onChangeAvatar={setDraftAvatar}
+              saveStatus={hasCloudConflict ? 'Cloud copies differ. Profile changes are paused.' : accountBusy ? 'Cloud sync in progress...' : undefined}
+              onSave={saveEdit} onClose={closeEditor} />}
       {/* In-Modal Confirmation Dialogs (Instant 0ms open & close, zero WindowManager lockup) */}
       <InModalConfirmDialog
         visible={signOutDialog}
         variant="warning"
         title="Sign Out?"
-        description="Your progress is saved to the cloud. You can sign back in anytime."
+        description="We will back up your progress before signing out. If backup fails, your local empire stays here."
         confirmLabel="Sign Out"
-        onConfirm={() => { setSignOutDialog(false); onClose(); signOut(); }}
+        busy={accountBusy}
+        onConfirm={handleSignOut}
         onCancel={() => setSignOutDialog(false)}
       />
 
       <InModalConfirmDialog
         visible={confirmResetOpen}
         variant="danger"
-        title="Reset All Progress"
-        description="This wipes everything — money, properties, crew, research, fleet, crime stats, and all achievements. Cannot be undone."
-        confirmLabel="Reset Everything"
+        title="Restart Your Empire?"
+        description={user
+          ? 'Resets this empire and offline campaign progress. Your account, profile, and verified World Army stay. The next cloud save replaces this empire with the new run.'
+          : 'Resets money, properties, crew, research, fleet, offline army, and achievements. Your profile and preferences stay. This cannot be undone.'}
+        confirmLabel="Restart"
         onConfirm={doReset}
         onCancel={() => setConfirmResetOpen(false)}
       />
 
+
+          </SafeAreaView>
+          </SurfaceProvider>
+        </View>
+      </Modal>
+
       {/* Modal dialogs only mounted when actively opened */}
+      {settingsOpen && <Modal visible animationType="slide" statusBarTranslucent onRequestClose={() => setSettingsOpen(false)}>
+        <ToastPortal />
+        <SettingsScreen onBack={() => setSettingsOpen(false)} />
+      </Modal>}
+      {eventsOpen && <EventsModal visible onClose={() => setEventsOpen(false)} />}
       {prestigeOpen && <PrestigeModal     visible onClose={() => setPrestigeOpen(false)} />}
       {dailyOpen    && <DailyBonusModal   visible onClose={() => setDailyOpen(false)} />}
       {upgradeOpen  && <GuestUpgradeModal visible onClose={() => setUpgradeOpen(false)} />}
@@ -1165,7 +1101,25 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   );
 }
 
-export const ProfileModal = React.memo(ProfileModalComponent);
+export const ProfileModal = React.memo(function ProfileModal(props: Props) {
+  return props.visible ? <ProfileModalComponent {...props} /> : null;
+});
+
+const VerifiedMilitaryRecord = React.memo(function VerifiedMilitaryRecord({ userId }: { userId: string }) {
+  const account = useWorldInbox(state => state.userId === userId ? state.snapshot?.account : null);
+  if (!account) return null;
+  return <>
+    <View style={s.sectionRow}><Icon3D name="army" size={16} material="teal" flat />
+      <T3D variant="heading" size={15}>Verified Army</T3D></View>
+    <View style={s.grid}>
+      <Cell glyph="army" material="orange" value={account.power.toLocaleString()} label="Military Power" />
+      <Cell glyph="user" material="teal" value={worldArmyCount(account.troops).toLocaleString()} label="Troops At Home" />
+      <Cell glyph="user" material="red" value={worldArmyCount(account.wounded).toLocaleString()} label="Awaiting Care" />
+      <Cell glyph="trophy" material="gold" value={`${account.wins}/${account.wins + account.losses}`} label="Raids Won" />
+      <Cell glyph="coins" material="green" value={account.looted_total.toLocaleString()} label="Military Loot" ink="good" />
+    </View>
+  </>;
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // STYLES
@@ -1173,10 +1127,11 @@ export const ProfileModal = React.memo(ProfileModalComponent);
 const s = StyleSheet.create({
   root:    { flex: 1 },
   safe:    { flex: 1 },
-  content: { paddingHorizontal: 12, paddingTop: 4, gap: 12, paddingBottom: 40 },
+  pageWidth: { width: '100%', maxWidth: 720, alignSelf: 'center' },
+  tabs: { marginHorizontal: 12, marginBottom: 10 },
+  content: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 12, paddingTop: 4, gap: 12, paddingBottom: 40 },
 
   flex1:   { flex: 1 },
-  flex2:   { flex: 2 },
   shrink:  { flex: 1, minWidth: 0 },
   alignEnd: { alignItems: 'flex-end', gap: 2 },
 
@@ -1184,19 +1139,21 @@ const s = StyleSheet.create({
   idBanner:  { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderBottomWidth: 2 },
   bannerRim: { ...StyleSheet.absoluteFillObject, borderTopWidth: 1.5 },
   bannerRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  idBody:    { paddingHorizontal: 16, paddingBottom: 16 },
+  idBody:    { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
   idTop:     { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  avatarWrap: { marginTop: -30 },
-  idInfo:    { flex: 1, minWidth: 0, gap: 3, paddingTop: 10 },
+  avatarWrap: { marginTop: 0 },
+  idInfo:    { flex: 1, minWidth: 0, gap: 3 },
   editBadge: { position: 'absolute', bottom: -2, right: -6 },
   lvBadge:   { position: 'absolute', bottom: -4, left: -4 },
   lvBadgeBody: { paddingHorizontal: 7, paddingVertical: 2 },
   badgeRow:  { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  xpLabels:  { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14, marginBottom: 6 },
+  xpLabels:  { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6, marginTop: 14, marginBottom: 6 },
 
   // Actions
   actionCol: { gap: 8 },
-  actionRow: { flexDirection: 'row', gap: 8 },
+  accountActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  accountAction: { flexGrow: 1, flexBasis: '46%', minWidth: 130 },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   blockBody: { flexDirection: 'column', alignItems: 'stretch', gap: 0 },
   rowGap:    { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rowBetween:{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
@@ -1206,9 +1163,8 @@ const s = StyleSheet.create({
 
   // Grid cells
   grid:       { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  cellWrap:   { flexGrow: 1, flexBasis: '22%', minWidth: 78 },
-  cell:       { alignItems: 'center', paddingVertical: 11, paddingHorizontal: 5, gap: 3 },
-  trophyCell: { alignItems: 'center', paddingVertical: 12, paddingHorizontal: 6, gap: 5, minHeight: 106, justifyContent: 'center' },
+  cellWrap:   { flexGrow: 1, flexBasis: '46%', minWidth: 128 },
+  cell:       { alignItems: 'center', minHeight: 96, paddingVertical: 12, paddingHorizontal: 8, gap: 5 },
 
   // 3D Trophy Showcase Styles
   trophyGrid: {
@@ -1218,23 +1174,11 @@ const s = StyleSheet.create({
     marginTop: 4,
   },
   trophyCard3D: {
-    flexBasis: '22%',
+    flexBasis: '46%',
     flexGrow: 1,
-    minWidth: 76,
-    minHeight: 114,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1.5,
-    borderBottomWidth: 3.5,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 3,
-    elevation: 2,
+    minWidth: 130,
   },
+  trophyContent: { minHeight: 160, padding: 10, alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   trophySlotWrap: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1242,25 +1186,9 @@ const s = StyleSheet.create({
     marginTop: 2,
     marginBottom: 4,
   },
-  trophyTierBadge: {
-    position: 'absolute',
-    bottom: -5,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   trophyName: {
     paddingHorizontal: 2,
     minHeight: 28,
-  },
-  trophyRewardPill: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    backgroundColor: 'rgba(0, 0, 0, 0.05)',
-    marginTop: 2,
   },
   trophyHeadTitleRow: {
     flexDirection: 'row',
@@ -1280,46 +1208,9 @@ const s = StyleSheet.create({
     paddingVertical: 4,
   },
 
-  fieldGroup: {
-    marginBottom: 10,
-  },
-  fieldLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 4,
-  },
-  fieldLabelLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  inputSpacing:  { marginTop: 2, marginBottom: 2 },
-  inputWell:     { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8 },
-  inputWellTall: { alignItems: 'flex-start', paddingTop: 10 },
-  inputIconTop:  { marginTop: 2 },
-  input: {
-    flex: 1,
-    fontFamily: 'Fredoka_500Medium',
-    fontSize: 14,
-    padding: 0,
-  },
-  inputMultiline: { height: 50, textAlignVertical: 'top' },
-  editActions:    { flexDirection: 'row', gap: 10, marginTop: 14 },
-
   bottomPad: { height: 32 },
   sectionHead: { marginTop: 6 },
-  sectionRow:  { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
-
-  editPanelGlow: {
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 215, 113, 0.45)',
-    shadowColor: '#F0A81F',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 8,
-  },
+  sectionRow:  { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 6 },
 
   // In-modal confirm dialog styles
   inModalScrim: {

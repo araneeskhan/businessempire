@@ -66,6 +66,9 @@
  * be un-surged. Asserted by `ceoEvents.test.ts`.
  */
 
+import type { EmpireEventKind } from './empireEvents';
+import type { DistrictMetric } from './livingDistricts';
+
 /** One atomic, self-describing change. Outcomes are lists of these. */
 export type CeoEffect =
   // ── Economy ───────────────────────────────────────────────────────────────
@@ -84,7 +87,11 @@ export type CeoEffect =
   | { kind: 'govTrust';       amount: number }
   | { kind: 'suspicion';      amount: number }
   | { kind: 'heat';           amount: number }
-  | { kind: 'wanted';         amount: number };
+  | { kind: 'wanted';         amount: number }
+  | { kind: 'propertyCondition'; amount: number }
+  | { kind: 'fleetFuelPercent'; percent: number }
+  | { kind: 'armySuppliesPercent'; percent: number }
+  | { kind: 'districtMetric'; metric: DistrictMetric; amount: number };
 
 export type CeoEffectKind = CeoEffect['kind'];
 
@@ -116,6 +123,9 @@ export interface CeoEventDef {
   accept: CeoOutcome;
   decline: CeoOutcome;
   weight: number;
+  kind?: EmpireEventKind;
+  alternate?: CeoOutcome;
+  requires?: 'property' | 'transport' | 'army' | 'crime';
 }
 
 // ─── Presentation ─────────────────────────────────────────────────────────────
@@ -185,6 +195,14 @@ export function describeCeoEffect(e: CeoEffect): { text: string; tone: EffectTon
         text: `${signed(e.amount)} wanted level`,
         tone: e.amount >= 0 ? 'bad' : 'good',
       };
+    case 'districtMetric':
+      return { text: `${signed(e.amount)} ${e.metric === 'morale' ? 'workforce morale' : e.metric} in owned districts`, tone: e.amount >= 0 ? 'good' : 'bad' };
+    case 'propertyCondition':
+      return { text: `${signed(e.amount)} condition on owned properties`, tone: e.amount >= 0 ? 'good' : 'bad' };
+    case 'fleetFuelPercent':
+      return { text: `${signed(e.percent)}% of fleet fuel capacity`, tone: e.percent >= 0 ? 'good' : 'bad' };
+    case 'armySuppliesPercent':
+      return { text: `${signed(e.percent)}% of army supply capacity`, tone: e.percent >= 0 ? 'good' : 'bad' };
   }
 }
 
@@ -207,7 +225,99 @@ export const CEO_EFFECT_BOUNDS = {
 
 export const CEO_EVENTS: CeoEventDef[] = [
   {
-    id: 'rival_opportunist_pact',
+    id: 'empire_debut', kind: 'business', title: 'Your Empire, Introduced', weight: 0,
+    situation: 'A local business journal wants to introduce your company. Pick the reputation you want to build.',
+    accept: { label: 'Share the growth plan', effects: [{ kind: 'xp', amount: 40 }, { kind: 'reputation', amount: 2 }] },
+    decline: { label: 'Spotlight your workforce', effects: [{ kind: 'xp', amount: 20 }, { kind: 'reputation', amount: 4 }] },
+  },
+  {
+    id: 'supplier_negotiation', kind: 'business', title: 'The Supplier Negotiation', weight: 12,
+    situation: 'A supplier offers better terms for a public partnership. Take a modest margin gain, fund a longer relationship, or keep your independence.',
+    accept: { label: 'Take the volume deal', effects: [{ kind: 'cashMinutes', minutes: 2 }, { kind: 'reputation', amount: -3 }] },
+    decline: { label: 'Keep existing terms', effects: [{ kind: 'xp', amount: 35 }] },
+    alternate: { label: 'Invest in the partnership', effects: [{ kind: 'cashMinutes', minutes: -1 }, { kind: 'reputation', amount: 5 }, { kind: 'incomeSurge', mult: 1.06, minutes: 5 }] },
+  },
+  {
+    id: 'tenant_assembly', kind: 'district', requires: 'property', title: 'The Tenant Assembly', weight: 12,
+    situation: 'Tenants want a reliable answer on shared spaces and lease renewals. Your response will shape occupancy and local trust.',
+    accept: { label: 'Fund shared improvements', effects: [{ kind: 'cashMinutes', minutes: -1.5 }, { kind: 'districtMetric', metric: 'occupancy', amount: 7 }, { kind: 'districtMetric', metric: 'reputation', amount: 5 }] },
+    decline: { label: 'Hold the current budget', effects: [{ kind: 'districtMetric', metric: 'occupancy', amount: -4 }, { kind: 'xp', amount: 30 }] },
+    alternate: { label: 'Negotiate phased work', effects: [{ kind: 'cashMinutes', minutes: -0.5 }, { kind: 'districtMetric', metric: 'occupancy', amount: 3 }, { kind: 'districtMetric', metric: 'morale', amount: 2 }] },
+  },
+  {
+    id: 'neighborhood_festival', kind: 'district', requires: 'property', title: 'Neighborhood Festival', weight: 10,
+    situation: 'Local organizers invite your businesses to support a street festival. More visitors may come at the expense of staffing budgets.',
+    accept: { label: 'Sponsor the festival', effects: [{ kind: 'cashMinutes', minutes: -1 }, { kind: 'districtMetric', metric: 'demand', amount: 8 }, { kind: 'districtMetric', metric: 'morale', amount: -2 }, { kind: 'reputation', amount: 3 }] },
+    decline: { label: 'Offer staff volunteers', effects: [{ kind: 'districtMetric', metric: 'morale', amount: -3 }, { kind: 'districtMetric', metric: 'reputation', amount: 4 }] },
+    alternate: { label: 'Sit this one out', effects: [{ kind: 'xp', amount: 20 }] },
+  },
+  {
+    id: 'priority_delivery', kind: 'logistics', requires: 'transport', title: 'The Priority Delivery', weight: 12,
+    situation: 'A client needs an urgent shipment. The premium is real, but the extra journey consumes fuel your regular routes also need.',
+    accept: { label: 'Dispatch the fast convoy', effects: [{ kind: 'fleetFuelPercent', percent: -12 }, { kind: 'cashMinutes', minutes: 2.5 }, { kind: 'xp', amount: 60 }] },
+    decline: { label: 'Protect the regular schedule', effects: [{ kind: 'reputation', amount: 2 }, { kind: 'xp', amount: 25 }] },
+    alternate: { label: 'Negotiate a later delivery', effects: [{ kind: 'fleetFuelPercent', percent: -5 }, { kind: 'cashMinutes', minutes: 1 }] },
+  },
+  {
+    id: 'compliance_workshop', kind: 'legal', title: 'A Compliance Workshop', weight: 10,
+    situation: 'Your advisers propose an independent review of reporting practices. Choose thorough preparation, a smaller review, or no change.',
+    accept: { label: 'Commission the full review', effects: [{ kind: 'cashMinutes', minutes: -1 }, { kind: 'suspicion', amount: -7 }, { kind: 'govTrust', amount: 5 }] },
+    decline: { label: 'Keep current procedures', effects: [{ kind: 'xp', amount: 20 }] },
+    alternate: { label: 'Run an internal workshop', effects: [{ kind: 'cashMinutes', minutes: -0.4 }, { kind: 'suspicion', amount: -3 }, { kind: 'govTrust', amount: 2 }] },
+  },
+  {
+    id: 'evidence_offer', kind: 'underworld', requires: 'crime', title: 'An Informant at the Door', weight: 10,
+    situation: 'An informant offers to quiet a rumor about your crew. Paying buys breathing room, but a favor may leave another trail.',
+    accept: { label: 'Pay for discretion', effects: [{ kind: 'cashMinutes', minutes: -1 }, { kind: 'heat', amount: -8 }, { kind: 'reputation', amount: -2 }] },
+    decline: { label: 'Cut contact', effects: [{ kind: 'heat', amount: 3 }, { kind: 'govTrust', amount: 2 }] },
+    alternate: { label: 'Exchange a favor', effects: [{ kind: 'heat', amount: -4 }, { kind: 'suspicion', amount: 4 }] },
+  },
+  {
+    id: 'joint_exercise', kind: 'military', requires: 'army', title: 'Joint Field Exercise', weight: 12,
+    situation: 'A neighboring command offers a training exercise. Commit supplies for practical experience, or preserve reserves for your next battle.',
+    accept: { label: 'Run the full exercise', effects: [{ kind: 'armySuppliesPercent', percent: -15 }, { kind: 'xp', amount: 120 }, { kind: 'govTrust', amount: 3 }] },
+    decline: { label: 'Protect the reserves', effects: [{ kind: 'xp', amount: 25 }] },
+    alternate: { label: 'Send a small delegation', effects: [{ kind: 'armySuppliesPercent', percent: -5 }, { kind: 'xp', amount: 50 }] },
+  },
+
+  {
+    id: 'inspection_sweep', kind: 'district', title: 'Citywide Inspection', requires: 'property', weight: 14,
+    situation: 'Inspectors are visiting every site. Fund a coordinated refurbishment now or keep the cash and accept the wear.',
+    accept: {
+      label: 'Fund repairs',
+      effects: [{ kind: 'cashMinutes', minutes: -2 }, { kind: 'propertyCondition', amount: 18 }, { kind: 'govTrust', amount: 3 }],
+    },
+    decline: {
+      label: 'Defer work',
+      effects: [{ kind: 'cashMinutes', minutes: 2 }, { kind: 'propertyCondition', amount: -12 }, { kind: 'reputation', amount: -5 }],
+    },
+  },
+  {
+    id: 'port_disruption', kind: 'logistics', title: 'Port Disruption', requires: 'transport', weight: 12,
+    situation: 'A port closure is backing freight into your districts. Burn fuel on emergency detours or let the disruption damage operations.',
+    accept: {
+      label: 'Reroute freight',
+      effects: [{ kind: 'fleetFuelPercent', percent: -15 }, { kind: 'propertyCondition', amount: 8 }, { kind: 'reputation', amount: 4 }],
+    },
+    decline: {
+      label: 'Wait it out',
+      effects: [{ kind: 'fleetFuelPercent', percent: 8 }, { kind: 'propertyCondition', amount: -10 }, { kind: 'reputation', amount: -3 }],
+    },
+  },
+  {
+    id: 'border_convoy', kind: 'military', title: 'Border Convoy', requires: 'army', weight: 12,
+    situation: 'A critical shipment needs an escort. Commit your reserve supplies, or sell the convoy slot and accept the security risk.',
+    accept: {
+      label: 'Escort it',
+      effects: [{ kind: 'armySuppliesPercent', percent: -20 }, { kind: 'cashMinutes', minutes: 2 }, { kind: 'govTrust', amount: 5 }],
+    },
+    decline: {
+      label: 'Sell the slot',
+      effects: [{ kind: 'cashMinutes', minutes: 3 }, { kind: 'heat', amount: 8 }, { kind: 'reputation', amount: -5 }],
+    },
+  },
+  {
+    id: 'rival_opportunist_pact', kind: 'underworld', requires: 'crime',
     title: '{rivalName} Offers a Pact',
     situation: '{rivalName} (Opportunist) suggests coordinating supply routes to confuse Cassian Vale\'s enforcers, temporarily reducing his skim.',
     accept: { label: 'Coordinate', effects: [{ kind: 'valeSkimReduction', minutes: 60 }], flavour: 'Vale is thrown off the scent.' },
@@ -215,7 +325,7 @@ export const CEO_EVENTS: CeoEventDef[] = [
     weight: 4,
   },
   {
-    id: 'gov_contract',
+    id: 'gov_contract', kind: 'legal',
     title: 'Government Contract',
     situation:
       'A lucrative government contract is on the table. It pays extremely well, but the compliance paperwork would have to be… optimistic.',
@@ -283,7 +393,7 @@ export const CEO_EVENTS: CeoEventDef[] = [
     weight: 15,
   },
   {
-    id: 'charity_gala',
+    id: 'charity_gala', kind: 'district',
     title: 'Charity Gala',
     situation:
       'The city\'s biggest charity gala wants you on the donor list — publicly, and generously.',
@@ -304,7 +414,7 @@ export const CEO_EVENTS: CeoEventDef[] = [
     weight: 20,
   },
   {
-    id: 'whistleblower',
+    id: 'whistleblower', kind: 'legal',
     title: 'Whistleblower Threat',
     situation:
       'An employee has documentation of some questionable practices, and a lawyer. Settle quietly, or dare them to publish?',
@@ -372,7 +482,7 @@ export const CEO_EVENTS: CeoEventDef[] = [
     weight: 14,
   },
   {
-    id: 'talent_war',
+    id: 'talent_war', kind: 'district',
     title: 'Talent War',
     situation:
       'A rival is poaching your best operators with absurd offers. Match them, or let them walk?',
@@ -441,7 +551,7 @@ export const CEO_EVENTS: CeoEventDef[] = [
   // Legal screen. These put the player's clean empire and their heat/wanted/
   // dirty-money state on the same decision.
   {
-    id: 'cartel_offer',
+    id: 'cartel_offer', kind: 'underworld', requires: 'crime',
     title: 'An Offer From The Cartel',
     situation:
       'A cartel accountant proposes running volume through your front businesses. You would take a cut, and a risk.',
@@ -462,7 +572,7 @@ export const CEO_EVENTS: CeoEventDef[] = [
     weight: 12,
   },
   {
-    id: 'customs_officer',
+    id: 'customs_officer', kind: 'logistics',
     title: 'A Friendly Customs Officer',
     situation:
       'A customs officer makes it quietly known that certain paperwork could go missing, for a consideration.',
@@ -483,7 +593,7 @@ export const CEO_EVENTS: CeoEventDef[] = [
     weight: 13,
   },
   {
-    id: 'political_favor',
+    id: 'political_favor', kind: 'legal',
     title: 'Campaign Season',
     situation:
       'A councilman up for re-election would very much appreciate a donation. He is the sort who remembers.',
@@ -504,7 +614,7 @@ export const CEO_EVENTS: CeoEventDef[] = [
     weight: 15,
   },
   {
-    id: 'insider_tip',
+    id: 'insider_tip', kind: 'legal',
     title: 'An Insider Tip',
     situation:
       'A board member from another company shares something over dinner that has not been announced yet.',
@@ -530,7 +640,7 @@ export const CEO_EVENTS: CeoEventDef[] = [
 ];
 
 export const CEO_EVENT_BY_ID: Record<string, CeoEventDef> =
-  Object.fromEntries(CEO_EVENTS.map(e => [e.id, e]));
+  Object.assign(Object.create(null), Object.fromEntries(CEO_EVENTS.map(e => [e.id, e])));
 
 /**
  * How many recently-seen events to keep out of the draw.
@@ -544,13 +654,17 @@ export const CEO_EVENT_BY_ID: Record<string, CeoEventDef> =
  */
 export const CEO_EVENT_RECENT_MEMORY = 6;
 
-export function drawCeoEvent(recentIds: string[], rng: () => number = Math.random): CeoEventDef | null {
-  if (CEO_EVENTS.length === 0) return null;
+export function drawCeoEvent(
+  recentIds: string[], rng: () => number = Math.random,
+  eligible: (event: CeoEventDef) => boolean = () => true,
+): CeoEventDef | null {
+  const available = CEO_EVENTS.filter(event => event.weight > 0 && eligible(event));
+  if (available.length === 0) return null;
   // Falling back to the full catalogue also RESURRECTS saves that already
   // carry a fully-exhausted exclusion list from the old permanent-memory
   // behaviour, with no migration needed.
-  let pool = CEO_EVENTS.filter(e => !recentIds.includes(e.id));
-  if (pool.length === 0) pool = CEO_EVENTS;
+  let pool = available.filter(e => !recentIds.includes(e.id));
+  if (pool.length === 0) pool = available;
 
   const poolWeight = pool.reduce((s, e) => s + e.weight, 0);
   let roll = rng() * poolWeight;

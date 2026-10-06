@@ -23,10 +23,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { useGameStore, STOCK_CATALOG }  from '../store/gameStore';
+import { useGameStore, resetGameToFresh }  from '../store/gameStore';
 import { useAuthStore }  from '../store/authStore';
-import { D } from '../lib/num';
 import { useSyncStore, pushSave, pullSave } from '../hooks/useCloudSync';
+import { CloudConflictPanel } from '../components/CloudConflictPanel';
 
 import { ConfirmDialog, useToast } from '../components/ui';
 import { GameBackground } from '../components/ui/GameBackground';
@@ -165,70 +165,9 @@ export default function SettingsScreen({ onBack }: Props) {
   // ── handlers ──
 
   const handleResetProgress = useCallback(() => {
-    useGameStore.setState({
-      money: D(5000), totalEarned: D(5000), earlyBirdDiscountExpiry: Date.now() + 2 * 60 * 60 * 1000,
-      ownedProperties: {}, ownedSubBusinesses: {},
-      purchasedUpgrades: [], unlockedAchievements: [], totalUpgradesDone: 0,
-      marketEvent: null, prestigeMultiplier: 1, prestigeCount: 0, prestigeTokens: 0,
-      purchasedPrestigeUpgrades: [],
-      lastTickTime: Date.now(), pendingAchievement: null,
-      loans: [], dailyStreak: 0, lastDailyBonus: 0, lastDailySpinAt: 0,
-      claimedGoalIds: [], xp: 0, reputation: 50,
-      // Army & warfare — a full reset wipes doctrines too, unlike prestige.
-      troops: { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0, heavy: 0, air: 0 },
-      hospital: { infantry: 0, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 },
-      armyShieldBroken: false, armyIntroSeen: false,
-      trainingQueue: [], activeHealing: [], activeMarch: null, spyMissions: [],
-      intelDossiers: {}, battleReports: [], targetCooldowns: {},
-      barracksLevel: 1, hospitalLevel: 1, activeBarracksUpgrade: null, activeHospitalUpgrade: null,
-      militaryResearchLevels: {}, activeMilitaryResearch: null,
-      supplies: 0, lastSupplyTick: Date.now(), lastArmyRaidCheck: Date.now(),
-      totalBattlesWon: 0, totalBattlesLost: 0, totalLooted: 0, troopsLostTotal: 0,
-      offlineArmyReport: null,
-      // Heroes — a full reset wipes the collection too, matching createHeroesSlice's own initial state.
-      heroShards: {}, ownedHeroes: {}, activeHeroIds: [],
-      nextFreeRecruitAt: { standard: Date.now(), premium: Date.now() },
-      lastHeroRecruitResult: null,
-      stockPrices: Object.fromEntries(
-        STOCK_CATALOG.map(st => [st.id, { price: st.basePrice, history: Array(20).fill(st.basePrice) }])
-      ),
-      stockHoldings: {}, stockAvgCost: {}, totalStockProfit: 0,
-      enterprises: [], activeContracts: [], contractBoard: [], contractResults: [],
-      contractBoardRefreshAt: 0, contractRerollAt: 0, contractsCompleted: 0,
-      contractsFailed: 0, contractStreak: 0, contractBestStreak: 0, totalContractEarnings: 0,
-      netWorthHistory: [], lastNetWorthSnap: 0,
-      crimeStats: { strength: 1, iq: 1, agility: 1, charisma: 1 },
-      crimeEnergy: 10, crimeMaxEnergy: 10, dirtyMoney: 0,
-      heat: 0, wantedLevel: 0, bustUntil: 0, infamy: 0,
-      totalCrimeEarnings: 0, totalDirtyEarned: 0,
-      hiredCrew: [], assignedCrew: {}, crewLastRun: {},
-      activeTraining: null, crimeTimeline: [],
-      witnessWindow: 0, witnessCount: 0,
-      bribedOfficials: [], ownedStreetGear: [], unlockedInfamyPerks: [],
-      crimeInventory: [], crimeProficiency: {}, policeIntel: {},
-      // Legal & Tax — a full reset must wipe this entirely. Previously it was
-      // missed here completely, so resetting after an audit (or with high
-      // suspicion / low trust) left the "new" account still under audit, still
-      // flagged, still sitting on the old tax bill — a fresh empire that
-      // looked like it had already been caught. Every field this system owns
-      // is listed below, matching createLegalTaxSlice's own initial state.
-      govTrust: 50, taxBillAmount: 0, taxStreak: 0, totalTaxPaid: 0,
-      taxDueAt: Date.now() + 60 * 60 * 1000,
-      taxArrears: 0, lastTaxGarnishAt: Date.now(),
-      auditActive: false, auditEndsAt: 0, suspicionPoints: 0,
-      authorityInvestigationEndsAt: 0,
-      nextAuthorityInvestigationAt: Date.now() + 60 * 60 * 1000,
-      legalVaultBalance: 0, lastVaultInterestTick: Date.now(),
-      ownedFronts: {}, legalNotifications: [],
-      lastLifestyleCheck: Date.now(), lastSuspicionDecay: Date.now(),
-      lastTrustPassiveTick: Date.now(),
-      ownedFleets: {}, activeRoutes: [], unlockedRegions: [],
-      activeOperations: [],
-      completedResearch: [], activeResearch: null,
-      hiredAdvisors: [],
-      economicPhase: 'expansion' as const,
-      gameStartTime: Date.now(),
-    });
+    const { avatarId, musicEnabled, sfxEnabled, hapticsEnabled, reducedMotion, analyticsConsent, notificationsEnabled } = useGameStore.getState();
+    resetGameToFresh();
+    useGameStore.setState({ avatarId, musicEnabled, sfxEnabled, hapticsEnabled, reducedMotion, analyticsConsent, notificationsEnabled });
     setResetDialog(false);
     toast.show({ variant: 'info', title: 'Progress reset', subtitle: 'Your empire has been wiped.' });
   }, [toast]);
@@ -296,13 +235,19 @@ export default function SettingsScreen({ onBack }: Props) {
     }
     setRestoring(true);
     haptics.tap();
-    const result = await pullSave(user.id);
+    const result = await pullSave(user.id, { prompt: true });
     setRestoring(false);
     if (result === 'loaded') {
       haptics.success();
       toast.show({ variant: 'success', title: 'Cloud save restored' });
     } else if (result === 'kept_local') {
-      toast.show({ variant: 'info', title: 'Already up to date', subtitle: 'Local save is newer than cloud.' });
+      toast.show({ variant: 'info', title: 'Already up to date' });
+    } else if (result === 'conflict') {
+      toast.show({ variant: 'info', title: 'Choose your progress', subtitle: 'Compare the device and cloud copies below.' });
+    } else if (result === 'busy') {
+      toast.show({ variant: 'info', title: 'Save in progress', subtitle: 'Retry when the current sync finishes.' });
+    } else if (result === 'error') {
+      toast.show({ variant: 'warning', title: 'Cloud save unavailable', subtitle: 'Check the connection and save migration.' });
     } else {
       toast.show({ variant: 'error', title: 'No cloud save found' });
     }
@@ -486,7 +431,9 @@ export default function SettingsScreen({ onBack }: Props) {
           />
           <SettingsRow
             label="Rewarded videos"
-            subtitle={adsAvailable() ? `Provider: ${adProviderName()}` : 'Not available in this build'}
+            subtitle={!adsAvailable() ? 'Unavailable in this build'
+              : adProviderName() === 'simulated' ? 'Development simulation - no real videos'
+              : 'Google AdMob - optional rewarded videos'}
             icon="tv"
             iconColor={semantic.info}
             rightSlot={{ type: 'value', text: `${adsLeft}/${DAILY_AD_CAP}` }}
@@ -530,6 +477,7 @@ export default function SettingsScreen({ onBack }: Props) {
         </SettingsSection>
 
         {/* ── 4. About ── */}
+        <CloudConflictPanel />
         <SettingsSection title="About">
           <SettingsRow
             isFirst
@@ -551,18 +499,6 @@ export default function SettingsScreen({ onBack }: Props) {
             iconColor={T.secondary}
             rightSlot={{ type: 'chevron' }}
             onPress={() => { haptics.tap(); setLegalDoc('terms'); }}
-          />
-          <SettingsRow
-            label="Rate this game"
-            subtitle="Enjoying Business Empire? Leave a review!"
-            icon="star"
-            iconColor={gold.base}
-            rightSlot={{ type: 'chevron' }}
-            onPress={() => {
-              // TODO (Prompt 1.5): use expo-store-review
-              haptics.tap();
-              toast.show({ variant: 'info', title: 'Rating coming soon!' });
-            }}
           />
           <SettingsRow
             label="Contact Support"

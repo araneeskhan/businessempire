@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,10 +7,21 @@ import { useScreenNow } from '../context/ClockContext';
 import { useGameStore } from '../store/gameStore';
 import { useFocusSection } from '../lib/navFocus';
 import { AdRescueButton } from '../components/AdRescueButton';
+import { ActionCue } from '../components/ActionCue';
+import { CommsModal } from '../components/CommsModal';
+import { WorldModal, WorldCommand } from '../components/world/WorldModal';
+import { useAuthStore } from '../store/authStore';
+import { ARMY_HOME, armyDestination, offlineArmySection, type ArmyDestination } from '../lib/armyNavigation';
+import type { NotifFocus } from '../data/notifications';
+import { WorldBrief } from '../components/world/WorldBrief';
+import { WorldMilitaryBrief, type WorldDestination } from '../components/world/WorldMilitaryBrief';
+import type { WarRoomSection } from '../components/world/WorldWarRoom';
+import { ProfileModal } from '../components/ProfileModal';
 import { useToast } from '../components/ui';
 import { resolveMaterial } from '../theme/skin';
+import { useSkinTheme } from '../theme/skinTheme';
 import {
-  Header3D, Tabs3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Modal3D, Badge3D,
+  Header3D, Tabs3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Modal3D, Divider3D,
   Icon3D, HeroPortrait, TroopPortrait, T3D, Value, ValueSm, Caption, Label, glyphOn,
   type MaterialName, type InkRole, type GlyphName, type PortraitFlourish,
 } from '../components/ui3d';
@@ -37,7 +48,11 @@ import {
   researchTargetTotal, REDUCING_TARGETS,
   type MilitaryResearchDef, type ResearchBranch,
 } from '../data/militaryResearch';
-import { WARLORD_CATALOG, WARLORD_BY_ID, warlordLootPool, deriveGhostArmy, type GhostSource } from '../data/warlords';
+import { WARLORD_CATALOG, WARLORD_BY_ID, ARMY_CAMPAIGNS, campaignLock, warlordLootPool, deriveGhostArmy, type GhostSource } from '../data/warlords';
+import { ATTACK_STANCES, attackStanceMods, formatArmyModifier, type AttackStance } from '../data/armyDoctrine';
+import { ArmyCommandDesk } from '../components/army/ArmyCommandDesk';
+import { ArmySectionCard } from '../components/army/ArmySectionCard';
+import { ControlNetworkBrief } from '../components/ControlNetwork';
 import {
   threatFromRatio, bestCounter, haulFraction, haulShortfall, suggestForce,
   THREAT_LABEL, THREAT_BLURB, type ThreatLevel,
@@ -51,7 +66,7 @@ import {
 import {
   HERO_CATALOG, HERO_BY_ID, RARITY_MATERIAL, RARITY_LABEL,
   MAX_STAR, LEVEL_CAP_BY_STAR, RECRUIT_SHARD_COST, EVOLVE_SHARD_COST, MAX_ACTIVE_HEROES,
-  HERO_BONUS_CAP, heroStatsAt, heroPowerOf, heroLevelUpCost, heroLevelUpCostRange, poolOdds,
+  HERO_BONUS_CAP, heroStatsAt, heroPowerOf, heroLevelUpCost, heroLevelUpCostRange, poolOdds, heroVeterancy,
   RECRUIT_COST, RECRUIT_FREE_INTERVAL_SEC, POOL_LABEL, SHARDS_PER_PULL,
   type HeroDef, type HeroRarity, type RecruitPool,
 } from '../data/heroes';
@@ -60,6 +75,7 @@ import { DESERTION_RATE_PER_MIN } from '../data/armyTick';
 import { isShieldedUntil } from '../data/shield';
 import { fetchLeaderboard, type LeaderboardRow } from '../hooks/useCloudSync';
 import { toNumberSafe } from '../lib/num';
+import { recommendTraining, TRAINING_DOCTRINES, type TrainingDoctrine } from '../data/armyPlanning';
 
 /**
  * Counts, not currency — power, troops and supplies must not render as $, and
@@ -191,7 +207,7 @@ const FORCE_PRESETS = [0.25, 0.5, 0.75, 1] as const;
 const stepFor = (have: number) => Math.max(1, Math.floor(have / 10));
 
 /** `+18%` / `—` — a combat multiplier as the bonus it represents. */
-const pctMod = (m: number) => (m > 1 ? `+${Math.round((m - 1) * 100)}%` : '—');
+const pctMod = formatArmyModifier;
 
 /** Threat verdict → the skin's own risk ramp. See data/warRoom.ts. */
 const THREAT_MATERIAL: Record<ThreatLevel, MaterialName> = {
@@ -297,7 +313,7 @@ interface SectionDef {
 const SECTIONS: SectionDef[] = [
   {
     id: 'barracks', icon: 'barracks', title: 'Barracks', badge: 'Recruitment',
-    desc: 'Train Enforcers, Raiders, Sharpshooters and Wardens. Upgrade for capacity and queues.',
+    desc: 'Recruit seven roles, from Enforcers to Drones. Expand barracks to unlock units and training queues.',
     material: 'blue',
   },
   {
@@ -560,7 +576,8 @@ function QueueRow({
   onCancel: (i: number) => void;
 }) {
   const def = TROOP_BY_ID[batch.classId];
-  const totalMs = trainingDurationSec(batch.classId, batch.count, speed) * 1000;
+  const totalMs = batch.startedAt !== undefined ? batch.completesAt - batch.startedAt
+    : trainingDurationSec(batch.classId, batch.count, speed) * 1000;
 
   return (
     <Panel.Row first={first}>
@@ -876,7 +893,6 @@ function ArmyIntroModal() {
       title="Welcome to the Army"
       titleIcon={<Icon3D name="army" size={20} material="paper" flat />}
       headerTone="orange"
-      tone="steel"
       scrollable
       maxWidth={420}
       footer={<Btn3D label="Let's go!" material="orange" size="lg" fullWidth glow onPress={dismiss} />}
@@ -912,11 +928,11 @@ function ArmyHero() {
     <View style={s.heroWrap}>
       <Panel padding={10}>
         <View style={s.heroRow}>
-          <Cell value={fmtN(armyPower())} label="Power" ink="warn" />
+          <Cell value={fmtN(armyPower())} label="Local power" ink="warn" />
           {/* No "/cap" — there is no ceiling on total troops held, only on the
               size of a single training batch (see Barracks). */}
-          <Cell value={fmtN(troopsInBarracks())} label="Troops" />
-          <Cell value={fmtN(Math.floor(supplies))} label="Supplies" ink="money" />
+          <Cell value={fmtN(troopsInBarracks())} label="Local troops" />
+          <Cell value={fmtN(Math.floor(supplies))} label="Local supplies" ink="money" />
           <Cell value={`${net >= 0 ? '+' : ''}${net.toFixed(1)}/s`} label="Net supply" ink={netInk} />
         </View>
       </Panel>
@@ -942,10 +958,10 @@ function ShieldBanner() {
         <View style={s.row}>
           <Slot3D size={34} material="blue" icon={<Icons.locked size={16} color="#FFFFFF" />} />
           <View style={s.shrink}>
-            <ValueSm size={12} ink="good" numberOfLines={1}>New-player shield active</ValueSm>
+            <ValueSm size={12} ink="good" numberOfLines={1}>Local campaign shield active</ValueSm>
             <Caption size={11}>
-              Protected from raids for {fmtDuration(until! - now)} more — launching your own
-              attack ends it early.
+              Local campaign protection: {fmtDuration(until! - now)} remaining. Shared-world
+              protection is managed separately in Multiplayer.
             </Caption>
           </View>
         </View>
@@ -999,6 +1015,7 @@ function TrainTroopsTab() {
   const isTroopUnlocked  = useGameStore(st => st.isTroopUnlocked);
 
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [doctrine, setDoctrine] = useState<TrainingDoctrine>('balanced');
 
   // No cap on the roster — `batchCap` limits a SINGLE training run only, and
   // is independent of what's already queued or already home. Run the same
@@ -1010,6 +1027,14 @@ function TrainTroopsTab() {
   const upkeep   = armyUpkeepPerSec();
   const prod     = suppliesPerSec();
   const net      = prod - upkeep;
+  const recommendation = recommendTraining(troops,
+    TROOP_CATALOG.filter(def => isTroopUnlocked(def.id)).map(def => def.id), doctrine, batchCap);
+  const recommendedClass = recommendation && TROOP_BY_ID[recommendation.classId];
+  const recommendedMax = recommendation
+    ? maxTrainable(recommendation.classId, batchCap, toNumberSafe(money), supplies)
+    : null;
+  const recommendedCount = recommendation && recommendedMax
+    ? Math.min(recommendedMax.max, Math.max(1, Math.ceil(recommendation.deficit))) : 0;
 
   return (
     <FlashList
@@ -1071,6 +1096,35 @@ function TrainTroopsTab() {
           </View>
         </Panel>
       )}
+
+      <Well contentStyle={s.trainingPlan}>
+        <View style={s.rowBetween}>
+          <View style={s.shrink}>
+            <Label size={9}>RECRUITMENT FOCUS</Label>
+            <ValueSm size={14}>Shape the next batch</ValueSm>
+          </View>
+          <Icon3D name="target" size={21} material="blue" />
+        </View>
+        <Tabs3D tabs={TRAINING_DOCTRINES.map(d => ({ key: d.key, label: d.label }))}
+          active={doctrine} onChange={key => setDoctrine(key as TrainingDoctrine)}
+          material="blue" scrollable />
+        <Caption size={11}>{TRAINING_DOCTRINES.find(d => d.key === doctrine)?.purpose}</Caption>
+        {recommendedClass && (
+          <View style={s.rowBetween}>
+            <View style={s.shrink}>
+              <ValueSm size={13} numberOfLines={1}>{recommendedClass.name}</ValueSm>
+              <Caption size={10} numberOfLines={2}>
+                {slotsFull ? 'Training queues are full'
+                  : recommendedCount > 0 ? `${recommendedCount.toLocaleString()} suggested for your current roster`
+                  : recommendedMax ? TRAIN_GATE_LABEL[recommendedMax.gate] : 'Not available'}
+              </Caption>
+            </View>
+            <Btn3D label="Set batch" size="sm" material={recommendedCount > 0 && !slotsFull ? 'blue' : 'dim'}
+              disabled={recommendedCount <= 0 || slotsFull} muted={recommendedCount <= 0 || slotsFull}
+              onPress={() => setCounts(c => ({ ...c, [recommendedClass.id]: recommendedCount }))} />
+          </View>
+        )}
+      </Well>
 
       <SectionTitle title="Training queues" action={`${trainingQueue.length} of ${slots} in use`} />
       <Panel flush>
@@ -1489,6 +1543,7 @@ function TreatWoundedTab() {
   const money            = useGameStore(st => st.money);
   const supplies         = useGameStore(st => st.supplies);
   const healTroops       = useGameStore(st => st.healTroops);
+  const healAllWounded   = useGameStore(st => st.healAllWounded);
   const hospitalLevel    = useGameStore(st => st.hospitalLevel);
   const hospitalCapacity = useGameStore(st => st.hospitalCapacity);
   const healSpeedMult    = useGameStore(st => st.healSpeedMult);
@@ -1497,6 +1552,7 @@ function TreatWoundedTab() {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const cap = hospitalCapacity();
   const wounded = COMBAT_CLASSES.reduce((sum, id) => sum + (hospital[id] ?? 0), 0);
+  const inTreatment = activeHealing.reduce((sum, batch) => sum + batch.count, 0);
   const speed = healSpeedMult();
   const triageBonus = researchTargetTotal(researchLevels, 'survival');
 
@@ -1515,30 +1571,11 @@ function TreatWoundedTab() {
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-      {wounded > 0 && (
-        <Btn3D
-          label="Heal All Wounded"
-          sublabel="Instantly queue max affordable"
-          material="green"
-          size="md"
-          glow
-          fullWidth
-          style={{ marginBottom: 8 }}
-          onPress={() => {
-             const ok = (useGameStore.getState() as any).healAllWounded();
-             if (ok) {
-               toast.show({ variant: 'success', title: 'Mass Heal Initiated', subtitle: 'Wounded troops added to queue' });
-             } else {
-               toast.show({ variant: 'error', title: 'Cannot afford healing' });
-             }
-          }}
-        />
-      )}
       <Panel padding={12} title="Ward status">
         <Bar3D
-          value={cap > 0 ? wounded / cap : 0}
-          material={wounded >= cap ? 'red' : 'green'}
-          label={`${wounded.toLocaleString()} / ${cap.toLocaleString()} wounded`}
+          value={cap > 0 ? Math.min(1, (wounded + inTreatment) / cap) : 0}
+          material={wounded + inTreatment >= cap ? 'red' : 'green'}
+          label={`${(wounded + inTreatment).toLocaleString()} / ${cap.toLocaleString()} beds occupied`}
           height={22}
         />
         {wounded > 0 && (
@@ -1559,11 +1596,10 @@ function TreatWoundedTab() {
               muted={!canTreatAll} disabled={!canTreatAll} glow={canTreatAll} fullWidth style={s.mt8}
               accessibilityLabel={`Treat all ${wounded} wounded`}
               onPress={() => {
-                for (const id of COMBAT_CLASSES) {
-                  const have = hospital[id] ?? 0;
-                  if (have > 0) healTroops(id, have);
-                }
-                toast.show({ variant: 'success', title: 'Treating everyone', subtitle: `${wounded.toLocaleString()} wounded` });
+                if (healAllWounded()) {
+                  toast.show({ variant: 'success', title: 'Treating everyone', subtitle: `${wounded.toLocaleString()} wounded` });
+                  setCounts({});
+                } else toast.show({ variant: 'error', title: 'Treatment unavailable', subtitle: 'Check cash and medical supplies' });
               }}
             />
             {!!treatAllBlocker && (
@@ -1578,7 +1614,8 @@ function TreatWoundedTab() {
           <SectionTitle title="In treatment" />
           {activeHealing.map((batch, i) => {
             const def = TROOP_BY_ID[batch.classId];
-            const totalMs = healingDurationSec(batch.classId, batch.count, speed) * 1000;
+            const totalMs = batch.startedAt !== undefined ? batch.readyAt - batch.startedAt
+              : healingDurationSec(batch.classId, batch.count, speed) * 1000;
             return (
               <Panel key={`${batch.classId}-${batch.readyAt}-${i}`} padding={12}>
                 <View style={s.row}>
@@ -1605,7 +1642,7 @@ function TreatWoundedTab() {
         COMBAT_CLASSES.filter(id => (hospital[id] ?? 0) > 0).map(id => {
           const def = TROOP_BY_ID[id];
           const have = hospital[id] ?? 0;
-          const n = counts[id] ?? 0;
+          const n = Math.min(have, counts[id] ?? 0);
           const cost = healingCost(id, n);
           const canHeal = n > 0 && !money.lt(cost.money) && supplies >= cost.supplies;
           const survivalPct = Math.round(survivalChance(id, hospitalLevel, triageBonus) * 100);
@@ -1778,8 +1815,24 @@ interface TargetVM {
  * already standing in the War Room on Targets. The counter is what makes a
  * repeat request distinguishable from no request.
  */
-function WarSection({ open }: { open?: { tab: 'targets' | 'spy' | 'reports'; seq: number } }) {
-  const [tab, setTab] = useState<'targets' | 'spy' | 'reports'>(open?.tab ?? 'targets');
+type WarTab = 'multiplayer' | 'campaigns' | 'targets' | 'spy' | 'reports';
+function WarSection({ open }: { open?: { tab: WarTab; seq: number } }) {
+  const [tab, setTab] = useState<WarTab>(open?.tab ?? 'multiplayer');
+  const [commsOpen, setCommsOpen] = useState(false);
+  const [worldOpen, setWorldOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [contactCode, setContactCode] = useState('');
+  const [scoutTarget, setScoutTarget] = useState('');
+  const [worldQuery, setWorldQuery] = useState('');
+  const [worldTab, setWorldTab] = useState<'map' | 'forces' | 'reports'>('map');
+  const [warSection, setWarSection] = useState<WarRoomSection>('command');
+  const openMilitaryProfile = useCallback(() => setProfileOpen(true), []);
+  const openMilitary = useCallback((destination: WorldDestination) => {
+    setWorldQuery('');
+    setWorldTab(destination === 'map' || destination === 'reports' ? destination : 'forces');
+    if (destination !== 'map' && destination !== 'reports') setWarSection(destination);
+    setWorldOpen(true);
+  }, []);
   const openSeq = open?.seq ?? 0;
   const openTab = open?.tab;
   useEffect(() => {
@@ -1793,8 +1846,11 @@ function WarSection({ open }: { open?: { tab: 'targets' | 'spy' | 'reports'; seq
 
   const [ghosts, setGhosts] = useState<LeaderboardRow[]>([]);
   const [ghostsLoading, setGhostsLoading] = useState(true);
+  const [localTargetsRequested, setLocalTargetsRequested] = useState(tab === 'targets' || tab === 'spy');
+  useEffect(() => { if (tab === 'targets' || tab === 'spy') setLocalTargetsRequested(true); }, [tab]);
 
   useEffect(() => {
+    if (!localTargetsRequested) return;
     let alive = true;
     fetchLeaderboard().then(({ rows, error }) => {
       if (!alive) return;
@@ -1807,7 +1863,7 @@ function WarSection({ open }: { open?: { tab: 'targets' | 'spy' | 'reports'; seq
       setGhostsLoading(false);
     });
     return () => { alive = false; };
-  }, []);
+  }, [localTargetsRequested]);
 
   const targets: TargetVM[] = useMemo(() => {
     const npc: TargetVM[] = WARLORD_CATALOG.map(w => ({
@@ -1819,7 +1875,7 @@ function WarSection({ open }: { open?: { tab: 'targets' | 'spy' | 'reports'; seq
     const ghost: TargetVM[] = ghosts.map(row => {
       const g = deriveGhostArmy(row);
       return {
-        id: g.id, kind: 'ghost', name: row.username, subtitle: 'Rival empire', icon: 'user',
+        id: g.id, kind: 'ghost', name: row.username, subtitle: 'Local rival simulation', icon: 'user',
         material: 'teal', power: g.power, lootPool: g.lootPool, army: g.army,
         defSpies: g.spies, marchSec: g.marchSec,
         ghost: { username: row.username, net_worth: row.net_worth, prestige_count: row.prestige_count },
@@ -1836,18 +1892,35 @@ function WarSection({ open }: { open?: { tab: 'targets' | 'spy' | 'reports'; seq
       <View style={s.tabsWrap}>
         <Tabs3D
           tabs={[
-            { key: 'targets', label: 'Targets',   glyph: 'target' as const },
-            { key: 'spy',     label: 'Espionage', glyph: 'spy'    as const, badge: spyBadge },
-            { key: 'reports', label: 'Reports',   glyph: 'ledger' as const, badge: unread },
+            { key: 'multiplayer', label: 'Multiplayer', glyph: 'shield' as const },
+            { key: 'campaigns', label: 'Campaign', glyph: 'medal' as const },
+            { key: 'targets', label: 'Skirmishes', glyph: 'target' as const },
+            { key: 'spy',     label: 'Local intel', glyph: 'spy' as const, badge: spyBadge },
+            { key: 'reports', label: 'Reports', glyph: 'ledger' as const, badge: unread },
           ]}
           active={tab}
           onChange={k => setTab(k as typeof tab)}
           material="red"
+          scrollable
         />
       </View>
-      {tab === 'targets' && <TargetsTab targets={targets} ghostsLoading={ghostsLoading} />}
-      {tab === 'spy'     && <EspionageTab targets={targets} ghostsLoading={ghostsLoading} />}
+      {tab !== 'multiplayer' && <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
+        <WorldBrief compact onOpen={() => openMilitary('command')} />
+        <Caption size={10} style={{ marginVertical: 8 }}>Targets below are local simulations. Shared-world missions use your verified roster.</Caption>
+      </View>}
+      {tab === 'multiplayer' && <WorldMilitaryBrief onOpen={openMilitary} onProfile={openMilitaryProfile} />}
+      {tab === 'campaigns' && <TargetsTab targets={targets.filter(target => !!WARLORD_BY_ID[target.id]?.campaign)} ghostsLoading={false} campaign onScout={id => { setScoutTarget(id); setTab('spy'); }} />}
+      {tab === 'targets' && <TargetsTab targets={targets.filter(target => !WARLORD_BY_ID[target.id]?.campaign)} ghostsLoading={ghostsLoading} />}
+      {tab === 'spy'     && <EspionageTab targets={targets} ghostsLoading={ghostsLoading} scoutTarget={scoutTarget} />}
       {tab === 'reports' && <ReportsTab />}
+      <View style={{ paddingHorizontal: 12, paddingVertical: 8 }}><Btn3D label="Comms" sublabel="Players / Friends / Messages"
+        material="teal" size="sm" fullWidth onPress={() => { setContactCode(''); setCommsOpen(true); }} /></View>
+      {worldOpen && <WorldModal initialPlayerCode={worldQuery} initialTab={worldTab} initialWarSection={warSection} onClose={() => setWorldOpen(false)}
+        onContact={code => { setContactCode(code); setCommsOpen(true); }} onOpenProfile={() => setProfileOpen(true)} />}
+      {profileOpen && <ProfileModal visible onClose={() => setProfileOpen(false)}
+        onOpenWorld={() => { setProfileOpen(false); openMilitary('command'); }} />}
+      {commsOpen && <CommsModal visible initialQuery={contactCode} initialContactCode={contactCode} onClose={() => setCommsOpen(false)}
+        onOpenWorld={code => { setCommsOpen(false); setWorldQuery(code); setWorldTab('map'); setWorldOpen(true); }} />}
     </View>
   );
 }
@@ -1897,41 +1970,32 @@ function StatPod({ glyph, glyphMaterial, label, value, ink }: {
   );
 }
 
-function TargetsTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoading: boolean }) {
+function TargetsTab({ targets, ghostsLoading, campaign = false, onScout }: {
+  targets: TargetVM[]; ghostsLoading: boolean; campaign?: boolean; onScout?: (id: string) => void;
+}) {
   const toast = useToast();
   const troops       = useGameStore(st => st.troops);
   const supplies     = useGameStore(st => st.supplies);
   const activeMarch  = useGameStore(st => st.activeMarch);
+  const additionalMarches = useGameStore(st => st.additionalMarches);
   const cooldowns    = useGameStore(st => st.targetCooldowns);
   const dossiers     = useGameStore(st => st.intelDossiers);
   const launchAttack = useGameStore(st => st.launchAttack);
   const ownSideMods  = useGameStore(st => st.ownSideMods);
+  const barracksLevel = useGameStore(st => st.barracksLevel);
+  const campaignWins = useGameStore(st => st.armyCampaignWins);
+  const researchLevels = useGameStore(st => st.militaryResearchLevels);
+  const activeHeroes = useGameStore(st => st.activeHeroIds);
+  const ownedHeroes = useGameStore(st => st.ownedHeroes);
+  const heroXp = useGameStore(st => st.heroXp);
+  const facilities = useGameStore(st => st.facilities);
+  const combatMods = useMemo(() => ownSideMods(false), [ownSideMods, researchLevels,
+    activeHeroes, ownedHeroes, heroXp, facilities]);
+  const now = useScreenNow(5_000);
 
   const [picked, setPicked] = useState<TargetVM | null>(null);
 
-  if (activeMarch) {
-    return (
-      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-        <Panel padding={14} title="Army in the field" headerTone="orange">
-          <View style={s.row}>
-            <Slot3D size={44} material="orange" icon={<Icon3D name="army" size={21} material="orange" />} />
-            <View style={s.shrink}>
-              <Value size={15}>Marching on {activeMarch.targetName}</Value>
-              <Countdown target={activeMarch.returnsAt} prefix="Returns in " ink="warn" />
-            </View>
-          </View>
-          <Well contentStyle={s.wellPad} style={s.mt10}>
-            <Label size={9}>Force deployed</Label>
-            <CompositionRow army={activeMarch.army} />
-          </Well>
-          <Caption size={11} style={s.mt8}>
-            Your garrison is thin while they're away — a raid landing now hits what's left at home.
-          </Caption>
-        </Panel>
-        <View style={s.bottomPad} />
-      </ScrollView>
-    );
-  }
+  const marches = activeMarch ? [activeMarch, ...additionalMarches] : additionalMarches;
 
   const npcTargets = targets.filter(t => t.kind === 'npc');
   const ghostTargets = targets.filter(t => t.kind === 'ghost');
@@ -1940,13 +2004,16 @@ function TargetsTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoa
   const myPower = compositionPower(troops as ArmyComposition);
 
   const renderTarget = (t: TargetVM) => {
-    const cd = (cooldowns[t.id] ?? 0) - Date.now();
+    const cd = (cooldowns[t.id] ?? 0) - now;
+    const inFlight = marches.some(m => m.targetId === t.id);
     const intel = dossiers[t.id];
-    const hasIntel = !!intel && intel.expiresAt > Date.now() && intel.tier >= 2;
+    const hasIntel = !!intel && intel.expiresAt > now && intel.tier >= 2;
     const threat = threatFromRatio(myPower, t.power, hasIntel);
     const counter = hasIntel ? bestCounter(t.army) : null;
     const isNpc = t.kind === 'npc';
     const wDef = isNpc ? WARLORD_BY_ID[t.id] : null;
+    const locked = wDef ? campaignLock(wDef, barracksLevel, campaignWins) : null;
+    const needsIntel = !!wDef?.campaign?.intelRequired && !(intel?.expiresAt > now);
     const tierNum = TIER_OF[t.id] ?? 1;
     const tierMat = TIER_MATERIAL[tierNum] ?? 'slate';
     const headerTone: MaterialName = isNpc
@@ -1969,7 +2036,7 @@ function TargetsTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoa
         }
         titleRight={
           isNpc ? (
-            <Chip label={`TIER ${tierNum}`} material={tierMat} compact />
+            <Chip label={wDef?.campaign ? (campaignWins[t.id] > 0 ? 'CLEARED' : `CH ${wDef.campaign.chapter}`) : `TIER ${tierNum}`} material={campaignWins[t.id] > 0 ? 'green' : tierMat} compact />
           ) : (
             <Chip label="PLAYER" material="teal" compact />
           )
@@ -2080,8 +2147,23 @@ function TargetsTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoa
           </Well>
         )}
 
-        {/* Action Button */}
-        {cd > 0 ? (
+        {wDef?.campaign && <View style={s.mt8}>
+          <Label size={9}>MISSION OBJECTIVE</Label>
+          <Caption size={11} style={s.mt4}>{wDef.campaign.objective}</Caption>
+          {wDef.enemyMods && <Caption size={10} ink="warn" style={s.mt4}>Fortified: +20% defense / +10% health</Caption>}
+        </View>}
+        {locked ? <Btn3D label={locked} material="dim" fullWidth disabled style={s.mt10} />
+        : needsIntel ? <Btn3D label="Scout before deploying" material="purple" fullWidth style={s.mt10} onPress={() => onScout?.(t.id)} />
+        : inFlight || marches.length >= 3 ? (
+          <Btn3D
+            label={inFlight ? 'Operation in progress' : 'All operation slots in use'}
+            material="dim"
+            size="md"
+            fullWidth
+            disabled
+            style={s.mt10}
+          />
+        ) : cd > 0 ? (
           <CooldownButton readyAt={cooldowns[t.id]} />
         ) : (
           <Btn3D
@@ -2100,6 +2182,30 @@ function TargetsTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoa
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      {campaign && <View style={{ gap: 8, paddingVertical: 8 }}>
+        <Value size={20}>District Liberation</Value>
+        <Caption size={11}>{ARMY_CAMPAIGNS.filter(mission => campaignWins[mission.id] > 0).length} / {ARMY_CAMPAIGNS.length} chapters secured</Caption>
+        <Bar3D value={ARMY_CAMPAIGNS.filter(mission => campaignWins[mission.id] > 0).length / ARMY_CAMPAIGNS.length} material="teal" height={12} />
+      </View>}
+      {marches.length > 0 && (
+        <Panel padding={14} title={`Operations in the field · ${marches.length}/3`} headerTone="orange">
+          {marches.map((march, index) => (
+            <View key={`${march.targetId}:${march.returnsAt}`} style={index > 0 ? s.mt10 : undefined}>
+              <View style={s.row}>
+                <Slot3D size={44} material="orange" icon={<Icon3D name="army" size={21} material="orange" />} />
+                <View style={s.shrink}>
+                  <Value size={15}>{march.targetName}</Value>
+                  <Countdown target={march.returnsAt} prefix="Returns in " ink="warn" />
+                </View>
+              </View>
+              <CompositionRow army={march.army} />
+            </View>
+          ))}
+          <Caption size={11} style={s.mt8}>
+            Troops in the field are reserved. Raids strike only the garrison left at home.
+          </Caption>
+        </Panel>
+      )}
       {/*
         The tab opens on YOUR side of every fight.
 
@@ -2140,10 +2246,10 @@ function TargetsTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoa
         </Caption>
       </Panel>
 
-      <SectionTitle title="Warlords" action={`${npcTargets.length} known`} />
+      <SectionTitle title={campaign ? 'Campaign chapters' : 'Warlords'} action={`${Math.max(0, 3 - marches.length)} operation slots free`} />
       {npcTargets.map(renderTarget)}
 
-      <SectionTitle title="Rival Empires" action={ghostsLoading ? 'loading…' : `${ghostTargets.length} on the board`} />
+      {!campaign && <><SectionTitle title="Rival Empires" action={ghostsLoading ? 'loading…' : `${ghostTargets.length} on the board`} />
       {ghostsLoading ? (
         <Panel padding={16}>
           <Caption size={11} align="center">Pulling the global leaderboard…</Caption>
@@ -2152,7 +2258,7 @@ function TargetsTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoa
         <Panel padding={16}>
           <Caption size={11} align="center">No rival empires on the leaderboard yet.</Caption>
         </Panel>
-      ) : ghostTargets.map(renderTarget)}
+      ) : ghostTargets.map(renderTarget)}</>}
       <View style={s.bottomPad} />
 
       {picked && (
@@ -2161,14 +2267,14 @@ function TargetsTab({ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoa
           troops={troops}
           supplies={supplies}
           hasIntel={!!dossiers[picked.id] && dossiers[picked.id].expiresAt > Date.now() && dossiers[picked.id].tier >= 2}
-          mods={ownSideMods(false)}
+          mods={combatMods}
           onClose={() => setPicked(null)}
-          onLaunch={(force) => {
-            if (launchAttack(picked.id, picked.kind, force, picked.ghost)) {
+          onLaunch={(force, stance) => {
+            if (launchAttack(picked.id, picked.kind, force, picked.ghost, stance)) {
               toast.show({ variant: 'success', title: 'Army on the march', subtitle: picked.name });
               setPicked(null);
             } else {
-              toast.show({ variant: 'error', title: 'Cannot launch', subtitle: 'Check supplies and troop counts' });
+              toast.show({ variant: 'error', title: 'Cannot launch', subtitle: 'Check intel, cooldown, slots and available troops' });
             }
           }}
         />
@@ -2186,9 +2292,16 @@ function AttackPlanner({
   hasIntel: boolean;
   mods: SideMods;
   onClose: () => void;
-  onLaunch: (army: ArmyComposition) => void;
+  onLaunch: (army: ArmyComposition, stance: AttackStance) => void;
 }) {
   const [force, setForce] = useState<ArmyComposition>(emptyComposition());
+  const [stance, setStance] = useState<AttackStance>('balanced');
+  const [shieldConfirmed, setShieldConfirmed] = useState(false);
+  const shielded = useGameStore(st => st.isShielded)();
+  const researchLevels = useGameStore(st => st.militaryResearchLevels);
+  const garrisonLeft = COMBAT_CLASSES.reduce((sum, id) => sum + Math.max(0, (troops[id] ?? 0) - force[id]), 0);
+  const combatMods = attackStanceMods(mods, stance);
+  const enemyMods = WARLORD_BY_ID[target.id]?.enemyMods ?? NO_MODS;
   const armyPresets = useGameStore(st => st.armyPresets) ?? {};
   const saveArmyPreset = useGameStore(st => st.saveArmyPreset);
   const deleteArmyPreset = useGameStore(st => st.deleteArmyPreset);
@@ -2196,7 +2309,9 @@ function AttackPlanner({
 
   const total = compositionTotal(force);
   const supplyCost = marchSupplyCost(force);
-  const canLaunch = total > 0 && supplies >= supplyCost;
+  const validForce = COMBAT_CLASSES.every(id => Number.isSafeInteger(force[id])
+    && force[id] >= 0 && force[id] <= (troops[id] ?? 0));
+  const canLaunch = total > 0 && supplies >= supplyCost && validForce;
 
   // The force the player has PICKED, not their whole army — the briefing has
   // to describe the march they are about to launch, not the one they could.
@@ -2208,7 +2323,7 @@ function AttackPlanner({
   const noBonuses = mods.attackMult <= 1 && mods.defenseMult <= 1 && mods.healthMult <= 1;
 
   /**
-   * 200 Monte Carlo trials, seeded off the exact force + target — so nudging
+   * Bounded Monte Carlo trials, seeded off the exact force + target — so nudging
    * the stepper by one unit and back gives back the SAME win%, rather than a
    * fresh random sample jittering ±5 points around the true probability.
    * Computed inside useMemo, so it only re-runs when the force actually
@@ -2219,12 +2334,24 @@ function AttackPlanner({
     const seedKey = `predict:${target.id}:${COMBAT_CLASSES.map(id => force[id]).join(',')}`;
     const rng = rngForBattle(seedKey);
     let wins = 0;
-    const TRIALS = 200;
+    let losses = 0;
+    let haul = 0;
+    const TRIALS = 48;
     for (let i = 0; i < TRIALS; i++) {
-      if (resolveBattle(force, mods, target.army, NO_MODS, rng).outcome === 'attacker_win') wins++;
+      const result = resolveBattle(force, combatMods, target.army, enemyMods, rng);
+      losses += compositionTotal(result.attackerLosses);
+      if (result.outcome === 'attacker_win') {
+        wins++;
+        haul += Math.floor(Math.min(result.lootCapacity, target.lootPool * result.marginOfVictory));
+      }
     }
-    return Math.round((wins / TRIALS) * 100);
-  }, [force, hasIntel, mods, target.army, target.id, total]);
+    return {
+      winPct: Math.round((wins / TRIALS) * 100),
+      expectedLosses: Math.round(losses / TRIALS),
+      expectedHaul: Math.round(haul / TRIALS),
+    };
+  }, [force, hasIntel, mods.attackMult, mods.healthMult, mods.defenseMult, mods.rangeMult, mods.speedMult,
+    stance, target.army, target.id, target.lootPool, total]);
 
   // The "which class should I bring" answer now lives in data/warRoom.ts as
   // `bestCounter`, so the TARGET CARD can show it too — advice that only
@@ -2240,22 +2367,34 @@ function AttackPlanner({
       title={target.name}
       titleIcon={<Icon3D name="army" size={20} material="paper" flat />}
       headerTone="red"
-      tone="steel"
       scrollable
       maxWidth={420}
       footer={
         <Btn3D
           label={
             total === 0 ? 'Select a force'
+            : !validForce ? 'Adjust force to available troops'
             : supplies < supplyCost ? `Need ${supplyCost.toLocaleString()} supplies`
+            : shielded && !shieldConfirmed ? 'Confirm: end protection and march'
             : `March — ${total.toLocaleString()} troops`
           }
           material={actionMaterial(canLaunch, 'red')}
           size="lg" fullWidth muted={!canLaunch} disabled={!canLaunch} glow={canLaunch}
-          onPress={() => onLaunch(force)}
+          onPress={() => {
+            if (shielded && !shieldConfirmed) { setShieldConfirmed(true); return; }
+            onLaunch(force, stance);
+          }}
         />
       }
     >
+      <Label size={10}>ATTACK STANCE</Label>
+      <Tabs3D tabs={Object.entries(ATTACK_STANCES).map(([key, rule]) => ({ key, label: rule.label }))}
+        active={stance} onChange={key => { setStance(key as AttackStance); setShieldConfirmed(false); }} material="red" style={s.mt6} />
+      <Caption size={11} style={s.mt6}>
+        {stance === 'assault' ? '+15% attack / -15% defense' : stance === 'cautious' ? '-10% attack / +20% defense / 20% longer journey' : 'Standard attack, defense and journey time'}
+      </Caption>
+      {shielded && <Caption size={11} ink="warn" style={s.mt8}>Launching an attack permanently ends your new-player protection.</Caption>}
+      <View style={s.mt10}><Divider3D horizontal /></View>
       {/*
         The briefing, ABOVE the pickers.
         The modal used to open straight onto four steppers with no statement of
@@ -2270,11 +2409,25 @@ function AttackPlanner({
           <Cell value={fmtN(myPower)} label="Your force" ink={myPower > 0 ? 'good' : 'muted'} />
           <Cell value={hasIntel ? fmtN(target.power) : '???'} label="Their force" ink={hasIntel ? 'warn' : 'muted'} />
           <Cell
-            value={!hasIntel ? '—' : total === 0 ? '—' : `${prediction}%`}
+            value={!hasIntel ? '—' : total === 0 ? '—' : `${prediction?.winPct}%`}
             label="Win chance"
-            ink={!hasIntel || total === 0 ? 'muted' : prediction! >= 60 ? 'good' : prediction! >= 35 ? 'warn' : 'bad'}
+            ink={!hasIntel || total === 0 ? 'muted' : prediction!.winPct >= 60 ? 'good' : prediction!.winPct >= 35 ? 'warn' : 'bad'}
           />
         </View>
+        {prediction && (
+          <View style={[s.rowBetween, s.mt8]}>
+            <View style={s.shrink}>
+              <Label size={9}>EXPECTED HAUL</Label>
+              <ValueSm size={13} ink="money">{fmt(prediction.expectedHaul)}</ValueSm>
+            </View>
+            <View style={s.alignEnd}>
+              <Label size={9}>AVG. LOSSES</Label>
+              <ValueSm size={13} ink={prediction.expectedLosses > total * .2 ? 'bad' : 'warn'}>
+                {fmtN(prediction.expectedLosses)} troops
+              </ValueSm>
+            </View>
+          </View>
+        )}
       </Panel>
 
       {/*
@@ -2288,17 +2441,16 @@ function AttackPlanner({
       <Well contentStyle={s.wellPad} style={s.mt10}>
         <View style={s.rowBetween}>
           <Label size={9}>Your combat bonuses</Label>
-          <Caption size={10} ink="soft">Research + Heroes</Caption>
+          <Caption size={10} ink="soft" containerStyle={s.shrink} align="right">Research / Heroes / Industry / Stance</Caption>
         </View>
         <View style={[s.heroRow, s.mt6]}>
-          <Cell value={pctMod(mods.attackMult)}  label="Attack"  ink={mods.attackMult  > 1 ? 'good' : 'muted'} />
-          <Cell value={pctMod(mods.defenseMult)} label="Defense" ink={mods.defenseMult > 1 ? 'good' : 'muted'} />
-          <Cell value={pctMod(mods.healthMult)}  label="Health"  ink={mods.healthMult  > 1 ? 'good' : 'muted'} />
+          <Cell value={pctMod(combatMods.attackMult)}  label="Attack"  ink={combatMods.attackMult > 1 ? 'good' : combatMods.attackMult < 1 ? 'bad' : 'muted'} />
+          <Cell value={pctMod(combatMods.defenseMult)} label="Defense" ink={combatMods.defenseMult > 1 ? 'good' : combatMods.defenseMult < 1 ? 'bad' : 'muted'} />
+          <Cell value={pctMod(combatMods.healthMult)}  label="Health"  ink={combatMods.healthMult  > 1 ? 'good' : 'muted'} />
         </View>
         {noBonuses && (
           <Caption size={10} ink="soft" style={s.mt6} numberOfLines={2}>
-            No bonuses yet — Military Research and equipping Heroes both raise these,
-            and they stack.
+            No research or commander bonuses assigned. Stance modifiers still apply.
           </Caption>
         )}
       </Well>
@@ -2307,7 +2459,11 @@ function AttackPlanner({
         {Object.keys(armyPresets ?? {}).length > 0 && (
            <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8}}>
              {Object.keys(armyPresets ?? {}).map(presetName => (
-               <Btn3D key={presetName} label={presetName} material="gold" size="sm" onPress={() => setForce(armyPresets[presetName])} onLongPress={() => {
+               <Btn3D key={presetName} label={presetName} material="gold" size="sm" onPress={() => {
+                 const saved = armyPresets[presetName];
+                 setForce(Object.fromEntries(COMBAT_CLASSES.map(id =>
+                   [id, Math.min(troops[id] ?? 0, Math.max(0, Math.floor(saved?.[id] || 0)))])) as ArmyComposition);
+               }} onLongPress={() => {
                  deleteArmyPreset(presetName);
                  toast.show({ variant: 'info', title: 'Preset deleted' });
                }} />
@@ -2336,9 +2492,12 @@ function AttackPlanner({
           <Btn3D
             label="Save Preset" size="sm" material="green" style={s.flex1} disabled={total === 0}
             onPress={() => {
-               // A hacky prompt workaround since react-native doesn't have a prompt.
-               // We will just save it as "Preset {n}"
-               const num = Object.keys(armyPresets ?? {}).length + 1;
+               if (Object.keys(armyPresets).length >= 12) {
+                 toast.show({ variant: 'error', title: 'Formation library full', subtitle: 'Remove a formation before saving another' });
+                 return;
+               }
+               let num = 1;
+               while (armyPresets[`Preset ${num}`]) num++;
                saveArmyPreset(`Preset ${num}`, force);
                toast.show({ variant: 'success', title: 'Preset saved', subtitle: 'Long press preset to delete' });
             }}
@@ -2417,8 +2576,14 @@ function AttackPlanner({
         </View>
         <View style={[s.rowBetween, s.mt4]}>
           <Caption size={11}>Round trip</Caption>
-          <ValueSm size={12} ink="warn">{fmtDuration(target.marchSec * 2 * 1000)}</ValueSm>
+          <ValueSm size={12} ink="warn">{fmtDuration(Math.round(target.marchSec * 2 * 1000
+            * ATTACK_STANCES[stance].travel * (1 - researchTargetTotal(researchLevels, 'marchSpeed'))))}</ValueSm>
         </View>
+        <View style={[s.rowBetween, s.mt4]}>
+          <Caption size={11}>Combat troops left at home</Caption>
+          <ValueSm size={12} ink={garrisonLeft === 0 && total > 0 ? 'bad' : 'good'}>{fmtN(garrisonLeft)}</ValueSm>
+        </View>
+        {garrisonLeft === 0 && total > 0 && <Caption size={11} ink="bad" style={s.mt6}>An empty garrison cannot defend your unprotected cash.</Caption>}
         {/*
           Haul capacity vs the pool. `carryCapacity` is per unit and the loot
           pool is fixed, so it is entirely possible to WIN and leave most of
@@ -2477,7 +2642,7 @@ function AttackPlanner({
 }
 
 function EspionageTab(
-{ targets, ghostsLoading }: { targets: TargetVM[]; ghostsLoading: boolean }) {
+{ targets, ghostsLoading, scoutTarget }: { targets: TargetVM[]; ghostsLoading: boolean; scoutTarget?: string }) {
   const toast = useToast();
   const troops           = useGameStore(st => st.troops);
   const influence        = useGameStore(st => st.influence);
@@ -2486,6 +2651,8 @@ function EspionageTab(
   const launchSpyMission = useGameStore(st => st.launchSpyMission);
   const isTroopUnlocked  = useGameStore(st => st.isTroopUnlocked);
   const researchLevels   = useGameStore(st => st.militaryResearchLevels);
+  const barracksLevel = useGameStore(st => st.barracksLevel);
+  const campaignWins = useGameStore(st => st.armyCampaignWins);
 
   const [send, setSend] = useState<Record<string, number>>({});
   const unlocked = isTroopUnlocked('spy');
@@ -2567,7 +2734,9 @@ function EspionageTab(
       </Well>
 
       {(['npc', 'ghost'] as const).map(kind => {
-        const group = targets.filter(t => t.kind === kind);
+        const group = targets.filter(t => t.kind === kind && (!WARLORD_BY_ID[t.id]
+          || !campaignLock(WARLORD_BY_ID[t.id], barracksLevel, campaignWins)))
+          .sort((a, b) => Number(b.id === scoutTarget) - Number(a.id === scoutTarget));
         if (kind === 'ghost' && group.length === 0) return null;
         return (
           <View key={kind}>
@@ -2582,18 +2751,18 @@ function EspionageTab(
               <SpyTargetCard
                 key={t.id}
                 t={t}
-                n={send[t.id] ?? 0}
+                n={Math.min(send[t.id] ?? 0, spies)}
                 onPick={v => setSend(c => ({ ...c, [t.id]: v }))}
                 spies={spies}
                 influence={influence}
                 tradecraft={researchLevels.spy_tradecraft ?? 0}
-                busy={spyMissions.some(m => m.targetId === t.id)}
+                busy={spyMissions.length >= 3 || spyMissions.some(m => m.targetId === t.id)}
                 intel={dossiers[t.id]}
                 onSend={n => {
                   if (launchSpyMission(t.id, n, t.kind, t.ghost)) {
                     toast.show({ variant: 'success', title: 'Operatives deployed', subtitle: `${n} sent to ${t.name}` });
                     setSend(c => ({ ...c, [t.id]: 0 }));
-                  }
+                  } else toast.show({ variant: 'error', title: 'Scouting unavailable', subtitle: 'Check influence, operatives and mission slots' });
                 }}
               />
             ))}
@@ -2774,14 +2943,14 @@ function SpyTargetCard({
                   </ValueSm>
                   <Label size={9} align="center">Get in</Label>
                 </View>
-                <View style={s.statDivider} />
+                <Divider3D height={22} />
                 <View style={s.stat}>
                   <ValueSm size={14} ink={forecast.unlocksVerdict ? 'good' : 'warn'} numberOfLines={1} adjustsFontSizeToFit>
                     Tier {forecast.tier}
                   </ValueSm>
                   <Label size={9} align="center">If it lands</Label>
                 </View>
-                <View style={s.statDivider} />
+                <Divider3D height={22} />
                 <View style={s.stat}>
                   <ValueSm size={14} ink="bad" numberOfLines={1} adjustsFontSizeToFit>
                     ~{forecast.expectedLosses}
@@ -2824,7 +2993,36 @@ function fmtAgo(ts: number): string {
   return `${Math.floor(diff / 86_400_000)}d ago`;
 }
 
-type ReportFilter = 'all' | 'attack' | 'defense' | 'spy';
+type ReportFilter = 'all' | 'attack' | 'defense' | 'spy' | 'victories' | 'defeats';
+
+function tacticalReadout(reports: BattleReport[]): { title: string; detail: string; filter: ReportFilter } | null {
+  const combat = reports.filter(r => r.kind !== 'spy').slice(0, 8);
+  if (combat.length === 0) return null;
+  const bledOut = combat.reduce((sum, r) => sum + (r.bledOut ?? 0), 0);
+  const lost = combat.reduce((sum, r) => sum + compositionTotal(r.ownLosses), 0);
+  const survived = combat.reduce((sum, r) => sum + compositionTotal(r.ownSurvivors), 0);
+  const defeats = combat.filter(r => !r.victory).length;
+  if (bledOut > 0) return {
+    title: `${fmtN(bledOut)} troops lost without a bed`,
+    detail: 'Hospital capacity is costing survivors after battle.', filter: defeats ? 'defeats' : 'all',
+  };
+  if (defeats > 0 && combat.some(r => r.kind === 'defense' && !r.victory)) return {
+    title: 'The home line was breached',
+    detail: 'Keep a garrison and review defensive research.', filter: 'defeats',
+  };
+  if (combat.length >= 2 && lost / Math.max(1, lost + survived) >= .3) return {
+    title: 'Attrition is running high',
+    detail: 'Scout counters before committing another large force.', filter: defeats ? 'defeats' : 'all',
+  };
+  if (defeats > 0) return {
+    title: `${defeats} recent engagement${defeats === 1 ? '' : 's'} lost`,
+    detail: 'Compare the force and enemy in each report.', filter: 'defeats',
+  };
+  return {
+    title: 'The campaign has momentum',
+    detail: 'Review successful raids for efficient force compositions.', filter: 'victories',
+  };
+}
 
 function ReportsTab() {
   const reports          = useGameStore(st => st.battleReports);
@@ -2836,6 +3034,7 @@ function ReportsTab() {
 
   const [open, setOpen] = useState<BattleReport | null>(null);
   const [filter, setFilter] = useState<ReportFilter>('all');
+  const insight = useMemo(() => tacticalReadout(reports), [reports]);
 
   /**
    * ⚠️ Which reports were NEW has to be captured before they are marked read.
@@ -2855,7 +3054,10 @@ function ReportsTab() {
 
   useEffect(() => { markReportsRead(); }, [markReportsRead]);
 
-  const filtered = filter === 'all' ? reports : reports.filter(r => r.kind === filter);
+  const filtered = filter === 'all' ? reports
+    : filter === 'victories' ? reports.filter(r => r.kind !== 'spy' && r.victory)
+    : filter === 'defeats' ? reports.filter(r => r.kind !== 'spy' && !r.victory)
+    : reports.filter(r => r.kind === filter);
   const counts = {
     all: reports.length,
     attack: reports.filter(r => r.kind === 'attack').length,
@@ -2870,7 +3072,7 @@ function ReportsTab() {
           <Cell value={String(totalBattlesWon)}  label="Won"  ink="good" />
           <Cell value={String(totalBattlesLost)} label="Lost" ink="bad" />
           <Cell value={fmt(totalLooted)}         label="Looted" ink="money" />
-          <Cell value={fmtN(troopsLostTotal)}    label="Fallen" />
+          <Cell value={fmtN(troopsLostTotal)}    label="Casualties" />
         </View>
         {/* Won and Lost were printed as two raw counts, so the one figure that
             says whether you are picking good fights — the rate between them —
@@ -2887,6 +3089,18 @@ function ReportsTab() {
         )}
       </Panel>
 
+      {insight && (
+        <Well contentStyle={s.trainingPlan}>
+          <Label size={9}>AFTER-ACTION INTELLIGENCE</Label>
+          <ValueSm size={14} numberOfLines={2}>{insight.title}</ValueSm>
+          <Caption size={11}>{insight.detail}</Caption>
+          <Btn3D label={insight.filter === 'victories' ? 'Review victories'
+            : insight.filter === 'defeats' ? 'Review defeats' : 'Review reports'}
+            material={insight.filter === 'victories' ? 'green' : 'orange'} size="sm"
+            fullWidth onPress={() => setFilter(insight.filter)} />
+        </Well>
+      )}
+
       {reports.length > 0 && (
         <Tabs3D
           tabs={[
@@ -2894,10 +3108,13 @@ function ReportsTab() {
             { key: 'attack', label: `Raids (${counts.attack})` },
             { key: 'defense', label: `Defense (${counts.defense})` },
             { key: 'spy', label: `Recon (${counts.spy})` },
+            { key: 'victories', label: 'Victories' },
+            { key: 'defeats', label: 'Defeats' },
           ]}
           active={filter}
           onChange={k => setFilter(k as ReportFilter)}
           material="red"
+          scrollable
         />
       )}
 
@@ -3052,7 +3269,6 @@ function ReportModal({ report, onClose }: { report: BattleReport; onClose: () =>
       title="Battle Report"
       titleIcon={<Icon3D name="ledger" size={20} material="paper" flat />}
       headerTone={report.victory ? 'green' : 'red'}
-      tone="steel"
       scrollable
       maxWidth={420}
       footer={<Btn3D label="Close" material="blue" size="lg" fullWidth onPress={onClose} />}
@@ -3099,13 +3315,14 @@ function ReportModal({ report, onClose }: { report: BattleReport; onClose: () =>
             </View>
             <CompareRow label="Committed" own={ownSent} enemy={enemySent} alt />
             <CompareRow
-              label="Killed"
+              label="Casualties"
               own={compositionTotal(report.ownLosses)} ownInk="bad"
               enemy={compositionTotal(report.enemyLosses)} enemyInk="good"
             />
             {/* Wounded and bled-out used to be prose under the class breakdown,
                 which buried the one casualty figure the player can act on. */}
             <CompareRow label="Wounded" own={report.wounded ?? 0} ownInk="warn" enemy="—" alt />
+            <CompareRow label="Permanent" own={Math.max(0, compositionTotal(report.ownLosses) - (report.wounded ?? 0))} ownInk="bad" enemy="—" />
             <CompareRow
               label="Bled Out"
               own={report.bledOut ?? 0} ownInk={(report.bledOut ?? 0) > 0 ? 'bad' : 'primary'}
@@ -3178,7 +3395,23 @@ function ReportModal({ report, onClose }: { report: BattleReport; onClose: () =>
         </Well>
       )}
 
-      {report.events.length > 0 && (
+      {report.briefing && <View style={{ gap: 8, marginTop: 12 }}>
+        <Label size={10}>OPERATION RECORD</Label>
+        <Caption size={11}>{report.briefing.stance.toUpperCase()} / {fmtN(report.briefing.supplies)} supplies committed</Caption>
+        {report.briefing.firstClear && <Chip label="FIRST CHAPTER CLEAR" material="gold" />}
+        <Caption size={11}>Commanders: {report.briefing.commanders.map(id => HERO_BY_ID[id]?.name ?? id).join(', ') || 'None'}</Caption>
+        <View style={s.heroRow}>
+          <Cell label="Attack" value={pctMod(report.briefing.ownMods.attackMult)} />
+          <Cell label="Defense" value={pctMod(report.briefing.ownMods.defenseMult)} />
+          <Cell label="Health" value={pctMod(report.briefing.ownMods.healthMult)} />
+        </View>
+        {report.briefing.rounds.map((round, index) => <View key={index} style={{ gap: 4 }}>
+          <Divider3D horizontal />
+          <Label size={9}>{round.phase === 'volley' ? 'OPENING VOLLEY' : `ENGAGEMENT ${round.index}`}</Label>
+          {round.events.slice(0, 8).map((event, i) => <Caption key={i} size={11}>{event}</Caption>)}
+        </View>)}
+      </View>}
+      {!report.briefing && report.events.length > 0 && (
         <>
           <Label size={9} style={s.mt10}>Blow by blow</Label>
           {report.events.slice(0, 24).map((e, i) => (
@@ -3652,7 +3885,7 @@ function HeroesSection() {
 function HeroRosterTab() {
   const toast = useToast();
   const heroShards      = useGameStore(st => st.heroShards);
-  const heroXp = useGameStore(st => (st as any).heroXp) || {};
+  const heroXp = useGameStore(st => st.heroXp);
   const ownedHeroes     = useGameStore(st => st.ownedHeroes);
   const activeHeroIds   = useGameStore(st => st.activeHeroIds);
   const money           = useGameStore(st => st.money);
@@ -3676,10 +3909,10 @@ function HeroRosterTab() {
   // Who is producing the bonus, who should be on the field, and which bays are
   // sitting empty — all three from `data/heroRoster.ts`, which is pure and
   // tested. See rosterContributions() for why the shares are scaled.
-  const contributions = rosterContributions(activeHeroIds ?? [], ownedHeroes ?? {});
+  const contributions = rosterContributions(activeHeroIds ?? [], ownedHeroes ?? {}, heroXp);
   const contribById = new Map(contributions.map(c => [c.id, c]));
   const bays = activeBays(activeHeroIds ?? [], MAX_ACTIVE_HEROES);
-  const swap = suggestSwap(activeHeroIds ?? [], ownedHeroes ?? {}, MAX_ACTIVE_HEROES);
+  const swap = suggestSwap(activeHeroIds ?? [], ownedHeroes ?? {}, MAX_ACTIVE_HEROES, heroXp);
   const swapIn = swap ? HERO_BY_ID[swap.inId] : null;
   const swapOut = swap?.outId ? HERO_BY_ID[swap.outId] : null;
   const capped = Math.max(heroAttackBonus(), heroDefenseBonus(), heroHealthBonus()) >= HERO_BONUS_CAP - 1e-9;
@@ -3813,7 +4046,6 @@ function HeroRosterTab() {
         const o = ownedHeroes[def.id]!;
         const stats = heroStatsAt(def, o.level, o.star);
         const xp = heroXp[def.id] ?? 0;
-        const vetLevel = Math.floor(xp / 100);
         const power = heroPower(def.id);
         const cap = LEVEL_CAP_BY_STAR[o.star];
         const atCap = o.level >= cap;
@@ -3855,7 +4087,7 @@ function HeroRosterTab() {
                   <Caption size={11} numberOfLines={1} containerStyle={s.shrink}>{def.title}</Caption>
                 </View>
                 <StarRow star={o.star} />
-                  <Caption size={10} style={{marginTop: 4}}>XP: {xp} / {(vetLevel + 1) * 100}</Caption>
+                  <Caption size={10} style={{marginTop: 4}}>Veterancy +{Math.round(heroVeterancy(xp) * 100)}% / {xp} XP</Caption>
               </View>
             </View>
 
@@ -4256,80 +4488,43 @@ function SectionCard({ def, stats, badge, nextUp, onPress }: {
   nextUp?: { at: number; verb: string };
   onPress: () => void;
 }) {
-  return (
-    <Btn3D
-      material="steel" size="md" block fullWidth onPress={onPress} contentStyle={s.cardContent}
-      accessibilityLabel={`${def.title}${badge ? `, ${badge} needs attention` : ''}`}
-    >
-      <View style={s.cardTop}>
-        <View>
-          <Slot3D size={50} material={def.material}
-            icon={<Icon3D name={SECTION_GLYPH[def.id] ?? 'army'} size={27} material={def.material} />} />
-          {!!badge && badge > 0 && <Badge3D value={badge} style={s.cardBadge} />}
-        </View>
-        <View style={s.cardBody}>
-          <View style={s.cardTitleRow}>
-            <Value size={16} numberOfLines={1} containerStyle={s.shrink}>{def.title}</Value>
-            {/* `compact` — same rule as EmpireScreen's sector cards: the
-                category tag defers to the section name. "Military Research"
-                needed 128px and was clipped to 118 while "Doctrine" kept all 66. */}
-            <Chip label={def.badge} material={def.material} compact />
-          </View>
-          {nextUp
-            ? <NextUp at={nextUp.at} verb={nextUp.verb} />
-            : /* `ink="primary"` — `muted` on a `steel` face measures 1.6–3.1:1;
-                 see the long note on EmpireScreen's SectorCard, which is the
-                 same card at the same size on the same material. */
-              <Caption size={12} ink="primary" numberOfLines={3}>{def.desc}</Caption>}
-        </View>
-        {/* A plain chevron, not an IconBtn3D: the whole card is already the
-            press target, so a nested button adds no affordance and puts a
-            <button> inside a <button> on web, which is invalid markup. */}
-        <View style={s.chevron}>
-          <Icons.chevronRight size={18} color="#FFFFFF" />
-        </View>
-      </View>
-
-      {stats.length > 0 && (
-        <Well style={s.statsWell} contentStyle={s.statsRow}>
-          {stats.map((st, i) => (
-            <React.Fragment key={st.lbl}>
-              {i > 0 && <View style={s.statDivider} />}
-              <View style={s.stat}>
-                <ValueSm size={14} ink={st.ink} numberOfLines={1} adjustsFontSizeToFit>{st.val}</ValueSm>
-                <Label size={9} align="center" numberOfLines={1}>{st.lbl}</Label>
-              </View>
-            </React.Fragment>
-          ))}
-        </Well>
-      )}
-    </Btn3D>
-  );
+  return <ArmySectionCard title={def.title} tag={def.badge} description={def.desc}
+    glyph={SECTION_GLYPH[def.id] ?? 'army'} material={def.material} stats={stats} badge={badge}
+    nextUp={nextUp ? <NextUp at={nextUp.at} verb={nextUp.verb} /> : undefined} onPress={onPress} />;
 }
 
-export default function ArmyScreen() {
+function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit }: {
+  initialFocus?: NotifFocus; routeSeq?: number; legacy?: boolean; onExit?: () => void;
+}) {
   const [active, setActive] = useState<Section | null>(null);
-  const [warOpen, setWarOpen] = useState<{ tab: 'targets' | 'spy' | 'reports'; seq: number }>(
-    { tab: 'targets', seq: 0 },
+  const [warOpen, setWarOpen] = useState<{ tab: WarTab; seq: number }>(
+    { tab: 'campaigns', seq: 0 },
   );
 
   // The one two-level destination in the app: `reports` names a tab inside a
   // section, so it opens the War Room AND puts it on Reports. Everything else
   // is a section on this hub. See lib/navFocus.ts.
-  useFocusSection('Army', f => {
+  useEffect(() => {
+    const f = initialFocus;
+    if (f === 'campaigns') {
+      setActive('war');
+      setWarOpen(p => ({ tab: 'campaigns', seq: p.seq + 1 }));
+      return;
+    }
     if (f === 'reports') {
       setActive('war');
       setWarOpen(p => ({ tab: 'reports', seq: p.seq + 1 }));
       return;
     }
-    if (f === 'barracks' || f === 'hospital' || f === 'war') setActive(f);
-  });
+    if (f === 'barracks' || f === 'hospital' || f === 'war' || f === 'research' || f === 'heroes') setActive(f);
+  }, [initialFocus, routeSeq]);
 
   const troops          = useGameStore(st => st.troops);
   const trainingQueue   = useGameStore(st => st.trainingQueue);
   const hospital        = useGameStore(st => st.hospital);
   const activeHealing   = useGameStore(st => st.activeHealing);
   const activeMarch     = useGameStore(st => st.activeMarch);
+  const additionalMarches = useGameStore(st => st.additionalMarches);
   const spyMissions     = useGameStore(st => st.spyMissions);
   const battleReports   = useGameStore(st => st.battleReports);
   const barracksLevel   = useGameStore(st => st.barracksLevel);
@@ -4376,12 +4571,12 @@ export default function ArmyScreen() {
     ],
     hospital: [
       { val: `LV ${hospitalLevel}`, ink: 'primary', lbl: 'Hospital' },
-      { val: `${wounded}/${hospitalCapacity()}`, ink: wounded > 0 ? 'bad' : 'muted', lbl: 'Wounded' },
+      { val: `${wounded + activeHealing.reduce((sum, batch) => sum + batch.count, 0)}/${hospitalCapacity()}`, ink: wounded > 0 ? 'bad' : 'muted', lbl: 'Occupied beds' },
     ],
     war: [
-      { val: String(totalBattlesWon), ink: 'good', lbl: 'Won' },
-      { val: activeMarch ? 'OUT' : 'HOME', ink: activeMarch ? 'warn' : 'muted', lbl: 'Army' },
-      { val: unread > 0 ? String(unread) : '—', ink: unread > 0 ? 'warn' : 'muted', lbl: 'New reports' },
+      { val: String(totalBattlesWon), ink: 'good', lbl: 'Local wins' },
+      { val: activeMarch ? `${1 + additionalMarches.length}/3` : 'HOME', ink: activeMarch ? 'warn' : 'muted', lbl: 'Local ops' },
+      { val: unread > 0 ? String(unread) : '—', ink: unread > 0 ? 'warn' : 'muted', lbl: 'Local reports' },
     ],
     research: [
       { val: String(totalResearchLevels), ink: 'warn', lbl: 'Levels' },
@@ -4422,6 +4617,7 @@ export default function ArmyScreen() {
   ]);
   const warAt    = soonest([
     ...(activeMarch ? [activeMarch.returnsAt] : []),
+    ...additionalMarches.map(m => m.returnsAt),
     ...spyMissions.map(m => m.returnsAt),
   ]);
 
@@ -4443,7 +4639,7 @@ export default function ArmyScreen() {
   if (active !== null) {
     return (
       <SafeAreaView style={s.safe} edges={['top']}>
-        <Header3D title={SECTION_LABEL[active]} onBack={() => setActive(null)} />
+        <Header3D title={legacy ? `Offline ${SECTION_LABEL[active]}` : SECTION_LABEL[active]} onBack={() => setActive(null)} />
         <View style={s.flex1}>
           {active === 'barracks' && <BarracksSection />}
           {active === 'hospital' && <HospitalSection />}
@@ -4458,13 +4654,58 @@ export default function ArmyScreen() {
   // ── Landing ───────────────────────────────────────────────────────────────
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
-      <Header3D eyebrow="Military" title="Army Command" />
+      <Header3D eyebrow={legacy ? 'PRESERVED OFFLINE PROGRESS' : 'Military'} title={legacy ? 'Offline Campaign Command' : 'Army Command'} onBack={onExit} />
       <ArmyIntroModal />
-      <ArmyHero />
-      <ShieldBanner />
-      <StarvationBanner />
-
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+        <ControlNetworkBrief compact />
+        <ArmyHero />
+        <ShieldBanner />
+        <StarvationBanner />
+        <ArmyCommandDesk onOpen={destination => {
+          if (destination === 'campaigns' || destination === 'spy' || destination === 'reports') {
+            setWarOpen(p => ({ tab: destination, seq: p.seq + 1 })); setActive('war');
+          } else setActive(destination);
+        }} />
+        <ActionCue
+          eyebrow="COMMAND BOARD"
+          title={unread > 0 ? `${unread} new field report${unread === 1 ? '' : 's'}`
+            : wounded > 0 ? `${fmtN(wounded)} troops need treatment`
+            : trainingQueue.length === 0 ? 'Barracks are idle'
+            : !activeResearch ? 'Research lab is idle' : activeMarch ? 'A force is on the march'
+            : 'Choose your next operation'}
+          detail={unread > 0 ? 'Review the result and adjust your next force.'
+            : wounded > 0 ? 'Return survivors to duty before the next raid.'
+            : trainingQueue.length === 0 ? 'Set a recruitment focus and fill the queue.'
+            : !activeResearch ? 'Invest in permanent combat or logistics gains.'
+            : activeMarch ? 'Track the operation from the War Room.'
+            : 'Scout a target, then assemble a force.'}
+          action={unread > 0 ? 'Open Reports' : wounded > 0 ? 'Open Hospital'
+            : trainingQueue.length === 0 ? 'Open Barracks'
+            : !activeResearch ? 'Open Research' : 'Open War Room'}
+          glyph={unread > 0 ? 'ledger' : wounded > 0 ? 'medal'
+            : trainingQueue.length === 0 ? 'helmet' : !activeResearch ? 'research' : 'target'}
+          material={unread > 0 ? 'gold' : wounded > 0 ? 'red'
+            : trainingQueue.length === 0 ? 'blue' : !activeResearch ? 'purple' : 'teal'}
+          onPress={() => {
+            if (unread > 0) {
+              setWarOpen(p => ({ tab: 'reports', seq: p.seq + 1 }));
+              setActive('war');
+            } else setActive(wounded > 0 ? 'hospital' : trainingQueue.length === 0 ? 'barracks'
+              : !activeResearch ? 'research' : 'war');
+          }}
+        />
+        <WorldBrief onOpen={() => { setWarOpen(p => ({ tab: 'multiplayer', seq: p.seq + 1 })); setActive('war'); }} />
+        <View style={s.quickActions}>
+          <Btn3D label="Train" material="blue" size="sm" style={s.flex1}
+            onPress={() => setActive('barracks')} />
+          <Btn3D label="Plan Raid" material="red" size="sm" style={s.flex1}
+            onPress={() => { setWarOpen(p => ({ tab: 'targets', seq: p.seq + 1 })); setActive('war'); }} />
+          <Btn3D label="Reports" material="gold" size="sm" style={s.flex1}
+            onPress={() => {
+              setWarOpen(p => ({ tab: 'reports', seq: p.seq + 1 }));
+              setActive('war');
+            }} />
+        </View>
         <View style={s.sectorList}>
           {SECTIONS.map(def => (
             <SectionCard
@@ -4483,6 +4724,42 @@ export default function ArmyScreen() {
   );
 }
 
+export default function ArmyScreen() {
+  const userId = useAuthStore(s => s.user?.id);
+  const [destination, setDestination] = useState<ArmyDestination>(ARMY_HOME);
+  const [sequence, setSequence] = useState(0);
+  const [localFocus, setLocalFocus] = useState<NotifFocus>();
+  const [legacy, setLegacy] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [contact, setContact] = useState<string | null>(null);
+  const [targetCode, setTargetCode] = useState('');
+  useEffect(() => {
+    setLegacy(false); setDestination(ARMY_HOME); setLocalFocus(undefined);
+    setTargetCode(''); setContact(null); setProfileOpen(false);
+  }, [userId]);
+  useFocusSection('Army', focus => {
+    setSequence(n => n + 1);
+    const offline = offlineArmySection(focus);
+    if (userId && (offline || focus === 'campaigns' || focus === 'heroes')) {
+      setLegacy(true); setLocalFocus(offline ?? focus); return;
+    }
+    setLegacy(false); setDestination(armyDestination(focus));
+    setLocalFocus(focus.startsWith('world_') ? focus === 'world_reports' ? 'reports'
+      : focus === 'world_training' ? 'barracks' : focus === 'world_medical' ? 'hospital'
+        : focus === 'world_development' ? 'research' : undefined : focus);
+  });
+  return <>
+    {!userId || legacy ? <LocalArmyScreen initialFocus={localFocus} routeSeq={sequence} legacy={!!userId}
+      onExit={userId ? () => { setLegacy(false); setDestination(ARMY_HOME); } : undefined} />
+      : <WorldCommand embedded initialTab={destination.tab} initialWarSection={destination.section} initialPlayerCode={targetCode} routeSeq={sequence}
+        onClose={() => {}} onContact={setContact} onOpenProfile={() => setProfileOpen(true)}
+        onOpenLegacy={() => { setLocalFocus(undefined); setLegacy(true); }} />}
+    {profileOpen && <ProfileModal visible onClose={() => setProfileOpen(false)} onOpenWorld={() => { setProfileOpen(false); setLegacy(false); setDestination({ ...ARMY_HOME, tab: 'map' }); setSequence(n => n + 1); }} />}
+    {contact !== null && <CommsModal visible initialQuery={contact} initialContactCode={contact} onClose={() => setContact(null)}
+      onOpenWorld={code => { setContact(null); setTargetCode(code); setDestination({ ...ARMY_HOME, tab: 'map' }); setSequence(n => n + 1); }} />}
+  </>;
+}
+
 const s = StyleSheet.create({
   safe:    { flex: 1 },
   content: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
@@ -4490,14 +4767,16 @@ const s = StyleSheet.create({
 
   flex1:  { flex: 1 },
   shrink: { flex: 1, minWidth: 0 },
+  alignEnd: { alignItems: 'flex-end' },
+  quickActions: { flexDirection: 'row', gap: 7 },
 
   heroWrap: { paddingHorizontal: 12, paddingBottom: 8 },
-  cardBadge: { position: 'absolute', top: -6, right: -6 },
   queueCapRow:    { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9 },
   // Portrait · name+count column · cancel — see the note above QueueRow.
   queueHead:      { flexDirection: 'row', alignItems: 'center', gap: 10 },
   deltaWrap:      { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  trainingPlan: { padding: 12, gap: 8 },
   summaryCell: { width: '31%', gap: 1 },
   heroRow:  { flexDirection: 'row', gap: 6 },
   tabsWrap: { paddingHorizontal: 12, paddingBottom: 4, paddingTop: 4 },
@@ -4607,20 +4886,9 @@ const s = StyleSheet.create({
 
   spoilsRow:   { flexDirection: 'row', alignItems: 'center', gap: 12 },
 
-  // Section cards — these values mirror EmpireScreen's SectorCard exactly.
-  // `alignItems: 'stretch'` on cardContent is load-bearing: without it the card's
-  // children don't constrain to the card width and the whole row overflows
-  // horizontally (medallion pushed off-screen, description clipped both sides).
   sectorList:   { gap: 10 },
-  cardContent:  { flexDirection: 'column', alignItems: 'stretch', gap: 10 },
-  cardTop:      { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  cardBody:     { flex: 1, minWidth: 0, gap: 3 },
-  cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  statsWell:    { alignSelf: 'stretch' },
   statsRow:     { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 6 },
   stat:         { flex: 1, alignItems: 'center', gap: 2 },
-  statDivider:  { width: 1.5, height: 22, backgroundColor: 'rgba(255,255,255,0.12)' },
-  chevron:      { alignItems: 'center', justifyContent: 'center', width: 30, height: 30 },
 
   bottomPad: { height: 24 },
 

@@ -27,6 +27,7 @@ import {
 } from '../../theme/skin';
 import { haptics } from '../../theme/haptics';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useSkinTheme } from '../../theme/skinTheme';
 
 export type Btn3DSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
@@ -112,7 +113,8 @@ function Btn3DBase({
 }: Btn3DProps) {
   const spec = SIZE_SPEC[size];
   const inactive = disabled || muted;
-  const m = resolveMaterial(inactive ? materials.dim : material);
+  const theme = useSkinTheme();
+  const m = resolveMaterial(inactive ? (theme.name === 'light' ? materials.dimLight : materials.dim) : material);
   const reduced = useReducedMotion();
 
   const y = useSharedValue(0);
@@ -128,7 +130,7 @@ function Btn3DBase({
     y.value = reduced ? 0 : withSpring(0, PRESS.up);
   }, [reduced, y]);
 
-  const glowColor = glow === true ? m.face[0] : typeof glow === 'string' ? glow : null;
+  const glowColor = inactive ? null : glow === true ? m.face[0] : typeof glow === 'string' ? glow : null;
 
   return (
     <Pressable
@@ -154,7 +156,6 @@ function Btn3DBase({
       accessibilityLabel={accessibilityLabel ?? label}
       style={[
         fullWidth ? s.stretch : s.shrink,
-        disabled && s.disabled,
         style,
       ]}
     >
@@ -179,11 +180,11 @@ function Btn3DBase({
           (label !== undefined && (
             // Colours come from the surface Surface3D publishes — no hex here.
             <View style={s.labels}>
-              <T3D variant={spec.variant} numberOfLines={1} style={labelStyle}>
+              <T3D variant={spec.variant} stroke={inactive ? 0 : undefined} shadow={inactive ? false : undefined} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} containerStyle={s.labelLine} style={[s.labelText, labelStyle]}>
                 {label}
               </T3D>
               {!!sublabel && (
-                <T3D variant="caption" size={spec.subSize} stroke={0} numberOfLines={1} style={s.sublabel}>
+                <T3D variant="caption" size={spec.subSize} stroke={0} shadow={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} containerStyle={s.labelLine} style={[s.labelText, s.sublabel]}>
                   {sublabel}
                 </T3D>
               )}
@@ -204,10 +205,11 @@ const s = StyleSheet.create({
     alignSelf: 'flex-start',
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
   },
-  disabled: { opacity: 0.55 },
   content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  labels: { alignItems: 'center', justifyContent: 'center' },
-  sublabel: { opacity: 0.82, marginTop: -1 },
+  labels: { alignItems: 'center', justifyContent: 'center', flexShrink: 1, minWidth: 0, maxWidth: '100%' },
+  labelLine: { alignSelf: 'stretch', minWidth: 0, maxWidth: '100%' },
+  labelText: { textAlign: 'center' },
+  sublabel: { opacity: 0.92 },
 });
 
 export const Btn3D = React.memo(Btn3DBase);

@@ -1,0 +1,175 @@
+import React, { memo, useEffect } from 'react';
+import { View, StyleSheet, Share } from 'react-native';
+import { RefreshCw, Share2 } from 'lucide-react-native';
+import { useGameStore } from '../store/gameStore';
+import { useAuthStore } from '../store/authStore';
+import { loadPlayerProfile, usePlayerProfileStore } from '../store/playerProfileStore';
+import { useSyncStore } from '../hooks/useCloudSync';
+import { usePlayerName } from '../hooks/usePlayerProfile';
+import { empireName } from '../utils/playerName';
+import { EVENT_KINDS, EVENT_TYPES } from '../data/empireEvents';
+import { useScreenNow } from '../context/ClockContext';
+import { fmt, fmtIPS } from '../theme/tokens';
+import { OperatingMetrics } from './OperatingMetrics';
+import { Panel, Well, Btn3D, Icon3D, Bar3D, Value, ValueSm, Caption, Label } from './ui3d';
+import { useToast } from './ui';
+
+export const ProfileFinancialOverview = memo(function ProfileFinancialOverview() {
+  const netWorth = useGameStore(s => s.netWorth());
+  const ips = useGameStore(s => s.incomePerSecond().toNumber());
+  const streak = useGameStore(s => s.dailyStreak);
+  const pending = useGameStore(s => Object.values(s.pendingPropertyPurchases).reduce((sum, job) => sum + job.quantity, 0));
+  return <View style={styles.overview}>
+    <View style={styles.heading}><Icon3D name="money" size={17} material="gold" flat /><Value size={15}>Financial Overview</Value></View>
+    <View style={styles.grid}>
+      <Stat value={fmt(netWorth)} label="Net worth" />
+      <Stat value={fmtIPS(ips)} label="Net income / sec" />
+      <Stat value={`${streak} ${streak === 1 ? 'day' : 'days'}`} label="Daily streak" />
+      <EmpireAge />
+    </View>
+    <OperatingMetrics />
+    {pending > 0 && <Caption size={11} ink="soft">{pending} {pending === 1 ? 'property unit' : 'property units'} awaiting handover. Not yet earning.</Caption>}
+  </View>;
+});
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return <Well style={styles.stat} contentStyle={styles.statContent}>
+    <Value size={18} numberOfLines={1} adjustsFontSizeToFit>{value}</Value><Label size={10} numberOfLines={2}>{label}</Label>
+  </Well>;
+}
+function EmpireAge() {
+  const started = useGameStore(s => s.gameStartTime);
+  const now = useScreenNow(60_000);
+  if (!Number.isFinite(started) || started <= 0) return <Stat value="--" label="Empire age" />;
+  const minutes = Math.max(0, Math.floor((Math.max(started, now) - started) / 60_000));
+  const value = minutes >= 1440 ? `${Math.floor(minutes / 1440)}d ${Math.floor(minutes / 60) % 24}h`
+    : minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
+  return <Stat value={value} label="Empire age" />;
+}
+
+export const ProfileIncomeHour = memo(function ProfileIncomeHour() {
+  const income = useGameStore(s => s.incomePerSecond().toNumber());
+  return <Stat value={fmt(income * 3600)} label="Net income / hr" />;
+});
+
+export const EventCareerPanel = memo(function EventCareerPanel({ onOpen }: { onOpen: () => void }) {
+  const career = useGameStore(s => s.eventCareer);
+  const recent = useGameStore(s => s.eventReports[0]);
+  return <View style={styles.overview}>
+    <View style={styles.heading}><Icon3D name="contract" material="teal" size={18} flat /><Value size={15}>Decision Record</Value></View>
+    <View style={styles.between}><Caption size={12}>Empire decisions resolved</Caption><ValueSm size={14} ink="good">{career.resolved}</ValueSm></View>
+    <View style={styles.grid}>
+      {EVENT_KINDS.map(kind => {
+        const meta = EVENT_TYPES[kind]; const count = career.byType[kind]; const earned = count >= 5;
+        return <Well key={kind} style={styles.badge} contentStyle={styles.badgeContent}>
+          <View style={styles.heading}><Icon3D name={meta.glyph} material={meta.material} size={20} flat />
+            <View style={styles.flex}><ValueSm size={12} ink={earned ? 'money' : 'primary'}>{meta.badge}</ValueSm>
+              <Caption size={10}>{earned ? `${count} decisions · earned` : `${count}/5 ${meta.label.toLowerCase()} decisions`}</Caption></View></View>
+          <Bar3D value={Math.min(1, count / 5)} material={earned ? 'gold' : meta.material} height={8} />
+        </Well>;
+      })}
+    </View>
+    {recent && <Caption size={11}>Latest: {recent.title} · {recent.choice}</Caption>}
+    <Btn3D label="Open Events" material="teal" size="sm" fullWidth onPress={onOpen} />
+  </View>;
+});
+
+export const ProfileConnectionPanel = memo(function ProfileConnectionPanel() {
+  const user = useAuthStore(s => s.user);
+  const playerName = usePlayerName();
+  const empire = useGameStore(s => s.empireNamee);
+  const profile = usePlayerProfileStore(s => s.profile?.userId === user?.id ? s.profile : null);
+  const status = usePlayerProfileStore(s => s.status);
+  const toast = useToast();
+  const code = profile?.playerCode ?? '';
+  const error = status === 'error';
+  const joined = new Date(profile?.joinedAt ?? user?.created_at ?? '');
+  const joinedLabel = Number.isFinite(joined.getTime())
+    ? joined.toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' }) : '--';
+  const emailConfirmed = profile?.emailConfirmed ?? !!user?.email_confirmed_at;
+  useEffect(() => {
+    if (user) void loadPlayerProfile(user.id);
+  }, [user?.id]);
+  return <Panel title="Player Account" titleIcon={<Icon3D name="user" material="paper" size={18} flat />}
+    headerTone="blue" padding={14} bodyStyle={styles.accountBody}>
+    <View style={styles.between}>
+      <Label size={10}>ACCOUNT STATUS</Label>
+      <ValueSm size={12} ink={user ? 'good' : 'muted'}>{user ? 'Signed in' : 'Local guest'}</ValueSm>
+    </View>
+    {user ? <>
+      <View style={styles.grid}>
+        <AccountField label="Public player name" value={playerName} />
+        <AccountField label="Empire name" value={empireName(empire)} />
+        <AccountField label="Player ID" value={code || (error ? 'Unavailable' : 'Loading...')} />
+        <AccountField label="Joined" value={joinedLabel} />
+      </View>
+      <View style={styles.accountField}>
+        <Label size={10}>LOGIN EMAIL / PRIVATE</Label>
+        <ValueSm size={14} selectable>{user.email || 'Provider-managed account'}</ValueSm>
+        {!!user.email && <Caption size={11} ink={emailConfirmed ? 'good' : 'warn'}>
+          {emailConfirmed ? 'Email confirmed' : 'Email confirmation pending'}
+        </Caption>}
+      </View>
+      <ProfileCloudStatus userId={user.id} />
+      {error && <Btn3D label="Retry Account Details" icon={<RefreshCw size={14} color="#FFFFFF" />} material="blue" size="sm"
+        onPress={() => { void loadPlayerProfile(user.id, true); }} />}
+      {!!code && <Btn3D label="Share Player ID" icon={<Share2 size={14} color="#FFFFFF" />} material="blue" size="sm"
+        onPress={async () => {
+          try { await Share.share({ message: `Find me in Business Empire: ${code}` }); }
+          catch {
+            if (useAuthStore.getState().user?.id === user.id) {
+              toast.show({ variant: 'warning', title: 'Sharing unavailable', subtitle: 'Your player ID is still available above' });
+            }
+          }
+        }} />}
+    </> : <>
+      <AccountField label="Empire name" value={empireName(empire)} />
+      <Caption size={12}>Local progress is saved on this device. No public player ID is assigned.</Caption>
+    </>}
+  </Panel>;
+});
+
+function AccountField({ label, value }: { label: string; value: string }) {
+  return <View style={styles.accountGridField}>
+    <Label size={10}>{label}</Label>
+    <ValueSm size={14} numberOfLines={2} selectable>{value}</ValueSm>
+  </View>;
+}
+
+const ProfileCloudStatus = memo(function ProfileCloudStatus({ userId }: { userId: string }) {
+  const status = useSyncStore(s => s.status);
+  const conflict = useSyncStore(s => s.conflict?.userId === userId);
+  const lastSaved = useSyncStore(s => s.lastSaved);
+  const ownerId = useGameStore(s => s.saveOwnerId);
+  const savedDate = ownerId === userId && lastSaved && Number.isFinite(lastSaved.getTime()) ? lastSaved : null;
+  const label = conflict ? 'Choose a progress copy' : status === 'saving' ? 'Saving...'
+    : status === 'loading' ? 'Syncing...' : status === 'error' ? 'Backup pending'
+    : savedDate ? 'Backup available' : 'Ready to back up';
+  return <Well contentStyle={styles.cloudStatus}>
+    <View style={styles.heading}>
+      <Icon3D name="shield" material={conflict || status === 'error' ? 'orange' : 'green'} size={22} flat />
+      <View style={styles.flex}>
+        <Label size={10}>CLOUD BACKUP</Label>
+        <ValueSm size={13} ink={conflict || status === 'error' ? 'warn' : 'primary'} accessibilityLiveRegion="polite">{label}</ValueSm>
+      </View>
+    </View>
+    {!!savedDate && <Caption size={11}>Last backup: {savedDate.toLocaleString('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</Caption>}
+    {(conflict || status === 'error') && <Caption size={11}>Your device progress is kept.</Caption>}
+  </Well>;
+});
+
+const styles = StyleSheet.create({
+  overview: { gap: 10 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  stat: { flexGrow: 1, flexBasis: '46%', minWidth: 130 },
+  statContent: { minHeight: 76, padding: 12, gap: 8, justifyContent: 'center' },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  between: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  badge: { flexGrow: 1, flexBasis: '46%', minWidth: 140 },
+  badgeContent: { padding: 10, gap: 10, minHeight: 84 },
+  flex: { flex: 1, minWidth: 0 },
+  accountBody: { gap: 14 },
+  accountField: { gap: 5 },
+  accountGridField: { flexGrow: 1, flexBasis: '46%', minWidth: 128, gap: 5 },
+  cloudStatus: { padding: 12, gap: 8 },
+});

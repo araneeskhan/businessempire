@@ -4,8 +4,10 @@ import {
   FLEET_CATALOG, ROUTE_CATALOG, TRANSPORT_DRIVERS, TRANSPORT_UPGRADES,
   DEMAND_EVENTS, FLEET_SUB_UPGRADES, calcFleetCost, fleetUpgradeCost,
 } from '../../data/transportation';
-import { ADVISOR_CATALOG } from '../../data/advisors';
-import { RESEARCH_CATALOG } from '../../data/research';
+import {
+  fleetCostDiscount, fleetUpgradeDurationMs, MAX_FLEET_WORK_REPORTS,
+  type FleetUpgradeJob, type FleetUpgradeReport,
+} from '../../data/fleetWork';
 import { transportIncomePerSec as _computeTransportIncomePerSecCached } from '../derived';
 import type { GameState } from '../types';
 
@@ -15,6 +17,8 @@ export interface TransportationSlice {
   hiredTransportDrivers: string[];
   transportUpgrades: string[];
   fleetSubUpgrades: Record<string, string[]>;  // fleetId -> purchased sub-upgrade ids
+  fleetUpgradeJobs: Record<string, FleetUpgradeJob>;
+  fleetUpgradeReports: FleetUpgradeReport[];
   activeSmugRoutes: string[];
   activeDemandEvent: { eventId: string; mult: number; category: string; expiresAt: number } | null;
   totalTransportEarned: number;
@@ -44,6 +48,7 @@ export interface TransportationSlice {
   deactivateRoute: (routeId: string) => void;
   buyTransportUpgrade: (upgradeId: string) => boolean;
   buyFleetSubUpgrade: (fleetId: string, upgradeId: string) => boolean;
+  tickFleetUpgrades: (now?: number) => FleetUpgradeReport[];
   toggleSmugRoute: (routeId: string) => boolean;
   fightPriceWar: (routeId: string) => boolean;
   buildHub: (hubId: string) => boolean;
@@ -58,6 +63,8 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
   hiredTransportDrivers: [],
   transportUpgrades: [],
   fleetSubUpgrades: {},
+  fleetUpgradeJobs: {},
+  fleetUpgradeReports: [],
   activeSmugRoutes: [],
   activeDemandEvent: null,
   totalTransportEarned: 0,
@@ -75,15 +82,16 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
 
   buyFuel: (gallons: number) => {
     const state = get();
-    if (gallons <= 0 || (state as any).fuelReserve >= (state as any).fuelCapacity) return false;
-    // Cap to available capacity
-    const actualGallons = Math.min(gallons, (state as any).fuelCapacity - (state as any).fuelReserve);
-    const cost = Math.floor(actualGallons * (state as any).currentFuelPrice);
+    if (!Number.isSafeInteger(gallons) || gallons <= 0) return false;
+    const available = Math.floor(state.fuelCapacity - state.fuelReserve);
+    const actualGallons = Math.min(gallons, available);
+    if (actualGallons <= 0) return false;
+    const cost = Math.ceil(actualGallons * state.currentFuelPrice);
     if (state.money.lt(cost)) return false;
     
     set(s => ({
       money: s.money.subtract(cost),
-      fuelReserve: (s as any).fuelReserve + actualGallons
+      fuelReserve: s.fuelReserve + actualGallons
     }));
     return true;
   },
@@ -91,12 +99,14 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
   upgradeFuelCapacity: () => {
     const state = get();
     // Capacity upgrade costs base $100k scaling with current capacity
-    const cost = Math.floor(100_000 * ((state as any).fuelCapacity / 100_000));
+    if (!Number.isSafeInteger(state.fuelCapacity) || state.fuelCapacity <= 0
+      || state.fuelCapacity > Math.floor(Number.MAX_SAFE_INTEGER / 2)) return false;
+    const cost = state.fuelCapacity;
     if (state.money.lt(cost)) return false;
     
     set(s => ({
       money: s.money.subtract(cost),
-      fuelCapacity: (s as any).fuelCapacity * 2
+      fuelCapacity: s.fuelCapacity * 2
     }));
     return true;
   },
@@ -151,18 +161,7 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     if (!def) return false;
     if ((state.unlockedRegions ?? []).length < def.requiresRegions) return false;
     const owned = state.ownedFleets[fleetId]?.count ?? 0;
-    // Apply advisor + research fleet cost discounts
-    const _boostNow = Date.now();
-    const advisorDiscount  = state.hiredAdvisors.reduce((d: number, id: string) => {
-      const a = ADVISOR_CATALOG.find(x => x.id === id);
-      return d + (a?.fleetCostDiscount ?? 0);
-    }, 0);
-    const researchDiscount = state.completedResearch.reduce((d: number, id: string) => {
-      if ((state.activeBoosts[id] ?? 0) <= _boostNow) return d;
-      const r = RESEARCH_CATALOG.find(x => x.id === id);
-      return d + (r?.fleetCostDiscount ?? 0);
-    }, 0);
-    const discount = Math.min(advisorDiscount + researchDiscount, 0.80);
+    const discount = fleetCostDiscount(state.hiredAdvisors, state.completedResearch, state.activeBoosts);
     const cost = calcFleetCost(def, owned) * (1 - discount);
     if (state.money.lt(cost)) return false;
     set(s => ({
@@ -179,27 +178,21 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     const state = get();
     const def   = FLEET_CATALOG.find(f => f.id === fleetId);
     const entry = state.ownedFleets[fleetId];
-    if (!def || !entry || entry.count < 1) return false;
+    if (!def || !entry || entry.count < 1 || state.fleetUpgradeJobs[fleetId] || state.seizedFleets.includes(fleetId)) return false;
     const currentLevel = entry.level;
-    if (currentLevel >= def.maxLevel) return false;
-    const _boostNow = Date.now();
-    const advisorDiscount  = state.hiredAdvisors.reduce((d: number, id: string) => {
-      const a = ADVISOR_CATALOG.find(x => x.id === id);
-      return d + (a?.fleetCostDiscount ?? 0);
-    }, 0);
-    const researchDiscount = state.completedResearch.reduce((d: number, id: string) => {
-      if ((state.activeBoosts[id] ?? 0) <= _boostNow) return d;
-      const r = RESEARCH_CATALOG.find(x => x.id === id);
-      return d + (r?.fleetCostDiscount ?? 0);
-    }, 0);
-    const discount = Math.min(advisorDiscount + researchDiscount, 0.80);
+    if (!Number.isSafeInteger(currentLevel) || currentLevel < 0 || currentLevel >= def.maxLevel) return false;
+    const now = Date.now();
+    const discount = fleetCostDiscount(state.hiredAdvisors, state.completedResearch, state.activeBoosts, now);
     // Scales with fleet size, because the level it buys multiplies income for
     // every unit owned. See fleetUpgradeCost() in data/transportation.ts.
     const cost = fleetUpgradeCost(def, currentLevel, entry.count) * (1 - discount);
-    if (state.money.lt(cost)) return false;
+    if (!Number.isFinite(cost) || cost <= 0 || state.money.lt(cost)) return false;
+    const job: FleetUpgradeJob = { id: `fleet_${fleetId}_${now}_level_${currentLevel + 1}`, fleetId, kind: 'level',
+      fromLevel: currentLevel, toLevel: currentLevel + 1, cost, startedAt: now,
+      completesAt: now + fleetUpgradeDurationMs(def, currentLevel, entry.count) };
     set(s => ({
       money:       s.money.subtract(cost),
-      ownedFleets: { ...s.ownedFleets, [fleetId]: { ...entry, level: currentLevel + 1 } },
+      fleetUpgradeJobs: { ...s.fleetUpgradeJobs, [fleetId]: job },
     }));
     return true;
   },
@@ -258,21 +251,52 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
 
   buyFleetSubUpgrade: (fleetId: string, upgradeId: string) => {
     const state = get();
-    if (!(state.ownedFleets[fleetId]?.count > 0)) return false;
+    const entry = state.ownedFleets[fleetId];
+    const fleet = FLEET_CATALOG.find(f => f.id === fleetId);
+    if (!fleet || !entry || entry.count < 1 || state.fleetUpgradeJobs[fleetId] || state.seizedFleets.includes(fleetId)) return false;
     const existing = state.fleetSubUpgrades?.[fleetId] ?? [];
     if (existing.includes(upgradeId)) return false;
     const def = FLEET_SUB_UPGRADES.find(u => u.id === upgradeId && u.fleetId === fleetId);
     if (!def) return false;
     if (state.money.lt(def.cost)) return false;
     const subCost = def.cost;
+    const now = Date.now();
+    const job: FleetUpgradeJob = { id: `fleet_${fleetId}_${now}_${upgradeId}`, fleetId, kind: 'equipment', upgradeId,
+      cost: subCost, startedAt: now, completesAt: now + fleetUpgradeDurationMs(fleet, entry.level, entry.count, 'equipment') };
     set((s: GameState) => ({
       money: s.money.subtract(subCost),
-      fleetSubUpgrades: {
-        ...(s.fleetSubUpgrades ?? {}),
-        [fleetId]: [...(s.fleetSubUpgrades?.[fleetId] ?? []), upgradeId],
-      },
+      fleetUpgradeJobs: { ...s.fleetUpgradeJobs, [fleetId]: job },
     }));
     return true;
+  },
+
+  tickFleetUpgrades: (now = Date.now()) => {
+    if (!Number.isSafeInteger(now) || now <= 0) return [];
+    const state = get();
+    const due = Object.values(state.fleetUpgradeJobs).filter(job => job.completesAt <= now);
+    if (!due.length) return [];
+    const jobs = { ...state.fleetUpgradeJobs };
+    const fleets = { ...state.ownedFleets };
+    const equipment = { ...state.fleetSubUpgrades };
+    const completed: FleetUpgradeReport[] = [];
+    for (const job of due) {
+      delete jobs[job.fleetId];
+      const fleet = fleets[job.fleetId];
+      if (!fleet || fleet.count < 1) continue;
+      if (job.kind === 'level') {
+        if (fleet.level !== job.fromLevel) continue;
+        // Preserve units bought while the refit was underway.
+        fleets[job.fleetId] = { ...fleet, level: job.toLevel };
+      } else {
+        const installed = equipment[job.fleetId] ?? [];
+        if (installed.includes(job.upgradeId)) continue;
+        equipment[job.fleetId] = [...installed, job.upgradeId];
+      }
+      completed.push({ ...job, at: now });
+    }
+    set({ fleetUpgradeJobs: jobs, ownedFleets: fleets, fleetSubUpgrades: equipment,
+      fleetUpgradeReports: [...completed, ...state.fleetUpgradeReports].slice(0, MAX_FLEET_WORK_REPORTS) });
+    return completed;
   },
 
   toggleSmugRoute: (routeId: string) => {
@@ -357,14 +381,11 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     updates.currentFuelPrice = newFuelPrice;
 
     const activeRouteCount = state.activeRoutes?.length || 0;
-    if (activeRouteCount > 0) {
-      let totalVehicles = 0;
-      if (state.ownedFleets) {
-        Object.values(state.ownedFleets).forEach((f: any) => {
-          totalVehicles += f.count;
-        });
-      }
-      const consumption = Math.floor(totalVehicles * 1 * elapsed);
+    if (state.fuelReserve > 0) {
+      const totalVehicles = Object.values(state.ownedFleets ?? {}).reduce(
+        (sum, fleet) => sum + Math.max(0, fleet.count), 0
+      );
+      const consumption = Math.floor(totalVehicles * elapsed);
       updates.fuelReserve = Math.max(0, (state as any).fuelReserve - consumption);
     }
 

@@ -1,13 +1,16 @@
 import React, { useState, memo, useCallback, useMemo } from "react";
 import { View, StyleSheet, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useScreenNow } from "../context/ClockContext";
+import { useScreenNow, ClockActivityProvider } from "../context/ClockContext";
+import { OperationsBrief } from '../components/EmpireOperations';
+import { CaseworkBoard, RiskBrief } from "../components/RiskDesk";
 import { useGameStore } from "../store/gameStore";
 import { useFocusSection } from "../lib/navFocus";
-import { AdRescueButton } from "../components/AdRescueButton";
+import { ActionCue } from "../components/ActionCue";
+import { TaxOffice } from "../components/TaxOffice";
+import { taxPolicy } from "../store/taxOffice";
 import {
   FRONT_CATALOG,
-  getTaxRate,
   getVaultInterestRate,
   getCreditRating,
   getTrustStatus,
@@ -42,13 +45,6 @@ import {
   type InkRole,
   type GlyphName,
 } from "../components/ui3d";
-import {
-  OVERDUE_PENALTY,
-  GARNISH_RATE,
-  overduePenalty,
-  arrearsEtaMs,
-  garnishFromNet,
-} from "../data/tax";
 import { PoliticsTab } from "../components/PoliticsTab";
 import { OffshoreTab } from "../components/OffshoreTab";
 
@@ -218,6 +214,7 @@ function HRule() {
 // ─── Sub-tabs ─────────────────────────────────────────────────────────────────
 type LegalTab =
   | "overview"
+  | "casework"
   | "politics"
   | "offshore"
   | "fronts"
@@ -227,6 +224,7 @@ type LegalTab =
 /** Which `NotifFocus` values name a tab on THIS screen. See useFocusSection. */
 const LEGAL_FOCUS = new Set<string>([
   "overview",
+  "casework",
   "politics",
   "offshore",
   "vault",
@@ -349,263 +347,6 @@ const BribeInspectorButton = memo(function BribeInspectorButton({
   );
 });
 
-const SettleDebtButton = memo(function SettleDebtButton({
-  taxArrears,
-  payTaxArrears,
-}: {
-  taxArrears: number;
-  payTaxArrears: (amount: number) => number;
-}) {
-  const toast = useToast();
-  const canClearArrears = useGameStore((st) => {
-    const m = st.money;
-    return typeof m === "number"
-      ? m >= taxArrears
-      : (m as any).gte?.(taxArrears) ?? false;
-  });
-
-  return (
-    <Btn3D
-      label={canClearArrears ? "Settle Debt Now" : "Insufficient Funds"}
-      sublabel={fmt(taxArrears)}
-      material={canClearArrears ? "green" : "dim"}
-      size="md"
-      fullWidth
-      muted={!canClearArrears}
-      disabled={!canClearArrears}
-      haptic="success"
-      style={s.mt10}
-      onPress={() => {
-        const paid = payTaxArrears(taxArrears);
-        if (paid > 0)
-          toast.show({
-            variant: "success",
-            title: "Debt settled",
-            subtitle: "Garnishment lifted — income back to full.",
-          });
-        else
-          toast.show({
-            variant: "error",
-            title: "Cannot settle",
-            subtitle: "Insufficient funds",
-          });
-      }}
-    />
-  );
-});
-
-const TaxBillPanel = memo(function TaxBillPanel({
-  taxDueAt,
-  taxBillAmount,
-  taxStreak,
-  auditActive,
-  hourlyIncome,
-  totalShield,
-  taxableIncome,
-  shieldPctOfBill,
-  taxRate,
-  latePenalty,
-  payTax,
-}: {
-  taxDueAt: number;
-  taxBillAmount: number;
-  taxStreak: number;
-  auditActive: boolean;
-  hourlyIncome: number;
-  totalShield: number;
-  taxableIncome: number;
-  shieldPctOfBill: number;
-  taxRate: number;
-  latePenalty: number;
-  payTax: (amount: number) => boolean;
-}) {
-  const now = useScreenNow();
-  const toast = useToast();
-  const msUntilTax = Math.max(0, taxDueAt - now);
-  const taxOverdue = taxBillAmount > 0 && now > taxDueAt;
-  const headerTone: MaterialName = taxOverdue ? "red" : "green";
-
-  const canPay = useGameStore((st) => {
-    if (taxBillAmount <= 0) return false;
-    const m = st.money;
-    return typeof m === "number"
-      ? m >= taxBillAmount
-      : (m as any).gte?.(taxBillAmount) ?? false;
-  });
-  const hasFullCashWithPenalty = useGameStore((st) => {
-    const total = taxBillAmount + latePenalty;
-    const m = st.money;
-    return typeof m === "number"
-      ? m >= total
-      : (m as any).gte?.(total) ?? false;
-  });
-
-  return (
-    <Panel
-      padding={12}
-      headerTone={headerTone}
-      title={taxOverdue ? "Tax Overdue" : "Hourly Tax Bill"}
-      titleIcon={
-        <Icon3D name="legal" size={17} material={glyphOn(headerTone)} flat />
-      }
-    >
-      <View style={s.rowBetween}>
-        <Caption size={12} containerStyle={s.shrink} style={s.shrink}>
-          {taxBillAmount === 0 && hourlyIncome === 0
-            ? "No empire income detected — buy properties to get started."
-            : taxOverdue
-            ? "Deadline passed — collection is running."
-            : `Collected automatically in ${fmtTime(msUntilTax)}`}
-        </Caption>
-        <View style={s.alignEnd}>
-          <T3D variant="hero" size={22} ink={taxOverdue ? "bad" : "good"}>
-            {fmt(taxBillAmount)}
-          </T3D>
-          <Caption size={11}>
-            {Math.round(taxRate * 100)}% of {fmt(taxableIncome)}
-          </Caption>
-        </View>
-      </View>
-
-      {taxBillAmount > 0 && (
-        <Well style={s.mt10} contentStyle={s.assessWell}>
-          <View style={s.rowBetween}>
-            <View style={s.rowIcon}>
-              <Icon3D
-                name="clock"
-                size={13}
-                material={taxOverdue ? "red" : "gold"}
-              />
-              <Label size={9} ink="primary">
-                If you don't pay
-              </Label>
-            </View>
-            <ValueSm size={12} ink="warn">
-              +{fmt(latePenalty)} late fee
-            </ValueSm>
-          </View>
-          <Caption size={11} style={s.mt4}>
-            {hasFullCashWithPenalty
-              ? `Taken from your cash automatically — ${fmt(
-                  taxBillAmount + latePenalty
-                )} in total.`
-              : `Total bill is ${fmt(
-                  taxBillAmount + latePenalty
-                )}; unpaid balance becomes a debt garnished at ${Math.round(
-                  GARNISH_RATE * 100
-                )}% of income.`}
-          </Caption>
-        </Well>
-      )}
-
-      {hourlyIncome > 0 && (
-        <Well style={s.mt10} contentStyle={s.assessWell}>
-          <View style={s.rowBetween}>
-            <Label size={9} ink="primary">
-              Empire Income/hr
-            </Label>
-            <ValueSm size={12}>{fmt(hourlyIncome)}</ValueSm>
-          </View>
-          {totalShield > 0 && (
-            <View style={s.rowBetween}>
-              <Label size={9} ink="primary">
-                Front Shields/hr
-              </Label>
-              <ValueSm size={12} ink="good">
-                −{fmt(totalShield)}
-              </ValueSm>
-            </View>
-          )}
-          <HRule />
-          <View style={s.rowBetween}>
-            <Label size={9} ink="primary">
-              Taxable/hr
-            </Label>
-            <ValueSm size={12} ink={taxOverdue ? "bad" : "primary"}>
-              {fmt(taxableIncome)}
-            </ValueSm>
-          </View>
-          {totalShield > 0 && (
-            <Bar3D
-              value={shieldPctOfBill / 100}
-              material="green"
-              height={12}
-              style={s.mt8}
-              label={`${shieldPctOfBill}% sheltered`}
-            />
-          )}
-        </Well>
-      )}
-
-      {taxBillAmount > 0 && (
-        <>
-          <Btn3D
-            label={canPay ? "Pay Tax Bill" : "Insufficient Funds"}
-            sublabel={fmt(taxBillAmount)}
-            material="blue"
-            size="md"
-            fullWidth
-            muted={!canPay || auditActive}
-            disabled={auditActive}
-            haptic="success"
-            style={s.mt10}
-            onPress={() => {
-              const ok = payTax(taxBillAmount);
-              if (ok)
-                toast.show({
-                  variant: "success",
-                  title: "Tax bill paid",
-                  subtitle: `Streak ${taxStreak + 1} · Audit risk minimal`,
-                });
-              else
-                toast.show({
-                  variant: "error",
-                  title: "Payment failed",
-                  subtitle: "Insufficient funds",
-                });
-            }}
-          />
-          {taxStreak >= 2 && (
-            <View style={[s.streakRow, s.mt4]}>
-              <Icon3D name="star" size={12} material="gold" flat />
-              <Caption size={11} ink="good">
-                {taxStreak} on-time payment streak active
-              </Caption>
-            </View>
-          )}
-          {!canPay && (
-            <AdRescueButton
-              boost="taxExtension"
-              material="gold"
-              label="Ask for a 24-hour extension"
-              sublabel="Pushes the deadline, not the bill"
-              canRun={!taxOverdue && !auditActive}
-              blockedLabel={
-                taxOverdue ? "Deadline already passed" : "Not during an audit"
-              }
-              successTitle="Extension granted"
-              successSubtitle="You have another 24 hours to find the money."
-            />
-          )}
-          {taxStreak >= 3 && (
-            <View style={[s.streakRow, s.mt8]}>
-              <Icon3D name="sparkle" size={13} material="gold" flat />
-              <ValueSm
-                size={12}
-                ink="money"
-                align="center"
-                numberOfLines={2}
-                containerStyle={s.shrink}
-              >
-                {taxStreak}-payment streak — bonus Trust on each payment
-              </ValueSm>
-            </View>
-          )}
-        </>
-      )}
-    </Panel>
-  );
-});
 
 const PRDonationCell = memo(function PRDonationCell({
   preset,
@@ -689,11 +430,11 @@ const TIER_ROWS: {
     material: "green",
     glyph: "shield",
     effects: [
-      "Hourly tax 14%",
+      "Base filing rate 14%",
       "Vault interest 1.8%/day",
       "Heat decays faster",
       "Credit rating AA+",
-      "No audit risk",
+      "Reduced audit pressure",
     ],
   },
   {
@@ -702,7 +443,7 @@ const TIER_ROWS: {
     material: "gold",
     glyph: "warning",
     effects: [
-      "Hourly tax 20%",
+      "Base filing rate 20%",
       "Vault interest 1.0%/day",
       "Standard loan rates",
       "Credit rating BBB",
@@ -715,7 +456,7 @@ const TIER_ROWS: {
     material: "red",
     glyph: "locked",
     effects: [
-      "Hourly tax 28%",
+      "Base filing rate 28%",
       "Vault earns 0%",
       "Heat never decays",
       "Loans blocked",
@@ -727,17 +468,12 @@ const TIER_ROWS: {
 const OverviewTab = memo(function OverviewTab() {
   const toast = useToast();
   const govTrust = useGameStore((st) => st.govTrust);
-  const taxDueAt = useGameStore((st) => st.taxDueAt);
   const taxBillAmount = useGameStore((st) => st.taxBillAmount);
   const taxStreak = useGameStore((st) => st.taxStreak);
   const auditActive = useGameStore((st) => st.auditActive);
   const auditEndsAt = useGameStore((st) => st.auditEndsAt);
   const suspicion = useGameStore((st) => st.suspicionPoints);
-  const ownedFronts = useGameStore((st) => st.ownedFronts);
   const incomePerSecond = useGameStore((st) => st.incomePerSecond);
-  const payTax = useGameStore((st) => st.payTax);
-  const taxArrears = useGameStore((st) => st.taxArrears);
-  const payTaxArrears = useGameStore((st) => st.payTaxArrears);
   const makePRDonation = useGameStore((st) => st.makePRDonation);
   const bribeInspector = useGameStore((st) => st.bribeInspector);
   const payAuditFine = useGameStore((st) => st.payAuditFine);
@@ -753,28 +489,10 @@ const OverviewTab = memo(function OverviewTab() {
 
   const status = getTrustStatus(govTrust, auditActive);
   const statusMaterial = STATUS_MATERIAL[status.label] ?? "red";
-  const taxRate = getTaxRate(govTrust);
+  const taxRate = useGameStore(st => taxPolicy(st, Date.now()).rate);
   const creditRating = getCreditRating(govTrust);
   const vaultInterest = getVaultInterestRate(govTrust);
 
-  const latePenalty = overduePenalty(taxBillAmount);
-  const garnishPerSec =
-    taxArrears > 0 ? garnishFromNet(incomePerSecond().toNumber()) : 0;
-  const arrearsEta = arrearsEtaMs(taxArrears, incomePerSecond().toNumber());
-
-  const hourlyIncome = Math.floor(incomePerSecond().toNumber() * 3600);
-  const totalShield = Object.entries(ownedFronts).reduce((sum, [id, f]) => {
-    const def = FRONT_CATALOG.find((fd) => fd.id === id);
-    return sum + (def ? def.taxShieldPerHour * (f as any).level : 0);
-  }, 0);
-  const taxableIncome = Math.max(0, hourlyIncome - totalShield);
-  const shieldPctOfBill =
-    hourlyIncome > 0
-      ? Math.min(
-          100,
-          Math.round((totalShield / Math.max(1, hourlyIncome)) * 100)
-        )
-      : 0;
 
   const handlePRDonation = useCallback(
     (preset: number) => {
@@ -797,6 +515,8 @@ const OverviewTab = memo(function OverviewTab() {
       showsVerticalScrollIndicator={false}
     >
       {/* ── Audit banner ── */}
+      <RiskBrief />
+      <OperationsBrief section="stories" />
       {auditActive && (
         <AuditBanner
           auditEndsAt={auditEndsAt}
@@ -824,7 +544,7 @@ const OverviewTab = memo(function OverviewTab() {
             </Caption>
             <View style={s.pillsRow}>
               <Chip
-                label={`Tax ${Math.round(taxRate * 100)}%`}
+                label={`Tax ${(taxRate * 100).toFixed(1)}%`}
                 material={taxRate <= 0.14 ? "green" : "red"}
               />
               <Chip label={`Credit ${creditRating}`} material="blue" />
@@ -862,7 +582,7 @@ const OverviewTab = memo(function OverviewTab() {
 
       {/* ── Quick stats ── */}
       <View style={s.tileRow}>
-        <Cell value={fmt(taxableIncome)} label="Assessed/hr" ink="money" />
+        <Cell value={fmt(taxBillAmount)} label="Accrued Tax" ink="money" />
         <Cell
           value={`${Math.round(suspicion)}%`}
           label="Suspicion"
@@ -979,85 +699,7 @@ const OverviewTab = memo(function OverviewTab() {
         Tax Compliance
       </T3D>
 
-      {taxArrears > 0 && (
-        <Panel
-          padding={12}
-          headerTone="red"
-          title="Income Garnished"
-          titleIcon={
-            <Icon3D name="warning" size={18} material={glyphOn("red")} flat />
-          }
-        >
-          <View style={s.rowBetween}>
-            <View style={s.shrink}>
-              <Label size={9} ink="primary">
-                Outstanding debt
-              </Label>
-              <T3D variant="hero" size={22} ink="bad">
-                {fmt(taxArrears)}
-              </T3D>
-            </View>
-            <View style={s.alignEnd}>
-              <Chip3D
-                value={`−${Math.round(GARNISH_RATE * 100)}% income`}
-                tone="red"
-                height={24}
-                icon={<Icon3D name="warning" size={13} material="paper" flat />}
-                iconTone="red"
-              />
-              <Caption size={11}>{fmt(garnishPerSec)}/s recovered</Caption>
-            </View>
-          </View>
-
-          <Well style={s.mt10} contentStyle={s.assessWell}>
-            <View style={s.rowBetween}>
-              <Label size={9} ink="primary">
-                Clears on its own in
-              </Label>
-              <ValueSm
-                size={12}
-                ink={Number.isFinite(arrearsEta) ? "warn" : "bad"}
-              >
-                {Number.isFinite(arrearsEta)
-                  ? fmtTime(arrearsEta)
-                  : "never — no income"}
-              </ValueSm>
-            </View>
-            <HRule />
-            <View style={s.rowBetween}>
-              <Label size={9} ink="primary">
-                Full income restored at
-              </Label>
-              <ValueSm size={12} ink="good">
-                {fmt(taxArrears)} paid
-              </ValueSm>
-            </View>
-          </Well>
-
-          <SettleDebtButton
-            taxArrears={taxArrears}
-            payTaxArrears={payTaxArrears}
-          />
-          <Caption size={11} align="center" style={s.mt8}>
-            No discount for settling and no extra fee for waiting — the{" "}
-            {Math.round(OVERDUE_PENALTY * 100)}% is already in this figure.
-          </Caption>
-        </Panel>
-      )}
-
-      <TaxBillPanel
-        taxDueAt={taxDueAt}
-        taxBillAmount={taxBillAmount}
-        taxStreak={taxStreak}
-        auditActive={auditActive}
-        hourlyIncome={hourlyIncome}
-        totalShield={totalShield}
-        taxableIncome={taxableIncome}
-        shieldPctOfBill={shieldPctOfBill}
-        taxRate={taxRate}
-        latePenalty={latePenalty}
-        payTax={payTax}
-      />
+      <TaxOffice />
 
       {/* ── PR donations ── */}
       <View style={s.sectionRow}>
@@ -2001,6 +1643,8 @@ export default function LegalScreen() {
   useFocusSection("Legal", (f) => {
     if (LEGAL_FOCUS.has(f)) handleTabChange(f as LegalTab);
   });
+  const openCase = useGameStore((st) => st.activeLegalCase);
+  const legalDebt = useGameStore((st) => st.legalDebt);
   const govTrust = useGameStore((st) => st.govTrust);
   const auditActive = useGameStore((st) => st.auditActive);
   const alertCount = useGameStore(
@@ -2010,6 +1654,7 @@ export default function LegalScreen() {
 
   const tabs = [
     { key: "overview", label: "Overview", glyph: "legal" as const },
+    { key: "casework", label: "Casework", glyph: "contract" as const, badge: openCase || legalDebt > 0 ? 1 : undefined },
     { key: "politics", label: "Politics", glyph: "shield" as const },
     { key: "offshore", label: "Offshore", glyph: "globe" as const },
     { key: "fronts", label: "Fronts", glyph: "store" as const },
@@ -2029,6 +1674,26 @@ export default function LegalScreen() {
         title="Legal Affairs"
       />
 
+      {tab === 'overview' && <View style={s.cueWrap}>
+        <ActionCue
+          eyebrow="LEGAL DESK"
+          title={openCase || legalDebt > 0 ? 'Casework needs your attention' : auditActive ? 'Active audit'
+            : alertCount > 0 ? `${alertCount} unread legal alert${alertCount === 1 ? '' : 's'}`
+            : govTrust < 40 ? 'Public trust is low' : 'Protect your position'}
+          detail={openCase || legalDebt > 0 ? 'Prepare evidence, file a response, or settle an outstanding judgment.' : auditActive ? 'Review the audit and safeguard your reserves.'
+            : alertCount > 0 ? 'Read the latest legal developments.'
+            : govTrust < 40 ? 'Political relationships can restore room to operate.'
+            : 'Review offshore reserves and asset protection.'}
+          action={openCase || legalDebt > 0 ? 'Open Casework' : auditActive ? 'Open Vault'
+            : alertCount > 0 ? 'Open Alerts' : govTrust < 40 ? 'Open Politics' : 'Open Offshore'}
+          glyph={openCase || legalDebt > 0 ? 'legal' : auditActive ? 'warning' : alertCount > 0 ? 'ledger'
+            : govTrust < 40 ? 'shield' : 'globe'}
+          material={openCase || legalDebt > 0 ? 'orange' : auditActive ? 'red' : alertCount > 0 ? 'orange' : 'green'}
+          onPress={() => handleTabChange(openCase || legalDebt > 0 ? 'casework' : auditActive ? 'vault'
+            : alertCount > 0 ? 'alerts' : govTrust < 40 ? 'politics' : 'offshore')}
+        />
+      </View>}
+
       <View style={s.tabsWrap}>
         <Tabs3D
           tabs={tabs}
@@ -2040,22 +1705,25 @@ export default function LegalScreen() {
       </View>
 
       <View style={[s.tabPane, tab !== "overview" && s.hidden]}>
-        {visitedTabs.has("overview") && <OverviewTab />}
+        <ClockActivityProvider active={tab === 'overview'}>
+          {visitedTabs.has("overview") && <OverviewTab />}
+        </ClockActivityProvider>
       </View>
+      {tab === 'casework' && <CaseworkBoard />}
       <View style={[s.tabPane, tab !== "politics" && s.hidden]}>
-        {visitedTabs.has("politics") && <PoliticsTab />}
+        <ClockActivityProvider active={tab === 'politics'}>{visitedTabs.has("politics") && <PoliticsTab />}</ClockActivityProvider>
       </View>
       <View style={[s.tabPane, tab !== "offshore" && s.hidden]}>
-        {visitedTabs.has("offshore") && <OffshoreTab />}
+        <ClockActivityProvider active={tab === 'offshore'}>{visitedTabs.has("offshore") && <OffshoreTab />}</ClockActivityProvider>
       </View>
       <View style={[s.tabPane, tab !== "fronts" && s.hidden]}>
-        {visitedTabs.has("fronts") && <FrontsTab />}
+        <ClockActivityProvider active={tab === 'fronts'}>{visitedTabs.has("fronts") && <FrontsTab />}</ClockActivityProvider>
       </View>
       <View style={[s.tabPane, tab !== "vault" && s.hidden]}>
-        {visitedTabs.has("vault") && <VaultTab />}
+        <ClockActivityProvider active={tab === 'vault'}>{visitedTabs.has("vault") && <VaultTab />}</ClockActivityProvider>
       </View>
       <View style={[s.tabPane, tab !== "alerts" && s.hidden]}>
-        {visitedTabs.has("alerts") && <AlertsTab />}
+        <ClockActivityProvider active={tab === 'alerts'}>{visitedTabs.has("alerts") && <AlertsTab />}</ClockActivityProvider>
       </View>
     </SafeAreaView>
   );
@@ -2067,6 +1735,7 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
   tabPane: { flex: 1 },
   hidden: { display: "none" },
+  cueWrap: { paddingHorizontal: 12, paddingBottom: 8 },
 
   flex1: { flex: 1 },
   shrink: { flex: 1, minWidth: 0 },
@@ -2074,13 +1743,6 @@ const s = StyleSheet.create({
   center: { alignItems: "center" },
 
   tabsWrap: { paddingHorizontal: 12, paddingBottom: 4, paddingTop: 4 },
-
-  streakRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
 
   cell: {
     alignItems: "center",

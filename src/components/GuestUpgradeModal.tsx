@@ -5,11 +5,15 @@ import {
 } from 'react-native';
 import { supabase }     from '../lib/supabase';
 import { useAuthStore } from '../store/authStore';
+import { useGameStore } from '../store/gameStore';
+import { getAvatar } from '../data/avatars';
+import { empireName, empireNameError, normalizeIdentityName, normalizePlayerBio, playerNameError, PLAYER_NAME_MAX, EMPIRE_NAME_MAX } from '../utils/playerName';
 import { Icons }        from '../theme/icons';
 import { GameButton, InlineBanner, ToastPortal } from './ui';
 import { shakeDurations } from '../theme/motion';
 import { CheckEmailModal } from './CheckEmailModal';
 import { looksLikeEmail } from '../lib/authLink';
+import { Btn3D } from './ui3d';
 
 interface Props {
   visible:   boolean;
@@ -18,6 +22,7 @@ interface Props {
 
 export function GuestUpgradeModal({ visible, onClose }: Props) {
   const [username,  setUsername]  = useState('');
+  const [empire, setEmpire] = useState(() => empireName(useGameStore.getState().empireNamee));
   const [email,     setEmail]     = useState('');
   const [password,  setPassword]  = useState('');
   const [showPass,  setShowPass]  = useState(false);
@@ -37,6 +42,7 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
    */
   const [confirmSentTo, setConfirmSentTo] = useState('');
   const shakeAnim = useRef(new Animated.Value(0)).current;
+  const inFlight = useRef(false);
   const setSession = useAuthStore(s => s.setSession);
 
   const shake = () => Animated.sequence([
@@ -49,14 +55,26 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
 
   const reset = () => {
     setUsername(''); setEmail(''); setPassword('');
+    setEmpire(empireName(useGameStore.getState().empireNamee));
     setError(''); setShowPass(false); setConfirmSentTo('');
   };
 
-  const handleClose = () => { reset(); onClose(); };
+  const handleClose = () => {
+    if (inFlight.current) return;
+    reset(); onClose();
+  };
+
+  const handleSignIn = () => {
+    if (inFlight.current) return;
+    handleClose();
+    useAuthStore.getState().openGuestSignIn();
+  };
 
   const handleSubmit = async () => {
+    if (inFlight.current) return;
     setError('');
-    if (!username.trim()) { setError('Choose a username.'); shake(); return; }
+    const identityError = playerNameError(username) || empireNameError(empire);
+    if (identityError) { setError(identityError); shake(); return; }
     if (!email.trim())    { setError('Enter your email.'); shake(); return; }
     // A typo here is unrecoverable in a way it is not on the sign-in form:
     // the confirmation link is the ONLY route back to this account, and a
@@ -64,9 +82,10 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
     if (!looksLikeEmail(email)) { setError('That does not look like an email address.'); shake(); return; }
     if (!password.trim() || password.length < 6) { setError('Password must be at least 6 characters.'); shake(); return; }
 
+    inFlight.current = true;
     setLoading(true);
     try {
-      const { data: taken, error: rpcErr } = await supabase.rpc('is_username_taken', { uname: username.trim() });
+      const { data: taken, error: rpcErr } = await supabase.rpc('is_username_taken', { uname: normalizeIdentityName(username) });
       if (rpcErr) {
         console.error('is_username_taken RPC failed:', rpcErr);
         setError(`Could not verify username: ${rpcErr.message}`);
@@ -77,9 +96,14 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
 
       const { data, error: err } = await supabase.auth.signUp({
         email: email.trim(), password,
-        options: { data: { username: username.trim() } },
+        options: { data: {
+          username: normalizeIdentityName(username), empire_name: normalizeIdentityName(empire),
+          avatar_id: getAvatar(useGameStore.getState().avatarId).id,
+          player_bio: normalizePlayerBio(useGameStore.getState().playerBio),
+        } },
       });
       if (err) { setError(err.message); shake(); return; }
+      useGameStore.getState().setEmpireNamee(normalizeIdentityName(empire));
 
       if (data.session) {
         setSession(data.session);
@@ -89,7 +113,7 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
         setConfirmSentTo(email.trim());
       }
     } catch { setError('Something went wrong. Check your connection.'); shake(); }
-    finally { setLoading(false); }
+    finally { inFlight.current = false; setLoading(false); }
   };
 
   return (
@@ -114,12 +138,19 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
                   <Text style={s.subtitle}>Never lose your empire</Text>
                 </View>
               </View>
-              <Pressable onPress={handleClose} hitSlop={10} style={s.closeIconWell} accessibilityRole="button" accessibilityLabel="Close">
+              <Pressable onPress={handleClose} disabled={loading} hitSlop={10} style={s.closeIconWell}
+                accessibilityRole="button" accessibilityLabel="Continue as Guest" accessibilityState={{ disabled: loading }}>
                 <Icons.close size={18} color="#94A3B8" />
               </Pressable>
             </View>
 
-            <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <View style={s.accountActions}>
+              <Btn3D label="Sign In" material="blue" fullWidth disabled={loading}
+                icon={<Icons.key size={16} color="#FFFFFF" />} onPress={handleSignIn} />
+            </View>
+
+            <ScrollView style={s.scroll} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag" showsVerticalScrollIndicator>
 
               <View style={s.benefitsCard}>
                 {[
@@ -137,13 +168,17 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
                 })}
               </View>
 
-              <Text style={s.sectionLabel}>YOUR EMPIRE NAME</Text>
+              <Text style={s.sectionLabel}>PUBLIC PLAYER NAME</Text>
               <InputField
                 icon="user"
-                placeholder="Username (visible on leaderboard)"
+                placeholder="Player name"
                 value={username}
                 onChange={setUsername}
+                maxLength={PLAYER_NAME_MAX}
               />
+              <Text style={s.sectionLabel}>EMPIRE NAME</Text>
+              <InputField icon="briefcase" placeholder="Empire name" value={empire} onChange={setEmpire}
+                maxLength={EMPIRE_NAME_MAX} />
 
               <Text style={s.sectionLabel} >ACCOUNT DETAILS</Text>
               <InputField
@@ -182,8 +217,11 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
               <Text style={s.note}>
                 Your local progress will be synced to your new account automatically.
               </Text>
-
             </ScrollView>
+            <View style={s.guestFooter}>
+              <Btn3D label="Continue as Guest" material="steel" fullWidth disabled={loading}
+                onPress={handleClose} />
+            </View>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -203,10 +241,10 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
 }
 
 function InputField({
-  icon, placeholder, value, onChange, secureTextEntry, keyboardType, autoComplete, rightEl,
+  icon, placeholder, value, onChange, secureTextEntry, keyboardType, autoComplete, maxLength, rightEl,
 }: {
   icon: keyof typeof Icons; placeholder: string; value: string; onChange: (v: string) => void;
-  secureTextEntry?: boolean; keyboardType?: any; autoComplete?: any; rightEl?: React.ReactNode;
+  secureTextEntry?: boolean; keyboardType?: any; autoComplete?: any; maxLength?: number; rightEl?: React.ReactNode;
 }) {
   const [focused, setFocused] = useState(false);
   const IconComp = Icons[icon] as any;
@@ -222,7 +260,10 @@ function InputField({
         secureTextEntry={secureTextEntry}
         keyboardType={keyboardType}
         autoCapitalize="none"
+        autoCorrect={false}
         autoComplete={autoComplete}
+        maxLength={maxLength}
+        accessibilityLabel={placeholder}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
       />
@@ -252,7 +293,10 @@ const inf = StyleSheet.create({
 });
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: 'rgba(45, 58, 92, 0.85)', justifyContent: 'center', padding: 16 },
+  root: { flex: 1, backgroundColor: 'rgba(45, 58, 92, 0.85)', justifyContent: 'center', alignItems: 'center', padding: 16 },
+  scroll: { flexShrink: 1, minHeight: 0 },
+  accountActions: { paddingHorizontal: 16, paddingBottom: 12, flexShrink: 0 },
+  guestFooter: { padding: 16, flexShrink: 0 },
   
   card: {
     backgroundColor: '#FFF5E4',
@@ -262,7 +306,7 @@ const s = StyleSheet.create({
     borderBottomWidth: 4,
     borderBottomColor: '#1E293B',
     overflow: 'hidden',
-    maxHeight: '90%',
+    width: '100%', maxWidth: 420, maxHeight: '100%', flexShrink: 1,
   },
 
   headerBar: {

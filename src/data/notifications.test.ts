@@ -12,6 +12,17 @@ function quiet(over: Partial<NotifSnapshot> = {}): NotifSnapshot {
 }
 
 describe('buildNotifications — nothing invented', () => {
+  it('links construction blockades and commissioned-phase opportunities to Mega-Projects', () => {
+    const rows = buildNotifications(quiet({ blockedProjectCount: 1, readyProjectCount: 2 }));
+    expect(rows.find(row => row.id === 'megaprojects_blocked')).toMatchObject({ severity: 'warn', tab: 'Empire', focus: 'megaprojects' });
+    expect(rows.find(row => row.id === 'megaprojects_ready')).toMatchObject({ severity: 'opportunity', tab: 'Empire', focus: 'megaprojects' });
+    expect(buildNotifications(quiet({ blockedProjectCount: 0, readyProjectCount: 0 }))).toEqual([]);
+  });
+  it('links blocked factory notifications directly to Heavy Industry', () => {
+    const notification = buildNotifications(quiet({ blockedIndustryCount: 2 })).find(n => n.id === 'industry_blocked');
+    expect(notification).toMatchObject({ severity: 'warn', tab: 'Empire', focus: 'industry' });
+    expect(buildNotifications(quiet({ blockedIndustryCount: 0 }))).toEqual([]);
+  });
   it('says nothing about a game with nothing happening', () => {
     expect(buildNotifications(quiet())).toEqual([]);
   });
@@ -80,8 +91,9 @@ describe('severity ordering', () => {
     }));
     const critical = list.filter(n => n.severity === 'critical').map(n => n.id).sort();
     expect(critical).toEqual([
-      'audit', 'authority_investigation', 'ceo', 'supply_crisis', 'tax_overdue', 'wanted',
+      'audit', 'authority_investigation', 'supply_crisis', 'tax_overdue', 'wanted',
     ]);
+    expect(list.find(n => n.id === 'ceo')?.severity).toBe('opportunity');
   });
 });
 

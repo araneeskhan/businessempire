@@ -88,7 +88,7 @@ function T3DBase({
 
   // Stroke width scales to 0 on light surfaces — a dark outline around dark
   // text on a pale panel reads as mud, not as chunky.
-  const strokeW = stroke ?? preset.stroke * palette.strokeScale;
+  const strokeW = stroke ?? preset.stroke * (surface.inkStrokeScale ?? palette.strokeScale);
   const resolvedSize = size ?? (preset.style.fontSize as number | undefined) ?? 14;
   const ring = resolvedSize >= FULL_RING_MIN_SIZE ? RING_8 : RING_4;
   // `primary` defers to the material's own ink, which is more specific than the
@@ -112,11 +112,14 @@ function T3DBase({
 
   // Fast path — no outline, no extra nodes.
   if (strokeW <= 0) {
-    return (
+    const text = (
       <Text {...rest} style={[base, wantShadow && inkShadow]}>
         {children}
       </Text>
     );
+    return containerStyle
+      ? <View style={[s.wrap, align !== undefined && s.stretch, containerStyle]}>{text}</View>
+      : text;
   }
 
   // The stroke copies are pure decoration, so they must not carry the caller's

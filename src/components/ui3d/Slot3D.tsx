@@ -60,7 +60,7 @@ function Slot3DBase({
   testID,
 }: Slot3DProps) {
   const m = resolveMaterial(material ?? RARITY_MATERIAL[rarity]);
-  const radius = Math.round(size * 0.24);
+  const radius = Math.min(12, Math.round(size * 0.2));
 
   const inner = (
     <View style={[{ width: size }, style]}>
@@ -86,7 +86,7 @@ function Slot3DBase({
             {
               borderRadius: radius,
               borderColor: selected ? '#FFFFFF' : m.stroke,
-              borderWidth: selected ? 3 : 2.5,
+              borderWidth: selected ? 2 : 1.5,
             },
           ]}
         >
@@ -98,7 +98,7 @@ function Slot3DBase({
           />
           {/* Corner sheen — the diagonal catch-light on every slot in the ref art */}
           <LinearGradient
-            colors={['rgba(255,255,255,0.42)', 'rgba(255,255,255,0)']}
+            colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']}
             start={{ x: 0, y: 0 }}
             end={{ x: 0.9, y: 0.9 }}
             style={StyleSheet.absoluteFill}
@@ -106,7 +106,7 @@ function Slot3DBase({
           />
           <View
             pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { borderRadius: radius - 2, borderWidth: 1.5, borderColor: m.rim }]}
+            style={[StyleSheet.absoluteFill, { borderRadius: radius - 1.5, borderWidth: 1, borderColor: m.rim }]}
           />
 
           <SurfaceProvider material={m}>

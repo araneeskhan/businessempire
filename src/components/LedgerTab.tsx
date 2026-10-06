@@ -19,6 +19,8 @@ import React from 'react';
 import { View, ScrollView, StyleSheet } from 'react-native';
 
 import { useGameStore } from '../store/gameStore';
+import { OperatingMetrics } from './OperatingMetrics';
+import { RiskBrief } from './RiskDesk';
 import { selectLedger } from '../store/ledgerSelector';
 import type { Severity, LedgerGlyph } from '../data/ledger';
 import { useScreenNow } from '../context/ClockContext';
@@ -91,6 +93,8 @@ export function LedgerTab() {
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      <RiskBrief />
+      <OperatingMetrics />
 
       {/* ══ NET CASH FLOW ═══════════════════════════════════════════════════ */}
       <Panel padding={16} elevation="lg">

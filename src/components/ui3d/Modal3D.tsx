@@ -1,7 +1,7 @@
 /**
  * Modal3D — the centred dialog.
  *
- * Scrim + a `paper` Panel with a blue title bar and a circular close button.
+ * Scrim + a theme-aware Panel with a blue title bar and a circular close button.
  * Enters with a short scale-up and a settle, which is what makes reward and
  * "welcome back" moments feel like a payoff rather than a page load.
  */
@@ -40,6 +40,7 @@ export interface Modal3DProps {
   /** Cap the body height and scroll past it. */
   scrollable?: boolean;
   maxWidth?: number;
+  maxBodyHeight?: number;
   children?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   bodyStyle?: StyleProp<ViewStyle>;
@@ -52,18 +53,20 @@ export function Modal3D({
   titleIcon,
   titleRight,
   headerTone = 'blue',
-  tone = 'paper',
+  tone,
   dismissible = true,
   backdropDismiss,
   footer,
   scrollable = false,
   maxWidth = 420,
+  maxBodyHeight = 460,
   children,
   style,
   bodyStyle,
 }: Modal3DProps) {
   const reduced = useReducedMotion();
-  const { canvas } = useSkinTheme();
+  const theme = useSkinTheme();
+  const { canvas } = theme;
   const p = useSharedValue(0);
 
   /**
@@ -99,7 +102,7 @@ export function Modal3D({
   // A plain View ignores contentContainerStyle, so the padding has to move to
   // `style` when we're not scrolling.
   const body = scrollable ? (
-    <ScrollView style={s.scroll} contentContainerStyle={[s.body, bodyStyle]} showsVerticalScrollIndicator={false}>
+    <ScrollView style={[s.scroll, { maxHeight: maxBodyHeight }]} contentContainerStyle={[s.body, bodyStyle]} showsVerticalScrollIndicator={false}>
       {children}
     </ScrollView>
   ) : (
@@ -117,7 +120,7 @@ export function Modal3D({
 
         <Animated.View style={[s.panelWrap, { maxWidth }, panelStyle, style]} pointerEvents="box-none">
           <Panel
-            tone={tone}
+            tone={tone ?? theme.panel}
             title={title}
             titleIcon={titleIcon}
             headerTone={headerTone}

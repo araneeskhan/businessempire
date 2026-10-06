@@ -8,12 +8,13 @@ class ThrottledStorage {
   private pending = new Map<string, string>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private lastWriteAt = new Map<string, number>();
+  private inFlight = new Map<string, Promise<void>>();
 
   constructor() {
     if (!isTestEnv && typeof AppState !== 'undefined' && AppState.addEventListener) {
       AppState.addEventListener('change', (status: AppStateStatus) => {
         if (status !== 'active') {
-          this.flush();
+          this.flush().catch(err => console.warn('[ThrottledStorage] Background save failed:', err));
         }
       });
     }
@@ -49,7 +50,7 @@ class ThrottledStorage {
       const delay = Math.max(50, THROTTLE_MS - elapsed);
       const timer = setTimeout(() => {
         this.timers.delete(name);
-        this.flushKey(name);
+        this.flushKey(name).catch(err => console.warn(`[ThrottledStorage] Failed to save ${name}:`, err));
       }, delay);
       this.timers.set(name, timer);
     }
@@ -62,6 +63,8 @@ class ThrottledStorage {
       clearTimeout(activeTimer);
       this.timers.delete(name);
     }
+    const inFlight = this.inFlight.get(name);
+    if (inFlight) await inFlight.catch(() => {});
     return AsyncStorage.removeItem(name);
   }
 
@@ -78,15 +81,21 @@ class ThrottledStorage {
   }
 
   private async flushKey(key: string): Promise<void> {
+    const inFlight = this.inFlight.get(key);
+    if (inFlight) {
+      await inFlight;
+      return this.flushKey(key);
+    }
     const value = this.pending.get(key);
     if (value === undefined) return;
-    this.pending.delete(key);
-    this.lastWriteAt.set(key, Date.now());
+    const write = AsyncStorage.setItem(key, value);
+    this.inFlight.set(key, write);
     try {
-      await AsyncStorage.setItem(key, value);
-    } catch (err) {
-      // Swallowed safely; AsyncStorage errors shouldn't crash the loop
-      console.warn(`[ThrottledStorage] Failed to save ${key}:`, err);
+      await write;
+      if (this.pending.get(key) === value) this.pending.delete(key);
+      this.lastWriteAt.set(key, Date.now());
+    } finally {
+      this.inFlight.delete(key);
     }
   }
 }

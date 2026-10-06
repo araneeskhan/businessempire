@@ -61,7 +61,13 @@ export function commandSnapshot(s: GameState): CommandSnapshot {
 
     taxBill: num(s.taxBillAmount),
     taxDueAt: num(s.taxDueAt),
+    taxAutoPay: s.taxAutoPay,
+    taxCashCovered: s.money.gte(s.taxBillAmount),
     auditActive: !!s.auditActive,
+    caseDeadlineAt: s.activeLegalCase?.deadlineAt,
+    legalDebt: num(s.legalDebt),
+    fieldOperationPhase: s.plannedOperation?.phase,
+    complianceEndsAt: s.complianceReview?.endsAt,
 
     propertyCount: owned.reduce((t, p) => t + num(p?.count), 0),
     propertiesWithoutManager: withoutManager,

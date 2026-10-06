@@ -71,8 +71,12 @@ export interface LedgerSnapshot {
   loanCount: number;
   taxBill: number;
   taxDueInMs: number;
+  taxAutoPay?: boolean;
   /** Unpaid tax already being garnished out of income. */
   taxArrears: number;
+  legalDebt?: number;
+  caseLiability?: number;
+  caseExposure?: number;
 
   // Risk
   heat: number;            // 0–100
@@ -144,7 +148,7 @@ export interface Ledger {
   worstRisk: Severity;
 }
 
-const n = (x: number) => (Number.isFinite(x) ? x : 0);
+const n = (x: number | undefined) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 
 function sev(level: number): Severity {
   if (level >= 0.66) return 'bad';
@@ -235,6 +239,7 @@ export function buildLedger(s: LedgerSnapshot): Ledger {
 
   // ── Liabilities ───────────────────────────────────────────────────────────
   const liabilities: LiabilityLine[] = [];
+  if (n(s.legalDebt) > 0) liabilities.push({ id: 'legal_debt', label: 'Legal judgment debt', glyph: 'legal', amount: n(s.legalDebt), detail: 'Outstanding judgment; operations blocked until paid', severity: 'bad' });
   if (n(s.loanOutstanding) > 0) {
     liabilities.push({
       id: 'loans', label: 'Outstanding loans', glyph: 'coins',
@@ -254,13 +259,11 @@ export function buildLedger(s: LedgerSnapshot): Ledger {
   if (n(s.taxBill) > 0) {
     const overdue = n(s.taxDueInMs) <= 0;
     liabilities.push({
-      id: 'tax', label: overdue ? 'Tax OVERDUE' : 'Tax due', glyph: 'legal',
+      id: 'tax', label: overdue ? 'Tax OVERDUE' : 'Accrued tax', glyph: 'legal',
       amount: n(s.taxBill),
-      // The overdue copy used to promise an audit. Collection is automatic
-      // now: cash first, the rest garnished — the audit is several ignored
-      // cycles further down the road. See `data/tax.ts`.
-      detail: overdue ? 'Auto-collected with a 20% late fee' : 'Pay before the deadline',
-      severity: overdue ? 'bad' : 'warn',
+      detail: overdue ? 'Filing closing; uncovered tax becomes debt'
+        : s.taxAutoPay ? 'Automatic payment at the filing deadline' : 'Pay before the filing deadline',
+      severity: overdue ? 'bad' : s.taxAutoPay && n(s.cash) >= n(s.taxBill) ? 'ok' : 'warn',
     });
   }
   if (n(s.dirtyMoney) > 0) {
@@ -277,6 +280,7 @@ export function buildLedger(s: LedgerSnapshot): Ledger {
   // Everything here is a way to LOSE money that has not happened yet. The
   // point of the panel is that each row names the action that defuses it.
   const risks: RiskLine[] = [];
+  if (n(s.caseLiability) > 0 || n(s.caseExposure) > 0) risks.push({ id: 'legal_case', label: 'Legal case exposure', glyph: 'legal', level: Math.min(1, n(s.caseExposure) / 60), detail: n(s.caseLiability) > 0 ? `Open inquiry: $${Math.round(n(s.caseLiability)).toLocaleString()} base liability, not yet a booked debt` : `${Math.round(n(s.caseExposure))}/60 evidence toward an inquiry`, severity: n(s.caseLiability) > 0 ? 'bad' : n(s.caseExposure) >= 40 ? 'warn' : 'ok' });
 
   const heatLvl = Math.min(1, Math.max(0, n(s.heat) / 100));
   risks.push({
@@ -298,7 +302,7 @@ export function buildLedger(s: LedgerSnapshot): Ledger {
   if (s.auditActive) {
     risks.push({
       id: 'audit', label: 'Audit in progress', glyph: 'legal', level: 1,
-      detail: 'Income frozen until it clears', severity: 'bad',
+      detail: 'Vault access and interest frozen until it clears', severity: 'bad',
     });
   }
 

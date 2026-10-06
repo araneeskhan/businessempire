@@ -47,6 +47,7 @@ function seedArmy(over: Record<string, unknown> = {}) {
     trainingQueue: [],
     activeHealing: [],
     activeMarch: null,
+    additionalMarches: [],
     spyMissions: [],
     battleReports: [],
     militaryResearchLevels: {},
@@ -70,6 +71,33 @@ function seedArmy(over: Record<string, unknown> = {}) {
 
 const headcount = () =>
   TROOP_CATALOG.reduce((sum, d) => sum + (store().troops[d.id] ?? 0), 0);
+
+describe('parallel operations', () => {
+  const force = { infantry: 10, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 };
+
+  it('reserves each force, prevents duplicate targets, and resolves every report once', () => {
+    seedArmy({ totalBattlesWon: 0, totalBattlesLost: 0, totalLooted: 0, troopsLostTotal: 0 });
+    const startTroops = store().troops.infantry;
+    const startSupplies = store().supplies;
+    expect(store().launchAttack('scrapyard_kings', 'npc', force)).toBe(true);
+    expect(store().launchAttack('scrapyard_kings', 'npc', force)).toBe(false);
+    expect(store().launchAttack('red_harbor', 'npc', force)).toBe(true);
+    expect(store().launchAttack('ashfall_militia', 'npc', force)).toBe(true);
+    expect(store().launchAttack('glass_veil', 'npc', force)).toBe(false);
+    expect(store().troops.infantry).toBe(startTroops - 30);
+    expect(store().supplies).toBeLessThan(startSupplies);
+    expect(store().additionalMarches).toHaveLength(2);
+
+    advance(120_000);
+    store().tickArmy();
+    expect(store().activeMarch).toBeNull();
+    expect(store().additionalMarches).toHaveLength(0);
+    expect(store().battleReports.filter(r => r.kind === 'attack')).toHaveLength(3);
+    expect(store().totalBattlesWon + store().totalBattlesLost).toBe(3);
+    store().tickArmy();
+    expect(store().battleReports.filter(r => r.kind === 'attack')).toHaveLength(3);
+  });
+});
 
 describe('legalVaultBalance is never lootable', () => {
   /**

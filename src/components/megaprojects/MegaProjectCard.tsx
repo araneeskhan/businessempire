@@ -1,301 +1,169 @@
-import React, { memo, useCallback } from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { memo, useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Anchor, ArrowRight, Check, ChevronDown, ChevronUp, Clock3, Factory, Flag, Landmark, Megaphone, Package, Plane, ShieldAlert, TrainFront, Zap, Rocket } from 'lucide-react-native';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../store/gameStore';
 import { useScreenNow } from '../../context/ClockContext';
-import { PROJECT_OPPOSITION, type MegaProjectDef, type ProjectStageDef } from '../../data/megaProjects';
-import { FINISHED_GOODS } from '../../data/industry';
+import { PROJECT_OPPOSITION, type MegaProjectDef, type MegaProjectState } from '../../data/megaProjects';
+import { commissionedPhases, projectConstruction, projectMaterialPlan, projectPerks } from '../../data/megaProjectPlanning';
+import { FINISHED_GOODS, RAW_MATERIALS } from '../../data/industry';
 import { fmt, fmtTime } from '../../theme/tokens';
-import { useToast } from '../ui';
-import {
-  Panel, Well, Btn3D, Slot3D, Bar3D, Icon3D, Surface3D,
-  T3D, Value, ValueSm, Caption, Label,
-  type MaterialName,
-} from '../ui3d';
-import { fireMoment } from '../../utils/fireMoment';
+import { ConfirmDialog, useToast } from '../ui';
+import { DeskButton, DeskCaption, DeskLabel, DeskPanel, DeskProgress, DeskTabs, DeskTitle, DeskValue, useDeskPalette } from '../ui/ManagementUI';
+import type { ProtestResponse } from '../../store/slices/megaProjectsSlice';
 
-function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
-  return (
-    <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.chip}>
-      <T3D variant="label" size={9} stroke={0}>{label}</T3D>
-    </Surface3D>
-  );
+export type ProjectStatus = 'Available' | 'Building' | 'Blocked' | 'Ready' | 'Secured';
+const projectIcons = { deepwater_cargo_port: Anchor, metro_airport_terminal: Plane, highspeed_maglev_rail: TrainFront, clean_energy_supergrid: Zap, orbital_launch_complex: Rocket };
+const pct = (value: number) => Number(value.toFixed(1)) + '%';
+interface CardProps {
+  def: MegaProjectDef; status: ProjectStatus; expanded: boolean;
+  onToggle: (id: string) => void; onOpenIndustry?: () => void;
 }
-
-const ConstructionCountdown = memo(function ConstructionCountdown({ endsAt }: { endsAt: number }) {
-  const now = useScreenNow(1000);
-  const remaining = Math.max(0, endsAt - now);
-  return (
-    <ValueSm size={13} ink={remaining <= 0 ? 'good' : 'primary'}>
-      {remaining <= 0 ? 'Ready for Commissioning!' : `Constructing: ${fmtTime(remaining)}`}
-    </ValueSm>
-  );
+export const MegaProjectCard = memo(function MegaProjectCard({ def, status, expanded, onToggle, onOpenIndustry }: CardProps) {
+  const project = useGameStore(s => s.megaProjects[def.id]), palette = useDeskPalette();
+  const phases = commissionedPhases(def, project), ProjectIcon = projectIcons[def.id as keyof typeof projectIcons] ?? Landmark;
+  const totalCost = def.stages.reduce((sum, stage) => sum + stage.cashCost, 0);
+  const totalTime = def.stages.reduce((sum, stage) => sum + stage.durationMs, 0);
+  return <DeskPanel>
+    <Pressable accessibilityRole="button" accessibilityLabel={'Review ' + def.name} accessibilityState={{ expanded }}
+      onPress={() => onToggle(def.id)} style={s.heading}>
+      <View style={[s.mark, { backgroundColor: palette.inset }]}><ProjectIcon size={24} color={status === 'Secured' ? palette.good : palette.blue} /></View>
+      <View style={s.flex}><DeskTitle size={16}>{def.name}</DeskTitle><DeskCaption size={10}>{def.authority}</DeskCaption></View>
+      {expanded ? <ChevronUp size={17} color={palette.soft} /> : <ChevronDown size={17} color={palette.soft} />}
+    </Pressable>
+    <View style={s.heading}><DeskLabel>{phases} / {def.stages.length} PHASES COMMISSIONED</DeskLabel>
+      <DeskLabel ink={status === 'Blocked' ? 'warn' : status === 'Ready' || status === 'Secured' ? 'good' : 'soft'}>{status.toUpperCase()}</DeskLabel></View>
+    <View style={s.phaseTrack}>{def.stages.map((stage, index) => <View key={stage.stageNumber} style={s.flex}>
+      <DeskProgress value={index < phases ? 1 : 0} tone="blue" height={5} /></View>)}</View>
+    {project?.status === 'constructing' && <ConstructionStatus def={def} project={project} />}
+    <DeskCaption size={11}>Full concession / {def.perkSummary}</DeskCaption>
+    {!expanded ? <View style={s.heading}><DeskCaption size={10}>{fmt(totalCost)} total capital / {fmtTime(totalTime)} base build time</DeskCaption>
+      <DeskCaption size={10} ink="muted">Full-concession benefits</DeskCaption></View> :
+      <ProjectDetail def={def} project={project} onOpenIndustry={onOpenIndustry} />}
+  </DeskPanel>;
 });
-
-interface MegaProjectCardProps {
-  def: MegaProjectDef;
+const ConstructionStatus = memo(function ConstructionStatus({ def, project }: { def: MegaProjectDef; project: MegaProjectState }) {
+  const now = useScreenNow(1000), live = projectConstruction(def, project, now);
+  return <View style={s.heading}><DeskCaption size={11} ink={live.paused ? 'warn' : live.ready ? 'good' : 'soft'}>
+    {live.paused ? 'Construction paused / ' + fmtTime(live.waitMs) + ' blockade remaining' : live.ready ? 'Phase ready to commission' : !live.valid ? 'Construction record needs recovery' : fmtTime(live.remainingMs) + ' until phase completion'}
+  </DeskCaption><DeskValue size={12}>{Math.round(live.progress * 100)}%</DeskValue></View>;
+});
+function ProjectDetail({ def, project, onOpenIndustry }: { def: MegaProjectDef; project?: MegaProjectState; onOpenIndustry?: () => void }) {
+  const phases = commissionedPhases(def, project);
+  const [phase, setPhase] = useState(Math.min(phases, def.stages.length - 1));
+  useEffect(() => setPhase(Math.min(phases, def.stages.length - 1)), [phases, def.stages.length]);
+  const perks = projectPerks(def, phases);
+  return <View style={s.detail}>
+    <DeskCaption size={11}>{def.desc}</DeskCaption>
+    <View style={s.heading}><View style={s.flex}><DeskLabel>OPERATIONAL BENEFIT</DeskLabel></View><DeskLabel style={s.number}>ACTIVE</DeskLabel><DeskLabel style={s.number}>{phases < def.stages.length ? 'NEXT PHASE' : 'MAXIMUM'}</DeskLabel></View>
+    {perks.map(perk => <View key={perk.key} style={s.heading}><DeskCaption size={11} style={s.flex}>{perk.name}</DeskCaption>
+      <DeskValue size={12} ink={perk.active ? 'good' : 'muted'} style={s.number}>{perk.sign}{pct(perk.active)}</DeskValue>
+      <DeskValue size={12} style={s.number}>{perk.sign}{pct(perk.next)}</DeskValue></View>)}
+    <DeskTabs tabs={def.stages.map((stage, index) => ({ key: String(index), label: 'Phase ' + stage.stageNumber,
+      icon: index < phases ? <Check size={13} color="#247B59" /> : undefined }))} active={String(phase)} onChange={key => setPhase(Number(key))} />
+    <PhasePlan key={phase} def={def} project={project} phase={phase} onOpenIndustry={onOpenIndustry} />
+  </View>;
 }
-
-export const MegaProjectCard = memo(function MegaProjectCard({ def }: MegaProjectCardProps) {
-  const projectState = useGameStore(s => s.megaProjects?.[def.id]);
-  const warehouseStock = useGameStore(s => s.warehouseStock || {});
-  const money = useGameStore(s => s.money);
-  const startProjectStage = useGameStore(s => s.startProjectStage);
-  const claimCompletedStage = useGameStore(s => s.claimCompletedStage);
-  const toast = useToast();
-
-  const currentStage = projectState?.currentStage || 0;
-  const isCompleted = currentStage >= def.stages.length || projectState?.status === 'completed';
-  const isConstructing = projectState?.status === 'constructing';
-
-  const nextStageDef: ProjectStageDef | undefined = def.stages[currentStage];
-  const progressRatio = Math.min(1, currentStage / def.stages.length);
-
-  // Requirements checks
-  const canAffordCash = nextStageDef ? money.gte(nextStageDef.cashCost) : false;
-  const goodsChecks = (nextStageDef?.goods || []).map(req => {
-    const held = warehouseStock[req.goodId] || 0;
-    const goodDef = FINISHED_GOODS[req.goodId];
-    return {
-      goodId: req.goodId,
-      name: goodDef?.name ?? req.goodId,
-      glyph: goodDef?.glyph ?? 'gear',
-      material: goodDef?.material ?? 'slate',
-      reqQty: req.qty,
-      held,
-      satisfied: held >= req.qty,
-    };
-  });
-
-  const allGoodsSatisfied = goodsChecks.every(g => g.satisfied);
-  const canStartNext = canAffordCash && allGoodsSatisfied && !isConstructing && !isCompleted;
-
-  const handleStart = useCallback(() => {
-    if (!nextStageDef) return;
-    const res = startProjectStage(def.id);
-    if (res.success) {
-      toast.show({
-        variant: 'success',
-        title: 'Phase Construction Commenced',
-        subtitle: `Allocated ${fmt(nextStageDef.cashCost)} & finished goods`,
-      });
-    } else {
-      toast.show({
-        variant: 'error',
-        title: 'Contract Award Failed',
-        subtitle: res.reason || 'Missing required resources',
-      });
+function PhasePlan({ def, project, phase, onOpenIndustry }: { def: MegaProjectDef; project?: MegaProjectState; phase: number; onOpenIndustry?: () => void }) {
+  const stage = def.stages[phase], phases = commissionedPhases(def, project), palette = useDeskPalette(), toast = useToast();
+  const [award, setAward] = useState(false), [planning, setPlanning] = useState(false);
+  const state = useGameStore(useShallow(s => ({ stock: s.warehouseStock, facilities: s.facilities, capacity: s.getWarehouseCapacity(),
+    enoughCash: s.money.gte(stage.cashCost), cashGap: Math.max(0, stage.cashCost - s.money.toNumber()) })));
+  const plan = projectMaterialPlan(stage, state.stock, state.facilities), complete = phase < phases;
+  const current = phase === phases, constructing = current && project?.status === 'constructing';
+  const opposition = PROJECT_OPPOSITION[def.id]?.[stage.stageNumber], enough = state.enoughCash && plan.ready;
+  const submit = () => {
+    setAward(false);
+    if ((useGameStore.getState().megaProjects[def.id]?.currentStage ?? 0) !== phase) {
+      toast.show({ variant: 'warning', title: 'Project phase changed', subtitle: 'Review the current contract before awarding' }); return;
     }
-  }, [def.id, nextStageDef, startProjectStage, toast]);
-
-  const handleClaim = useCallback(() => {
-    const ok = claimCompletedStage(def.id);
-    if (ok) {
-      fireMoment({
-        variant: 'success',
-        title: 'Municipal Phase Inaugurated!',
-        subtitle: `${def.name} upgraded. Operational perks expanded.`,
-      });
-    } else {
-      toast.show({
-        variant: 'error',
-        title: 'Cannot Inaugurate',
-        subtitle: 'Construction phase is still in progress.',
-      });
-    }
-  }, [claimCompletedStage, def.id, def.name, toast]);
-
-  const endsAt = (projectState?.stageStartedAt || 0) + (projectState?.stageDurationMs || 0);
-  const now = useScreenNow(1000);
-  const isReadyToClaim = isConstructing && now >= endsAt;
-
-  return (
-    <Panel padding={14} headerTone={isCompleted ? 'gold' : def.material}>
-      {/* Top Header Row */}
-      <View style={s.rowBetween}>
-        <View style={s.row}>
-          <Slot3D
-            size={46}
-            material={isCompleted ? 'gold' : def.material}
-            icon={<Icon3D name={def.glyph} size={24} material={isCompleted ? 'gold' : def.material} />}
-          />
-          <View style={s.shrink}>
-            <View style={s.row}>
-              <ValueSm size={15} containerStyle={s.shrink} numberOfLines={1}>{def.name}</ValueSm>
-              <Chip
-                label={isCompleted ? 'CONCESSION SECURED' : `STAGE ${currentStage}/${def.stages.length}`}
-                material={isCompleted ? 'gold' : currentStage > 0 ? 'blue' : 'slate'}
-              />
-            </View>
-            <Caption size={11} numberOfLines={1}>{def.authority}</Caption>
-          </View>
-        </View>
-      </View>
-
-      <Caption size={11} style={s.mt6} numberOfLines={2}>
-        {def.desc}
-      </Caption>
-
-      {/* Progress Bar */}
-      <View style={s.mt8}>
-        <View style={s.rowBetween}>
-          <Label size={9}>INFRASTRUCTURE COMPLETION</Label>
-          <ValueSm size={11}>{Math.round(progressRatio * 100)}%</ValueSm>
-        </View>
-        <Bar3D
-          value={progressRatio}
-          material={isCompleted ? 'gold' : def.material}
-          height={10}
-          style={s.mt4}
-        />
-      </View>
-
-      {/* Operational Perks Banner */}
-      <Well style={s.mt8} contentStyle={s.perkContent}>
-        <View style={s.row}>
-          <Slot3D size={26} material={isCompleted ? 'gold' : 'blue'} icon={<Icon3D name="crown" size={14} material={isCompleted ? 'gold' : 'blue'} flat />} />
-          <View style={s.shrink}>
-            <Label size={9} ink={isCompleted ? 'good' : 'primary'}>
-              {isCompleted ? 'ACTIVE MUNICIPAL PERKS' : 'CONCESSION REWARDS UPON COMPLETION'}
-            </Label>
-            <Caption size={11}>{def.perkSummary}</Caption>
-          </View>
-        </View>
-      </Well>
-
-      {/* Active Construction or Next Stage Card */}
-      {isCompleted ? (
-        <Well style={s.mt8} contentStyle={s.completedContent}>
-          <T3D variant="title" size={13} ink="good" align="center">
-            ★ Public Concession Fully Operational ★
-          </T3D>
-          <Caption size={11} align="center" style={s.mt2}>
-            All operational utility perks are permanently active across your corporate empire.
-          </Caption>
-        </Well>
-      ) : isConstructing ? (
-        <Well style={s.mt8} contentStyle={s.stageWellContent}>
-          <View style={s.rowBetween}>
-            <View style={s.shrink}>
-              <ValueSm size={13}>Stage {currentStage + 1}: {nextStageDef?.name}</ValueSm>
-              <Caption size={11} numberOfLines={2}>{nextStageDef?.desc}</Caption>
-            </View>
-          </View>
-
-          <View style={[s.rowBetween, s.mt6]}>
-            <ConstructionCountdown endsAt={endsAt} />
-          </View>
-
-          {isReadyToClaim ? (
-            <Btn3D
-              label="Inaugurate & Commission Phase"
-              material="gold"
-              size="md"
-              fullWidth
-              glow
-              haptic="heavy"
-              style={s.mt8}
-              onPress={handleClaim}
-            />
-          ) : (
-            <Btn3D
-              label="Under Active Construction..."
-              material="slate"
-              size="sm"
-              fullWidth
-              muted
-              disabled
-              style={s.mt8}
-            />
-          )}
-        </Well>
-      ) : nextStageDef ? (
-        <Well style={s.mt8} contentStyle={s.stageWellContent}>
-          <View style={s.rowBetween}>
-            <View style={s.shrink}>
-              <ValueSm size={13}>Next Phase {currentStage + 1}: {nextStageDef.name}</ValueSm>
-              <Caption size={11}>{nextStageDef.desc}</Caption>
-            </View>
-            <Chip label={`EST. ${fmtTime(nextStageDef.durationMs)}`} material="slate" />
-          </View>
-
-          {/* Required Resources Grid */}
-          <View style={s.mt8}>
-            <Label size={9}>PHASE REQUIREMENTS</Label>
-
-            {/* Capital Cost */}
-            <View style={[s.rowBetween, s.mt4]}>
-              <Caption size={11}>Municipal Capital:</Caption>
-              <ValueSm size={12} ink={canAffordCash ? 'good' : 'bad'}>
-                {fmt(nextStageDef.cashCost)}
-              </ValueSm>
-            </View>
-
-            {/* Finished Goods from Heavy Industry */}
-            <View style={s.goodsGrid}>
-              {goodsChecks.map(g => (
-                <View key={g.goodId} style={[s.goodPill, g.satisfied ? s.goodPillOk : s.goodPillMissing]}>
-                  <Slot3D size={22} material={g.material} icon={<Icon3D name={g.glyph} size={12} material={g.material} flat />} />
-                  <View style={s.shrink}>
-                    <Caption size={10} numberOfLines={1}>{g.name}</Caption>
-                    <ValueSm size={11} ink={g.satisfied ? 'good' : 'bad'}>
-                      {g.held}/{g.reqQty}
-                    </ValueSm>
-                  </View>
-                </View>
-              ))}
-            </View>
-          </View>
-
-          {/* Action Button */}
-          <Btn3D
-            label={canStartNext ? `Award Stage ${currentStage + 1} Contract` : !canAffordCash ? 'Need Municipal Capital' : 'Stockpile Finished Goods'}
-            sublabel={canStartNext ? `${fmt(nextStageDef.cashCost)} + Goods` : undefined}
-            material={canStartNext ? def.material : 'slate'}
-            size="md"
-            fullWidth
-            glow={canStartNext}
-            muted={!canStartNext}
-            haptic="heavy"
-            style={s.mt10}
-            onPress={handleStart}
-          />
-        </Well>
-      ) : null}
-    </Panel>
-  );
-});
-
+    const result = useGameStore.getState().startProjectStage(def.id);
+    toast.show(result.success ? { variant: 'success', title: 'Phase ' + stage.stageNumber + ' construction started', subtitle: fmt(stage.cashCost) + ' and materials committed' }
+      : { variant: 'warning', title: 'Contract not awarded', subtitle: result.reason });
+  };
+  return <View style={s.detail}>
+    <View style={s.heading}><View style={s.flex}><DeskTitle size={15}>{stage.name}</DeskTitle><DeskCaption size={11}>{stage.desc}</DeskCaption></View></View>
+    <View style={s.heading}><DeskValue size={16}>{fmt(stage.cashCost)}</DeskValue><View style={s.row}><Clock3 size={13} color={palette.muted} /><DeskCaption size={11}>{fmtTime(stage.durationMs)} base construction</DeskCaption></View></View>
+    {complete ? <View style={s.row}><Check size={18} color={palette.good} /><DeskValue size={13} ink="good">Phase commissioned / Benefits active</DeskValue></View> :
+      constructing && project ? <ConstructionDesk def={def} project={project} /> : <>
+        {!current && <DeskCaption size={11} ink="warn">Preview only / Commission earlier phases first</DeskCaption>}
+        {current && !!state.cashGap && <DeskCaption size={11} ink="warn">{fmt(state.cashGap)} more construction capital needed</DeskCaption>}
+        <DeskLabel>MATERIAL MANIFEST / WAREHOUSE AVAILABLE</DeskLabel>
+        {plan.goods.map(good => <View key={good.goodId} style={[s.material, { borderColor: palette.border }]}>
+          <View style={s.heading}><Package size={15} color={good.missing ? palette.warn : palette.good} /><View style={s.flex}><DeskValue size={12}>{good.name}</DeskValue></View>
+            <DeskValue size={12} ink={good.missing ? 'warn' : 'good'}>{good.held.toLocaleString()} / {good.qty.toLocaleString()}</DeskValue></View>
+          <DeskProgress value={good.held / good.qty} height={4} tone={good.missing ? 'blue' : 'good'} />
+          <DeskCaption size={10}>{good.missing ? good.missing.toLocaleString() + ' units missing / ' + good.factory.name : 'Allocation ready'}</DeskCaption>
+          {planning && good.missing > 0 && <>
+            <DeskCaption size={10} ink={!good.facility || !good.retains || !good.facility.active ? 'warn' : 'soft'}>
+              {!good.facility ? 'Commission factory / Tycoon level ' + good.factory.unlockLevel : !good.facility.active ? 'Production paused' : !good.retains ? 'Switch to a goods-retaining output route' : 'Retaining output / Level ' + good.facility.level}
+            </DeskCaption>
+            <DeskCaption size={10}>{good.batches} base batches / {fmtTime(good.productionMs)} production time</DeskCaption>
+            <DeskCaption size={10}>{good.inputUnits} {RAW_MATERIALS[good.factory.inputMaterial].name} consumed / {fmt(good.inputCost)} base input cost</DeskCaption>
+          </>}
+        </View>)}
+        {plan.requiredPallets > state.capacity && <DeskCaption size={11} ink="warn">Phase manifest needs {plan.requiredPallets.toLocaleString()} pallets together. Current warehouse capacity is {state.capacity.toLocaleString()}.</DeskCaption>}
+        {plan.missingUnits > 0 && <View style={s.actions}>
+          <DeskButton label={planning ? 'Hide production plan' : 'Production plan'} tone="secondary" icon={<Factory size={14} color={palette.blue} />} onPress={() => setPlanning(open => !open)} style={s.action} />
+          {onOpenIndustry && <DeskButton label="Heavy Industry" tone="secondary" icon={<ArrowRight size={14} color={palette.soft} />} onPress={onOpenIndustry} style={s.action} />}
+        </View>}
+        {opposition && <View style={[s.risk, { borderColor: palette.border }]}><View style={s.row}><ShieldAlert size={16} color={palette.warn} /><DeskLabel ink="warn">SCHEDULE RISK / {opposition.title.toUpperCase()}</DeskLabel></View>
+          <DeskCaption size={11}>{opposition.desc}</DeskCaption><DeskCaption size={10}>At {Math.round(opposition.triggerPct * 100)}% progress / Up to {fmtTime(opposition.delayMs)} delay. Early settlement {fmt(opposition.prCost)} or {opposition.pacCost} political capital.</DeskCaption></View>}
+        {current && <DeskButton label={'Award phase ' + stage.stageNumber} disabled={!enough} icon={<Flag size={15} color="#FFFFFF" />} onPress={() => setAward(true)} />}
+        {current && !enough && <DeskCaption size={10} ink="muted">Capital and all manifest goods are committed together.</DeskCaption>}
+      </>}
+    <ConfirmDialog visible={award} variant="warning" title={'Award phase ' + stage.stageNumber + '?'} confirmLabel="Award contract" onCancel={() => setAward(false)} onConfirm={submit}
+      description={fmt(stage.cashCost) + ' plus ' + stage.goods.map(req => req.qty + ' ' + FINISHED_GOODS[req.goodId].name).join(', ') + ' will be consumed. Construction takes ' + fmtTime(stage.durationMs) + ' before possible blockades. This award is not refundable.'} />
+  </View>;
+}
+function ConstructionDesk({ def, project }: { def: MegaProjectDef; project: MegaProjectState }) {
+  const now = useScreenNow(1000), live = projectConstruction(def, project, now), toast = useToast(), palette = useDeskPalette();
+  return <View style={s.detail}>
+    <View style={s.heading}><DeskLabel>PHASE CONSTRUCTION</DeskLabel><DeskValue size={15}>{Math.round(live.progress * 100)}%</DeskValue></View>
+    <DeskProgress value={live.progress} tone={live.paused ? 'warn' : 'blue'} />
+    <DeskCaption size={11}>Contract capital and materials are already committed.</DeskCaption>
+    {live.paused ? <ProtestDesk def={def} project={project} waitMs={live.waitMs} /> :
+      <><DeskCaption size={12} ink={live.ready ? 'good' : 'soft'}>{!live.valid ? 'Invalid schedule / Commissioning unavailable' : live.ready ? 'Construction complete / Awaiting commissioning' : fmtTime(live.remainingMs) + ' remaining'}</DeskCaption>
+        <DeskButton label="Commission phase" disabled={!live.ready} icon={<Check size={16} color="#FFFFFF" />} onPress={() => {
+          const ok = useGameStore.getState().claimCompletedStage(def.id);
+          toast.show(ok ? { variant: 'success', title: project.currentStage + 1 === def.stages.length ? 'Concession secured' : 'Phase commissioned', subtitle: 'Operational benefits updated across your empire' }
+            : { variant: 'warning', title: 'Phase not ready', subtitle: 'Review the construction schedule and any blockade' });
+        }} /></>}
+    {live.paused && <View style={s.row}><Clock3 size={14} color={palette.warn} /><DeskCaption size={11} ink="warn">Phase progress is frozen until access resumes.</DeskCaption></View>}
+  </View>;
+}
+function ProtestDesk({ def, project, waitMs }: { def: MegaProjectDef; project: MegaProjectState; waitMs: number }) {
+  const opposition = PROJECT_OPPOSITION[def.id]?.[project.currentStage + 1], palette = useDeskPalette(), toast = useToast();
+  const [response, setResponse] = useState<Exclude<ProtestResponse, 'ignore'> | null>(null);
+  const state = useGameStore(useShallow(s => ({ canPay: s.money.gte(opposition?.prCost ?? Infinity), capital: s.politicalCapital, heat: s.heat })));
+  if (!opposition) return null;
+  const description = response === 'pr' ? fmt(opposition.prCost) + ' clean cash will fund a community settlement.'
+    : response === 'pac' ? opposition.pacCost + ' political capital will fund mediation.'
+      : '+' + opposition.heatCost + ' heat and legal case exposure. High heat can trigger wider enforcement.';
+  return <View style={[s.risk, { borderColor: palette.warn }]}>
+    <View style={s.row}><ShieldAlert size={18} color={palette.warn} /><DeskTitle size={14}>{opposition.title}</DeskTitle></View>
+    <DeskCaption size={11}>{opposition.desc}</DeskCaption><DeskCaption size={11}>Resumes automatically in {fmtTime(waitMs)}. Waiting is free; lost construction time is not recovered.</DeskCaption>
+    <DeskCaption size={10}>Political capital {state.capital} / Heat {Math.round(state.heat)} of 100</DeskCaption>
+    <View style={s.responses}>
+      <DeskButton label={'Community settlement / ' + fmt(opposition.prCost)} tone="secondary" disabled={!state.canPay} icon={<Megaphone size={14} color={palette.blue} />} onPress={() => setResponse('pr')} />
+      <DeskButton label={'Political mediation / ' + opposition.pacCost + ' capital'} tone="secondary" disabled={state.capital < opposition.pacCost} icon={<Landmark size={14} color={palette.soft} />} onPress={() => setResponse('pac')} />
+      <DeskButton label={'Force access / +' + opposition.heatCost + ' heat'} tone="gold" disabled={state.heat + opposition.heatCost > 100} icon={<ShieldAlert size={14} color="#FFFFFF" />} onPress={() => setResponse('heat')} />
+    </View>
+    <ConfirmDialog visible={!!response} variant="warning" title="Resume construction?" confirmLabel="Confirm response" description={description + ' The phase resumes now, preserving time already spent on hold.'}
+      onCancel={() => setResponse(null)} onConfirm={() => {
+        const choice = response; setResponse(null);
+        const s = useGameStore.getState(), samePhase = s.megaProjects[def.id]?.currentStage === project.currentStage;
+        const ok = !!choice && samePhase && s.resolveProtest(def.id, choice);
+        toast.show(ok ? { variant: 'success', title: 'Construction access restored', subtitle: 'Schedule updated / Phase work resumed' }
+          : { variant: 'warning', title: 'Response not applied', subtitle: 'Funds, political capital or blockade status changed' });
+      }} />
+  </View>;
+}
 const s = StyleSheet.create({
-  shrink: { flex: 1, minWidth: 0 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  chip: { paddingHorizontal: 7, paddingVertical: 2 },
-  mt2: { marginTop: 2 },
-  mt4: { marginTop: 4 },
-  mt6: { marginTop: 6 },
-  mt8: { marginTop: 8 },
-  mt10: { marginTop: 10 },
-  perkContent: { padding: 10 },
-  stageWellContent: { padding: 12 },
-  completedContent: { padding: 12, alignItems: 'center' },
-  goodsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
-  goodPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexBasis: '48%',
-    flexGrow: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  goodPillOk: {
-    backgroundColor: 'rgba(34,197,94,0.08)',
-    borderColor: 'rgba(34,197,94,0.3)',
-  },
-  goodPillMissing: {
-    backgroundColor: 'rgba(239,68,68,0.08)',
-    borderColor: 'rgba(239,68,68,0.3)',
-  },
+  flex: { flex: 1, minWidth: 0 }, row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
+  mark: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 6 },
+  phaseTrack: { flexDirection: 'row', gap: 5 }, detail: { gap: 12 }, number: { width: 66, textAlign: 'right' },
+  material: { gap: 7, paddingVertical: 10, borderTopWidth: 1 }, risk: { borderLeftWidth: 3, paddingLeft: 12, gap: 8 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, action: { flexGrow: 1, flexBasis: 125 }, responses: { gap: 8 },
 });

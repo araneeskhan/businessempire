@@ -13,7 +13,7 @@
  * one rule that is genuinely easy to get wrong — see `rosterContributions`.
  */
 import {
-  HERO_BY_ID, heroStatsAt, heroPowerOf,
+  HERO_BY_ID, heroStatsAt, heroPowerOf, heroVeterancy,
   HERO_ATTACK_BASELINE, HERO_DEFENSE_BASELINE, HERO_HEALTH_BASELINE, HERO_BONUS_CAP,
   type HeroOwned,
 } from './heroes';
@@ -41,6 +41,7 @@ export interface HeroContribution {
 export function rosterContributions(
   activeIds: string[],
   owned: Record<string, HeroOwned>,
+  xp: Record<string, number> = {},
 ): HeroContribution[] {
   const rows = activeIds
     .map(id => {
@@ -48,12 +49,13 @@ export function rosterContributions(
       const o = owned[id];
       if (!def || !o) return null;
       const stats = heroStatsAt(def, o.level, o.star);
+      const veterancy = 1 + heroVeterancy(xp[id] ?? 0);
       return {
         id,
-        attack: stats.attack / HERO_ATTACK_BASELINE,
-        defense: stats.defense / HERO_DEFENSE_BASELINE,
-        health: stats.health / HERO_HEALTH_BASELINE,
-        power: heroPowerOf(stats),
+        attack: stats.attack * veterancy / HERO_ATTACK_BASELINE,
+        defense: stats.defense * veterancy / HERO_DEFENSE_BASELINE,
+        health: stats.health * veterancy / HERO_HEALTH_BASELINE,
+        power: heroPowerOf(stats) * veterancy,
       };
     })
     .filter((r): r is HeroContribution => r !== null);
@@ -81,12 +83,12 @@ export function activeBays(activeIds: string[], slots: number): (string | null)[
 }
 
 /** Every owned hero ranked by their own power, strongest first. */
-export function heroRanking(owned: Record<string, HeroOwned>): { id: string; power: number }[] {
+export function heroRanking(owned: Record<string, HeroOwned>, xp: Record<string, number> = {}): { id: string; power: number }[] {
   return Object.keys(owned ?? {})
     .filter(id => HERO_BY_ID[id])
     .map(id => {
       const o = owned[id];
-      return { id, power: heroPowerOf(heroStatsAt(HERO_BY_ID[id], o.level, o.star)) };
+      return { id, power: heroPowerOf(heroStatsAt(HERO_BY_ID[id], o.level, o.star)) * (1 + heroVeterancy(xp[id] ?? 0)) };
     })
     .sort((a, b) => b.power - a.power);
 }
@@ -111,8 +113,9 @@ export function suggestSwap(
   activeIds: string[],
   owned: Record<string, HeroOwned>,
   slots: number,
+  xp: Record<string, number> = {},
 ): RosterSwap | null {
-  const ranked = heroRanking(owned);
+  const ranked = heroRanking(owned, xp);
   const active = new Set(activeIds);
   const bench = ranked.filter(r => !active.has(r.id));
   if (bench.length === 0) return null;

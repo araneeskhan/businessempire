@@ -1,25 +1,31 @@
 import React, { useRef, useState } from 'react';
 import { View, StyleSheet, Image } from 'react-native';
 import { useRegisterCoachmark } from '../context/CoachmarkContext';
-import { playSfx } from '../lib/audio';
 import {
-  useGameStore, PROPERTY_CATALOG, GLOBAL_UPGRADES,
-  OwnedSubBusiness, getMilestoneMultiplier, nextMilestone,
+  useGameStore, PROPERTY_CATALOG,
+  OwnedSubBusiness, nextMilestone,
   getPriceMult, getPlayerLevel, getRefurbishCost, getAdCampaignCost,
 } from '../store/gameStore';
-import { getActivePropertyDiscount } from '../store/slices/propertiesSlice';
-import { SYNERGIES } from '../data/synergies';
-import { SubBusinessDef, getSubsForProperty } from '../data/subBusinesses';
+import { TenantPanel } from './EmpireOperations';
+import { PropertyWorkProgress } from './PropertyWorkProgress';
+import { refurbishmentDurationMs, propertyPurchaseDurationMs, propertyUpgradeDurationMs } from '../data/propertyWork';
+import { getActivePropertyDiscount, propertyUpgradeDiscount } from '../store/slices/propertiesSlice';
+import { SubBusinessDef, getSubsForProperty, getSubBusinessBaseGrossPerSecond } from '../data/subBusinesses';
 import { formatMoney } from '../utils/formatMoney';
-import { ConfirmDialog } from './ui';
-import { getPropertyHourlyMaintenance, getMaintenanceRate } from '../data/properties';
+import { useScreenNow } from '../context/ClockContext';
+import { ConfirmDialog, useToast } from './ui';
+import {
+  getPropertyHourlyMaintenance, getMaintenanceRate, getPropertyBaseNetPerSecond, getPropertyMilestoneMultiplier,
+  PREMIUM_MEGA_TIERS, PREMIUM_HIGH_TIERS, PROPERTY_CARE, getPropertyCampaign, type PropertyCarePolicy,
+} from '../data/properties';
 import { Icons } from '../theme/icons';
 import { TIER_GLYPH } from './glyphs';
 import { D } from '../lib/num';
+import { districtForProperty, districtIncomeMultiplier, LIVING_DISTRICTS, newDistrictState } from '../data/livingDistricts';
 import {
-  Modal3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Icon3D,
+  Modal3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Icon3D, Divider3D,
   T3D, Value, ValueSm, Caption, Label,
-  materialForColor, inkOnDark, glyphOn, type MaterialName,
+  materialForColor, glyphOn, useInk, type MaterialName,
 } from './ui3d';
 
 interface Props {
@@ -27,13 +33,10 @@ interface Props {
   onClose: () => void;
 }
 
-// ── Income breakdown algorithm (unchanged) ──
+// ── Baseline property yield before global and timed modifiers ──
 function buildIncomeBreakdown(
   def: (typeof PROPERTY_CATALOG)[0],
   owned: ReturnType<typeof useGameStore.getState>['ownedProperties'][string] | undefined,
-  ownedProperties: ReturnType<typeof useGameStore.getState>['ownedProperties'],
-  purchasedUpgrades: string[],
-  prestigeMultiplier: number,
   isEnterprise: boolean,
 ) {
   if (!owned) return null;
@@ -41,28 +44,19 @@ function buildIncomeBreakdown(
   const base           = def.baseIncome;
   const count          = owned.count;
   const upgradeLevel   = owned.upgradeLevel;
-  const upgradeMult    = Math.pow(2, upgradeLevel);
-  const managerMult    = owned.hasManager ? 2 : 1;
-  const milestoneMult  = getMilestoneMultiplier(count);
-  const enterpriseMult = isEnterprise ? 25 : 1;
-
-  const globalMult = GLOBAL_UPGRADES
-    .filter(u => purchasedUpgrades.includes(u.id))
-    .reduce((acc, u) => acc * u.multiplier, 1);
-
-  const synergyMult = SYNERGIES.reduce((acc, syn) => {
-    const active = syn.requiredProperties.every(pid => ownedProperties[pid]);
-    return active ? acc * syn.incomeMultiplier : acc;
-  }, 1);
+  const upgradeBase    = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.01 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.02 : 1.04;
+  const upgradeMult    = Math.pow(upgradeBase, upgradeLevel);
+  const managerMult    = owned.hasManager ? 1.25 : 1;
+  const milestoneMult  = getPropertyMilestoneMultiplier(def, count);
+  const enterpriseMult = isEnterprise ? 2 : 1;
 
   const baseTotal  = base * count;
   const afterUpg   = baseTotal * upgradeMult;
   const afterMgr   = afterUpg * managerMult;
   const afterMile  = afterMgr * milestoneMult;
   const afterEnt   = afterMile * enterpriseMult;
-  const afterGlob  = afterEnt * globalMult;
-  const afterPrest = afterGlob * prestigeMultiplier;
-  const total      = afterPrest * synergyMult;
+  const maintenanceRate = getMaintenanceRate(def.tier, count);
+  const total = getPropertyBaseNetPerSecond(def, owned, isEnterprise);
 
   return {
     base, count, baseTotal,
@@ -70,9 +64,7 @@ function buildIncomeBreakdown(
     managerMult, afterMgr,
     milestoneMult, afterMile,
     enterpriseMult, isEnterprise, afterEnt,
-    globalMult, afterGlob,
-    prestigeMultiplier, afterPrest,
-    synergyMult, total,
+    maintenanceRate, total,
   };
 }
 
@@ -86,26 +78,33 @@ function formatETA(seconds: number): string {
 
 export function PropertyDetailModal({ propertyId, onClose }: Props) {
   const [confirmSell, setConfirmSell] = useState<{id: string, qty: number} | null>(null);
+  const toast = useToast();
   const money              = useGameStore(s => s.money);
   const ownedProperties    = useGameStore(s => s.ownedProperties);
   const ownedSubBusinesses = useGameStore(s => s.ownedSubBusinesses);
   const purchasedUpgrades  = useGameStore(s => s.purchasedUpgrades);
   const purchasedPrestigeUpgrades = useGameStore(s => s.purchasedPrestigeUpgrades);
-  const prestigeMultiplier = useGameStore(s => s.prestigeMultiplier);
   const enterprises        = useGameStore(s => s.enterprises);
-  const incomePerSecond    = useGameStore(s => s.incomePerSecond);
   const buyProperty        = useGameStore(s => s.buyProperty);
   const upgradeProperty    = useGameStore(s => s.upgradeProperty);
   const hireManager        = useGameStore(s => s.hireManager);
   const buySubBusiness     = useGameStore(s => s.buySubBusiness);
   const upgradeSubBusiness = useGameStore(s => s.upgradeSubBusiness);
   const refurbishProperty  = useGameStore(s => s.refurbishProperty);
+  const setPropertyCarePolicy = useGameStore(s => s.setPropertyCarePolicy);
   const buyRenovation      = useGameStore(s => s.buyRenovation);
   const runAdCampaign      = useGameStore(s => s.runAdCampaign);
   const sellProperty       = useGameStore(s => s.sellProperty);
-  const activeAdCampaigns  = useGameStore(s => s.activeAdCampaigns || {});
-  const propertySales      = useGameStore(s => s.propertySales || { count: 0, windowStart: 0 });
+  const activeAdCampaigns  = useGameStore(s => s.activeAdCampaigns);
+  const livingDistricts    = useGameStore(s => s.livingDistricts);
+  const now = useScreenNow(5_000);
+  const purchase = useGameStore(s => propertyId ? s.pendingPropertyPurchases[propertyId] : undefined);
+  const repair = useGameStore(s => propertyId ? s.propertyRefurbishments[propertyId] : undefined);
+  const upgrade = useGameStore(s => propertyId ? s.propertyUpgrades[propertyId] : undefined);
+  const upgradeDiscount = useGameStore(s => Math.min(propertyUpgradeDiscount(s), 0.80));
+  const busy = !!purchase || !!repair || !!upgrade;
   const playerLevel        = useGameStore(s => getPlayerLevel(s.xp));
+  const discount           = useGameStore(s => getActivePropertyDiscount(s));
 
   const subSectionRef = useRef<View>(null);
   useRegisterCoachmark('sub-businesses', subSectionRef);
@@ -117,16 +116,20 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
 
   if (!def || !propertyId) return null;
 
+  const districtId = districtForProperty(def.id);
+  const districtDef = LIVING_DISTRICTS.find(d => d.id === districtId);
+  const district = districtId ? livingDistricts[districtId] ?? newDistrictState() : null;
+
   // Dynamic import to avoid circular dependency
   const { RENOVATIONS } = require('../data/properties');
   const availableRenovations = RENOVATIONS ? RENOVATIONS.filter((r: any) => r.propertyTier === def.tier) : [];
 
   const isEnterprise   = enterprises.includes(def.id);
-  const discount       = useGameStore(s => getActivePropertyDiscount(s));
   const rawBuyCost     = owned ? owned.nextCost : def.cost;
   const buyCost        = Math.ceil(rawBuyCost * (1 - discount));
   const canBuy         = (money as any).gte ? (money as any).gte(buyCost) : (money as any) >= buyCost;
-  const canUpgrade     = owned ? ((money as any).gte ? (money as any).gte(owned.upgradeCost) : (money as any) >= owned.upgradeCost) : false;
+  const upgradeCost = owned ? Math.ceil(owned.upgradeCost * (1 - Math.min(upgradeDiscount, 0.80))) : 0;
+  const canUpgrade = !!owned && !busy && money.gte(upgradeCost);
   const canHireManager = owned && !owned.hasManager
     ? ((money as any).gte ? (money as any).gte(def.managerCost) : (money as any) >= def.managerCost)
     : false;
@@ -135,21 +138,31 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
   const canRefurbish = owned && ((money as any).gte ? (money as any).gte(refurbishCost) : (money as any) >= refurbishCost);
   const adCampaignCost = owned ? getAdCampaignCost(def, owned, { purchasedPrestigeUpgrades, purchasedUpgrades }) : 0;
   const canRunAd = owned && ((money as any).gte ? (money as any).gte(adCampaignCost) : (money as any) >= adCampaignCost);
+  const brandCampaignCost = owned
+    ? getAdCampaignCost(def, owned, { purchasedPrestigeUpgrades, purchasedUpgrades }, 'brand') : 0;
+  const canRunBrand = owned && ((money as any).gte ? (money as any).gte(brandCampaignCost) : (money as any) >= brandCampaignCost);
+  const campaignRemaining = Math.max(0, (activeAdCampaigns[def.id] ?? 0) - now);
+  const recoveredIncome = owned
+    ? getPropertyBaseNetPerSecond(def, { ...owned, condition: 100 }, isEnterprise)
+      - getPropertyBaseNetPerSecond(def, owned, isEnterprise)
+    : 0;
+  const repairPayback = recoveredIncome > 0 ? refurbishCost / recoveredIncome : Infinity;
 
-  const bd = buildIncomeBreakdown(def, owned, ownedProperties, purchasedUpgrades, prestigeMultiplier, isEnterprise);
+  const bd = buildIncomeBreakdown(def, owned, isEnterprise);
 
   const subIncome = subs.reduce((sum, sub) => {
     const o = ownedSubBusinesses[sub.id];
     if (!o) return sum;
-    const globalMult = GLOBAL_UPGRADES.filter(u => purchasedUpgrades.includes(u.id)).reduce((a, u) => a * u.multiplier, 1);
-    return sum + sub.baseIncome * Math.pow(2, o.level - 1) * globalMult * prestigeMultiplier;
+    return sum + getSubBusinessBaseGrossPerSecond(sub, o.level, owned?.count ?? 1, def.tier);
   }, 0);
 
   const totalIncome = (bd?.total ?? 0) + subIncome;
 
   const count    = owned?.count ?? 0;
   const maintRate   = getMaintenanceRate(def.tier, count);
-  const hourlyMaint = owned ? getPropertyHourlyMaintenance(def, count, owned.upgradeLevel, owned.hasManager) : 0;
+  const hourlyMaint = owned
+    ? getPropertyHourlyMaintenance(def, count, owned.upgradeLevel, owned.hasManager) * (isEnterprise ? 2 : 1)
+    : 0;
   const nextMile = nextMilestone(count);
   const prevMile = (() => {
     const milestones = [0, 10, 25, 50, 100, 200, 300, 400];
@@ -158,10 +171,33 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
   })();
   const mileProgress = nextMile ? (count - prevMile) / (nextMile - prevMile) : 1;
 
-  const ips        = incomePerSecond();
-  const ipsNum     = typeof ips === 'number' ? ips : (ips as any).toNumber?.() ?? 0;
-  const buyCostNum = typeof buyCost === 'number' ? buyCost : (buyCost as any).toNumber?.() ?? 0;
-  const roiSeconds = ipsNum > 0 ? buyCostNum / ipsNum : Infinity;
+  const nextOwned = {
+    count: count + 1,
+    upgradeLevel: owned?.upgradeLevel ?? 0,
+    hasManager: owned?.hasManager ?? false,
+    condition: owned?.condition,
+    carePolicy: owned?.carePolicy,
+  };
+  const nextUnitIncome = getPropertyBaseNetPerSecond(def, nextOwned, isEnterprise) - (bd?.total ?? 0);
+  const roiSeconds = nextUnitIncome > 0 ? buyCost / nextUnitIncome : Infinity;
+
+  const reportAction = (action: () => boolean, success: string, failure: string) => {
+    toast.show(action()
+      ? { variant: 'success', title: success }
+      : { variant: 'error', title: failure, subtitle: 'Check cash and current property status' });
+  };
+
+  const launchCampaign = (goal: 'flash' | 'brand', affordable: boolean, cost: number) => {
+    if (campaignRemaining > 0) {
+      toast.show({ variant: 'info', title: 'Campaign running', subtitle: `${formatETA(campaignRemaining / 1000)} remaining` });
+      return;
+    }
+    if (!affordable) {
+      toast.show({ variant: 'warning', title: 'Not enough cash', subtitle: `Need ${formatMoney(cost)}` });
+      return;
+    }
+    reportAction(() => runAdCampaign(def.id, goal), `${goal === 'flash' ? 'Flash sale' : 'Brand campaign'} launched`, 'Campaign declined');
+  };
 
   // Each property tier carries its own identity colour in the catalog.
   const material: MaterialName = isEnterprise ? 'gold' : materialForColor(def.color, 'blue');
@@ -188,32 +224,38 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
         />
       }
       headerTone={material}
-      tone="steel"
       scrollable
       maxWidth={440}
       footer={
         <View style={s.actions}>
           <Btn3D
-            label={owned ? 'Buy Unit' : 'Acquire'}
-            sublabel={formatMoney(buyCost)}
+            label={purchase ? 'Buying...' : repair ? 'Repairs underway' : upgrade ? 'Improvements underway' : owned ? 'Buy Unit' : 'Acquire'}
+            sublabel={purchase ? `${purchase.quantity} units pending handover` : repair ? 'Available after refurbishment' : upgrade ? 'Available after improvements' : `${formatMoney(buyCost)} · ${propertyPurchaseDurationMs(def.id, !owned || owned.count < 1) / 1000}s closing`}
             material={material}
             size="md"
             fullWidth
+            disabled={busy}
             muted={!canBuy}
-            glow={canBuy}
-            haptic="success"
-            onPress={() => buyProperty(def.id)}
+            glow={canBuy && !busy}
+            haptic="none"
+            onPress={() => {
+              const ok = buyProperty(def.id);
+              const job = useGameStore.getState().pendingPropertyPurchases[def.id];
+              toast.show(ok && job ? { variant: 'success', title: 'Closing started', subtitle: `${def.name} · ${(job.completesAt - job.startedAt) / 1000}s until handover` }
+                : { variant: 'error', title: 'Purchase declined', subtitle: 'Check cash and current property work' });
+            }}
           />
           {owned && (
             <Btn3D
-              label="Upgrade"
-              sublabel={formatMoney(owned.upgradeCost)}
+              label={upgrade ? 'Upgrading...' : 'Upgrade'}
+              sublabel={upgrade ? 'Commissioning in progress' : `${formatMoney(upgradeCost)} / ${propertyUpgradeDurationMs(def.id, owned.upgradeLevel) / 1000}s`}
               material="blue"
               size="md"
               fullWidth
               muted={!canUpgrade}
-              haptic="success"
-              onPress={() => upgradeProperty(def.id)}
+              disabled={busy}
+              haptic="none"
+              onPress={() => reportAction(() => upgradeProperty(def.id), `${def.name} improvements started`, 'Upgrade declined')}
             />
           )}
           {owned && !owned.hasManager && (
@@ -224,13 +266,14 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
               size="md"
               fullWidth
               muted={!canHireManager}
-              haptic="success"
-              onPress={() => hireManager(def.id)}
+              haptic="none"
+              onPress={() => reportAction(() => hireManager(def.id), 'Manager hired', 'Hiring declined')}
             />
           )}
         </View>
       }
     >
+      <PropertyWorkProgress propertyId={def.id} />
       {/* ── Hero ── */}
       <View style={s.hero}>
         <Surface3D
@@ -257,20 +300,20 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
               <Pill label={`×${owned.count}`} material={material} />
               <Pill label={`LV ${owned.upgradeLevel + 1}`} material="blue" />
               {owned.hasManager && <Pill label="Auto" material="green" />}
-              {isEnterprise && <Pill label="25×" material="gold" />}
+              {isEnterprise && <Pill label="2×" material="gold" />}
             </View>
           ) : (
-            <Caption size={12}>Not owned · acquire to start</Caption>
+            <Caption size={12}>{purchase ? 'Closing in progress · income not active' : 'Not owned · acquire to start'}</Caption>
           )}
         </View>
       </View>
 
       <Well contentStyle={s.incomeWell}>
-        <Label>Total Income / s</Label>
+        <Label>Base Net / s</Label>
         <T3D variant="hero" size={28} ink="money" numberOfLines={1} adjustsFontSizeToFit>
           {formatMoney(totalIncome)}
         </T3D>
-        {subIncome > 0 && <Caption size={11}>+{formatMoney(subIncome)} from subs</Caption>}
+        {subIncome > 0 && <Caption size={11}>Includes {formatMoney(subIncome)}/s from sub-businesses</Caption>}
       </Well>
 
       {/* ── Milestone ── */}
@@ -278,7 +321,9 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
         <View>
           <View style={s.rowBetween}>
             <Label>Milestone · {count}/{nextMile}</Label>
-            <ValueSm size={12} ink="money">Next: {getMilestoneMultiplier(nextMile)}×</ValueSm>
+            <ValueSm size={12} ink="money">
+              Next: {getPropertyMilestoneMultiplier(def, nextMile)}×
+            </ValueSm>
           </View>
           <Bar3D
             value={mileProgress}
@@ -301,7 +346,7 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
             )}
           </Well>
           <Well style={s.flex1} contentStyle={s.roiCell}>
-            <Label size={9}>Payback</Label>
+            <Label size={9}>Base Payback</Label>
             <Value size={15} ink="good" numberOfLines={1} adjustsFontSizeToFit>{formatETA(roiSeconds)}</Value>
           </Well>
         </View>
@@ -314,9 +359,9 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
             <Label size={9}>Maintenance / hr</Label>
             <Value size={15} ink="ambient">-{formatMoney(hourlyMaint)}/hr</Value>
           </View>
-          <View style={s.statDivider} />
+          <Divider3D />
           <View style={s.statCol}>
-            <Label size={9}>Effective Rate</Label>
+            <Label size={9}>Base Rate</Label>
             <ValueSm size={14} ink="warn">{(maintRate * 100).toFixed(0)}%</ValueSm>
           </View>
         </Well>
@@ -324,22 +369,19 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
 
       {/* ── Income breakdown ── */}
       {bd && (
-        <Panel flush title="Income Breakdown" titleIcon={<Icons.chart size={18} color="#FFFFFF" />}>
+        <Panel flush title="Base Yield Breakdown" titleIcon={<Icon3D name="trending" size={18} material="paper" flat />}>
           <View style={s.breakdown}>
             <BreakdownRow label={`Base ${formatMoney(bd.base)}/s × ${bd.count} units`}   value={`${formatMoney(bd.baseTotal)}/s`} />
-            <BreakdownRow label={`Upgrade Lv.${bd.upgradeLevel + 1} ×${bd.upgradeMult}`} value={`${formatMoney(bd.afterUpg)}/s`}   active={bd.upgradeMult > 1} />
+            <BreakdownRow label={`Upgrade Lv.${bd.upgradeLevel + 1} ×${bd.upgradeMult.toFixed(2)}`} value={`${formatMoney(bd.afterUpg)}/s`} active={bd.upgradeMult > 1} />
             <BreakdownRow label={`Manager bonus ×${bd.managerMult}`}                     value={`${formatMoney(bd.afterMgr)}/s`}   active={bd.managerMult > 1} />
             <BreakdownRow label={`Milestone (${bd.count} owned) ×${bd.milestoneMult}`}   value={`${formatMoney(bd.afterMile)}/s`}  active={bd.milestoneMult > 1} />
-            {bd.isEnterprise            && <BreakdownRow label="Enterprise merger ×25"                          value={`${formatMoney(bd.afterEnt)}/s`}   active />}
-            {bd.globalMult > 1          && <BreakdownRow label={`Global upgrades ×${bd.globalMult.toFixed(2)}`}  value={`${formatMoney(bd.afterGlob)}/s`}  active />}
-            {bd.prestigeMultiplier > 1  && <BreakdownRow label={`Prestige ×${bd.prestigeMultiplier}`}            value={`${formatMoney(bd.afterPrest)}/s`} active />}
-            {bd.synergyMult > 1         && <BreakdownRow label={`Synergy bonus ×${bd.synergyMult.toFixed(1)}`}   value={`${formatMoney(bd.total)}/s`}      active />}
-            {hourlyMaint > 0            && <BreakdownRow label={`Operating Maintenance (${(maintRate * 100).toFixed(0)}%)`} value={`-${formatMoney(hourlyMaint)}/hr`} active />}
+            {bd.isEnterprise            && <BreakdownRow label="Enterprise merger ×2" value={`${formatMoney(bd.afterEnt)}/s`} active />}
+            {bd.maintenanceRate > 0     && <BreakdownRow label={`Maintenance (${(bd.maintenanceRate * 100).toFixed(0)}%)`} value={`-${formatMoney(bd.afterEnt - bd.total)}/s`} active />}
           </View>
 
           <Panel.Row>
             <View style={s.rowBetween}>
-              <Label>Total Base Income</Label>
+              <Label>Property Base Net</Label>
               <Value size={16} ink="money">{formatMoney(bd.total)}/s</Value>
             </View>
           </Panel.Row>
@@ -351,39 +393,89 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
           <Slot3D size={38} material="green" icon={<Icons.manager size={18} color="#FFFFFF" />} />
           <View style={s.shrink}>
             <ValueSm size={13} ink="good">Manager hired</ValueSm>
-            <Caption size={11}>Auto-collects • ×2 income</Caption>
+            <Caption size={11}>Auto-collects · 1.25× base income</Caption>
           </View>
         </Well>
       )}
 
+      {owned?.count ? <TenantPanel propertyId={def.id} /> : null}
       {/* ── Condition & Renovations ── */}
       {owned && (
         <View style={{ marginTop: 16 }}>
           <T3D variant="heading" size={15} style={s.sectionHead}>Condition & Upkeep</T3D>
           <Panel padding={12}>
+            {district && (
+              <View style={{ marginBottom: 12 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Label>{districtDef?.name.toUpperCase()}</Label>
+                  <ValueSm size={12} ink={districtIncomeMultiplier(district) >= 1 ? 'good' : 'bad'}>
+                    {Math.round(districtIncomeMultiplier(district) * 100)}% local yield
+                  </ValueSm>
+                </View>
+                <Caption size={11} style={{ marginTop: 4 }}>
+                  {Math.round(district.occupancy)}% occupancy · {Math.round(district.morale)}% morale · {Math.round(district.demand)}% demand
+                </Caption>
+              </View>
+            )}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <Label>Property Condition</Label>
               <ValueSm size={13} ink={(owned.condition ?? 100) < 50 ? 'bad' : 'primary'}>{Math.round(owned.condition ?? 100)}%</ValueSm>
             </View>
             <Bar3D value={(owned.condition ?? 100) / 100} material={(owned.condition ?? 100) < 50 ? 'red' : 'green'} height={12} />
             <Caption size={11} style={{ marginTop: 8 }}>
-              ⚠️ Properties degrade over time. Below 50% = income penalty!
+              Wear reduces direct income and gradually weakens district occupancy, morale and trust.
             </Caption>
-            {(owned.condition ?? 100) < 95 && (
+            {(owned.condition ?? 100) < 100 && (
               <Caption size={10} ink="bad" style={{ marginTop: 4 }}>
-                Current penalty: -{Math.round(Math.max(0, 100 - (owned.condition ?? 100)) * 0.5)}% income
+                Current penalty: -{(Math.max(0, 100 - (owned.condition ?? 100)) * 0.3).toFixed(1)}% income
+              </Caption>
+            )}
+            {(owned.condition ?? 100) < 100 && (
+              <Caption size={11} style={{ marginTop: 6 }}>
+                Estimated repair payback: {formatETA(repairPayback)} at current base yield
               </Caption>
             )}
             <Btn3D
-              label={`🔧 Refurbish to 100%`}
-              sublabel={`${formatMoney(refurbishCost)} · Restores full income`}
+              label={repair ? 'Refurbishing...' : 'Refurbish to 100%'}
+              sublabel={repair ? 'Final condition applied after inspection' : `${formatMoney(refurbishCost)} · ${refurbishmentDurationMs(owned.condition ?? 100, def.id) / 1000}s`}
               material="blue"
               size="md"
               fullWidth
-              muted={!canRefurbish || (owned.condition ?? 100) >= 95}
-              onPress={() => refurbishProperty(def.id)}
+              disabled={busy}
+              muted={!canRefurbish || (owned.condition ?? 100) >= 100}
+              haptic="none"
+              onPress={() => {
+                const ok = refurbishProperty(def.id);
+                const job = useGameStore.getState().propertyRefurbishments[def.id];
+                toast.show(ok && job ? { variant: 'success', title: 'Refurbishment started', subtitle: `${(job.completesAt - job.startedAt) / 1000}s until final inspection` }
+                  : { variant: 'error', title: 'Refurbishment declined', subtitle: 'Check cash, condition and active work' });
+              }}
               style={{ marginTop: 12 }}
             />
+            <Divider3D height={24} />
+            <Label>MAINTENANCE POLICY</Label>
+            <Caption size={11} style={{ marginTop: 4, marginBottom: 10 }}>
+              Spend a share of income to slow wear and sustain workforce morale and local trust.
+            </Caption>
+            {(Object.keys(PROPERTY_CARE) as PropertyCarePolicy[]).map(policy => {
+              const option = PROPERTY_CARE[policy];
+              const selected = (owned.carePolicy ?? 'reactive') === policy;
+              return (
+                <Btn3D
+                  key={policy}
+                  label={`${selected ? '✓ ' : ''}${option.label}`}
+                  sublabel={`${Math.round(option.incomeCostRate * 100)}% income cost · ${Math.round((1 - option.decayMultiplier) * 100)}% less wear`}
+                  material={selected ? 'green' : 'blue'}
+                  size="sm"
+                  fullWidth
+                  haptic="none"
+                  onPress={() => {
+                    if (!selected) reportAction(() => setPropertyCarePolicy(def.id, policy), `${option.label} care selected`, 'Policy change declined');
+                  }}
+                  style={{ marginTop: 6 }}
+                />
+              );
+            })}
           </Panel>
 
           <View style={{ marginTop: 16 }}>
@@ -391,23 +483,40 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
             <Panel padding={12}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <Label>Ad Campaign</Label>
-                {activeAdCampaigns[def.id] && activeAdCampaigns[def.id] > Date.now() ? (
-                  <ValueSm size={13} ink="good">ACTIVE</ValueSm>
+                {campaignRemaining > 0 ? (
+                  <ValueSm size={13} ink="good">{formatETA(campaignRemaining / 1000)} left</ValueSm>
                 ) : (
                   <ValueSm size={13} ink="muted">INACTIVE</ValueSm>
                 )}
               </View>
               <Caption size={11} style={{ marginBottom: 12 }}>
-                Run an aggressive ad campaign to temporarily 3x this property tier's income for 1 minute!
+                Flash lifts local demand quickly. Brand builds lasting local trust. One campaign can run at a time.
               </Caption>
+              {campaignRemaining > 0 && (
+                <Caption size={11} ink="good" style={{ marginBottom: 10 }}>
+                  {getPropertyCampaign(owned.campaignGoal).label} active
+                </Caption>
+              )}
               <Btn3D
-                label="Launch Ad Campaign"
-                sublabel={`${formatMoney(adCampaignCost)} · 1m`}
+                label="Flash sale"
+                sublabel={`${formatMoney(adCampaignCost)} · 3× for 1m · Local demand +4`}
                 material="pink"
                 size="md"
                 fullWidth
-                muted={!canRunAd || Boolean(activeAdCampaigns[def.id] && activeAdCampaigns[def.id] > Date.now())}
-                onPress={() => runAdCampaign(def.id)}
+                muted={!canRunAd || campaignRemaining > 0}
+                haptic="none"
+                onPress={() => launchCampaign('flash', !!canRunAd, adCampaignCost)}
+              />
+              <Btn3D
+                label="Brand campaign"
+                sublabel={`${formatMoney(brandCampaignCost)} · 1.5× for 5m · Local trust +5, global +2`}
+                material="teal"
+                size="md"
+                fullWidth
+                muted={!canRunBrand || campaignRemaining > 0}
+                haptic="none"
+                onPress={() => launchCampaign('brand', !!canRunBrand, brandCampaignCost)}
+                style={{ marginTop: 8 }}
               />
             </Panel>
           </View>
@@ -434,7 +543,8 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
                           material="gold"
                           size="sm"
                           muted={!canAffordRen}
-                          onPress={() => buyRenovation(def.id, ren.id)}
+                          haptic="none"
+                          onPress={() => reportAction(() => buyRenovation(def.id, ren.id), `${ren.name} installed`, 'Renovation declined')}
                         />
                       )}
                     </View>
@@ -451,7 +561,7 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
           <T3D variant="heading" size={15} style={s.sectionHead}>Portfolio Management</T3D>
           <Panel padding={12}>
             <Caption size={11} style={{ marginBottom: 12 }}>
-              Liquidate assets for an immediate cash injection (80% value return). Max {playerLevel * 5} sales per click.
+              {busy ? 'Sales are paused until current property work finishes.' : `Liquidate assets for an immediate cash injection (80% value return). Max ${playerLevel * 5} sales per click.`}
             </Caption>
             <View style={s.rowBetween}>
               <Btn3D
@@ -459,6 +569,7 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
                 material="red"
                 size="sm"
                 style={s.flex1}
+                disabled={busy}
                 muted={owned.count < 1}
                 onPress={() => setConfirmSell({id: def.id, qty: 1})}
               />
@@ -467,6 +578,7 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
                 material="red"
                 size="sm"
                 style={s.flex1}
+                disabled={busy}
                 muted={owned.count < 5}
                 onPress={() => setConfirmSell({id: def.id, qty: 5})}
               />
@@ -475,6 +587,7 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
                 material="red"
                 size="sm"
                 style={s.flex1}
+                disabled={busy}
                 muted={owned.count < 1}
                 onPress={() => setConfirmSell({id: def.id, qty: owned.count})}
               />
@@ -502,6 +615,8 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
                 key={sub.id}
                 def={sub}
                 owned={ownedSubBusinesses[sub.id]}
+                parentCount={count}
+                parentTier={def.tier}
                 money={money}
                 onBuy={() => buySubBusiness(sub.id)}
                 onUpgrade={() => upgradeSubBusiness(sub.id)}
@@ -516,8 +631,13 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
           title="Confirm Sale"
           description={`Are you sure you want to sell ${confirmSell.qty}x ${def?.name}? You will receive 80% of the total cost spent on these specific properties.`}
           onConfirm={() => {
-            sellProperty(confirmSell.id, confirmSell.qty);
+            const before = useGameStore.getState().money;
+            const sold = sellProperty(confirmSell.id, confirmSell.qty);
             setConfirmSell(null);
+            const received = sold ? useGameStore.getState().money.subtract(before).toNumber() : 0;
+            toast.show(sold
+              ? { variant: 'success', title: `${confirmSell.qty} sold`, subtitle: `+${formatMoney(received)}` }
+              : { variant: 'error', title: 'Sale declined', subtitle: 'Check your holdings and sale limit' });
           }}
           onCancel={() => setConfirmSell(null)}
         />
@@ -537,25 +657,37 @@ function Pill({ label, material }: { label: string; material: MaterialName }) {
 
 /** One multiplier step in the income breakdown. */
 function BreakdownRow({ label, value, active = false }: { label: string; value: string; active?: boolean }) {
+  const ink = useInk();
   return (
     <View style={s.bdRow}>
-      <View style={[s.bdDot, { backgroundColor: active ? inkOnDark.good : 'rgba(255,255,255,0.20)' }]} />
+      <View style={[s.bdDot, { backgroundColor: active ? ink.good : ink.muted }]} />
       <Caption size={12} containerStyle={s.shrink} style={s.shrink} numberOfLines={1}>{label}</Caption>
       <ValueSm size={13} ink={active ? 'primary' : 'muted'}>{value}</ValueSm>
     </View>
   );
 }
 
+function LevelDots({ level, max }: { level: number; max: number }) {
+  const ink = useInk();
+  return <View style={s.levelDots}>
+    {Array.from({ length: max }).map((_, i) => (
+      <View key={i} style={[s.levelDot, { backgroundColor: i < level ? ink.good : ink.muted }]} />
+    ))}
+  </View>;
+}
+
 function SubCard({
-  def, owned, money, onBuy, onUpgrade,
+  def, owned, parentCount, parentTier, money, onBuy, onUpgrade,
 }: {
   def: SubBusinessDef; owned: OwnedSubBusiness | undefined;
-  money: any; onBuy: () => void; onUpgrade: () => void;
+  parentCount: number; parentTier: (typeof PROPERTY_CATALOG)[number]['tier'];
+  money: any; onBuy: () => boolean; onUpgrade: () => boolean;
 }) {
+  const toast = useToast();
   const canBuy     = !owned && D(money).gte(def.cost);
   const canUpgrade = !!owned && owned.level < def.maxLevel && D(money).gte(owned.nextUpgradeCost);
   const isMax      = !!owned && owned.level >= def.maxLevel;
-  const income     = owned ? def.baseIncome * Math.pow(2, owned.level - 1) : def.baseIncome;
+  const income = getSubBusinessBaseGrossPerSecond(def, owned?.level ?? 1, parentCount, parentTier);
   // ⚠️ `slate`, not `dim`. `skin.ts` defines `dim` as "locked / unaffordable",
   // and an unbought sub-business is neither — it is the thing this card exists
   // to sell you, with a live Buy button under it. Five `dim` slots inside a
@@ -581,25 +713,13 @@ function SubCard({
 
       <Well contentStyle={s.subStats} style={s.barTop}>
         <View style={s.subStatCell}>
-          <Label size={9}>{owned ? 'Income / s' : 'Base Income'}</Label>
+          <Label size={9}>{owned ? 'Base / s' : 'Potential / s'}</Label>
           <ValueSm size={14} ink={owned ? 'good' : 'muted'}>{formatMoney(income)}</ValueSm>
         </View>
-        <View style={s.subDivider} />
+        <Divider3D />
         <View style={s.subStatCell}>
           <Label size={9}>Level</Label>
-          <View style={s.levelDots}>
-            {Array.from({ length: def.maxLevel }).map((_, i) => (
-              <View
-                key={i}
-                style={[
-                  s.levelDot,
-                  i < (owned?.level ?? 0)
-                    ? { backgroundColor: inkOnDark.good }
-                    : { backgroundColor: 'rgba(255,255,255,0.18)' },
-                ]}
-              />
-            ))}
-          </View>
+          <LevelDots level={owned?.level ?? 0} max={def.maxLevel} />
         </View>
       </Well>
 
@@ -612,8 +732,10 @@ function SubCard({
             size="sm"
             fullWidth
             muted={!canBuy}
-            haptic="success"
-            onPress={onBuy}
+            haptic="none"
+            onPress={() => toast.show(onBuy()
+              ? { variant: 'success', title: `${def.name} acquired`, subtitle: 'New income source active' }
+              : { variant: 'error', title: 'Acquisition declined', subtitle: `Need ${formatMoney(def.cost)}` })}
           />
         ) : isMax ? (
           <Btn3D label="Max Level" material="gold" size="sm" fullWidth disabled />
@@ -625,8 +747,10 @@ function SubCard({
             size="sm"
             fullWidth
             muted={!canUpgrade}
-            haptic="success"
-            onPress={onUpgrade}
+            haptic="none"
+            onPress={() => toast.show(onUpgrade()
+              ? { variant: 'success', title: `${def.name} upgraded`, subtitle: `Level ${owned.level + 1}` }
+              : { variant: 'error', title: 'Upgrade declined', subtitle: `Need ${formatMoney(owned.nextUpgradeCost)}` })}
           />
         )}
       </View>
@@ -652,7 +776,6 @@ const s = StyleSheet.create({
   roiRow:  { flexDirection: 'row', gap: 8 },
   roiCell: { alignItems: 'center', paddingVertical: 11, paddingHorizontal: 6, gap: 2 },
   statCol: { flex: 1, alignItems: 'center', gap: 2 },
-  statDivider: { width: 1.5, height: 26, backgroundColor: 'rgba(255,255,255,0.12)' },
 
   breakdown: { paddingHorizontal: 14, paddingVertical: 8 },
   bdRow:     { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 5 },
@@ -664,7 +787,6 @@ const s = StyleSheet.create({
   subHead:     { flexDirection: 'row', alignItems: 'center', gap: 12 },
   subStats:    { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 8 },
   subStatCell: { flex: 1, alignItems: 'center', gap: 2 },
-  subDivider:  { width: 1.5, height: 26, backgroundColor: 'rgba(255,255,255,0.12)' },
   levelDots:   { flexDirection: 'row', gap: 4 },
   levelDot:    { width: 8, height: 8, borderRadius: 4 },
 

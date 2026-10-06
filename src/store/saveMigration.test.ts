@@ -263,16 +263,15 @@ describe('migrateSave — v6 → v7 Army first-visit welcome banner', () => {
     expect(result.saveVersion).toBe(SAVE_VERSION);
     expect(result.armyIntroSeen).toBe(true);
     expect(result.troops).toBeDefined();        // v1 → v2 still applied
-    expect(typeof result.earlyBirdDiscountExpiry).toBe('number');
-    expect((result.earlyBirdDiscountExpiry as number)).toBeGreaterThan(Date.now());
+    expect(result.earlyBirdDiscountExpiry).toBeUndefined();
+    expect(result.pendingPropertyPurchases).toEqual({});
+    expect(result.propertyRefurbishments).toEqual({});
   });
 
-  it('fills earlyBirdDiscountExpiry with a 2-hour window when upgrading a v24 save', () => {
-    const before = Date.now();
-    const result = migrateSave({ saveVersion: 24 }, 24);
+  it('removes the retired early-bird discount from older saves', () => {
+    const result = migrateSave({ saveVersion: 24, earlyBirdDiscountExpiry: Date.now() + 7200000 }, 24);
     expect(result.saveVersion).toBe(SAVE_VERSION);
-    expect(typeof result.earlyBirdDiscountExpiry).toBe('number');
-    expect((result.earlyBirdDiscountExpiry as number)).toBeGreaterThanOrEqual(before + 2 * 3600 * 1000 - 50);
+    expect(result.earlyBirdDiscountExpiry).toBeUndefined();
   });
 });
 

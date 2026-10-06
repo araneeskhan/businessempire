@@ -1,9 +1,11 @@
 import type { StateCreator } from 'zustand';
 import {
   INDUSTRY_FACILITIES, RAW_MATERIALS, FINISHED_GOODS, WAREHOUSE_TIERS,
-  type OutputRoute, type RawMaterialId, type FinishedGoodId, type FacilityDef,
+  type OutputRoute, type RawMaterialId, type FinishedGoodId,
 } from '../../data/industry';
+import { getPlayerLevel } from '../../data/properties';
 import type { GameState } from '../types';
+import { industryRestockPlan } from '../../data/industryPlanning';
 
 export interface FacilityState {
   level: number;
@@ -25,6 +27,8 @@ export interface IndustrySlice {
   setFacilityRoute: (facilityId: string, route: OutputRoute) => void;
   upgradeWarehouse: () => boolean;
   buyRawMaterial: (materialId: RawMaterialId, qty: number) => boolean;
+  restockIndustry: (cycles: number) => boolean;
+  sellIndustrialGoods: (good: FinishedGoodId, qty: number) => number;
   tickIndustry: () => void;
   getWarehouseCapacity: () => number;
   getWarehouseTotalItems: () => number;
@@ -68,14 +72,16 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
   },
 
   buyFacility: (facilityId: string) => {
+    get().tickIndustry();
     const s = get();
     const def = INDUSTRY_FACILITIES.find(f => f.id === facilityId);
-    if (!def) return false;
+    if (!def || getPlayerLevel(s.xp) < def.unlockLevel) return false;
     if (s.facilities[facilityId]) return false; // already owned
     if (s.money.lt(def.baseCost)) return false;
 
     set(state => ({
       money: state.money.subtract(def.baseCost),
+      lastIndustryTick: Date.now(),
       facilities: {
         ...state.facilities,
         [facilityId]: {
@@ -85,16 +91,19 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
         },
       },
     }));
+    get()._logTx('expense', `${def.name} construction`, -def.baseCost);
     return true;
   },
 
   upgradeFacility: (facilityId: string) => {
+    get().tickIndustry();
     const s = get();
     const def = INDUSTRY_FACILITIES.find(f => f.id === facilityId);
     const curr = s.facilities[facilityId];
     if (!def || !curr) return false;
 
     const cost = Math.floor(def.baseCost * Math.pow(def.costMult, curr.level));
+    if (!Number.isFinite(cost) || cost <= 0) return false;
     if (s.money.lt(cost)) return false;
 
     set(state => ({
@@ -107,15 +116,18 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
         },
       },
     }));
+    get()._logTx('expense', `${def.name} upgrade`, -cost);
     return true;
   },
 
   toggleFacility: (facilityId: string) => {
+    get().tickIndustry();
     const s = get();
     const curr = s.facilities[facilityId];
     if (!curr) return;
 
     set(state => ({
+      lastIndustryTick: Date.now(),
       facilities: {
         ...state.facilities,
         [facilityId]: {
@@ -127,6 +139,7 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
   },
 
   setFacilityRoute: (facilityId: string, route: OutputRoute) => {
+    get().tickIndustry();
     const s = get();
     const curr = s.facilities[facilityId];
     const def = INDUSTRY_FACILITIES.find(f => f.id === facilityId);
@@ -144,6 +157,7 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
   },
 
   upgradeWarehouse: () => {
+    get().tickIndustry();
     const s = get();
     const nextTier = (s.warehouseTier || 1) + 1;
     const nextTierDef = WAREHOUSE_TIERS.find(t => t.tier === nextTier);
@@ -154,13 +168,15 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
       money: state.money.subtract(nextTierDef.cost),
       warehouseTier: nextTier,
     }));
+    get()._logTx('expense', 'Industrial warehouse expansion', -nextTierDef.cost);
     return true;
   },
 
   buyRawMaterial: (materialId: RawMaterialId, qty: number) => {
+    get().tickIndustry();
     const s = get();
     const matDef = RAW_MATERIALS[materialId];
-    if (!matDef || qty <= 0) return false;
+    if (!matDef || !Number.isSafeInteger(qty) || qty <= 0 || !Number.isFinite(matDef.costPerUnit)) return false;
 
     const totalCost = matDef.costPerUnit * qty;
     if (s.money.lt(totalCost)) return false;
@@ -177,7 +193,33 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
         [materialId]: currentQty + qty,
       },
     }));
+    get()._logTx('expense', `${qty} ${matDef.name} ordered`, -totalCost);
     return true;
+  },
+
+  restockIndustry: cycles => {
+    if (!Number.isSafeInteger(cycles) || cycles < 1 || cycles > 10) return false;
+    get().tickIndustry();
+    const s = get(), plan = industryRestockPlan(s.facilities, s.warehouseStock, cycles);
+    if (!plan.units || !Number.isFinite(plan.cost) || s.money.lt(plan.cost) || s.getWarehouseTotalItems() + plan.units > s.getWarehouseCapacity()) return false;
+    const stock = { ...s.warehouseStock };
+    for (const order of plan.orders) stock[order.material] = (stock[order.material] ?? 0) + order.qty;
+    set({ money: s.money.subtract(plan.cost), warehouseStock: stock });
+    get()._logTx('expense', `Production inputs for ${cycles} cycles`, -plan.cost);
+    return true;
+  },
+
+  sellIndustrialGoods: (good, qty) => {
+    if (!Number.isSafeInteger(qty) || qty <= 0 || !Object.prototype.hasOwnProperty.call(FINISHED_GOODS, good)) return 0;
+    get().tickIndustry();
+    const s = get(), held = s.warehouseStock[good] ?? 0;
+    if (qty > held) return 0;
+    const revenue = Math.floor(FINISHED_GOODS[good].baseExportValue * qty * (1 + (s.getMegaProjectBuffs?.().exportPriceBonusPct ?? 0)));
+    if (!Number.isFinite(revenue) || revenue <= 0) return 0;
+    set({ warehouseStock: { ...s.warehouseStock, [good]: held - qty }, money: s.money.add(revenue), totalEarned: s.totalEarned.add(revenue),
+      totalIndustryEarned: s.totalIndustryEarned + revenue });
+    get()._logTx('income', `${qty} ${FINISHED_GOODS[good].name} exported`, revenue);
+    return revenue;
   },
 
   tickIndustry: () => {
@@ -186,11 +228,13 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
     const deltaMs = now - (s.lastIndustryTick || now);
     if (deltaMs <= 0) return;
 
-    let updatedFacilities = { ...s.facilities };
-    let updatedStock = { ...(s.warehouseStock || {}) };
+    const updatedFacilities = { ...s.facilities };
+    const updatedStock = { ...(s.warehouseStock || {}) };
     let exportCashEarned = 0;
     let armySuppliesEarned = 0;
     const capacity = s.getWarehouseCapacity();
+    const megaBuffs = s.getMegaProjectBuffs?.();
+    let totalItems = Object.values(updatedStock).reduce((sum, count) => sum + count, 0);
     let madeChanges = false;
 
     for (const [id, fac] of Object.entries(updatedFacilities)) {
@@ -198,29 +242,32 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
       const def = INDUSTRY_FACILITIES.find(f => f.id === id);
       if (!def) continue;
 
-      let progressMs = (fac.progressMs || 0) + deltaMs;
+      let progressMs = (fac.progressMs || 0) + Math.min(deltaMs, 30 * 60_000);
+      let batches = 0;
       
-      if (progressMs >= def.tickDurationMs) {
+      while (progressMs >= def.tickDurationMs && batches++ < 180) {
         const inputNeeded = def.inputQtyPerTick * fac.level;
         const outputProduced = def.outputQtyPerTick * fac.level;
         const inputAvailable = updatedStock[def.inputMaterial] || 0;
 
         if (inputAvailable >= inputNeeded) {
           // Check warehouse space if not exported
-          const totalItems = Object.values(updatedStock).reduce((a, b) => a + b, 0);
-          if (fac.route !== 'export' && totalItems + outputProduced - inputNeeded > capacity) {
+          const storesOutput = fac.route !== 'export' && !(fac.route === 'military' && def.outputGood === 'munitions');
+          if (storesOutput && totalItems + outputProduced - inputNeeded > capacity) {
             // Warehouse full, cap progress
             progressMs = def.tickDurationMs;
+            break;
           } else {
             // Mega project perks
-            const megaBuffs = s.getMegaProjectBuffs ? s.getMegaProjectBuffs() : null;
             let effectiveOutput = outputProduced;
             if (megaBuffs?.factoryDoubleProcChance && Math.random() < megaBuffs.factoryDoubleProcChance) {
-              effectiveOutput *= 2;
+              if (fac.route === 'export' || fac.route === 'military' && def.outputGood === 'munitions'
+                || totalItems - inputNeeded + effectiveOutput * 2 <= capacity) effectiveOutput *= 2;
             }
 
             // Consume inputs
             updatedStock[def.inputMaterial] = inputAvailable - inputNeeded;
+            totalItems -= inputNeeded;
 
             if (fac.route === 'export') {
               const goodDef = FINISHED_GOODS[def.outputGood];
@@ -233,13 +280,15 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
             } else {
               const currentGoodQty = updatedStock[def.outputGood] || 0;
               updatedStock[def.outputGood] = currentGoodQty + effectiveOutput;
+              totalItems += effectiveOutput;
             }
             
-            progressMs = 0; // Reset progress after successful production
+            progressMs -= def.tickDurationMs;
           }
         } else {
           // Missing inputs, cap progress
           progressMs = def.tickDurationMs;
+          break;
         }
       }
 
@@ -249,7 +298,7 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
       }
     }
 
-    if (exportCashEarned > 0 || armySuppliesEarned > 0 || JSON.stringify(updatedStock) !== JSON.stringify(s.warehouseStock) || madeChanges) {
+    if (exportCashEarned > 0 || armySuppliesEarned > 0 || Object.keys(updatedStock).some(key => updatedStock[key] !== s.warehouseStock[key]) || madeChanges) {
       set(state => ({
         facilities: updatedFacilities,
         warehouseStock: updatedStock,
@@ -259,7 +308,7 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
         supplies: armySuppliesEarned > 0 ? (state.supplies || 0) + armySuppliesEarned : state.supplies,
         lastIndustryTick: now,
       }));
-    } else {
+    } else if (now - s.lastIndustryTick >= 5_000 && Object.keys(s.facilities).length) {
       set({ lastIndustryTick: now });
     }
   },
@@ -297,21 +346,8 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
       allRevenueBonus = 0.10; // +10%
     }
 
-    // Note: Nuclear and Aerospace are 'military' or 'export' only, but if 'domestic' was forced somehow, 
-    // we handle it here or through other slices, but per industry.ts they aren't domestic, except aerospace is military
-    // Wait, let's look at supportedRoutes in industry.ts for them:
-    // aerospace: ['export', 'military'] -> no domestic
-    // gigafactory: ['export', 'domestic']
-    // nuclear: ['export', 'military']
-    // motorworks: ['export', 'domestic']
-    
-    // Oh! Aerospace and Nuclear buffs are applied via military route or domestic?
-    // In industry.ts:
-    // Aerospace: domesticBuffDesc: '+10% Fleet Revenue'
-    // Let me just provide them anyway if they ever route domestic, or if I just check stock.
-    // Wait, if they don't support 'domestic' route, they can't be set to it.
-    // But I wrote domesticBuffDesc for them! I should probably just check if they are 'military' instead, 
-    // or I can change industry.ts to allow domestic. Let me just return them all here based on stock > 10.
+    if ((stock.aerospace_parts || 0) > 10 && facilities.aerospace?.route === 'military') fleetRevenueBonus = 0.10;
+    if ((stock.nuclear_fuel || 0) > 10 && facilities.nuclear?.route === 'military') armyAttackBonus = 0.05;
 
     return { 
       officeBonus, fuelDiscount, retailBonus, healBonus,

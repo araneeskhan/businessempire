@@ -12,11 +12,12 @@
  * lib/analytics.ts.
  */
 import type { Decimal } from '../lib/num';
-import type { OwnedProperty } from '../data/properties';
+import type { OwnedProperty, PropertyCarePolicy, PropertyCampaignGoal } from '../data/properties';
 import type { ActiveMarketEvent } from '../data/marketEvents';
 import type { AchievementDef } from '../data/achievements';
 import type { OwnedSubBusiness } from '../data/subBusinesses';
 import type { ActiveLoan } from '../data/loans';
+import type { FleetUpgradeJob, FleetUpgradeReport } from '../data/fleetWork';
 import type { ActiveContract, ContractOffer, ContractResult } from '../data/contracts';
 import type { SpinRewardDef } from '../data/dailySpin';
 import type { EconomicPhase } from '../data/research';
@@ -32,12 +33,14 @@ import type { FloorResult } from './slices/blackMarketFloorSlice';
 import type { PowerCardDef } from '../data/powerCards';
 import type { NemesisMessage, GateSnapshot, GateProgress } from '../data/nemesis';
 import type { SeasonTierId, SeasonHistoryEntry, SeasonMutator, DivisionLeaderboardEntry } from '../data/season';
+import type { TaxPeriod, TaxReceipt } from '../data/taxFiling';
 import type { CeoEventDef } from '../data/ceoEvents';
 import type { ChronicleSlice } from './slices/chronicleSlice';
 import type { ActiveAuction } from '../data/auctions';
 import type { ChallengeDef, ActiveChallenge } from '../data/challenges';
 import type { TroopClassId, CombatClassId } from '../data/troops';
 import type { ArmyComposition, SideMods, BattleResult } from '../data/combat';
+import type { AttackStance, DefensePosture } from '../data/armyDoctrine';
 import type { GhostSource } from '../data/warlords';
 import type {
   TrainingBatch, HealingBatch, SpyMission, ActiveMarch,
@@ -53,10 +56,19 @@ import type { MegaProjectsSlice } from './slices/megaProjectsSlice';
 import type { OffshoreSlice } from './slices/offshoreSlice';
 import type { CollectiblesSlice } from './slices/collectiblesSlice';
 import type { ExecutiveSlice } from './slices/executiveSlice';
+import type { LivingDistrictsSlice } from './slices/livingDistrictsSlice';
+import type { RiskDeskSlice } from './slices/riskDeskSlice';
+import type { PropertyWorkSlice } from './slices/propertyWorkSlice';
+import type { EmpireOperationsSlice } from './slices/empireOperationsSlice';
+import type { ControlNetworkSlice } from './slices/controlNetworkSlice';
+import type { WorldVenuesSlice } from './slices/worldVenuesSlice';
+import type { CeoEventsSlice } from './slices/ceoEventsSlice';
 
 export interface GameState extends
-  ChronicleSlice, IndustrySlice, BoardroomSlice, PoliticsSlice, MegaProjectsSlice, OffshoreSlice, CollectiblesSlice, ExecutiveSlice {
+  ChronicleSlice, IndustrySlice, BoardroomSlice, PoliticsSlice, MegaProjectsSlice, OffshoreSlice, CollectiblesSlice, ExecutiveSlice, LivingDistrictsSlice, RiskDeskSlice, PropertyWorkSlice, CeoEventsSlice, EmpireOperationsSlice, ControlNetworkSlice, WorldVenuesSlice {
   saveVersion: number;
+  saveOwnerId: string | null;
+  lastFrontIncomeAt: number;
   analyticsConsent: boolean;  // gates both Sentry and analytics; default true; toggled from Settings
   // User preferences (persist through restarts)
   musicEnabled:    boolean;
@@ -71,7 +83,6 @@ export interface GameState extends
   totalEarned: Decimal;
   ownedProperties: Record<string, OwnedProperty>;
   activeAdCampaigns: Record<string, number>;
-  propertySales: { count: number; windowStart: number };
   lastTickTime: number;
   purchasedUpgrades: string[];
   unlockedAchievements: string[];
@@ -157,7 +168,6 @@ export interface GameState extends
   totalVentureProfit: number;
   completedVentureCount: number;
   gameStartTime: number;
-  earlyBirdDiscountExpiry: number;
   empireNamee: string;
   playerBio: string;
 
@@ -253,6 +263,8 @@ export interface GameState extends
   hiredTransportDrivers: string[];
   transportUpgrades: string[];
   fleetSubUpgrades: Record<string, string[]>;  // fleetId → purchased sub-upgrade ids
+  fleetUpgradeJobs: Record<string, FleetUpgradeJob>;
+  fleetUpgradeReports: FleetUpgradeReport[];
   activeSmugRoutes: string[];
   activeDemandEvent: { eventId: string; mult: number; category: string; expiresAt: number } | null;
   totalTransportEarned: number;
@@ -296,13 +308,16 @@ export interface GameState extends
 
   // ── Legal & Tax System ────────────────────────────────────────────────────────
   govTrust: number;               // 0–100
-  taxDueAt: number;               // timestamp of next hourly tax bill
-  taxBillAmount: number;          // current bill amount
-  taxStreak: number;              // consecutive on-time payments (bonus trust)
+  taxDueAt: number;               // fixed deadline for the open filing
+  taxBillAmount: number;          // unpaid tax accrued from credited operating profit
+  taxStreak: number;              // consecutive compliant closed filings
   totalTaxPaid: number;
+  taxPeriod: TaxPeriod | null;
+  taxAutoPay: boolean;
+  taxReceipts: TaxReceipt[];
   /** Unpaid tax being garnished out of income. See `data/tax.ts`. */
   taxArrears: number;
-  lastTaxGarnishAt: number;       // paydown clock for the arrears
+  lastTaxGarnishAt: number;       // last credited withholding, not a paydown clock
   auditActive: boolean;
   auditEndsAt: number;
   suspicionPoints: number;
@@ -324,6 +339,7 @@ export interface GameState extends
   hospital: Record<CombatClassId, number>;
   activeHealing: HealingBatch[];
   activeMarch: ActiveMarch | null;
+  additionalMarches: ActiveMarch[];
   spyMissions: SpyMission[];
   intelDossiers: Record<string, IntelDossier>;
   barracksLevel: number;
@@ -339,6 +355,9 @@ export interface GameState extends
   totalLooted: number;
   troopsLostTotal: number;
   armyPresets: Record<string, ArmyComposition>;
+  armyDefensePosture: DefensePosture;
+  armyCampaignWins: Record<string, number>;
+  setArmyDefensePosture: (posture: DefensePosture) => boolean;
   lastArmyRaidCheck: number;
   offlineArmyReport: OfflineArmyReport | null;
   armyShieldBroken: boolean;
@@ -363,7 +382,7 @@ export interface GameState extends
   trainTroops: (classId: TroopClassId, count: number) => boolean;
   cancelTraining: (index: number) => boolean;
   dismissTroops: (classId: TroopClassId, count: number) => boolean;
-  launchAttack: (targetId: string, kind: 'npc' | 'ghost', army: ArmyComposition, ghost?: GhostSource) => boolean;
+  launchAttack: (targetId: string, kind: 'npc' | 'ghost', army: ArmyComposition, ghost?: GhostSource, stance?: AttackStance) => boolean;
   healTroops: (classId: CombatClassId, count: number) => boolean;
   healAllWounded: () => boolean;
   saveArmyPreset: (name: string, army: ArmyComposition) => void;
@@ -376,6 +395,7 @@ export interface GameState extends
   startMilitaryResearch: (id: string) => boolean;
   cancelMilitaryResearch: () => boolean;
   tickArmy: () => void;
+  _resolveArmyAt: (now: number, resolveRaid: boolean) => void;
   processOfflineArmy: (gapSeconds: number) => void;
   clearOfflineArmyReport: () => void;
   markReportsRead: () => void;
@@ -420,8 +440,9 @@ export interface GameState extends
   buySubBusiness: (id: string) => boolean;
   upgradeSubBusiness: (id: string) => boolean;
   refurbishProperty: (id: string) => boolean;
+  setPropertyCarePolicy: (id: string, policy: PropertyCarePolicy) => boolean;
   buyRenovation: (id: string, renovationId: string) => boolean;
-  runAdCampaign: (id: string) => boolean;
+  runAdCampaign: (id: string, goal?: PropertyCampaignGoal) => boolean;
   sellProperty: (id: string, qty: number) => boolean;
   tickPropertyCondition: () => void;
   takeLoan: (tierId: string) => boolean;
@@ -440,11 +461,13 @@ export interface GameState extends
   setEmpireNamee: (name: string) => void;
   setAvatarId: (id: string) => void;
   setPlayerBio: (bio: string) => void;
-  updateSettings: (settings: Partial<{ musicEnabled: boolean; sfxEnabled: boolean; hapticsEnabled: boolean; reducedMotion: boolean; notificationsEnabled: boolean; analyticsConsent: boolean; avatarId: string }>) => void;
   dismissAchievement: () => void;
 
   // Legal system actions
   payTax: (amount: number) => boolean;
+  tickTaxOffice: () => void;
+  setTaxAutoPay: (enabled: boolean) => void;
+  startTaxReview: () => { ok: boolean; reason?: string };
   /** Clear some or all of the garnished debt early. Returns what was paid. */
   payTaxArrears: (amount: number) => number;
   depositToVault: (amount: number) => boolean;
@@ -557,7 +580,7 @@ export interface GameState extends
 
   // CEO Events
   tryFireCeoEvent: () => void;
-  respondToCeoEvent: (accept: boolean) => void;
+  respondToCeoEvent: (choice: import('../data/empireEvents').EventChoice, expectedEventId?: string) => boolean;
 
   // Auction House
   tryStartAuction: () => void;
@@ -603,6 +626,7 @@ export interface GameState extends
   deactivateRoute: (routeId: string) => void;
   buyTransportUpgrade: (upgradeId: string) => boolean;
   buyFleetSubUpgrade: (fleetId: string, upgradeId: string) => boolean;
+  tickFleetUpgrades: (now?: number) => FleetUpgradeReport[];
   toggleSmugRoute: (routeId: string) => boolean;
   
   routeMarketShare: Record<string, number>;

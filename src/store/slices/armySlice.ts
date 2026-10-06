@@ -31,8 +31,13 @@ import {
   suppliesPerSec as _suppliesPerSecCached,
   armyUpkeepPerSec as _armyUpkeepPerSecCached,
   armyPower as _armyPowerCached,
+  suppliesPerSecAt,
 } from '../derived';
 import type { GameState } from '../types';
+import { ATTACK_STANCES, DEFENSE_POSTURES, attackStanceMods, defensePostureMods,
+  type AttackStance, type DefensePosture } from '../../data/armyDoctrine';
+import { campaignLock } from '../../data/warlords';
+import { controlBenefits, siteDrainPerMinute } from '../../data/controlNetwork';
 
 // ── Balance constants ───────────────────────────────────────────────────────
 // Structural limits now come from the facility tier (facilities.ts); research
@@ -75,8 +80,8 @@ export const OFFLINE_RAID_ROLLS = 7;
 export const MAX_BATTLE_REPORTS = 30;
 
 // ── Types ───────────────────────────────────────────────────────────────────
-export interface TrainingBatch { classId: TroopClassId; count: number; completesAt: number; }
-export interface HealingBatch  { classId: CombatClassId; count: number; readyAt: number; }
+export interface TrainingBatch { classId: TroopClassId; count: number; completesAt: number; startedAt?: number; }
+export interface HealingBatch  { classId: CombatClassId; count: number; readyAt: number; startedAt?: number; }
 export interface SpyMission    {
   targetId: string; targetName: string; spies: number; returnsAt: number;
   /** Snapshotted at launch for ghost targets — a ghost army is deterministic
@@ -84,6 +89,7 @@ export interface SpyMission    {
    *  hours later, maybe after an app restart) has no other way to re-derive
    *  it: nothing else on the mission record carries net worth or prestige. */
   ghost?: GhostSource;
+  tradecraft?: number;
 }
 
 export interface ActiveMarch {
@@ -94,6 +100,14 @@ export interface ActiveMarch {
   returnsAt: number;
   /** Loot pool snapshotted at launch, so the payout can't shift mid-march. */
   lootPool: number;
+  /** Locked at launch so a dossier expiry or later upgrade cannot change the fight. */
+  enemyArmy?: ArmyComposition;
+  attackMods?: SideMods;
+  enemyMods?: SideMods;
+  stance?: AttackStance;
+  startedAt?: number;
+  commanders?: string[];
+  paidSupplies?: number;
 }
 
 export interface IntelDossier {
@@ -133,6 +147,10 @@ export interface BattleReport {
   spiesLost?: number;
   summary: string;
   events: string[];
+  briefing?: {
+    stance: AttackStance | DefensePosture; commanders: string[]; supplies: number;
+    ownMods: SideMods; enemyMods: SideMods; rounds: BattleResult['rounds']; firstClear?: boolean;
+  };
 }
 
 export interface OfflineArmyReport {
@@ -170,6 +188,7 @@ export interface ArmySlice {
   hospital: Record<CombatClassId, number>;
   activeHealing: HealingBatch[];
   activeMarch: ActiveMarch | null;
+  additionalMarches: ActiveMarch[];
   spyMissions: SpyMission[];
   intelDossiers: Record<string, IntelDossier>;
   battleReports: BattleReport[];
@@ -210,6 +229,9 @@ export interface ArmySlice {
   militaryResearchLevels: Record<string, number>;
   activeMilitaryResearch: ActiveMilitaryResearch | null;
   armyPresets: Record<string, ArmyComposition>;
+  armyDefensePosture: DefensePosture;
+  armyCampaignWins: Record<string, number>;
+  setArmyDefensePosture: (posture: DefensePosture) => boolean;
   saveArmyPreset: (name: string, army: ArmyComposition) => void;
   deleteArmyPreset: (name: string) => void;
 
@@ -240,8 +262,9 @@ export interface ArmySlice {
   trainTroops: (classId: TroopClassId, count: number) => boolean;
   cancelTraining: (index: number) => boolean;
   dismissTroops: (classId: TroopClassId, count: number) => boolean;
-  launchAttack: (targetId: string, kind: 'npc' | 'ghost', army: ArmyComposition, ghost?: GhostSource) => boolean;
+  launchAttack: (targetId: string, kind: 'npc' | 'ghost', army: ArmyComposition, ghost?: GhostSource, stance?: AttackStance) => boolean;
   healTroops: (classId: CombatClassId, count: number) => boolean;
+  healAllWounded: () => boolean;
   launchSpyMission: (targetId: string, spies: number, kind: 'npc' | 'ghost', ghost?: GhostSource) => boolean;
   /** Starts a queued upgrade — money is paid up front, the level lands when the tick sees it's due. */
   upgradeBarracks: () => boolean;
@@ -251,13 +274,13 @@ export interface ArmySlice {
   cancelHospitalUpgrade: () => boolean;
   startMilitaryResearch: (id: string) => boolean;
   rushMilitaryResearch: () => boolean;
-  cancelMilitaryResearch: () => void;
+  cancelMilitaryResearch: () => boolean;
 
   rushBarracksUpgrade: () => boolean;
   rushHospitalUpgrade: () => boolean;
 
-  recoverWounded: (count: number) => boolean;
   tickArmy: () => void;
+  _resolveArmyAt: (now: number, resolveRaid: boolean) => void;
   processOfflineArmy: (gapSeconds: number) => void;
   clearOfflineArmyReport: () => void;
   markReportsRead: () => void;
@@ -304,6 +327,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   hospital: emptyHospital(),
   activeHealing: [],
   activeMarch: null,
+  additionalMarches: [],
   spyMissions: [],
   intelDossiers: {},
   battleReports: [],
@@ -317,7 +341,20 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   armyShieldBroken: false,
   armyIntroSeen: false,
   armyPresets: {},
-  saveArmyPreset: (name: string, army: ArmyComposition) => set(s => ({ armyPresets: { ...(s.armyPresets ?? {}), [name]: army } })),
+  armyDefensePosture: 'balanced',
+  armyCampaignWins: {},
+  setArmyDefensePosture: posture => {
+    if (!Object.prototype.hasOwnProperty.call(DEFENSE_POSTURES, posture)) return false;
+    set({ armyDefensePosture: posture });
+    return true;
+  },
+  saveArmyPreset: (name, army) => {
+    const key = name.trim().slice(0, 32);
+    if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+    if (COMBAT_CLASSES.some(id => !Number.isSafeInteger(army[id]) || army[id] < 0)) return;
+    if (!Object.prototype.hasOwnProperty.call(get().armyPresets, key) && Object.keys(get().armyPresets).length >= 12) return;
+    set(s => ({ armyPresets: { ...s.armyPresets, [key]: { ...army } } }));
+  },
   deleteArmyPreset: (name: string) => set(s => { const next = { ...(s.armyPresets ?? {}) }; delete next[name]; return { armyPresets: next }; }),
 
   barracksLevel: 1,
@@ -361,14 +398,14 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   trainSpeedMult: () => {
     const s = get();
     const fromResearch = researchTargetTotal(s.militaryResearchLevels, 'trainSpeed');
-    return Math.max(0.15, barracksAt(s.barracksLevel).trainTimeMult * (1 - Math.min(0.8, fromResearch)));
+    return Math.max(0.15, barracksAt(s.barracksLevel).trainTimeMult * (1 - Math.min(0.8, fromResearch)) * controlBenefits(s.controlSites, Date.now()).training);
   },
 
   /** Combined hospital tier + Field Medicine. Lower = faster. */
   healSpeedMult: () => {
     const s = get();
     const fromResearch = researchTargetTotal(s.militaryResearchLevels, 'reviveSpeed');
-    return Math.max(0.15, hospitalAt(s.hospitalLevel).recoverTimeMult * (1 - Math.min(0.8, fromResearch)));
+    return Math.max(0.15, hospitalAt(s.hospitalLevel).recoverTimeMult * (1 - Math.min(0.8, fromResearch)) * controlBenefits(s.controlSites, Date.now()).healing);
   },
 
   isTroopUnlocked: (classId) => unlockedTroops(get().barracksLevel).includes(classId),
@@ -400,8 +437,8 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     // Active heroes' Attack/Defense/Health stats convert to the same kind of
     // additive percentage bonus military research produces, and stack with it
     // — see heroAttackBonus/heroDefenseBonus/heroHealthBonus in heroes.ts.
-    return {
-      attackMult:  1 + researchTargetTotal(lv, 'attack')  + s.heroAttackBonus(),
+    const mods = {
+      attackMult:  1 + researchTargetTotal(lv, 'attack')  + s.heroAttackBonus() + s.getDomesticIndustryBuffs().armyAttackBonus,
       healthMult:  1 + researchTargetTotal(lv, 'health')  + s.heroHealthBonus(),
       // Fortification (and hero Defense) help everywhere, but the garrison
       // bonus only applies at home.
@@ -411,13 +448,14 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       speedMult:   1,
       rangeMult:   1 + researchTargetTotal(lv, 'range'),
     };
+    return defending ? defensePostureMods(mods, s.armyDefensePosture) : mods;
   },
 
   // ── Training ──────────────────────────────────────────────────────────────
   trainTroops: (classId, count) => {
     const s = get();
     const def = TROOP_BY_ID[classId];
-    if (!def || count <= 0) return false;
+    if (!def || !Number.isSafeInteger(count) || count <= 0) return false;
     if (!s.isTroopUnlocked(classId)) return false;
     // Every concurrent batch needs its own slot — that's what the barracks tier buys.
     if (s.trainingQueue.length >= s.queueSlots()) return false;
@@ -438,7 +476,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       supplies: st.supplies - cost.supplies,
       trainingQueue: [
         ...st.trainingQueue,
-        { classId, count, completesAt: Date.now() + durationSec * 1000 },
+        { classId, count, startedAt: Date.now(), completesAt: Date.now() + durationSec * 1000 },
       ],
     }));
     get()._logTx('army_train', `Training ${count}× ${def.name}`, -cost.money);
@@ -447,9 +485,10 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
 
   /** Refunds half the money and all remaining supplies — cancelling isn't free. */
   cancelTraining: (index) => {
+    if (!Number.isSafeInteger(index) || index < 0) return false;
     const s = get();
     const batch = s.trainingQueue[index];
-    if (!batch) return false;
+    if (!batch || batch.completesAt <= Date.now()) return false;
     const cost = trainingCost(batch.classId, batch.count);
     set(st => ({
       money: st.money.add(Math.floor(cost.money * 0.5)),
@@ -460,6 +499,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   },
 
   dismissTroops: (classId, count) => {
+    if (!TROOP_BY_ID[classId] || !Number.isSafeInteger(count) || count <= 0) return false;
     const s = get();
     const have = s.troops[classId] ?? 0;
     const n = Math.min(have, Math.max(0, Math.floor(count)));
@@ -469,18 +509,20 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   },
 
   // ── Attacking ─────────────────────────────────────────────────────────────
-  launchAttack: (targetId, kind, army, ghost) => {
+  launchAttack: (targetId, kind, army, ghost, stance = 'balanced') => {
+    if (!Object.prototype.hasOwnProperty.call(ATTACK_STANCES, stance) || (kind !== 'npc' && kind !== 'ghost')) return false;
     const s = get();
-    if (s.activeMarch) return false;
+    const marches = [s.activeMarch, ...s.additionalMarches].filter((m): m is ActiveMarch => m !== null);
+    if (marches.length >= 3 || marches.some(m => m.targetId === targetId)) return false;
     if ((s.targetCooldowns[targetId] ?? 0) > Date.now()) return false;
 
+    // A malformed composition must never mint troops through subtraction.
+    for (const id of COMBAT_CLASSES) {
+      const count = army[id];
+      if (!Number.isSafeInteger(count) || count < 0 || count > (s.troops[id] ?? 0)) return false;
+    }
     const total = compositionTotal(army);
     if (total <= 0) return false;
-
-    // Can't send troops you don't have.
-    for (const id of COMBAT_CLASSES) {
-      if ((army[id] ?? 0) > (s.troops[id] ?? 0)) return false;
-    }
 
     const supplyCost = marchSupplyCost(army);
     if (s.supplies < supplyCost) return false;
@@ -488,33 +530,44 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     let targetName: string;
     let lootPool: number;
     let marchSec: number;
+    let enemyArmy: ArmyComposition;
 
     if (kind === 'npc') {
       const def = WARLORD_BY_ID[targetId];
       if (!def) return false;
+      if (campaignLock(def, s.barracksLevel, s.armyCampaignWins)) return false;
+      if (def.campaign?.intelRequired && !(s.intelDossiers[targetId]?.expiresAt > Date.now())) return false;
       targetName = def.name;
       lootPool = warlordLootPool(def, toNumberSafe(s.totalEarned));
       marchSec = def.marchSec;
+      enemyArmy = def.army;
     } else {
       if (!ghost) return false;
       const g = deriveGhostArmy(ghost);
       targetName = g.username;
       lootPool = g.lootPool;
       marchSec = g.marchSec;
+      enemyArmy = g.army;
     }
 
     // Forced March shortens the round trip. Its curve is asymptotic (capped at
     // 0.45), so this can never reach zero and no extra clamp is needed here.
     const speedBonus = 1 - researchTargetTotal(s.militaryResearchLevels, 'marchSpeed');
-    const returnsAt = Date.now() + Math.round(marchSec * 2 * speedBonus * 1000);
+    const startedAt = Date.now();
+    const returnsAt = startedAt + Math.round(marchSec * 2 * speedBonus * ATTACK_STANCES[stance].travel * 1000);
 
     const remaining = { ...s.troops };
     for (const id of COMBAT_CLASSES) remaining[id] = (remaining[id] ?? 0) - (army[id] ?? 0);
 
+    const march: ActiveMarch = { targetId, targetName, targetKind: kind, army: { ...army }, returnsAt, lootPool,
+      enemyArmy: { ...enemyArmy }, attackMods: attackStanceMods(s.ownSideMods(false), stance),
+      enemyMods: { ...(kind === 'npc' ? WARLORD_BY_ID[targetId].enemyMods ?? NO_MODS : NO_MODS) },
+      stance, startedAt, commanders: [...s.activeHeroIds], paidSupplies: supplyCost };
     set(st => ({
       troops: remaining,
       supplies: st.supplies - supplyCost,
-      activeMarch: { targetId, targetName, targetKind: kind, army, returnsAt, lootPool },
+      activeMarch: st.activeMarch ?? march,
+      additionalMarches: st.activeMarch ? [...st.additionalMarches, march] : st.additionalMarches,
       // Launching an attack of your own breaks the new-player shield
       // permanently — immunity while raiding freely would turn the grace
       // window into risk-free farming instead of "still learning the game".
@@ -528,8 +581,9 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   // ── Espionage ─────────────────────────────────────────────────────────────
   launchSpyMission: (targetId, spies, kind, ghost) => {
     const s = get();
-    const n = Math.min(s.troops.spy ?? 0, Math.max(0, Math.floor(spies)));
-    if (n <= 0) return false;
+    if ((kind !== 'npc' && kind !== 'ghost') || s.spyMissions.length >= 3) return false;
+    if (!Number.isSafeInteger(spies) || spies <= 0 || spies > (s.troops.spy ?? 0)) return false;
+    const n = spies;
     if (s.spyMissions.some(m => m.targetId === targetId)) return false;
 
     const influenceCost = n * SPY_INFLUENCE_PER_UNIT;
@@ -539,6 +593,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     if (kind === 'npc') {
       const def = WARLORD_BY_ID[targetId];
       if (!def) return false;
+      if (campaignLock(def, s.barracksLevel, s.armyCampaignWins)) return false;
       targetName = def.name;
     } else {
       if (!ghost) return false;
@@ -553,6 +608,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
         {
           targetId, targetName, spies: n, returnsAt: Date.now() + SPY_MISSION_SEC * 1000,
           ghost: kind === 'ghost' ? ghost : undefined,
+          tradecraft: s.militaryResearchLevels.spy_tradecraft ?? 0,
         },
       ],
     }));
@@ -561,9 +617,11 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
 
   // ── Hospital ──────────────────────────────────────────────────────────────
   healTroops: (classId, count) => {
+    if (!COMBAT_CLASSES.includes(classId) || !Number.isSafeInteger(count) || count <= 0) return false;
     const s = get();
     const wounded = s.hospital[classId] ?? 0;
-    const n = Math.min(wounded, Math.max(0, Math.floor(count)));
+    if (count > wounded) return false;
+    const n = count;
     if (n <= 0) return false;
 
     const cost = treatmentCost(classId, n);
@@ -577,10 +635,32 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       hospital: { ...st.hospital, [classId]: (st.hospital[classId] ?? 0) - n },
       activeHealing: [
         ...st.activeHealing,
-        { classId, count: n, readyAt: Date.now() + durationSec * 1000 },
+        { classId, count: n, startedAt: Date.now(), readyAt: Date.now() + durationSec * 1000 },
       ],
     }));
     get()._logTx('army_heal', `Treating ${n}× ${TROOP_BY_ID[classId].name}`, -cost.money);
+    return true;
+  },
+
+  healAllWounded: () => {
+    const s = get();
+    const now = Date.now();
+    const batches: HealingBatch[] = [];
+    let money = 0;
+    let supplies = 0;
+    for (const classId of COMBAT_CLASSES) {
+      const count = s.hospital[classId] ?? 0;
+      if (count <= 0) continue;
+      const cost = treatmentCost(classId, count);
+      money += cost.money;
+      supplies += cost.supplies;
+      batches.push({ classId, count, startedAt: now,
+        readyAt: now + treatmentDurationSec(classId, count, s.healSpeedMult()) * 1000 });
+    }
+    if (!batches.length || s.money.lt(money) || s.supplies < supplies) return false;
+    set({ money: s.money.subtract(money), supplies: s.supplies - supplies,
+      hospital: emptyComposition(), activeHealing: [...s.activeHealing, ...batches] });
+    get()._logTx('army_heal', `Treating all ${batches.reduce((sum, batch) => sum + batch.count, 0)} wounded`, -money);
     return true;
   },
 
@@ -725,36 +805,42 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     return true;
   },
 
-  recoverWounded: (count: number) => {
-    const s = get();
-    // Move wounded from hospital back to active troops (simplified recovery)
-    const hospital = s.hospital ?? emptyHospital();
-    const troops = s.troops ?? emptyTroops();
-    const totalWounded = Object.values(hospital).reduce((sum, n) => sum + n, 0);
-    if (totalWounded <= 0 || count <= 0) return false;
-    // Distribute recovery proportionally across classes
-    const ratio = Math.min(1, count / totalWounded);
-    const newHospital = { ...hospital };
-    const newTroops = { ...troops };
-    for (const [classId, wounded] of Object.entries(newHospital) as [CombatClassId, number][]) {
-      const recovered = Math.floor(wounded * ratio);
-      newHospital[classId] = wounded - recovered;
-      newTroops[classId as TroopClassId] = (newTroops[classId as TroopClassId] ?? 0) + recovered;
-    }
-    set({ hospital: newHospital, troops: newTroops });
-    return true;
-  },
-
   // ── Tick ──────────────────────────────────────────────────────────────────
   tickArmy: () => {
     const s = get();
     const now = Date.now();
+    const start = Math.max(Math.min(s.lastSupplyTick, now), now - ARMY_TICK_CAP_SEC * 1000);
+    const depot = s.controlSites.civic_quarter;
+    const depletion = depot && depot.stock > 0
+      ? depot.settledAt + depot.stock / siteDrainPerMinute(depot) * 60_000 : null;
+    const due = [...s.trainingQueue.map(batch => batch.completesAt),
+      ...s.activeHealing.map(batch => batch.readyAt),
+      ...[s.activeMarch, ...s.additionalMarches].flatMap(march => march ? [march.returnsAt] : []),
+      ...s.spyMissions.map(mission => mission.returnsAt),
+      ...(depletion !== null && depletion > start ? [depletion] : []),
+      ...[s.activeMilitaryResearch, s.activeBarracksUpgrade, s.activeHospitalUpgrade]
+        .flatMap(project => project ? [project.completesAt] : [])]
+      .filter(time => Number.isFinite(time) && time <= now);
+    // Resolve rates before each discrete event, then commit that event. Upgrades
+    // cannot improve the past, and new recruits pay upkeep only after graduation.
+    const boundaries = [...new Set(due.map(time => Math.max(start, time)))].sort((a, b) => a - b);
+    if (boundaries.length && s.lastSupplyTick < start) set({ lastSupplyTick: start });
+    for (const boundary of boundaries) {
+      if (get().lastSupplyTick < boundary) get()._resolveArmyAt(boundary - 0.001, false);
+      get()._resolveArmyAt(boundary, false);
+    }
+    get()._resolveArmyAt(now, true);
+  },
+
+  _resolveArmyAt: (now, resolveRaid) => {
+    const s = get();
 
     const updates: Partial<GameState> = {};
     let troops = { ...s.troops };
     let hospital = { ...s.hospital };
     let supplies = s.supplies;
     let moneyDelta = 0;
+    let grossLoot = 0;
     let dirtyDelta = 0;
     let deserted = 0;
     let troopsChanged = false;
@@ -808,7 +894,8 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       hospitalAt(hospitalLevel).bedCapacity + researchTargetTotal(researchLevels, 'reviveCapacity'),
     );
     const freeBeds = () =>
-      Math.max(0, bedCap - COMBAT_CLASSES.reduce((sum, id) => sum + (hospital[id] ?? 0), 0));
+      Math.max(0, bedCap - COMBAT_CLASSES.reduce((sum, id) => sum + (hospital[id] ?? 0), 0)
+        - stillHealing.reduce((sum, batch) => sum + batch.count, 0));
 
     // ── 1. Supplies: production, upkeep, and starvation ────────────────────
     //
@@ -827,7 +914,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
         troops,
         supplies,
         suppliesCap: suppliesCapNow,
-        productionPerSec: s.suppliesPerSec(),
+        productionPerSec: suppliesPerSecAt(s, now),
         upkeepMult: 1 - researchTargetTotal(researchLevels, 'upkeep'),
       }, elapsedSec);
 
@@ -863,18 +950,19 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     if (stillHealing.length !== s.activeHealing.length) updates.activeHealing = stillHealing;
 
     // ── 4. March return ────────────────────────────────────────────────────
-    if (s.activeMarch && now >= s.activeMarch.returnsAt) {
-      const march = s.activeMarch;
-      const defenderArmy = march.targetKind === 'npc'
+    const allMarches = [s.activeMarch, ...s.additionalMarches].filter((m): m is ActiveMarch => m !== null);
+    const returningMarches = allMarches.filter(m => now >= m.returnsAt);
+    for (const march of returningMarches) {
+      const defenderArmy = march.enemyArmy ?? (march.targetKind === 'npc'
         ? WARLORD_BY_ID[march.targetId]?.army ?? emptyComposition()
-        : (s.intelDossiers[march.targetId]?.army ?? emptyComposition());
+        : (s.intelDossiers[march.targetId]?.army ?? emptyComposition()));
 
       // Seeded from the march itself, so this battle resolves identically no
       // matter when the tick that lands it happens to run — and so a stored
       // report can be replayed to the same outcome.
       const battleId = `atk:${march.targetId}:${march.returnsAt}`;
       const result = resolveBattle(
-        march.army, s.ownSideMods(false), defenderArmy, NO_MODS, rngForBattle(battleId),
+        march.army, march.attackMods ?? s.ownSideMods(false), defenderArmy, march.enemyMods ?? NO_MODS, rngForBattle(battleId),
       );
       const victory = result.outcome === 'attacker_win';
       const loot = victory
@@ -883,9 +971,9 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
           
         if (victory) {
           // Heroes gain XP
-          const activeHeroes = s.activeHeroIds;
+          const activeHeroes = march.commanders ?? s.activeHeroIds;
           if (activeHeroes && activeHeroes.length > 0) {
-            updates.heroXp = { ...s.heroXp };
+            updates.heroXp = { ...(updates.heroXp ?? s.heroXp) };
             for (const hid of activeHeroes) {
               updates.heroXp[hid] = (updates.heroXp[hid] ?? 0) + Math.floor(10 + result.marginOfVictory * 50);
             }
@@ -912,9 +1000,15 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       }
       troopsChanged = true;
       moneyDelta += loot;
+      grossLoot += loot;
+      const campaign = WARLORD_BY_ID[march.targetId]?.campaign;
+      const campaignWins = updates.armyCampaignWins ?? s.armyCampaignWins;
+      const firstClear = !!campaign && victory && !(campaignWins[march.targetId] > 0);
+      if (campaign && victory) updates.armyCampaignWins = { ...campaignWins,
+        [march.targetId]: (campaignWins[march.targetId] ?? 0) + 1 };
 
       newReports.push({
-        id: makeReportId(), kind: 'attack', t: now, read: false,
+        id: makeReportId(), kind: 'attack', t: march.returnsAt, read: false,
         targetName: march.targetName,
         victory, amount: loot,
         ownLosses: result.attackerLosses,
@@ -927,18 +1021,25 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
           ? `Victory at ${march.targetName} — hauled back $${loot.toLocaleString()}.`
           : `Your force was broken at ${march.targetName}.`,
         events: result.rounds.flatMap(r => r.events),
+        briefing: { stance: march.stance ?? 'balanced', commanders: march.commanders ?? [],
+          supplies: march.paidSupplies ?? 0, ownMods: march.attackMods ?? s.ownSideMods(false),
+          enemyMods: march.enemyMods ?? NO_MODS, rounds: result.rounds, firstClear },
       });
 
       const cooldownSec = march.targetKind === 'npc'
         ? WARLORD_BY_ID[march.targetId]?.cooldownSec ?? 1800
         : 2700;
 
-      updates.activeMarch = null;
-      updates.targetCooldowns = { ...s.targetCooldowns, [march.targetId]: now + cooldownSec * 1000 };
-      updates.totalBattlesWon  = s.totalBattlesWon + (victory ? 1 : 0);
-      updates.totalBattlesLost = s.totalBattlesLost + (victory ? 0 : 1);
-      updates.totalLooted = s.totalLooted + loot;
-      updates.troopsLostTotal = s.troopsLostTotal + compositionTotal(result.attackerLosses);
+      updates.targetCooldowns = { ...(updates.targetCooldowns ?? s.targetCooldowns), [march.targetId]: march.returnsAt + cooldownSec * 1000 };
+      updates.totalBattlesWon  = (updates.totalBattlesWon ?? s.totalBattlesWon) + (victory ? 1 : 0);
+      updates.totalBattlesLost = (updates.totalBattlesLost ?? s.totalBattlesLost) + (victory ? 0 : 1);
+      updates.totalLooted = (updates.totalLooted ?? s.totalLooted) + loot;
+      updates.troopsLostTotal = (updates.troopsLostTotal ?? s.troopsLostTotal) + compositionTotal(result.attackerLosses);
+    }
+    if (returningMarches.length > 0) {
+      const remainingMarches = allMarches.filter(m => now < m.returnsAt);
+      updates.activeMarch = remainingMarches[0] ?? null;
+      updates.additionalMarches = remainingMarches.slice(1);
     }
 
     // ── 5. Spy missions ────────────────────────────────────────────────────
@@ -955,7 +1056,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       const npcDef = isNpc ? WARLORD_BY_ID[mission.targetId] : undefined;
       const ghostDef = !isNpc && mission.ghost ? deriveGhostArmy(mission.ghost) : undefined;
       const defSpies = npcDef?.spies ?? ghostDef?.spies ?? 0;
-      const tradecraft = (s.militaryResearchLevels.spy_tradecraft ?? 0);
+      const tradecraft = mission.tradecraft ?? (s.militaryResearchLevels.spy_tradecraft ?? 0);
       // Seeded on the mission itself — like a march, this makes a mission
       // replayable and immune to resolving differently depending on which
       // tick happens to be the one that lands it.
@@ -982,13 +1083,13 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
             power,
             cash: esp.intelTier >= 1 ? cash : undefined,
             armyAway: esp.intelTier >= 3 ? false : undefined,
-            expiresAt: now + INTEL_TTL_MS,
+            expiresAt: mission.returnsAt + INTEL_TTL_MS,
           },
         };
       }
 
       newReports.push({
-        id: makeReportId(), kind: 'spy', t: now, read: false,
+        id: makeReportId(), kind: 'spy', t: mission.returnsAt, read: false,
         targetName: mission.targetName,
         victory: esp.success, amount: 0,
         ownLosses: emptyComposition(), enemyLosses: emptyComposition(),
@@ -1009,10 +1110,10 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     // The window still advances while shielded — lastArmyRaidCheck updates
     // either way — so the instant the shield lapses there isn't a backlog of
     // missed windows all rolling at once. Only the roll itself is suppressed.
-    if (now - s.lastArmyRaidCheck >= RAID_CHECK_SEC * 1000) {
+    if (resolveRaid && now - s.lastArmyRaidCheck >= RAID_CHECK_SEC * 1000) {
       updates.lastArmyRaidCheck = now;
       const garrison = combatOnly(troops);
-      const hasArmy = compositionTotal(garrison) > 0 || s.activeMarch != null;
+      const hasArmy = compositionTotal(garrison) > 0 || allMarches.length > 0;
       const shielded = s.isShielded();
 
       // Seeded on the raid WINDOW, so the same raid check always produces the
@@ -1023,12 +1124,18 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
         // Attackers scale to the player's own strength so this stays a threat
         // without ever being unlosable-by-design.
         const ownPower = compositionPower(garrison);
-        const candidates = WARLORD_CATALOG.filter(w => compositionPower(w.army) <= Math.max(500, ownPower * 1.3));
+        const candidates = WARLORD_CATALOG.filter(w => !w.campaign && compositionPower(w.army) <= Math.max(500, ownPower * 1.3));
         const raider = candidates.length > 0
           ? candidates[Math.floor(raidRng() * candidates.length)]
           : WARLORD_CATALOG[0];
 
-        const result = resolveBattle(raider.army, NO_MODS, garrison, get().ownSideMods(true), raidRng);
+        const defenseMods = defensePostureMods({
+          attackMult: 1 + researchTargetTotal(researchLevels, 'attack') + s.heroAttackBonus() + s.getDomesticIndustryBuffs().armyAttackBonus,
+          healthMult: 1 + researchTargetTotal(researchLevels, 'health') + s.heroHealthBonus(),
+          defenseMult: 1 + (researchTargetTotal(researchLevels, 'defense') + s.heroDefenseBonus()) * 1.5,
+          speedMult: 1, rangeMult: 1 + researchTargetTotal(researchLevels, 'range'),
+        }, s.armyDefensePosture);
+        const result = resolveBattle(raider.army, raider.enemyMods ?? NO_MODS, garrison, defenseMods, raidRng);
         const defended = result.outcome === 'defender_win';
 
         let stolen = 0;
@@ -1070,7 +1177,12 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
           summary: defended
             ? `${raider.name} hit your holdings and were driven off.`
             : `${raider.name} broke through and took $${stolen.toLocaleString()}. Your vault was untouched.`,
-          events: result.rounds.flatMap(r => r.events),
+          events: result.rounds.flatMap(r => r.events.map(event => event.replace(/Your|Enemy/g,
+            label => label === 'Your' ? 'Enemy' : 'Your'))),
+          briefing: { stance: s.armyDefensePosture, commanders: [...s.activeHeroIds], supplies: 0,
+            ownMods: defenseMods, enemyMods: raider.enemyMods ?? NO_MODS,
+            rounds: result.rounds.map(round => ({ ...round, events: round.events.map(event =>
+              event.replace(/Your|Enemy/g, label => label === 'Your' ? 'Enemy' : 'Your')) })) },
         });
 
         updates.totalBattlesWon  = (updates.totalBattlesWon  ?? s.totalBattlesWon)  + (defended ? 1 : 0);
@@ -1091,13 +1203,13 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     if (hospitalChanged) updates.hospital = hospital;
     if (supplies !== s.supplies) updates.supplies = supplies;
     if (newReports.length > 0) {
-      updates.battleReports = [...newReports, ...s.battleReports].slice(0, MAX_BATTLE_REPORTS);
+      updates.battleReports = [...newReports, ...s.battleReports].sort((a, b) => b.t - a.t).slice(0, MAX_BATTLE_REPORTS);
     }
 
     if (moneyDelta !== 0) {
       updates.money = Decimal.max(D(0), s.money.add(moneyDelta));
-      if (moneyDelta > 0) updates.totalEarned = s.totalEarned.add(moneyDelta);
     }
+    if (grossLoot > 0) updates.totalEarned = s.totalEarned.add(grossLoot);
     if (dirtyDelta !== 0) updates.dirtyMoney = Math.max(0, s.dirtyMoney + dirtyDelta);
 
     if (Object.keys(updates).length > 0) set(updates as Partial<GameState>);
@@ -1119,10 +1231,11 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     if (gapSeconds < 60) return;
     const before = get();
     const troopsBefore  = TROOP_CATALOG.reduce((sum, d) => sum + (before.troops[d.id] ?? 0), 0);
-    const woundedBefore = COMBAT_CLASSES.reduce((sum, id) => sum + (before.hospital[id] ?? 0), 0);
-    const moneyBefore   = toNumberSafe(before.money);
     const lootedBefore  = before.totalLooted;
-    const reportsBefore = before.battleReports.length;
+    const reportIdsBefore = new Set(before.battleReports.map(report => report.id));
+    const dueAt = Date.now();
+    const trained = before.trainingQueue.reduce((sum, batch) => sum + (batch.completesAt <= dueAt ? batch.count : 0), 0);
+    const healed = before.activeHealing.reduce((sum, batch) => sum + (batch.readyAt <= dueAt ? batch.count : 0), 0);
 
     // The first call resolves the entire supply/training/healing gap in closed
     // form. Subsequent passes exist only to roll for raids.
@@ -1139,20 +1252,26 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
 
     const after = get();
     const troopsAfter  = TROOP_CATALOG.reduce((sum, d) => sum + (after.troops[d.id] ?? 0), 0);
-    const woundedAfter = COMBAT_CLASSES.reduce((sum, id) => sum + (after.hospital[id] ?? 0), 0);
-    const fresh = after.battleReports.slice(0, Math.max(0, after.battleReports.length - reportsBefore));
+    const fresh = after.battleReports.filter(report => !reportIdsBefore.has(report.id));
+    const returnedFromMarches = fresh.filter(report => report.kind === 'attack')
+      .reduce((sum, report) => sum + compositionTotal(report.ownSurvivors), 0);
+    const returnedSpies = before.spyMissions.filter(mission => mission.returnsAt <= dueAt)
+      .reduce((sum, mission) => sum + mission.spies, 0)
+      - fresh.reduce((sum, report) => sum + (report.spiesLost ?? 0), 0);
+    const defenseLosses = fresh.filter(report => report.kind === 'defense')
+      .reduce((sum, report) => sum + compositionTotal(report.ownLosses), 0);
 
     set({
       offlineArmyReport: {
         gapSeconds,
-        trainedTroops:   Math.max(0, troopsAfter - troopsBefore),
-        healedTroops:    Math.max(0, woundedBefore - woundedAfter),
+        trainedTroops:   trained,
+        healedTroops:    healed,
         marchesResolved: fresh.filter(r => r.kind === 'attack').length,
         raidsSuffered:   fresh.filter(r => r.kind === 'defense').length,
         looted:          Math.max(0, after.totalLooted - lootedBefore),
-        lostToRaids:     Math.max(0, moneyBefore - toNumberSafe(after.money)),
+        lostToRaids:     fresh.filter(report => report.kind === 'defense').reduce((sum, report) => sum + report.amount, 0),
         bledOut:         fresh.reduce((sum, r) => sum + (r.bledOut ?? 0), 0),
-        deserted:        Math.max(0, troopsBefore - troopsAfter),
+        deserted:        Math.max(0, troopsBefore + trained + healed + returnedFromMarches + returnedSpies - defenseLosses - troopsAfter),
       },
     });
   },

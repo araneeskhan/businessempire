@@ -1,14 +1,19 @@
 import type { StateCreator } from 'zustand';
 import {
-  drawCeoEvent, CEO_EVENT_MIN_INTERVAL_SEC, CEO_EVENT_FIRE_CHANCE,
+  drawCeoEvent, CEO_EVENT_BY_ID, CEO_EVENT_MIN_INTERVAL_SEC, CEO_EVENT_FIRE_CHANCE,
   CEO_EVENT_RECENT_MEMORY, CEO_EFFECT_BOUNDS,
   type CeoEventDef, type CeoEffect,
 } from '../../data/ceoEvents';
+import { EVENT_RESPONSE_MS, EVENT_HISTORY_LIMIT, EVENT_TYPES, freshEventCareer, eventKind,
+  eventOutcome, eventIncomeQuote, describeEventOutcome, eventChoiceBlocker, eligibleEmpireEvent,
+  type EventChoice, type EventReport, type EventCareer } from '../../data/empireEvents';
+import { LIVING_DISTRICTS, districtOwnedCount, newDistrictState, clampMetric } from '../../data/livingDistricts';
 import { Decimal, D } from '../../lib/num';
 import type { GameState } from '../types';
 
 export interface CeoEventsSlice {
   activeCeoEvent: CeoEventDef | null;
+  valePactEndsAt: number | null;
   lastCeoEventTime: number;
   /**
    * Rolling window of recently-seen event ids, capped at
@@ -17,7 +22,13 @@ export interface CeoEventsSlice {
    */
   completedCeoEventIds: string[];
   tryFireCeoEvent: () => void;
-  respondToCeoEvent: (accept: boolean) => void;
+  ceoEventOpenedAt: number;
+  ceoEventExpiresAt: number;
+  ceoEventIncomeSnapshot: number;
+  eventReports: EventReport[];
+  eventCareer: EventCareer;
+  expireCeoEvent: (now?: number) => boolean;
+  respondToCeoEvent: (choice: EventChoice, expectedEventId?: string) => boolean;
 }
 
 /** Which GameState field each standing effect writes to. */
@@ -69,6 +80,10 @@ export function applyCeoEffects(
     wanted:     state.wantedLevel ?? 0,
   };
   const standingTouched = new Set<StandingKind>();
+  let conditionDelta = 0;
+  let fuelPercent = 0;
+  let suppliesPercent = 0;
+  const districtDeltas = new Map<string, Partial<Record<'demand' | 'occupancy' | 'morale' | 'reputation', number>>>();
 
   for (const e of effects) {
     switch (e.kind) {
@@ -111,6 +126,23 @@ export function applyCeoEffects(
       case 'valeSkimReduction':
         updates.valePactEndsAt = Date.now() + e.minutes * 60_000;
         break;
+      case 'propertyCondition':
+        conditionDelta += e.amount;
+        break;
+      case 'fleetFuelPercent':
+        fuelPercent += e.percent;
+        break;
+      case 'armySuppliesPercent':
+        suppliesPercent += e.percent;
+        break;
+      case 'districtMetric':
+        for (const district of LIVING_DISTRICTS) {
+          if (districtOwnedCount(state.ownedProperties, district.id) < 1) continue;
+          const delta = districtDeltas.get(district.id) ?? {};
+          delta[e.metric] = (delta[e.metric] ?? 0) + e.amount;
+          districtDeltas.set(district.id, delta);
+        }
+        break;
       default: {
         const kind: StandingKind = e.kind;
         standing[kind] += e.amount;
@@ -121,6 +153,40 @@ export function applyCeoEffects(
 
   if (moneyTouched) { updates.money = money; updates.totalEarned = totalEarned; }
   if (dirtyTouched) { updates.dirtyMoney = dirty; }
+  if (conditionDelta !== 0) {
+    updates.ownedProperties = Object.fromEntries(
+      Object.entries(state.ownedProperties ?? {}).map(([id, owned]) => [id, {
+        ...owned,
+        condition: state.propertyRefurbishments?.[id] ? owned.condition ?? 100
+          : Math.min(100, Math.max(0, (owned.condition ?? 100) + conditionDelta)),
+      }]),
+    );
+  }
+  if (fuelPercent !== 0) {
+    updates.fuelReserve = Math.min(state.fuelCapacity, Math.max(0,
+      state.fuelReserve + Math.round(state.fuelCapacity * fuelPercent / 100),
+    ));
+  }
+  if (suppliesPercent !== 0) {
+    const cap = state.suppliesCap();
+    updates.supplies = Math.min(cap, Math.max(0,
+      state.supplies + Math.round(cap * suppliesPercent / 100),
+    ));
+  }
+
+  if (districtDeltas.size) {
+    const districts = { ...state.livingDistricts };
+    for (const [id, delta] of districtDeltas) {
+      const key = id as keyof typeof districts;
+      const district = districts[key] ?? newDistrictState();
+      const next = { ...district };
+      for (const metric of ['demand', 'occupancy', 'morale', 'reputation'] as const) {
+        next[metric] = clampMetric(district[metric] + (delta[metric] ?? 0));
+      }
+      districts[key] = next;
+    }
+    updates.livingDistricts = districts;
+  }
 
   for (const kind of standingTouched) {
     const { min, max } = CEO_EFFECT_BOUNDS[kind];
@@ -132,17 +198,46 @@ export function applyCeoEffects(
 
 export const createCeoEventsSlice: StateCreator<GameState, [], [], CeoEventsSlice> = (set, get) => ({
   activeCeoEvent: null,
+  valePactEndsAt: null,
   lastCeoEventTime: 0,
   completedCeoEventIds: [],
+  ceoEventOpenedAt: 0, ceoEventExpiresAt: 0, ceoEventIncomeSnapshot: 0,
+  eventReports: [], eventCareer: freshEventCareer(),
+
+  expireCeoEvent: (now = Date.now()) => {
+    const state = get();
+    const event = state.activeCeoEvent;
+    if (!event) return false;
+    const expired = state.ceoEventExpiresAt > 0 && state.ceoEventExpiresAt <= now;
+    if (!expired && eligibleEmpireEvent(event, state)) return false;
+    const report: EventReport = { id: `${event.id}_${state.ceoEventOpenedAt}`, eventId: event.id,
+      title: event.title, kind: eventKind(event), choice: expired ? 'Offer passed' : 'Circumstances changed', outcome: 'passed',
+      at: expired ? state.ceoEventExpiresAt : now, effects: [] };
+    set({ activeCeoEvent: null, ceoEventOpenedAt: 0, ceoEventExpiresAt: 0, ceoEventIncomeSnapshot: 0,
+      lastCeoEventTime: now, eventReports: [report, ...state.eventReports].slice(0, EVENT_HISTORY_LIMIT),
+      eventCareer: { ...state.eventCareer, passed: state.eventCareer.passed + 1 },
+      completedCeoEventIds: [...state.completedCeoEventIds, event.id].slice(-CEO_EVENT_RECENT_MEMORY) });
+    return true;
+  },
 
   tryFireCeoEvent: () => {
+    const now = Date.now();
+    if (get().expireCeoEvent(now)) return;
     const state = get();
-    if (state.activeCeoEvent) return; // one at a time
-    const secsAgo = (Date.now() - state.lastCeoEventTime) / 1000;
+    if (state.activeCeoEvent) {
+      if (!state.ceoEventExpiresAt || state.ceoEventIncomeSnapshot <= 0) set({
+        ...(!state.ceoEventExpiresAt ? { ceoEventOpenedAt: now, ceoEventExpiresAt: now + EVENT_RESPONSE_MS } : {}),
+        ceoEventIncomeSnapshot: state.ceoEventIncomeSnapshot > 0 ? state.ceoEventIncomeSnapshot
+          : eventIncomeQuote(state.incomePerSecond().toNumber()),
+      });
+      return;
+    }
+    const secsAgo = (now - state.lastCeoEventTime) / 1000;
     if (secsAgo < CEO_EVENT_MIN_INTERVAL_SEC) return;
-    if (Math.random() > CEO_EVENT_FIRE_CHANCE) return;
-
-    let event = drawCeoEvent(state.completedCeoEventIds);
+    const firstBrief = state.eventCareer.resolved + state.eventCareer.passed === 0 && state.completedCeoEventIds.length === 0;
+    if (!firstBrief && Math.random() > CEO_EVENT_FIRE_CHANCE) return;
+    let event = firstBrief ? CEO_EVENT_BY_ID.empire_debut
+      : drawCeoEvent(state.completedCeoEventIds, Math.random, candidate => eligibleEmpireEvent(candidate, state));
     if (!event) return;
 
     if (event.id === 'rival_opportunist_pact') {
@@ -158,7 +253,8 @@ export const createCeoEventsSlice: StateCreator<GameState, [], [], CeoEventsSlic
       }
     }
 
-    set({ activeCeoEvent: event });
+    set({ activeCeoEvent: event, ceoEventOpenedAt: now, ceoEventExpiresAt: now + EVENT_RESPONSE_MS,
+      ceoEventIncomeSnapshot: eventIncomeQuote(state.incomePerSecond().toNumber()) });
   },
 
   /**
@@ -168,29 +264,36 @@ export const createCeoEventsSlice: StateCreator<GameState, [], [], CeoEventsSlic
    * type couldn't hold — two of which sat in an unreachable branch and silently
    * never ran. There is no per-event branching left here at all.
    */
-  respondToCeoEvent: (accept) => {
+  respondToCeoEvent: (choice, expectedEventId) => {
+    if (typeof choice !== 'boolean' && choice !== 'alternate') return false;
+    if (get().expireCeoEvent()) return false;
     const state = get();
-    if (!state.activeCeoEvent) return;
-
-    const ev      = state.activeCeoEvent;
-    const outcome = accept ? ev.accept : ev.decline;
-    const ips     = state.incomePerSecond().toNumber();
-
-    const { updates, surges } = applyCeoEffects(state, outcome.effects, ips);
-
-    set({
-      ...updates,
-      activeCeoEvent:       null,
-      lastCeoEventTime:     Date.now(),
-      // Bounded window — see CEO_EVENT_RECENT_MEMORY. An unbounded list used to
-      // permanently retire every event until the pool ran dry and the feature
-      // stopped firing for good.
-      completedCeoEventIds: [...state.completedCeoEventIds, ev.id].slice(-CEO_EVENT_RECENT_MEMORY),
-    } as Partial<GameState>);
-
-    // After the patch lands, so addSurge composes with fresh state rather than
-    // racing the set() above. Surges stack via MAX inside addSurge — never
-    // write incomeSurgeMult directly.
-    for (const s of surges) get().addSurge(s.mult, s.durationMs);
+    const event = state.activeCeoEvent;
+    if (!event || expectedEventId && event.id !== expectedEventId) return false;
+    const outcome = eventOutcome(event, choice);
+    if (!outcome) return false;
+    const quotedIncome = state.ceoEventIncomeSnapshot > 0
+      ? state.ceoEventIncomeSnapshot : eventIncomeQuote(state.incomePerSecond().toNumber());
+    if (eventChoiceBlocker(state, outcome, quotedIncome)) return false;
+    const { updates, surges } = applyCeoEffects(state, outcome.effects, quotedIncome);
+    const kind = eventKind(event);
+    const report: EventReport = { id: `${event.id}_${state.ceoEventOpenedAt}`, eventId: event.id,
+      title: event.title, kind, choice: outcome.label, outcome: 'resolved', at: Date.now(),
+      effects: describeEventOutcome(outcome, quotedIncome) };
+    set({ ...updates, activeCeoEvent: null, ceoEventOpenedAt: 0, ceoEventExpiresAt: 0,
+      ceoEventIncomeSnapshot: 0, lastCeoEventTime: Date.now(),
+      completedCeoEventIds: [...state.completedCeoEventIds, event.id].slice(-CEO_EVENT_RECENT_MEMORY),
+      eventReports: [report, ...state.eventReports].slice(0, EVENT_HISTORY_LIMIT),
+      eventCareer: { ...state.eventCareer, resolved: state.eventCareer.resolved + 1,
+        byType: { ...state.eventCareer.byType, [kind]: state.eventCareer.byType[kind] + 1 } },
+    });
+    for (const surge of surges) get().addSurge(surge.mult, surge.durationMs);
+    const cashDelta = outcome.effects.reduce((sum, effect) => sum + (effect.kind === 'cashMinutes' ? effect.minutes * 60 * quotedIncome : 0), 0);
+    if (cashDelta !== 0) get()._logTx('event_decision', `${event.title}: ${outcome.label}`, cashDelta);
+    const destination = EVENT_TYPES[kind];
+    get().logChronicleEvent({ id: report.id, message: `${event.title}: ${outcome.label}`,
+      glyph: destination.glyph, material: destination.material, tab: destination.tab, focus: destination.focus });
+    get()._checkAchievements();
+    return true;
   },
 });

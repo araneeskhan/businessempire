@@ -2,8 +2,8 @@ import type { StateCreator } from 'zustand';
 import { track } from '../../lib/analytics';
 import { toNumberSafe } from '../../lib/num';
 import {
-  seasonIdAt, seasonScore, tierFor, claimableTiers, checkRollover, pushHistory,
-  rewardsFor, mutatorForSeason, simulateDivision, TIER_TROPHIES,
+  seasonIdAt, seasonScore, tierFor, claimableTiers, advanceSeasonLedger,
+  rewardsFor, mutatorForSeason, simulateDivision, divisionBenchmark, TIER_TROPHIES,
   type SeasonTierId, type SeasonHistoryEntry, type SeasonMutator, type DivisionLeaderboardEntry,
 } from '../../data/season';
 import { COLLECTIBLES_CATALOG } from '../../data/collectibles';
@@ -16,7 +16,7 @@ export interface SeasonSlice {
   /** `totalEarned` at the moment this season opened — the score is the delta. */
   seasonAnchorEarned: number;
   seasonClaimedTiers: SeasonTierId[];
-  /** Best (lowest) rank observed while this season was live. */
+  /** Best (lowest) NPC division rank observed while this season was live. */
   seasonBestRank: number | null;
   seasonHistory: SeasonHistoryEntry[];
   /** Cosmetic titles the player owns, ever. Never consumed, never spent. */
@@ -44,6 +44,7 @@ export const createSeasonSlice: StateCreator<GameState, [], [], SeasonSlice> = (
 
   seasonScoreNow: () => {
     const s = get();
+    if (s.seasonId !== seasonIdAt(Date.now())) return 0;
     return seasonScore(toNumberSafe(s.totalEarned), s.seasonAnchorEarned);
   },
 
@@ -63,7 +64,7 @@ export const createSeasonSlice: StateCreator<GameState, [], [], SeasonSlice> = (
     const s = get();
     const id = s.seasonId || seasonIdAt(Date.now());
     const score = s.seasonScoreNow();
-    return simulateDivision(id, score, Date.now());
+    return simulateDivision(id, score, Date.now(), divisionBenchmark(s.seasonHistory[0]?.score ?? 0));
   },
 
   /**
@@ -76,35 +77,11 @@ export const createSeasonSlice: StateCreator<GameState, [], [], SeasonSlice> = (
   tickSeason: () => {
     const s = get();
     const now = Date.now();
-    const live = seasonIdAt(now);
-
-    // First run (or a save from before seasons existed): adopt the current
-    // season and anchor the score HERE, so a veteran's lifetime earnings do
-    // not instantly award them Diamond on their first tick.
-    if (!s.seasonId) {
-      set({
-        seasonId: live,
-        seasonAnchorEarned: toNumberSafe(s.totalEarned),
-        seasonClaimedTiers: [],
-        seasonBestRank: null,
-      });
-      return;
-    }
-
-    const decision = checkRollover(s.seasonId, now, s.seasonScoreNow(), s.seasonBestRank);
-    if (!decision.rolled) return;
-
-    set(st => ({
-      seasonId: decision.newSeasonId,
-      seasonAnchorEarned: toNumberSafe(st.totalEarned),
-      // Claims do NOT carry over — each season is claimed on its own merits.
-      seasonClaimedTiers: [],
-      seasonBestRank: null,
-      seasonHistory: decision.archive
-        ? pushHistory(st.seasonHistory, decision.archive)
-        : st.seasonHistory,
-    }));
-    track('season_rollover', { from: s.seasonId, to: decision.newSeasonId });
+    if (Number.isSafeInteger(s.seasonId) && s.seasonId >= seasonIdAt(now)) return;
+    const patch = advanceSeasonLedger(s, toNumberSafe(s.totalEarned), now);
+    if (!patch) return;
+    set(patch);
+    if (s.seasonId > 0) track('season_rollover', { from: s.seasonId, to: patch.seasonId });
   },
 
   /**
@@ -113,7 +90,9 @@ export const createSeasonSlice: StateCreator<GameState, [], [], SeasonSlice> = (
    * ⚠️ Grants a TITLE and prestige TROPHY. Zero money or income multipliers.
    */
   claimSeasonTier: (tier) => {
+    get().tickSeason();
     const s = get();
+    if (s.seasonId !== seasonIdAt(Date.now())) return false;
     if (!s.seasonClaimable().includes(tier)) return false;
     const reward = rewardsFor(tier);
     if (!reward) return false;
@@ -148,7 +127,10 @@ export const createSeasonSlice: StateCreator<GameState, [], [], SeasonSlice> = (
 
   /** Records the best rank seen this season, for the history row. */
   noteSeasonRank: (rank) => {
-    if (!Number.isFinite(rank) || rank <= 0) return;
+    get().tickSeason();
+    if (!Number.isSafeInteger(rank) || rank <= 0 || get().seasonId !== seasonIdAt(Date.now())) return;
+    const best = get().seasonBestRank;
+    if (best != null && best <= rank) return;
     set(st => ({
       seasonBestRank: st.seasonBestRank == null ? rank : Math.min(st.seasonBestRank, rank),
     }));

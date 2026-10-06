@@ -29,6 +29,13 @@ export const SPIN_REWARDS: SpinRewardDef[] = [
  * for the same reason: uncapped growth on a daily-repeatable reward turns
  * into a meaningless number within a few months.
  */
+export function scaledSpinReward(reward: SpinRewardDef, streak: number): SpinRewardDef {
+  if (reward.type !== 'cash' && reward.type !== 'xp') return reward;
+  const cycle = Math.floor(Math.max(0, streak - 1) / 7);
+  const multiplier = Math.min(5, 1 + cycle * 0.5);
+  return { ...reward, value: Math.floor(reward.value * multiplier) };
+}
+
 export function pickWeightedReward(streak: number): SpinRewardDef {
   const totalWeight = SPIN_REWARDS.reduce((sum, r) => sum + r.weight, 0);
   let roll = Math.random() * totalWeight;
@@ -38,10 +45,5 @@ export function pickWeightedReward(streak: number): SpinRewardDef {
     roll -= reward.weight;
   }
 
-  if (picked.type === 'cash' || picked.type === 'xp') {
-    const cycle = Math.floor(Math.max(0, streak - 1) / 7);
-    const multiplier = Math.min(5, 1 + cycle * 0.5);
-    return { ...picked, value: Math.floor(picked.value * multiplier) };
-  }
-  return picked;
+  return scaledSpinReward(picked, streak);
 }

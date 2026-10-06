@@ -1,9 +1,11 @@
 import type { StateCreator } from 'zustand';
 import { Decimal, D } from '../../lib/num';
 import {
-  PROPERTY_CATALOG, PREMIUM_MEGA_TIERS, PREMIUM_HIGH_TIERS, getMaintenanceRate, getMilestoneMultiplier,
-  type PropertyTier, type OwnedProperty,
+  PROPERTY_CATALOG, getMaintenanceRate, getPropertyBaseGrossPerSecond,
+  getPropertyMilestoneMultiplier, getPropertyCampaign, type OwnedProperty,
 } from '../../data/properties';
+import { PRESTIGE_UPGRADES } from '../../data/prestigeUpgrades';
+import { RESEARCH_CATALOG } from '../../data/research';
 import { FLEET_CATALOG, fleetHourlyMaintenance } from '../../data/transportation';
 import {
   incomePerSecond as _computeIncomePerSecondCached,
@@ -18,6 +20,8 @@ import {
   type MoveCategory as AnalystCategory,
 } from '../../data/analyst';
 import type { GameState } from '../types';
+import { creditTaxIncome } from '../taxOffice';
+import { garnishMultiplier } from '../../data/tax';
 
 export interface MetaSlice {
   saveVersion: number;
@@ -36,7 +40,6 @@ export interface MetaSlice {
   offlineEarnings: number | null;
   offlineSeconds: number | null;
   gameStartTime: number;
-  earlyBirdDiscountExpiry: number;
   empireNamee: string;
   avatarId: string;
   playerBio: string;
@@ -110,7 +113,6 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
   offlineSeconds: null,
 
   gameStartTime: Date.now(),
-  earlyBirdDiscountExpiry: Date.now() + 2 * 60 * 60 * 1000,
   empireNamee: '',
   avatarId: 'don',
   playerBio: '',
@@ -135,28 +137,27 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
   maintenanceCostPerSecond: () => {
     const state = get();
     const ownedProperties = state.ownedProperties ?? {};
+    const now = Date.now();
+    const megaBuffs = state.getMegaProjectBuffs?.();
+    const industryBuffs = state.getDomesticIndustryBuffs?.();
+    const maintenanceDiscount = (megaBuffs?.propertyMaintenanceDiscountPct ?? 0)
+      + (state.activeWaivers?.includes('green_subsidy') ? 0.15 : 0);
+    const prestigeMilestoneMult = (state.purchasedPrestigeUpgrades ?? []).reduce((mult, id) =>
+      mult * (PRESTIGE_UPGRADES.find(upgrade => upgrade.id === id)?.milestoneMult ?? 1), 1);
+    const researchMilestoneBoost = (state.completedResearch ?? []).reduce((bonus, id) => {
+      if ((state.activeBoosts?.[id] ?? 0) <= now) return bonus;
+      return bonus + (RESEARCH_CATALOG.find(research => research.id === id)?.milestoneBoost ?? 0);
+    }, 0);
     let total = 0;
     for (const [id, owned] of Object.entries(ownedProperties) as [string, OwnedProperty][]) {
       const def = PROPERTY_CATALOG.find(p => p.id === id);
       if (!def) continue;
-      const upgBase = PREMIUM_MEGA_TIERS.has(def.tier) ? 1.03 : PREMIUM_HIGH_TIERS.has(def.tier) ? 1.05 : 1.08;
-      const upgradeMultiplier = Math.pow(upgBase, owned.upgradeLevel);
-      const managerBonus = owned.hasManager ? 1.5 : 1;
-      
-      const prestigeMilestoneMult = (state.purchasedPrestigeUpgrades || []).includes('milestone_boost_1') ? 1.5 : 1;
-      const researchMilestoneBoost = (state.completedResearch || []).includes('synergy_mapping') ? 1.0 : 0.0;
-      const rawMilestone = getMilestoneMultiplier(owned.count);
-      const milestoneCap = PREMIUM_MEGA_TIERS.has(def.tier) ? 2 : PREMIUM_HIGH_TIERS.has(def.tier) ? 4 : Infinity;
-      const milestoneBonus = Math.min(rawMilestone, milestoneCap) * prestigeMilestoneMult + researchMilestoneBoost;
-      
-      let grossIncome = def.baseIncome * owned.count * upgradeMultiplier * managerBonus * milestoneBonus;
-      
-      const activeAdCampaigns = (state as any).activeAdCampaigns || {};
-      if (activeAdCampaigns[id] && activeAdCampaigns[id] > Date.now()) {
-        grossIncome *= 3;
+      const baseMilestone = getPropertyMilestoneMultiplier(def, owned.count);
+      let grossIncome = getPropertyBaseGrossPerSecond(def, owned.count, owned.upgradeLevel, owned.hasManager)
+        * (prestigeMilestoneMult + researchMilestoneBoost / baseMilestone);
+      if ((state.activeAdCampaigns?.[id] ?? 0) > now) {
+        grossIncome *= getPropertyCampaign(owned.campaignGoal).incomeMultiplier;
       }
-      
-      const megaBuffs = (state as any).getMegaProjectBuffs ? (state as any).getMegaProjectBuffs() : null;
       if (megaBuffs?.commercialIncomeBonusPct && (def.tier === 'office' || def.tier === 'mall' || def.tier === 'skyscraper' || def.tier === 'hotel')) {
         grossIncome *= (1 + megaBuffs.commercialIncomeBonusPct);
       }
@@ -164,7 +165,6 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
         grossIncome *= (1 + megaBuffs.residentialIncomeBonusPct);
       }
       
-      const industryBuffs = (state as any).getDomesticIndustryBuffs ? (state as any).getDomesticIndustryBuffs() : null;
       if (industryBuffs?.officeBonus && (def.tier === 'office' || def.tier === 'skyscraper')) {
         grossIncome *= (1 + industryBuffs.officeBonus);
       }
@@ -172,8 +172,7 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
         grossIncome *= (1 + industryBuffs.retailBonus);
       }
       
-      const rate = getMaintenanceRate(def.tier as PropertyTier, owned.count);
-      total += grossIncome * rate;
+      total += grossIncome * getMaintenanceRate(def.tier, owned.count) * (1 - maintenanceDiscount);
     }
     return total;
   },
@@ -236,9 +235,9 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
     }
 
     // Cap foreground-tick delta at 5s - anything larger belongs to offline earnings
-    const elapsedMs  = Math.min(now - lastTickTime, 5_000);
+    const elapsedMs  = Math.max(0, Math.min(now - lastTickTime, 5_000));
     const elapsed    = elapsedMs / 1000;
-    const earned     = incomePerSecond().toNumber() * elapsed;
+    const gross = incomePerSecond().toNumber() / garnishMultiplier(state.taxArrears) * elapsed;
     // Accumulate actual elapsed ms as active seconds (not a fixed integer per tick)
     const activeIncrement = drawnCard ? 0 : elapsed;
 
@@ -260,13 +259,14 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
       nwUpdates = { netWorthHistory: newHistory, lastNetWorthSnap: now };
     }
 
-    set(s => ({
-      money:              Decimal.max(D(0), s.money.add(earned).subtract(wantedDrain)),
-      totalEarned:        s.totalEarned.add(earned),
-      lastTickTime:       now,
-      powerCardActiveSec: s.powerCardActiveSec + activeIncrement,
-      ...nwUpdates,
-    }));
+    set(s => {
+      const credit = creditTaxIncome(s, gross, now - elapsedMs, now);
+      return { ...credit.patch,
+        money: Decimal.max(D(0), (credit.patch.money ?? s.money).subtract(wantedDrain)),
+        totalEarned: s.totalEarned.add(credit.gross), lastTickTime: now,
+        powerCardActiveSec: s.powerCardActiveSec + activeIncrement, ...nwUpdates,
+      };
+    });
   },
 
   addMoney: (amount) => set(s => ({ money: s.money.add(amount), totalEarned: s.totalEarned.add(amount) })),

@@ -32,6 +32,7 @@ export const createAuctionsSlice: StateCreator<GameState, [], [], AuctionsSlice>
   placeBid: (amount) => {
     const state = get();
     if (!state.activeAuction) return false;
+    if (!Number.isSafeInteger(amount) || amount <= 0) return false;
     if (state.money.lt(amount)) return false;
     const auction = state.activeAuction;
     if (amount <= auction.currentBid) return false;
@@ -82,12 +83,25 @@ export const createAuctionsSlice: StateCreator<GameState, [], [], AuctionsSlice>
 
     // Auction expired — resolve
     if (now >= auction.endsAt) {
-      const won = auction.bidLeader === 'player';
+      const wouldWin = auction.bidLeader === 'player';
+      const won = wouldWin && state.money.gte(auction.playerBid);
       let updates: Partial<GameState> = {
         activeAuction: null,
         lastAuctionEnd: now,
         auctionWonCount: won ? state.auctionWonCount + 1 : state.auctionWonCount,
       };
+
+      if (wouldWin && !won) {
+        updates.legalNotifications = [{
+          id: `auction_forfeit_${now}`,
+          type: 'auction_forfeit',
+          title: 'Auction Bid Forfeited',
+          body: 'Your balance was below the winning bid at settlement. Keep enough cash available until the auction closes.',
+          t: now,
+          read: false,
+          severity: 'warning' as const,
+        }, ...(state.legalNotifications || [])].slice(0, 30);
+      }
 
       if (won) {
         updates.money = state.money.subtract(auction.playerBid);

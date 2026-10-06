@@ -1,6 +1,10 @@
 # EAS Build Ignore File
 # Exclude files not needed to build the Android binary
 
+# Private operator credentials are never needed by the app or cloud build.
+google-service-account.json
+*.private.json
+
 # Compiled binaries and archives
 *.aab
 *.apk

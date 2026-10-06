@@ -5,7 +5,7 @@ import {
   BOARDROOM_CATALOG, DIVIDEND_POLICIES, type DividendPolicy, type BoardroomDef,
 } from '../data/boardrooms';
 import {
-  Panel, Well, Btn3D, Slot3D, Bar3D, Icon3D, Surface3D,
+  Panel, Well, Btn3D, Slot3D, Bar3D, Icon3D, Surface3D, Tabs3D,
   T3D, Value, ValueSm, Caption, Label,
   type MaterialName,
 } from '../components/ui3d';
@@ -33,7 +33,7 @@ export const BoardroomModal = memo(function BoardroomModal({ stockId, onClose }:
   const takeoverBoardroom = useGameStore(s => s.takeoverBoardroom);
   const setDividendPolicy = useGameStore(s => s.setDividendPolicy);
   const claimDividends = useGameStore(s => s.claimBoardroomDividends);
-  const getCloutPerks = useGameStore(s => s.getCloutPerks);
+  const effectiveReqShares = useGameStore(s => stockId ? s.getBoardroomTakeoverRequirement(stockId) : 0);
   const toast = useToast();
 
   if (!stockId) return null;
@@ -45,11 +45,9 @@ export const BoardroomModal = memo(function BoardroomModal({ stockId, onClose }:
   const currPrice = stockPrices?.[stockId]?.price || 100;
   const ownershipPct = Math.min(100, (held / def.totalShares) * 100);
   const br = boardrooms[stockId];
-  const isChairman = !!br?.takenOver;
   const currentPolicy = br?.dividendPolicy || 'income';
 
-  const cloutPerks = getCloutPerks ? getCloutPerks() : { pacDonationDiscountPct: 0, takeoverDiscountPct: 0 };
-  const effectiveReqShares = Math.floor(def.takeoverReqShares * (1 - (cloutPerks.takeoverDiscountPct || 0)));
+  const isChairman = !!br?.takenOver && held >= (br.controlShares ?? effectiveReqShares);
 
   const sharesNeeded = Math.max(0, effectiveReqShares - held);
   const estCostTo51 = sharesNeeded * currPrice;
@@ -94,7 +92,7 @@ export const BoardroomModal = memo(function BoardroomModal({ stockId, onClose }:
                   material={isChairman ? 'gold' : 'blue'}
                   height={12}
                   style={s.mt4}
-                  label={`${ownershipPct.toFixed(1)}% Owned (51% Target)`}
+                  label={`${ownershipPct.toFixed(1)}% Owned (${(effectiveReqShares / def.totalShares * 100).toFixed(1)}% Control Target)`}
                 />
               </View>
 
@@ -103,7 +101,7 @@ export const BoardroomModal = memo(function BoardroomModal({ stockId, onClose }:
                 <Well style={s.takeoverWell} contentStyle={s.takeoverContent}>
                   <T3D variant="title" size={14}>Hostile Takeover Bid</T3D>
                   <Caption size={11} style={s.mt2}>
-                    Acquiring 51% of outstanding shares gives you controlling majority of the board of directors.
+                    Control requires {effectiveReqShares.toLocaleString()} shares after clout and concession support.
                   </Caption>
                   <View style={[s.rowBetween, s.mt6]}>
                     <Label size={9}>Shares Needed:</Label>
@@ -154,30 +152,28 @@ export const BoardroomModal = memo(function BoardroomModal({ stockId, onClose }:
                   {/* Dividend Policy Selector */}
                   <T3D variant="heading" size={13} style={s.sectionTitle}>Boardroom Dividend Mandate</T3D>
                   <View style={s.policyContainer}>
-                    {(Object.keys(DIVIDEND_POLICIES) as DividendPolicy[]).map(polKey => {
-                      const pol = DIVIDEND_POLICIES[polKey];
-                      const isSelected = currentPolicy === polKey;
-                      return (
-                        <Well key={polKey} style={[s.policyCard, isSelected && s.policyCardSelected]} contentStyle={s.policyInner}>
-                          <View style={s.rowBetween}>
-                            <ValueSm size={13}>{pol.label}</ValueSm>
-                            <Chip label={`${(pol.ratePerHour * 100).toFixed(2)}%/hr`} material={isSelected ? 'gold' : 'slate'} />
-                          </View>
-                          <Caption size={10} style={s.mt2}>{pol.desc}</Caption>
-                          <Btn3D
-                            label={isSelected ? 'Active Policy' : 'Enact'}
-                            material={isSelected ? 'gold' : 'slate'}
-                            size="sm"
-                            fullWidth
-                            style={s.mt6}
-                            onPress={() => {
-                              setDividendPolicy(stockId, polKey);
-                              toast.show({ variant: 'info', title: 'Dividend Policy Enacted', subtitle: pol.label });
-                            }}
-                          />
-                        </Well>
-                      );
-                    })}
+                    <Tabs3D
+                      tabs={[
+                        { key: 'growth', label: 'Growth' },
+                        { key: 'income', label: 'Balanced' },
+                        { key: 'aggressive', label: 'Cash Out' },
+                      ]}
+                      active={currentPolicy}
+                      material="gold"
+                      onChange={key => {
+                        const policy = key as DividendPolicy;
+                        if (setDividendPolicy(stockId, policy)) {
+                          toast.show({ variant: 'info', title: 'Dividend Policy Enacted', subtitle: DIVIDEND_POLICIES[policy].label });
+                        }
+                      }}
+                    />
+                    <View style={s.policyDetails}>
+                      <ValueSm size={12}>{DIVIDEND_POLICIES[currentPolicy].label}</ValueSm>
+                      <ValueSm size={12} ink="money">
+                        {fmt(held * currPrice * DIVIDEND_POLICIES[currentPolicy].ratePerHour)}/hr
+                      </ValueSm>
+                    </View>
+                    <Caption size={11}>{DIVIDEND_POLICIES[currentPolicy].desc}</Caption>
                   </View>
 
                   <Btn3D
@@ -222,9 +218,7 @@ const s = StyleSheet.create({
   takeoverContent: { padding: 10 },
   perkWell: { marginTop: 4 },
   perkContent: { padding: 10 },
-  policyContainer: { gap: 8, marginTop: 4 },
-  policyCard: { padding: 8 },
-  policyCardSelected: { borderColor: '#F59E0B' },
-  policyInner: { padding: 4 },
+  policyContainer: { gap: 10, marginTop: 4 },
+  policyDetails: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   chip: { paddingHorizontal: 7, paddingVertical: 2 },
 });

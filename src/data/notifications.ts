@@ -66,24 +66,27 @@ export type NotifTab =
  */
 export type NotifFocus =
   // Empire sectors
-  | 'properties' | 'transport' | 'blackmarket' | 'stocks' | 'contracts'
-  | 'ventures' | 'mergers' | 'auction'
+  | 'properties' | 'transport' | 'industry' | 'blackmarket' | 'stocks' | 'contracts'
+  | 'ventures' | 'mergers' | 'auction' | 'megaprojects'
   // Portfolio tabs
   | 'goals' | 'challenges' | 'stats' | 'ledger' | 'rivals'
   // HQ tabs
   | 'command' | 'economy' | 'advisors' | 'research' | 'upgrades' | 'legacy'
   // Legal tabs
-  | 'overview' | 'vault' | 'alerts'
+  | 'overview' | 'vault' | 'alerts' | 'casework'
   // Crime tabs
-  | 'crimes' | 'training' | 'crew'
+  | 'crimes' | 'training' | 'crew' | 'operations'
   // Army sections (`reports` opens the War Room ON its Reports tab)
-  | 'barracks' | 'hospital' | 'war' | 'reports';
+  | 'barracks' | 'hospital' | 'war' | 'reports' | 'heroes' | 'campaigns'
+  | 'world_command' | 'world_training' | 'world_development' | 'world_medical'
+  | 'world_treasury' | 'world_map' | 'world_reports' | 'world_operations'
+  | 'offline_barracks' | 'offline_hospital' | 'offline_reports' | 'offline_heroes';
 
 /** What the row prints after the tab name. Exhaustive — see the note above. */
 export const FOCUS_LABEL: Record<NotifFocus, string> = {
-  properties: 'Properties', transport: 'Transport', blackmarket: 'Black Market',
+  properties: 'Properties', transport: 'Transport', industry: 'Heavy Industry', blackmarket: 'Black Market',
   stocks: 'Stocks', contracts: 'Contracts', ventures: 'Ventures',
-  mergers: 'Mergers', auction: 'Auction',
+  mergers: 'Mergers', auction: 'Auction', megaprojects: 'Mega-Projects',
 
   goals: 'Goals', challenges: 'Challenges', stats: 'Stats',
   ledger: 'Ledger', rivals: 'Rivals',
@@ -92,11 +95,17 @@ export const FOCUS_LABEL: Record<NotifFocus, string> = {
   research: 'R&D', upgrades: 'Upgrades', legacy: 'Legacy',
 
   overview: 'Overview', vault: 'Vault', alerts: 'Alerts',
+  casework: 'Casework', operations: 'Operations',
 
   crimes: 'Crimes', training: 'Training', crew: 'Crew',
 
   barracks: 'Barracks', hospital: 'Field Hospital', war: 'War Room',
-  reports: 'Battle Reports',
+  reports: 'Battle Reports', heroes: 'Commanders', campaigns: 'Campaign',
+  world_command: 'Army Command', world_training: 'Troop Training', world_development: 'Military Development',
+  world_medical: 'Army Hospital', world_treasury: 'Military Treasury', world_map: 'World Map',
+  world_reports: 'Army Reports', world_operations: 'Joint Operations',
+  offline_barracks: 'Offline Barracks', offline_hospital: 'Offline Hospital',
+  offline_reports: 'Offline Reports', offline_heroes: 'Offline Commanders',
 };
 
 /**
@@ -118,7 +127,7 @@ export type NotifGlyph =
  * Kept as a NAME rather than a closure so this module stays free of store and
  * navigation imports; the panel maps the name to the actual behaviour.
  */
-export type NotifIntent = 'navigate' | 'claimDaily' | 'openCeoEvent';
+export type NotifIntent = 'navigate' | 'claimDaily' | 'openCeoEvent' | 'openDeliveries' | 'openStories' | 'openControlSites' | 'openControlRivals' | 'openWorldVenues';
 
 export interface NotifDef {
   id: string;
@@ -168,12 +177,18 @@ export const SNOOZE_MS: Record<NotifSeverity, number> = {
 /** Everything `buildNotifications` reads. All optional — a missing system is
  *  simply a system with nothing to say. */
 export interface NotifSnapshot {
+  controlPressureCount?: number;
+  controlLowStockCount?: number;
+  caseDeadlineAt?: number;
+  legalDebt?: number;
+  operationDecisionAt?: number;
   now: number;
 
   // Dashboard / meta
   dailyBonusReady?: boolean;
   dailyStreak?: number;
   ceoEventTitle?: string | null;
+  ceoEventExpiresAt?: number;
   surgeMult?: number;
   surgeExpiresAt?: number;
   economicPhase?: string;
@@ -190,6 +205,10 @@ export interface NotifSnapshot {
   completedVentureCount?: number;
   fleetCount?: number;
   activeRouteCount?: number;
+  blockedIndustryCount?: number;
+  readyProjectCount?: number;
+  blockedProjectCount?: number;
+  districtRequests?: { name: string; metric: string; expiresAt: number }[];
 
   // HQ
   researchCompletesAt?: number | null;
@@ -209,6 +228,8 @@ export interface NotifSnapshot {
   auditEndsAt?: number;
   taxBillAmount?: number;
   taxDueAt?: number;
+  taxAutoPay?: boolean;
+  taxCashCovered?: boolean;
   taxArrears?: number;
   suspicionPoints?: number;
   govTrust?: number;
@@ -226,6 +247,9 @@ export interface NotifSnapshot {
   readyTrainingBatches?: number;
   woundedTroops?: number;
   unreadBattleReports?: number;
+  hospitalOccupiedBeds?: number;
+  hospitalBedCapacity?: number;
+  commanderOpportunities?: number;
 
   // Nemesis
   nemesisUnread?: number;
@@ -256,12 +280,25 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
   const out: NotifDef[] = [];
   const now = s.now;
   const push = (n: NotifDef) => out.push(n);
+  if (s.controlPressureCount) push({ id: 'control_pressure', severity: 'warn', glyph: 'spy', tab: 'Dashboard', intent: 'openControlRivals',
+    title: 'Regional organization pressure', body: `${s.controlPressureCount} site response${s.controlPressureCount > 1 ? 's' : ''} pending. Patrol, negotiate or concede access.` });
+  if (s.controlLowStockCount) push({ id: 'control_stock', severity: 'warn', glyph: 'truck', tab: 'Dashboard', intent: 'openControlSites',
+    title: 'Command sites need supplies', body: `${s.controlLowStockCount} site${s.controlLowStockCount > 1 ? 's' : ''} below 10 supplies. Review your supply lines.` });
+
+  if (s.caseDeadlineAt) push({ id: 'legal_case', severity: s.caseDeadlineAt - now < 5 * 60_000 ? 'critical' : 'warn', glyph: 'legal', tab: 'Legal', focus: 'casework', title: 'Inquiry needs a response', body: `Filing deadline in ${dur(s.caseDeadlineAt - now)}. Prepare evidence or agree a settlement.` });
+  if ((s.legalDebt ?? 0) > 0) push({ id: 'legal_judgment', severity: 'critical', glyph: 'warning', tab: 'Legal', focus: 'casework', title: 'Unpaid legal judgment', body: `$${Math.round(s.legalDebt!).toLocaleString()} outstanding. New crime operations are blocked.` });
+  if (s.operationDecisionAt) push({ id: 'operation_choice', severity: 'critical', glyph: 'spy', tab: 'Crime', focus: 'operations', title: 'Field decision required', body: `Extraction window closes in ${dur(s.operationDecisionAt - now)}. Unanswered jobs withdraw without a haul.` });
 
   // ── CRITICAL — money is moving in the wrong direction right now ───────────
 
+  if ((s.blockedIndustryCount ?? 0) > 0) push({
+    id: 'industry_blocked', severity: 'warn', glyph: 'warning', tab: 'Empire', focus: 'industry',
+    title: 'Production lines blocked', body: `${s.blockedIndustryCount} active ${plural(s.blockedIndustryCount!, 'line')} waiting for inputs or warehouse space.`,
+  });
+
   if (s.ceoEventTitle) {
     push({
-      id: 'ceo', severity: 'critical', glyph: 'contract', tab: 'Dashboard',
+      id: 'ceo', severity: s.ceoEventExpiresAt && s.ceoEventExpiresAt - s.now < 120_000 ? 'warn' : 'opportunity', glyph: 'contract', tab: 'Dashboard',
       intent: 'openCeoEvent',
       title: 'Decision required',
       body: s.ceoEventTitle,
@@ -269,6 +306,7 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
   }
 
   if (s.auditActive) {
+    // Existing audits remain independent from evidence-based casework.
     push({
       id: 'audit', severity: 'critical', glyph: 'locked', tab: 'Legal', focus: 'vault',
       title: 'Accounts under audit',
@@ -284,17 +322,16 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
     push({
       id: 'tax_arrears', severity: 'critical', glyph: 'warning', tab: 'Legal', focus: 'overview',
       title: 'Income garnished for tax debt',
-      body: `${Math.round(GARNISH_RATE * 100)}% of income is going to a $${Math.round(s.taxArrears ?? 0).toLocaleString()} debt. Settle it to lift the garnishment.`,
+      body: `Up to ${Math.round(GARNISH_RATE * 100)}% of operating income is going to a $${Math.round(s.taxArrears ?? 0).toLocaleString()} debt. Settle it to lift the garnishment.`,
     });
   }
 
-  if ((s.taxBillAmount ?? 0) > 0 && now > (s.taxDueAt ?? 0)) {
+  if ((s.taxBillAmount ?? 0) > 0 && now >= (s.taxDueAt ?? 0)) {
     push({
       id: 'tax_overdue', severity: 'critical', glyph: 'warning', tab: 'Legal', focus: 'overview',
       title: 'Tax overdue',
-      // It says what will actually happen now, not "penalties are accruing" —
-      // collection is automatic and the late fee is a flat 20%, charged once.
-      body: `Being auto-collected with a ${Math.round(OVERDUE_PENALTY * 100)}% late fee. Short cash becomes a garnished debt.`,
+      body: s.taxAutoPay === true ? 'Automatic filing is settling from cash. Uncovered tax attracts a one-time late fee and becomes debt.'
+        : `Being collected with a ${Math.round(OVERDUE_PENALTY * 100)}% late fee. Short cash becomes tax debt.`,
     });
   }
 
@@ -330,12 +367,12 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   // ── WARN — will cost you if ignored ───────────────────────────────────────
 
-  if ((s.taxBillAmount ?? 0) > 0 && now <= (s.taxDueAt ?? 0)
+  if ((s.taxBillAmount ?? 0) > 0 && now < (s.taxDueAt ?? 0)
       && (s.taxDueAt ?? 0) - now < 4 * 3_600_000) {
     push({
-      id: 'tax_due_soon', severity: 'warn', glyph: 'legal', tab: 'Legal', focus: 'overview',
-      title: 'Tax due soon',
-      body: `Due in ${dur((s.taxDueAt ?? 0) - now)}.`,
+      id: 'tax_due_soon', severity: s.taxAutoPay && s.taxCashCovered ? 'info' : 'warn', glyph: 'legal', tab: 'Legal', focus: 'overview',
+      title: s.taxAutoPay && s.taxCashCovered ? 'Tax filing scheduled' : s.taxAutoPay ? 'Tax filing needs cash' : 'Tax due soon',
+      body: `${s.taxAutoPay === true ? 'Automatic filing' : 'Manual payment due'} in ${dur((s.taxDueAt ?? 0) - now)}.`,
     });
   }
 
@@ -362,6 +399,15 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
       id: 'contracts_at_risk', severity: 'warn', glyph: 'contract', tab: 'Empire', focus: 'contracts',
       title: `${n} ${plural(n, 'contract')} at risk`,
       body: `"${first.title}" is behind and expires in ${dur(first.expiresAt - now)}.`,
+    });
+  }
+
+  if (s.districtRequests?.length) {
+    const first = s.districtRequests.reduce((earliest, request) => request.expiresAt < earliest.expiresAt ? request : earliest);
+    push({
+      id: 'district_requests', severity: 'warn', glyph: 'property', tab: 'Empire', focus: 'properties',
+      title: `${s.districtRequests.length} district ${plural(s.districtRequests.length, 'request')}`,
+      body: `${first.name}: ${first.metric} needs a response in ${dur(first.expiresAt - now)}.`,
     });
   }
 
@@ -405,7 +451,19 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
     });
   }
 
+  if ((s.blockedProjectCount ?? 0) > 0) {
+    push({ id: 'megaprojects_blocked', severity: 'warn', glyph: 'warning', tab: 'Empire', focus: 'megaprojects',
+      title: `${s.blockedProjectCount} construction ${plural(s.blockedProjectCount ?? 0, 'blockade')}`,
+      body: 'Project progress is paused. Review settlement options or wait for access to resume.' });
+  }
+
   // ── OPPORTUNITY — free value sitting uncollected ──────────────────────────
+
+  if ((s.readyProjectCount ?? 0) > 0) {
+    push({ id: 'megaprojects_ready', severity: 'opportunity', glyph: 'crown', tab: 'Empire', focus: 'megaprojects',
+      title: `${s.readyProjectCount} project ${plural(s.readyProjectCount ?? 0, 'phase')} ready`,
+      body: 'Commission completed phases to activate the next operational benefits.' });
+  }
 
   if (s.dailyBonusReady) {
     push({
@@ -484,6 +542,15 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
       title: `${s.woundedTroops} wounded in the hospital`,
       body: 'Treat them to get them back on the roster.',
     });
+  }
+
+  if ((s.hospitalBedCapacity ?? 0) > 0 && (s.hospitalOccupiedBeds ?? 0) >= (s.hospitalBedCapacity ?? 0)) {
+    push({ id: 'hospital_full', severity: 'warn', glyph: 'user', tab: 'Army', focus: 'hospital',
+      title: 'Hospital beds are full', body: 'Complete treatment or expand the hospital before another battle.' });
+  }
+  if ((s.commanderOpportunities ?? 0) > 0) {
+    push({ id: 'commanders_ready', severity: 'opportunity', glyph: 'army', tab: 'Army', focus: 'heroes',
+      title: 'Commander recruitment ready', body: 'A free draw or a recruitable commander is waiting.' });
   }
 
   if ((s.blackMarketDealCount ?? 0) > 0) {

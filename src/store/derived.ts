@@ -13,14 +13,18 @@
 //
 // Net effect: repeated calls within one render pass collapse to one walk.
 // ─────────────────────────────────────────────────────────────────────────────
+import { leaseIncomeMultiplier } from '../data/empireOperations';
+import { controlBenefits, networkTroops } from '../data/controlNetwork';
 import type { GameState } from './types';
+import { districtForProperty, districtIncomeMultiplier } from '../data/livingDistricts';
 import { Decimal, D, toNumberSafe } from '../lib/num';
 import {
   PROPERTY_CATALOG, PREMIUM_MEGA_TIERS, PREMIUM_HIGH_TIERS,
-  getMilestoneMultiplier, getMaintenanceRate, type OwnedProperty, type PropertyTier,
+  getPropertyMilestoneMultiplier, getMaintenanceRate, getPropertyCare, getPropertyCampaign, propertyConditionMultiplier,
+  type OwnedProperty, type PropertyTier,
 } from '../data/properties';
 import { GLOBAL_UPGRADES } from '../data/globalUpgrades';
-import { SUB_BUSINESS_CATALOG } from '../data/subBusinesses';
+import { SUB_BUSINESS_CATALOG, getSubBusinessBaseGrossPerSecond } from '../data/subBusinesses';
 import { SYNERGIES } from '../data/synergies';
 import { ADVISOR_CATALOG } from '../data/advisors';
 import { RESEARCH_CATALOG, ECONOMIC_PHASES, type EconomicPhase } from '../data/research';
@@ -154,6 +158,14 @@ function _computeIncomePerSecond(state: GameState): Decimal {
       }
     }
 
+    const megaBuffs = (state as any).getMegaProjectBuffs ? (state as any).getMegaProjectBuffs() : null;
+    const industryBuffs = (state as any).getDomesticIndustryBuffs ? (state as any).getDomesticIndustryBuffs() : null;
+    const activeWaivers = (state as any).activeWaivers || [];
+    const activeAdCampaigns = (state as any).activeAdCampaigns || {};
+    const propertyNow = Date.now();
+    let baseMaintDiscount = megaBuffs?.propertyMaintenanceDiscountPct || 0;
+    if (activeWaivers.includes('green_subsidy')) baseMaintDiscount += 0.15;
+
     for (const [id, owned] of Object.entries(ownedProperties) as [string, OwnedProperty][]) {
       const def = PROPERTY_CATALOG.find(p => p.id === id);
       if (!def) continue;
@@ -162,27 +174,15 @@ function _computeIncomePerSecond(state: GameState): Decimal {
       const upgradeMultiplier = Math.pow(upgBase, owned.upgradeLevel);
       const managerBonus = owned.hasManager ? 1.25 : 1;
       // Cap milestone bonus for premium tiers so buying 100+ doesn't explode income
-      const rawMilestone = getMilestoneMultiplier(owned.count);
-      const milestoneCap = PREMIUM_MEGA_TIERS.has(def.tier) ? 2 : PREMIUM_HIGH_TIERS.has(def.tier) ? 4 : Infinity;
-      const milestoneBonus = Math.min(rawMilestone, milestoneCap) * prestigeMilestoneMult + researchMilestoneBoost;
+      const milestoneBonus = getPropertyMilestoneMultiplier(def, owned.count) * prestigeMilestoneMult + researchMilestoneBoost;
       let grossIncome = def.baseIncome * owned.count * upgradeMultiplier * managerBonus * milestoneBonus;
       // Deduct maintenance from gross property income
       const rawMaintenanceRate = getMaintenanceRate(def.tier as PropertyTier, owned.count);
-      const megaBuffs = (state as any).getMegaProjectBuffs ? (state as any).getMegaProjectBuffs() : null;
-      const industryBuffs = (state as any).getDomesticIndustryBuffs ? (state as any).getDomesticIndustryBuffs() : null;
-      const activeWaivers = (state as any).activeWaivers || [];
-      const activeAdCampaigns = (state as any).activeAdCampaigns || {};
-      
-      let baseMaintDiscount = megaBuffs?.propertyMaintenanceDiscountPct || 0;
-      if (activeWaivers.includes('green_subsidy')) {
-        baseMaintDiscount += 0.15; // 15% discount for green tech subsidy
-      }
-      
       const maintenanceRate = rawMaintenanceRate * (1 - baseMaintDiscount);
 
-      // Ad campaign provides a massive 3x multiplier to gross income
-      if (activeAdCampaigns[id] && activeAdCampaigns[id] > Date.now()) {
-        grossIncome *= 3;
+      // The campaign's declared goal determines its timed return.
+      if (activeAdCampaigns[id] && activeAdCampaigns[id] > propertyNow) {
+        grossIncome *= getPropertyCampaign(owned.campaignGoal).incomeMultiplier;
       }
 
       if (megaBuffs?.commercialIncomeBonusPct && (def.tier === 'office' || def.tier === 'mall' || def.tier === 'skyscraper' || def.tier === 'hotel')) {
@@ -199,8 +199,8 @@ function _computeIncomePerSecond(state: GameState): Decimal {
       }
       
       // 1. Condition penalty (up to -30% income when condition is 0)
-      const cond = owned.condition ?? 100;
-      const conditionMult = 1 - ( (100 - cond) / 100 ) * 0.30;
+      const conditionMult = propertyConditionMultiplier(owned.condition);
+      const careCostMult = 1 - getPropertyCare(owned.carePolicy).incomeCostRate;
       
       // 2. Renovation bonuses
       let renBonus = 0;
@@ -214,7 +214,10 @@ function _computeIncomePerSecond(state: GameState): Decimal {
       // 3. District Synergies
       const synergy = districtSynergies.get(def.tier) || 0;
       
-      let income = grossIncome * (1 - maintenanceRate) * conditionMult * (1 + renBonus + synergy);
+      const districtId = districtForProperty(id);
+      const districtMult = districtId ? districtIncomeMultiplier(state.livingDistricts?.[districtId]) : 1;
+      let income = grossIncome * (1 - maintenanceRate) * conditionMult * careCostMult * (1 + renBonus + synergy) * districtMult
+        * leaseIncomeMultiplier(state.tenantLeases?.[id], owned, propertyNow);
 
       if (enterprises.includes(id)) income *= 2;
 
@@ -242,13 +245,9 @@ function _computeIncomePerSecond(state: GameState): Decimal {
       const parentOwned = ownedProperties[def.propertyId];
       const parentCount = parentOwned?.count ?? 1;
       const parentTier  = PROPERTY_CATALOG.find(p => p.id === def.propertyId)?.tier;
-      const rawMilestone = getMilestoneMultiplier(parentCount);
-      const milestoneCap = parentTier && PREMIUM_HIGH_TIERS.has(parentTier) ? 4 : Infinity;
-      const milestoneBonus = Math.min(rawMilestone, milestoneCap);
-      subTotal += def.baseIncome * Math.pow(1.04, owned.level - 1) * parentCount * milestoneBonus;
+      subTotal += getSubBusinessBaseGrossPerSecond(def, owned.level, parentCount, parentTier);
     }
 
-    const industryBuffs = (state as any).getDomesticIndustryBuffs ? (state as any).getDomesticIndustryBuffs() : null;
     const globalMult = GLOBAL_UPGRADES
       .filter(u => purchasedUpgrades.includes(u.id))
       .reduce((acc, u) => acc * u.multiplier, 1) + (industryBuffs?.allRevenueBonus || 0);
@@ -528,6 +527,9 @@ function _computeTransportIncomePerSec(state: GameState): number {
       const def = FLEET_CATALOG.find(f => f.id === fleetId);
       if (!def) continue;
 
+      const availableCount = Math.max(0, entry.count - (state.controlConvoys ?? []).filter(c => c.fleetId === fleetId).length);
+      if (!availableCount) continue;
+
       let bestDriver: (typeof TRANSPORT_DRIVERS)[number] | null = null;
       for (const did of hiredDrivers as string[]) {
         const d = TRANSPORT_DRIVERS.find(x => x.id === did);
@@ -557,7 +559,7 @@ function _computeTransportIncomePerSec(state: GameState): number {
       }, 1);
 
       total += calcFleetIncome(
-        def, entry.count, entry.level, !!bestDriver,
+        def, availableCount, entry.level, !!bestDriver,
         driverMult, routeMult,
         globalIncomeMult * categoryMult * networkMult * subUpgradeMult,
         demandMult,
@@ -620,7 +622,7 @@ const TIER_SUPPLY_RATE: Record<PropertyTier, number> = {
 /** Supplies per second, per owned fleet unit, by category. */
 const FLEET_SUPPLY_RATE = 0.08;
 
-function _computeSuppliesPerSec(state: GameState): number {
+function _computeSuppliesPerSec(state: GameState, now = Date.now()): number {
   let total = 0;
 
   for (const owned of Object.values(state.ownedProperties ?? {})) {
@@ -638,8 +640,11 @@ function _computeSuppliesPerSec(state: GameState): number {
   }
 
   const logistics = researchTargetTotal(state.militaryResearchLevels ?? {}, 'supplies');
-  return total * (1 + logistics);
+  return total * (1 + logistics) * controlBenefits(state.controlSites ?? {}, now).supply;
 }
+
+/** Simulation boundaries must use their event time, not the foreground cache clock. */
+export const suppliesPerSecAt = (state: GameState, now: number): number => _computeSuppliesPerSec(state, now);
 
 function _computeArmyUpkeepPerSec(state: GameState): number {
   let total = 0;
@@ -651,7 +656,7 @@ function _computeArmyUpkeepPerSec(state: GameState): number {
 
 function _computeArmyPower(state: GameState): number {
   const lv = state.militaryResearchLevels ?? {};
-  const industryBuffs = (state as any).getDomesticIndustryBuffs ? (state as any).getDomesticIndustryBuffs() : null;
+  const industryBuffs = state.getDomesticIndustryBuffs();
   // Same additive hero bonuses ownSideMods() applies in actual combat, so the
   // power score shown to the player matches what a real battle would use.
   const atk = 1 + researchTargetTotal(lv, 'attack')  + state.heroAttackBonus() + (industryBuffs?.armyAttackBonus || 0);
@@ -675,20 +680,28 @@ function _computeArmyPower(state: GameState): number {
     );
   }
   // Troops still in the field still count toward your power.
-  const march = state.activeMarch;
-  if (march) {
+  const marches = [state.activeMarch, ...(state.additionalMarches ?? []),
+    ...(state.controlConvoys ?? []).map(c => ({ army: c.escort, attackMods: c.mods }))];
+  for (const march of marches) {
+    if (!march) continue;
+    const locked = march.attackMods ?? { attackMult: atk, healthMult: hp, defenseMult: def, speedMult: spd, rangeMult: rng };
     for (const id of COMBAT_CLASSES) {
       const count = march.army[id] ?? 0;
       if (count <= 0) continue;
       const d = TROOP_BY_ID[id];
       total += count * (
-        d.attack * 2 * atk
-        + d.health * 0.5 * hp
-        + d.defense * 1.5 * def
-        + d.speed * 0.4 * spd
-        + d.range * 0.3 * rng
+        d.attack * 2 * locked.attackMult
+        + d.health * 0.5 * locked.healthMult
+        + d.defense * 1.5 * locked.defenseMult
+        + d.speed * 0.4 * locked.speedMult
+        + d.range * 0.3 * locked.rangeMult
       );
     }
+  }
+  const reserved = networkTroops(state.controlSites ?? {}, []);
+  for (const id of COMBAT_CLASSES) {
+    const d = TROOP_BY_ID[id];
+    total += reserved[id] * (d.attack * 2 * atk + d.health * 0.5 * hp + d.defense * 1.5 * def + d.speed * 0.4 * spd + d.range * 0.3 * rng);
   }
   return Math.floor(total);
 }

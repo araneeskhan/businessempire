@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand';
 import { ECONOMIC_PHASES, type EconomicPhase } from '../../data/research';
-import { PROPERTY_CATALOG, getPriceMult, type OwnedProperty } from '../../data/properties';
+import { PROPERTY_CATALOG } from '../../data/properties';
 import { track } from '../../lib/analytics';
 import type { GameState } from '../types';
 
@@ -73,46 +73,9 @@ export const createEconomyReputationSlice: StateCreator<GameState, [], [], Econo
     track('economic_phase_changed', { phase: next });
   },
 
-  buyForeclosureDeal: (dealId: string) => {
-    const state = get();
-    const deal = state.foreclosureDeals.find(d => d.id === dealId);
-    if (!deal || deal.claimed || Date.now() > deal.expiresAt) return false;
-    if (!state.canAfford(deal.discountedCost)) return false;
-
-    const propDef = PROPERTY_CATALOG.find(p => p.id === deal.propertyId);
-    if (!propDef) return false;
-
-    const existing = state.ownedProperties[deal.propertyId];
-    const tierIndex = PROPERTY_CATALOG.indexOf(propDef);
-    const currentCount = existing?.count ?? 0;
-    const newCount = currentCount + 1;
-    const mult = getPriceMult(tierIndex, currentCount);
-    const updated: OwnedProperty = existing
-      ? { ...existing, count: newCount, nextCost: Math.ceil(existing.nextCost * mult) }
-      : {
-          id: deal.propertyId,
-          count: 1,
-          upgradeLevel: 0,
-          hasManager: false,
-          upgradeCost: Math.floor(propDef.cost * 12),
-          nextCost: Math.ceil(propDef.cost * getPriceMult(tierIndex, 0)),
-        };
-
-    const updatedDeals = state.foreclosureDeals.map(d =>
-      d.id === dealId ? { ...d, claimed: true } : d
-    );
-
-    set(s => ({
-      money: s.money.subtract(deal.discountedCost),
-      ownedProperties: { ...s.ownedProperties, [deal.propertyId]: updated },
-      foreclosureDeals: updatedDeals,
-      xp: s.xp + (tierIndex + 1) * 20,
-    }));
-
-    get()._checkAchievements();
-    get()._logTx('buy_property', `Acquired Distressed Property: ${propDef.name}`, -deal.discountedCost);
-    track('foreclosure_deal_purchased', { propertyId: deal.propertyId, discount: deal.discountPct });
-    return true;
+  buyForeclosureDeal: dealId => {
+    const deal = get().foreclosureDeals.find(d => d.id === dealId);
+    return !!deal && get().startPropertyPurchase(deal.propertyId, 1, dealId) === 1;
   },
 
   tickReputation: () => {

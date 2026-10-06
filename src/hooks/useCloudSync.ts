@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { supabase } from '../lib/supabase';
@@ -9,141 +10,27 @@ import { showToastImperative } from '../components/ui';
 import { shieldUntil } from '../data/shield';
 
 // ── Sync status store ─────────────────────────────────────────────────────────
+export interface CloudConflict { userId: string; revision: number; updatedAt: string; save: Record<string, unknown>; }
 interface SyncState {
+  conflict: CloudConflict | null;
   status: 'idle' | 'saving' | 'loading' | 'saved' | 'error';
   lastSaved: Date | null;
   setStatus: (s: SyncState['status']) => void;
   setLastSaved: (d: Date) => void;
 }
 export const useSyncStore = create<SyncState>(set => ({
+  conflict: null,
   status:    'idle',
   lastSaved: null,
   setStatus:   (status)    => set({ status }),
   setLastSaved:(lastSaved) => set({ lastSaved, status: 'saved' }),
 }));
 
-// ── Exact keys that match gameStore partialize ────────────────────────────────
-// This list mirrors gameStore.ts's `partialize` field-for-field — if a field
-// is added to local persistence, it MUST be added here too, or it saves locally but
-// silently never reaches the cloud (a real gap this list used to have: the
-// entire Crime, Transportation, Underground, Legal/Tax, and Challenges
-// systems, plus profile/settings and history logs, were missing).
-export const SAVE_KEYS = [
-  // Settings & profile
-  'analyticsConsent', 'musicEnabled', 'sfxEnabled', 'hapticsEnabled',
-  'reducedMotion', 'tutorialStep', 'notificationsEnabled',
-  'empireNamee', 'avatarId', 'playerBio',
-  // Core economy
-  'money', 'totalEarned', 'ownedProperties', 'ownedSubBusinesses', 'activeAdCampaigns',
-  'lastTickTime', 'purchasedUpgrades', 'unlockedAchievements',
-  'totalUpgradesDone', 'prestigeMultiplier', 'prestigeCount', 'lastPrestigeAt', 'xp',
-  'loans', 'recentLoanTimestamps', 'dailyStreak', 'lastDailyBonus', 'lastDailySpinAt', 'lastSpinPromptAt', 'notifSnoozes', 'claimedGoalIds',
-  // Stock market
-  'stockPrices', 'stockHoldings', 'stockAvgCost', 'shortHoldings', 'totalStockProfit',
-  'lastStockTick', 'lastDividendTick',
-  // Mergers & contracts
-  'enterprises', 'activeContracts', 'contractBoard', 'contractBoardRefreshAt',
-  'contractRerollAt', 'contractsCompleted', 'contractsFailed', 'contractStreak',
-  'contractBestStreak', 'totalContractEarnings', 'contractResults',
-  // Advisors & research
-  'hiredAdvisors', 'lastSalaryTick',
-  'completedResearch', 'activeResearch', 'activeBoosts', 'activeSynergies',
-  // Economic cycle
-  'economicPhase', 'economicPhaseEndsAt',
-  // Reputation, regions, ops, prestige upgrades
-  'reputation', 'lastDonationAt', 'lastPRCampaignAt',
-  'unlockedRegions', 'activeOperations',
-  'prestigeTokens', 'purchasedPrestigeUpgrades',
-  // Ventures
-  'activeVentures', 'totalVentureProfit', 'completedVentureCount',
-  'gameStartTime', 'earlyBirdDiscountExpiry',
-  // Black market / surges
-  'blackMarketDeals', 'blackMarketRefreshAt', 'blackMarketSeed',
-  'propertyDiscountPct', 'propertyDiscountExpiry',
-  'activeSurges', 'incomeSurgeMult', 'incomeSurgeExpiry',
-  // Power Cards
-  'lastPowerCardTime', 'powerCardActiveSec',
-  // CEO Events
-  'lastCeoEventTime', 'completedCeoEventIds',
-  // Auction
-  'lastAuctionEnd', 'auctionWonCount', 'activeAuction',
-  // Daily Challenges
-  'dailyChallenges', 'activeChallenges', 'lastChallengeDay', 'completedChallengeIds',
-  // Net worth history & transactions
-  'netWorthHistory', 'lastNetWorthSnap', 'transactions',
-  // Underground economy
-  'heat', 'streetCred', 'influence',
-  'contrabandInventory', 'contrabandAvgCost', 'contrabandPrices', 'ownedTerritories', 'totalContrabandProfit',
-  // Crime system
-  'crimeStats', 'crimeEnergy', 'crimeMaxEnergy', 'lastEnergyRegen',
-  'dirtyMoney', 'totalDirtyEarned',
-  'wantedLevel', 'lastWantedDecay', 'infamy', 'bustUntil', 'lastBustedCrimeId',
-  'activeTraining', 'crimeInventory', 'hiredCrew', 'crimeProficiency', 'policeIntel',
-  'crimeTimeline', 'witnessWindow', 'witnessCount', 'witnessPayout', 'lastFreeWitnessPay',
-  'bribedOfficials', 'totalCrimeEarnings', 'statBoostExpiry', 'statBoostAmount',
-  'lastCrimeTick', 'ownedStreetGear', 'unlockedInfamyPerks', 'assignedCrew', 'crewLastRun',
-  // Transportation
-  'ownedFleets', 'activeRoutes', 'hiredTransportDrivers',
-  'transportUpgrades', 'fleetSubUpgrades', 'activeSmugRoutes', 'totalTransportEarned',
-  // Legal & Tax System
-  'govTrust', 'taxDueAt', 'taxBillAmount', 'taxStreak', 'totalTaxPaid',
-  'auditActive', 'auditEndsAt', 'suspicionPoints',
-  'legalVaultBalance', 'lastVaultInterestTick', 'ownedFronts',
-  'legalNotifications', 'authorityInvestigationEndsAt', 'nextAuthorityInvestigationAt',
-  'lastLifestyleCheck', 'lastSuspicionDecay', 'lastTrustPassiveTick',
-  // Army & warfare
-  'troops', 'trainingQueue', 'supplies', 'lastSupplyTick',
-  'hospital', 'activeHealing', 'activeMarch', 'spyMissions',
-  'intelDossiers', 'battleReports', 'targetCooldowns',
-  'barracksLevel', 'hospitalLevel', 'activeBarracksUpgrade', 'activeHospitalUpgrade',
-  'militaryResearchLevels', 'activeMilitaryResearch',
-  'totalBattlesWon', 'totalBattlesLost', 'totalLooted', 'troopsLostTotal',
-  'lastArmyRaidCheck', 'armyShieldBroken', 'armyIntroSeen', 'armyPresets',
-  // Heroes
-  'heroShards', 'ownedHeroes', 'activeHeroIds', 'nextFreeRecruitAt', 'heroXp',
-
-  // ⚠️ GOLD COINS AND THE ACCESS THEY BOUGHT. These were persisted locally and
-  // omitted from this list, which meant a reinstall or a second device pulled a
-  // cloud save with no coins and no `unlockedSinks` in it — and `pullSave` calls
-  // `setState(..., true)` in REPLACE mode. The player lost the balance and the
-  // Personal AI Agent they had paid 50 coins for: ten watched videos, or
-  // twenty-five days of free claims. Of every field in this file these are the
-  // two that cost real attention to earn, so they are the two that must never be
-  // device-local.
-  //
-  // The daily ad counters ride along on purpose. Leaving them out would let a
-  // player refill `DAILY_AD_CAP` by signing in on a second device, which is the
-  // same hole the local-persist omission opened by restarting the app.
-  'goldCoins', 'goldCoinsEarnedTotal',
-  'adsWatchedToday', 'adDayStamp', 'lastFreeClaimAt', 'unlockedSinks',
-
-  // Ad boosts. `pendingLevelUp` is excluded for the same reason it is excluded
-  // from `partialize` — it is a transient "open the modal" flag, not progress.
-  'turboBoostUntil', 'boostUses', 'boostsWatchedTotal', 'lastSeenLevel',
-
-  // ⚠️ The Analyst's learned weights. `analystAffinity` is built from the
-  // player's own accept/ignore history and cannot be reconstructed from any
-  // other field, so dropping it on a device change silently resets the
-  // recommender to neutral with nothing on screen to say so.
-  'analystAffinity',
-  // Industry, Boardrooms, Politics, MegaProjects & Offshore
-  'warehouseStock', 'warehouseTier', 'facilities', 'totalIndustryEarned',
-  'boardrooms', 'activeElection', 'enactedBills', 'lastElectionResult',
-  'politicalCapital', 'exposure', 'activeWaivers', 'ownedWaivers', 'scandalCooldownEnd', 'politicalFaction',
-  'megaProjects', 'incorporatedHavens', 'globalSuspicion', 'interpolInvestigationEndsAt',
-  'ownedCollectibles', 'activeVipAuction', 'lastVipAuctionEnd',
-  // Reputation, Foreclosures, C-Suite, Chronicle, & Trading Windows
-  'factionReputation', 'foreclosureDeals', 'hiredExecs', 'chronicle',
-  'valePactEndsAt', 'activeDisagreement', 'stockTradeWindows',
-] as const;
+export { SAVE_KEYS } from '../store/saveSchema';
+import { extractGameSave } from '../store/saveSchema';
 
 function extractSave(): Record<string, unknown> {
-  const state = useGameStore.getState() as unknown as Record<string, unknown>;
-  const save: Record<string, unknown> = { saveVersion: SAVE_VERSION };
-  for (const k of SAVE_KEYS) {
-    if (k in state) save[k] = state[k];
-  }
-  return save;
+  return { ...extractGameSave(useGameStore.getState()), saveVersion: SAVE_VERSION };
 }
 
 // ── Silent-failure guard for the AUTOMATIC sync paths ─────────────────────────
@@ -161,12 +48,13 @@ function notifyAutoPushResult(ok: boolean) {
     autoSyncErrorShown = false;
     return;
   }
+  if (pushing || choosing || pulls.size) return;
   if (autoSyncErrorShown) return;
   autoSyncErrorShown = true;
   showToastImperative({
     variant: 'error',
-    title: 'Cloud save failed',
-    subtitle: 'Your progress is safe on this device — check your connection.',
+    title: useSyncStore.getState().conflict ? 'Cloud copies differ' : 'Cloud save failed',
+    subtitle: useSyncStore.getState().conflict ? 'Choose a progress copy in Profile or Settings.' : 'Progress remains on this device. Check your connection.',
   });
 }
 
@@ -180,82 +68,118 @@ function notifyAutoPushResult(ok: boolean) {
  * report the outcome MUST check the return value; an `await pushSave(...)`
  * inside a try/catch will report success for a save that never left the device.
  */
+const revisions = new Map<string, number>();
+type PullResult = 'loaded' | 'kept_local' | 'no_cloud' | 'conflict' | 'busy' | 'error';
+const pulls = new Map<string, Promise<PullResult>>();
+let pushing: string | null = null;
+let choosing = false;
+const revisionKey = (id: string) => 'empire-cloud-revision:' + id;
+const ownsSession = (id: string) => useAuthStore.getState().user?.id === id;
+async function backupCopies(id: string, cloud: Record<string, unknown>) {
+  const key = 'empire-save-recovery:' + id;
+  const previous = JSON.parse(await AsyncStorage.getItem(key) ?? '[]');
+  await AsyncStorage.setItem(key, JSON.stringify([{ at: new Date().toISOString(), local: extractSave(), cloud },
+    ...(Array.isArray(previous) ? previous : [])].slice(0, 3)));
+}
+function loadProgress(save: Record<string, unknown>) {
+  const migrated = migrateSave(save, typeof save.saveVersion === 'number' ? save.saveVersion : 0);
+  const current = useGameStore.getState() as unknown as Record<string, unknown>;
+  migrated.saveOwnerId = useAuthStore.getState().user?.id ?? null;
+  useGameStore.setState(ensureStateShape(normalizeSaveFields(migrated, current)) as any, true);
+}
 export async function pushSave(userId: string): Promise<boolean> {
-  const { setStatus, setLastSaved } = useSyncStore.getState();
-  setStatus('saving');
+  if (!ownsSession(userId) || pushing || choosing || pulls.has(userId) || useSyncStore.getState().conflict || !revisions.has(userId)) return false;
+  const owner = useGameStore.getState().saveOwnerId;
+  if (owner && owner !== userId) return false;
+  useGameStore.setState({ saveOwnerId: userId });
+  pushing = userId;
+  useSyncStore.setState({ status: 'saving' });
   try {
-    const save = extractSave();
-    const gs   = useGameStore.getState() as any;
-    const { error } = await supabase.from('game_saves').upsert({
-      user_id:           userId,
-      save_data:         save,
-      net_worth:         gs.netWorth?.() ?? 0,
-      total_earned:      gs.totalEarned ?? 0,
-      prestige_count:    gs.prestigeCount ?? 0,
-      // Pushed as its own column, not just inside save_data — OTHER players'
-      // ghost-target derivation reads this straight off the leaderboard view
-      // without ever touching this account's save_data blob.
-      army_shield_until: shieldUntil(gs.gameStartTime, gs.armyShieldBroken),
-      updated_at:        new Date().toISOString(),
-    }, { onConflict: 'user_id' });
-
-    if (error) { setStatus('error'); return false; }
-    setLastSaved(new Date());
+    const gs = useGameStore.getState();
+    const metric = (value: number) => Number.isFinite(value) ? Math.max(0, Math.min(1e300, value)) : 0;
+    const { data, error } = await supabase.rpc('commit_game_save', {
+      expected_revision: revisions.get(userId), payload: extractSave(),
+      reported_worth: metric(gs.netWorth()), reported_earned: metric(gs.totalEarned.toNumber()),
+      reported_prestige: gs.prestigeCount, reported_shield: shieldUntil(gs.gameStartTime, gs.armyShieldBroken),
+    });
+    if (error) throw error;
+    if (!ownsSession(userId)) return false;
+    if (data.conflict) {
+      useSyncStore.setState({ status: 'error', conflict: { userId, revision: data.revision, updatedAt: data.updated_at, save: data.save_data } });
+      return false;
+    }
+    revisions.set(userId, data.revision);
+    await AsyncStorage.setItem(revisionKey(userId), String(data.revision));
+    if (!ownsSession(userId)) return false;
+    useSyncStore.getState().setLastSaved(new Date(data.updated_at));
     return true;
   } catch {
-    setStatus('error');
+    if (ownsSession(userId)) useSyncStore.setState({ status: 'error' });
     return false;
+  } finally { pushing = null; }
+}
+export async function pullSave(userId: string, options: { prompt?: boolean } = {}): Promise<PullResult> {
+  if (!ownsSession(userId)) return 'no_cloud';
+  if (pushing || choosing) return 'busy';
+  const existing = pulls.get(userId);
+  if (existing) return existing;
+  const request = readSave(userId, options.prompt ?? false);
+  pulls.set(userId, request);
+  try { return await request; }
+  finally { if (pulls.get(userId) === request) pulls.delete(userId); }
+}
+async function readSave(userId: string, prompt: boolean): Promise<PullResult> {
+  if (!ownsSession(userId)) return 'no_cloud';
+  revisions.delete(userId);
+  useSyncStore.setState({ status: 'loading', conflict: null });
+  try {
+    const { data, error } = await supabase.from('game_saves')
+      .select('save_data, updated_at, save_revision').eq('user_id', userId).maybeSingle();
+    if (error) throw error;
+    const stored = await AsyncStorage.getItem(revisionKey(userId));
+    if (!ownsSession(userId)) return 'no_cloud';
+    if (!data) {
+      revisions.set(userId, 0);
+      useSyncStore.setState({ status: 'idle' });
+      return 'no_cloud';
+    }
+    const revision = Number(data.save_revision);
+    if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Save server update required');
+    if (!prompt && stored !== null && Number(stored) === revision && useGameStore.getState().saveOwnerId === userId) {
+      revisions.set(userId, revision);
+      useSyncStore.setState({ status: 'saved', lastSaved: new Date(data.updated_at) });
+      return 'kept_local';
+    }
+    useSyncStore.setState({ status: 'idle', conflict: { userId, revision, updatedAt: data.updated_at, save: data.save_data } });
+    return 'conflict';
+  } catch {
+    if (ownsSession(userId)) useSyncStore.setState({ status: 'error' });
+    return 'error';
   }
 }
-
-// ── Pull cloud save → local ───────────────────────────────────────────────────
-export async function pullSave(userId: string): Promise<'loaded' | 'kept_local' | 'no_cloud'> {
-  const { setStatus } = useSyncStore.getState();
-  setStatus('loading');
+export async function resolveCloudConflict(source: 'local' | 'cloud'): Promise<boolean> {
+  const conflict = useSyncStore.getState().conflict;
+  if (!conflict || choosing || pushing || pulls.has(conflict.userId) || !ownsSession(conflict.userId)) return false;
+  choosing = true;
   try {
-    const { data, error } = await supabase
-      .from('game_saves')
-      .select('save_data, total_earned, updated_at')
-      .eq('user_id', userId)
-      .single();
-
-    if (error || !data) { setStatus('idle'); return 'no_cloud'; }
-
-    const cloudEarned = (data.total_earned as number) ?? 0;
-    const localEarned = useGameStore.getState().totalEarned;
-    const localEarnedNum = typeof localEarned === 'number' ? localEarned : (localEarned as any).toNumber?.() ?? 0;
-
-    if (cloudEarned > localEarnedNum) {
-      // Cloud is ahead — migrate blob to current schema, then load it.
-      try {
-        const raw = data.save_data as Record<string, unknown>;
-        const fromVersion = typeof raw?.saveVersion === 'number' ? raw.saveVersion : 0;
-        const migrated = migrateSave(raw, fromVersion);
-        // Same null-safety + Decimal round-trip fixup gameStore's own persist
-        // `merge` applies for the AsyncStorage path — a cloud save can be
-        // missing/null fields or an old schema just as easily as a local one.
-        const current = useGameStore.getState() as unknown as Record<string, unknown>;
-        const normalized = ensureStateShape(normalizeSaveFields(migrated, current));
-        useGameStore.setState(normalized as any, true);
-        useSyncStore.setState({ status: 'saved', lastSaved: new Date(data.updated_at) });
-      } catch {
-        // Migration failed — keep local state, show non-blocking toast.
-        showToastImperative({
-          variant: 'warning',
-          title: 'Save reset — could not load previous progress',
-        });
-        setStatus('idle');
-      }
-      return 'loaded';
+    const { data, error } = await supabase.from('game_saves')
+      .select('save_data, updated_at, save_revision').eq('user_id', conflict.userId).single();
+    if (error || !data || !ownsSession(conflict.userId)) return false;
+    if (Number(data.save_revision) !== conflict.revision) {
+      useSyncStore.setState({ conflict: { ...conflict, revision: Number(data.save_revision), updatedAt: data.updated_at, save: data.save_data } });
+      return false;
     }
-
-    // Local is ahead — push it up immediately
-    notifyAutoPushResult(await pushSave(userId));
-    return 'kept_local';
-  } catch {
-    setStatus('error');
-    return 'no_cloud';
-  }
+    await backupCopies(conflict.userId, data.save_data);
+    if (!ownsSession(conflict.userId)) return false;
+    if (source === 'cloud') loadProgress(data.save_data);
+    else useGameStore.setState({ saveOwnerId: conflict.userId });
+    revisions.set(conflict.userId, conflict.revision);
+    await AsyncStorage.setItem(revisionKey(conflict.userId), String(conflict.revision));
+    if (!ownsSession(conflict.userId)) return false;
+    useSyncStore.setState({ conflict: null, status: source === 'cloud' ? 'saved' : 'idle', lastSaved: new Date(data.updated_at) });
+  } catch { return false; }
+  finally { choosing = false; }
+  return source === 'cloud' ? true : pushSave(conflict.userId);
 }
 
 // ── Leaderboard ───────────────────────────────────────────────────────────────
@@ -301,8 +225,9 @@ export async function fetchLeaderboard(): Promise<{ rows: LeaderboardRow[]; erro
 }
 
 /**
- * True global rank by net worth, independent of the top-100 window
- * `fetchLeaderboard()` returns. Uses an exact head-count query rather than
+ * Projected global rank for a supplied net worth, independent of the top-100
+ * window `fetchLeaderboard()` returns. The supplied value may be local and
+ * unsynced; callers must not present this as a verified account rank. Uses an exact head-count query rather than
  * fetching every row, so it stays cheap regardless of player count.
  * Returns null on failure so callers can fall back to not showing a rank.
  */
@@ -321,10 +246,14 @@ export function useCloudSync() {
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
+    useSyncStore.setState({ conflict: null, status: 'idle', lastSaved: null });
     if (!user) return;
 
     // Pull on login / re-auth
-    pullSave(user.id);
+    pullSave(user.id).then(result => {
+      // Claim local guest progress immediately for a new account, not five minutes later.
+      if (result === 'no_cloud' && ownsSession(user.id)) pushSave(user.id).then(notifyAutoPushResult);
+    });
 
     // Push every 5 minutes
     timer.current = setInterval(() => { pushSave(user.id).then(notifyAutoPushResult); }, 5 * 60 * 1000);

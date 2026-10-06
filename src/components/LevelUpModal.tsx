@@ -40,7 +40,7 @@ import { levelTitle, unlocksAtLevel, levelUpCash } from '../data/adBoosts';
  * looking and find nothing, which is the `warRoom.ts` "never invent a number
  * they will act on" rule wearing gold.
  */
-export function LevelUpModal() {
+export function LevelUpModal({ enabled = true }: { enabled?: boolean }) {
   const level = useGameStore(s => s.pendingLevelUp);
   const claim = useGameStore(s => s.claimLevelUp);
 
@@ -48,7 +48,7 @@ export function LevelUpModal() {
   // income-anchored bonus (see `levelUpCash`). It was a per-second value read
   // by a modal that is open for a few seconds a session, so dropping it also
   // drops a re-render on every income tick while it is up.
-  const visible = level > 0;
+  const visible = enabled && level > 0;
   const title = useMemo(() => levelTitle(level), [level]);
   const perks = useMemo(() => unlocksAtLevel(level), [level]);
   const cash = useMemo(() => levelUpCash(level), [level]);

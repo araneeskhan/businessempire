@@ -1,4 +1,4 @@
-import React, { memo, useState, useCallback, useMemo } from "react";
+import React, { memo, useState, useCallback, useMemo, useRef } from "react";
 import { View, StyleSheet, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useGameStore } from "../store/gameStore";
@@ -8,9 +8,9 @@ import {
   COLLECTIBLES_CATALOG,
   BROKERAGE_BUY_PREMIUM,
   LIQUIDATION_DISCOUNT,
+  VIP_AUCTION_COOLDOWN_MS,
   type CollectibleDef,
   type CollectibleCategory,
-  type VipAuctionLot,
 } from "../data/collectibles";
 import { fmt, fmtTime } from "../theme/tokens";
 import { useToast } from "../components/ui";
@@ -24,6 +24,7 @@ import {
   Surface3D,
   Tabs3D,
   Header3D,
+  Divider3D,
   T3D,
   Value,
   ValueSm,
@@ -58,32 +59,6 @@ function Chip({
         {label}
       </T3D>
     </Surface3D>
-  );
-}
-
-/**
- * ⚠️ THE DIVIDER MUST NOT BE A HARD-CODED WHITE HAIRLINE.
- *
- * These rows render inside `<Panel>`, which follows the theme — a 14%-white
- * line is invisible on the shipping LIGHT skin, so a stat row loses its
- * structure in one of the two themes. Derived from the live surface, the way
- * `Panel.Row` and the Season ladder's `LadderRail` already do it.
- */
-function StatDivider() {
-  const surface = useSurface();
-  const isLight = (surface as any)?.tone === "light";
-  return (
-    <View
-      style={[
-        s.statDivider,
-        {
-          backgroundColor: isLight
-            ? "rgba(15,23,42,0.14)"
-            : "rgba(255,255,255,0.14)",
-        },
-      ]}
-      pointerEvents="none"
-    />
   );
 }
 
@@ -313,13 +288,13 @@ const CollectibleCard = memo(function CollectibleCard({
           }
           subInk={gainLoss > 0 ? "good" : "bad"}
         />
-        <StatDivider />
+        <Divider3D height={34} />
         <StatCell
           label="Vault Upkeep"
           value={`-${fmt(def.hourlyUpkeep)}/hr`}
           ink="bad"
         />
-        <StatDivider />
+        <Divider3D height={34} />
         <StatCell label="Clout" value={`+${def.clout}`} ink="money" />
       </Well>
 
@@ -350,9 +325,7 @@ const CollectibleCard = memo(function CollectibleCard({
             ⚠️ THIS WAS A GLOWING GOLD BUTTON WIRED TO `() => {}`.
             A full-width primary CTA that does nothing when pressed is worse
             than no control at all — it teaches the player that buttons on this
-            screen are decorative. It is a notice now (still pressable, so the
-            handler stays wired for whenever the parent implements the jump),
-            and it points at the banner that actually takes bids.
+            screen are decorative. This notice jumps to the live bidding panel.
           */
           <Pressable
             onPress={onJumpToAuction}
@@ -409,18 +382,50 @@ const CollectibleCard = memo(function CollectibleCard({
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
+const VipAuctionWaiting = memo(function VipAuctionWaiting() {
+  const lastEnd = useGameStore(s => s.lastVipAuctionEnd);
+  const owned = useGameStore(s => s.ownedCollectibles);
+  const start = useGameStore(s => s.startVipAuction);
+  const now = useScreenNow(10_000);
+  const toast = useToast();
+  const remaining = Math.max(0, lastEnd + VIP_AUCTION_COOLDOWN_MS - now);
+  const allOwned = COLLECTIBLES_LIST.every(def => !!owned?.[def.id]);
+  const ready = remaining === 0 && !allOwned;
+  const handleStart = () => {
+    const result = start();
+    toast.show(result.success
+      ? { variant: 'success', title: 'VIP lot opened', subtitle: 'Bidding is live.' }
+      : { variant: 'error', title: 'Cannot open VIP lot', subtitle: result.reason });
+  };
+  return (
+    <Panel padding={12} headerTone="gold">
+      <View style={s.rowBetween}>
+        <View style={s.shrink}>
+          <T3D variant="heading" size={14}>Private Auction</T3D>
+          <Caption size={11}>{allOwned ? 'Collection complete' : remaining > 0 ? `Next lot in ${fmtTime(remaining)}` : 'A new lot is ready'}</Caption>
+        </View>
+        <Btn3D label="Open lot" material="gold" size="sm" disabled={!ready} muted={!ready} haptic="none" onPress={handleStart} />
+      </View>
+    </Panel>
+  );
+});
+
 export const CollectiblesContent = memo(function CollectiblesContent() {
   const ownedCollectibles = useGameStore((s) => s.ownedCollectibles || {});
   const activeVipAuction = useGameStore((s) => s.activeVipAuction);
   const money = useGameStore((s) => s.money);
   const buyCollectibleDirect = useGameStore((s) => s.buyCollectibleDirect);
   const sellCollectible = useGameStore((s) => s.sellCollectible);
-  const startVipAuction = useGameStore((s) => s.startVipAuction);
   const placeVipBid = useGameStore((s) => s.placeVipBid);
   const getCloutPerks = useGameStore((s) => s.getCloutPerks);
 
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const scrollRef = useRef<ScrollView>(null);
+  const auctionY = useRef(0);
   const toast = useToast();
+  const jumpToAuction = useCallback(() => {
+    scrollRef.current?.scrollTo({ y: auctionY.current, animated: true });
+  }, []);
 
   const cloutInfo = useMemo(() => {
     return getCloutPerks
@@ -544,6 +549,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
 
   return (
     <ScrollView
+      ref={scrollRef}
       contentContainerStyle={s.content}
       showsVerticalScrollIndicator={false}
     >
@@ -657,6 +663,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
 
       {/* ── Active VIP Private Auction Banner ── */}
       {activeVipAuction && activeAuctionDef && (
+        <View onLayout={event => { auctionY.current = event.nativeEvent.layout.y; }}>
         <Panel
           padding={14}
           elevation="lg"
@@ -725,13 +732,12 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
             </View>
           </Well>
 
-          <Label size={10} ink="primary" style={s.mt10}>
-            QUICK BID
-          </Label>
+          <Label size={10} ink="primary" style={s.mt10}>QUICK BID</Label>
+          <Caption size={10}>Payment settles at close. Keep your bid available.</Caption>
           <View style={s.bidRow}>
             {([1.05, 1.1, 1.25] as const).map((mult, i) => {
               const amt = Math.floor(activeVipAuction.currentBid * mult);
-              const short = money.lt(activeVipAuction.currentBid * mult);
+              const short = money.lt(amt);
               return (
                 <Btn3D
                   key={mult}
@@ -742,14 +748,16 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
                   style={s.flex1}
                   muted={short}
                   haptic={i === 2 ? "heavy" : "tap"}
-                  disabled={money.lt(activeVipAuction.currentBid * mult)}
+                  disabled={short}
                   onPress={() => handleBid(mult)}
                 />
               );
             })}
           </View>
         </Panel>
+        </View>
       )}
+      {!activeVipAuction && <VipAuctionWaiting />}
 
       {/*
         ── Category Filters ──
@@ -833,7 +841,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
               canAffordBrokerage={canAfford}
               onBuyDirect={handleBuyDirect}
               onLiquidate={handleLiquidate}
-              onJumpToAuction={() => {}}
+              onJumpToAuction={jumpToAuction}
             />
           );
         })
@@ -907,7 +915,6 @@ const s = StyleSheet.create({
     paddingHorizontal: 8,
   },
   statCol: { flex: 1, alignItems: "center", gap: 3, minWidth: 0 },
-  statDivider: { width: 1.5, height: 34, borderRadius: 1 },
 
   provenanceRow: {
     flexDirection: "row",
