@@ -16,6 +16,7 @@ import { ActionCue } from '../components/ActionCue';
 import { AdRescueButton } from '../components/AdRescueButton';
 import { RESEARCH_RUSH_MS } from '../data/adBoosts';
 import { ResearchDef, type EconomicPhase } from '../data/research';
+import { researchBenefits, researchMultiplier, researchProjectQuote } from '../data/researchProgress';
 import { PrestigeUpgradeDef } from '../data/prestigeUpgrades';
 import { useToast } from '../components/ui';
 import {
@@ -440,18 +441,19 @@ function BoostCountdown({ node }: { node: any }) {
   return (
     <View>
       <Bar3D value={boostPct} material="green" height={12} />
-      <Caption size={10} ink="good" style={s.mt4}>Boost active · expires in {fmtDuration(remaining)}</Caption>
+      <Caption size={10} ink="good" style={s.mt4}>Full effect / {fmtDuration(remaining)} remaining</Caption>
     </View>
   );
 }
 
 const ResearchNodeCard = memo(function ResearchNodeCard({
-  node, prereqsMet, activeResearch, cost
+  node, prereqsMet, activeResearch, cost, durationMs
 }: {
   node: ResearchDef;
   prereqsMet: boolean;
   activeResearch: any;
   cost: number;
+  durationMs: number;
 }) {
   const activeBoosts = useGameStore(s => s.activeBoosts);
   const completedResearch = useGameStore(s => s.completedResearch);
@@ -476,7 +478,7 @@ const ResearchNodeCard = memo(function ResearchNodeCard({
 
   const material: MaterialName = locked ? 'dim'
     : boosted ? 'green'
-    : expired ? 'red'
+    : expired ? 'teal'
     : isRunning ? 'blue'
     : TIER_MATERIAL[node.tier];
 
@@ -485,7 +487,7 @@ const ResearchNodeCard = memo(function ResearchNodeCard({
   else if (slotBusy)  btnLabel = 'Lab occupied';
   else if (!canStart) btnLabel = 'Insufficient funds';
   else if (boosted)   btnLabel = 'Refresh boost';
-  else if (expired)   btnLabel = 'Re-research';
+  else if (expired)   btnLabel = 'Refresh full effect';
 
   return (
     <Panel
@@ -507,7 +509,7 @@ const ResearchNodeCard = memo(function ResearchNodeCard({
       titleRight={
         <>
           {boosted   && <Chip label="BOOSTED" material="green" />}
-          {expired   && <Chip label="EXPIRED" material="red" />}
+          {expired   && <Chip label="LEARNED" material="teal" />}
           {isRunning && <Chip label="IN LAB" material="blue" />}
           <Chip label={`T${node.tier}`} material={TIER_MATERIAL[node.tier]} />
         </>
@@ -525,7 +527,7 @@ const ResearchNodeCard = memo(function ResearchNodeCard({
         <View style={s.insetSplit}>
           <View style={s.insetRow}>
             <Icon3D name="clock" size={12} material="slate" flat />
-            <Caption size={10}>{fmtDuration(node.durationSec * 1000)} to research</Caption>
+            <Caption size={10}>{fmtDuration(durationMs)} {completedResearch.includes(node.id) ? 'refresh' : 'research'}</Caption>
           </View>
           <View style={s.insetRow}>
             <Icon3D name="bolt" size={12} material="orange" flat />
@@ -533,6 +535,7 @@ const ResearchNodeCard = memo(function ResearchNodeCard({
           </View>
         </View>
       </Well>
+      {completedResearch.includes(node.id) && <Caption size={11} ink="good">Permanent: {researchBenefits(node)}</Caption>}
 
       {/* Prerequisites */}
       {!boosted && !expired && !isRunning && node.requires.length > 0 && (
@@ -572,7 +575,7 @@ const ResearchNodeCard = memo(function ResearchNodeCard({
               toast.show({
                 variant: 'success',
                 title: `Research Started: ${node.name}`,
-                subtitle: `Completes in ${fmtDuration(node.durationSec * 1000)} · boost lasts ${fmtDuration(BOOST_DURATION_MS[node.tier])}`,
+                subtitle: `Completes in ${fmtDuration(durationMs)} / full effect lasts ${fmtDuration(BOOST_DURATION_MS[node.tier])}`,
               });
             }
           }}
@@ -600,24 +603,19 @@ const ResearchTab = memo(function ResearchTab() {
   const activeBoosts      = useGameStore(st => st.activeBoosts);
   const activeResearch    = useGameStore(st => st.activeResearch);
   const hiredAdvisors     = useGameStore(st => st.hiredAdvisors);
+  const purchasedPrestigeUpgrades = useGameStore(st => st.purchasedPrestigeUpgrades);
+  const industryDiscount = useGameStore(st => st.getDomesticIndustryBuffs?.().techResearchDiscount ?? 0);
+  const megatechReputation = useGameStore(st => st.factionReputation?.megatech ?? 0);
   const cancelResearch    = useGameStore(st => st.cancelResearch);
-  const now   = Date.now();
+  const now   = useScreenNow(1000);
   const toast = useToast();
 
   const researchRemaining = Math.max(0, (activeResearch?.completesAt ?? 0) - now);
   const isComplete = activeResearch !== null && researchRemaining <= 0;
 
-  const advisorDiscount = hiredAdvisors.reduce((acc: number, id: string) => {
-    const a = ADVISOR_CATALOG.find(x => x.id === id);
-    return acc + (a?.researchDiscount ?? 0);
-  }, 0);
-  const researchDiscount = completedResearch.reduce((acc: number, id: string) => {
-    if ((activeBoosts[id] ?? 0) <= now) return acc;
-    const r = RESEARCH_CATALOG.find(x => x.id === id);
-    return acc + (r?.costDiscount ?? 0);
-  }, 0);
-  const totalDiscount = Math.min(advisorDiscount + researchDiscount, 0.8);
-  const effectiveCost = (r: ResearchDef) => Math.floor(r.cost * (1 - totalDiscount));
+  const quoteContext = { completedResearch, hiredAdvisors, purchasedPrestigeUpgrades, industryDiscount, megatechReputation };
+  const quoteFor = (r: ResearchDef) => researchProjectQuote(r, quoteContext);
+  const totalDiscount = quoteFor(RESEARCH_CATALOG[0]).discount;
 
   const boostedIds = completedResearch.filter(id => (activeBoosts[id] ?? 0) > now);
   const expiredIds = completedResearch.filter(id => (activeBoosts[id] ?? 0) <= now);
@@ -649,7 +647,7 @@ const ResearchTab = memo(function ResearchTab() {
       {activeResearch && (() => {
         const def = RESEARCH_CATALOG.find(r => r.id === activeResearch.id);
         if (!def) return null;
-        const total   = def.durationSec * 1000;
+        const total   = activeResearch.durationMs ?? quoteFor(def).durationMs;
         const elapsed = Math.max(0, total - researchRemaining);
         const pct     = Math.min(1, elapsed / total);
         const material: MaterialName = isComplete ? 'green' : 'blue';
@@ -744,9 +742,9 @@ const ResearchTab = memo(function ResearchTab() {
 
       {expiredIds.length > 0 && (
         <Notice
-          icon="warning"
-          material="gold"
-          title={`${expiredIds.length} boost${expiredIds.length > 1 ? 's' : ''} expired — re-research to reactivate`}
+          icon="research"
+          material="teal"
+          title={`${expiredIds.length} permanent knowledge benefit${expiredIds.length > 1 ? 's' : ''}`}
           subtitle={expiredIds.map(id => RESEARCH_CATALOG.find(r => r.id === id)?.name).filter(Boolean).join(', ')}
         />
       )}
@@ -765,7 +763,7 @@ const ResearchTab = memo(function ResearchTab() {
 
             {tierNodes.map(node => {
               const prereqsMet = node.requires.every(req => completedResearch.includes(req));
-              const cost       = effectiveCost(node);
+              const quote = quoteFor(node);
 
               return (
                 <ResearchNodeCard
@@ -773,7 +771,8 @@ const ResearchTab = memo(function ResearchTab() {
                   node={node}
                   prereqsMet={prereqsMet}
                   activeResearch={activeResearch}
-                  cost={cost}
+                  cost={quote.cost}
+                  durationMs={quote.durationMs}
                 />
               );
             })}
@@ -976,13 +975,12 @@ const ResearchMultiplierRow = memo(function ResearchMultiplierRow({
   const now = useScreenNow(5000);
   const activeBoostCount = completedResearch.filter(id => (activeBoosts[id] ?? 0) > now).length;
   const researchIncomeMult = completedResearch.reduce((acc: number, id: string) => {
-    if ((activeBoosts[id] ?? 0) <= now) return acc;
     const r = RESEARCH_CATALOG.find(x => x.id === id);
-    return acc * (r?.incomeMult ?? 1);
+    return acc * researchMultiplier(r?.incomeMult, activeBoosts[id], now);
   }, 1);
 
   return (
-    <MultRow label={`Research (${activeBoostCount} active)`} value={fmtMult(researchIncomeMult)} active={researchIncomeMult > 1} />
+    <MultRow label={`Research (${completedResearch.length} learned / ${activeBoostCount} boosted)`} value={fmtMult(researchIncomeMult)} active={researchIncomeMult > 1} />
   );
 });
 

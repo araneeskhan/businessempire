@@ -1,7 +1,7 @@
 -- Apply AFTER supabase_setup.sql, comms.sql and social_hub.sql.
--- Verified military economy v2. Reapply this complete migration to upgrade v1.
+-- Verified military economy v3. Reapply this complete migration; existing marches retain v2 rules.
 -- Local saves are NEVER imported as balances.
--- Revision: military-v2-estates-20261003. Run this complete file, not an older editor tab.
+-- Revision: military-v3-tactics-20261008. Run this complete file, not an older editor tab.
 begin;
 -- Validate prerequisites before making any changes to the military schema.
 do $$
@@ -47,6 +47,7 @@ create table if not exists world_private.accounts (
 );
 create index if not exists world_accounts_region on world_private.accounts(world_id, x, y);
 alter table world_private.accounts
+  add column if not exists defense_reserve jsonb not null default '{"infantry":0,"armor":0,"artillery":0,"spy":0}',
   add column if not exists last_active_at timestamptz,
   add column if not exists barracks_level integer not null default 1 check (barracks_level between 1 and 5),
   add column if not exists hospital_level integer not null default 1 check (hospital_level between 1 and 5),
@@ -80,6 +81,7 @@ create index if not exists world_jobs_active_owner_kind on world_private.jobs(ow
 alter table world_private.jobs drop constraint if exists jobs_kind_check;
 alter table world_private.jobs add constraint jobs_kind_check check (kind in ('train','heal','raid','duel','spy','upgrade','objective'));
 alter table world_private.jobs
+  add column if not exists combat_version integer not null default 2,
   add column if not exists upgrade_key text,
   add column if not exists upgrade_level integer,
   add column if not exists stance text not null default 'balanced' check (stance in ('balanced','assault','cautious')),
@@ -185,21 +187,53 @@ begin
   return jsonb_build_object('level',level+1,'credits',base*factor*factor,'seconds',seconds*factor);
 end;
 $$;
+create or replace function world_private.terrain(x integer,y integer)
+returns text language sql immutable set search_path='' as $$
+  select (array['plains','urban','highlands'])[1+(x/8+(y/8)*2)%3];
+$$;
+create or replace function world_private.terrain_power(army jsonb,terrain text)
+returns numeric language sql immutable set search_path='' as $$
+  select (army->>'infantry')::integer*4*case terrain when 'urban' then 1.15 when 'highlands' then 1.05 else 1 end
+    +(army->>'armor')::integer*11*case terrain when 'urban' then 0.85 when 'highlands' then 0.8 else 1.15 end
+    +(army->>'artillery')::integer*8*case terrain when 'urban' then 1.05 when 'highlands' then 1.15 else 1 end;
+$$;
+create or replace function world_private.reserve_allows(a world_private.accounts,army jsonb)
+returns boolean language sql immutable set search_path='' as $$
+  select not exists(select 1 from unnest(array['infantry','armor','artillery','spy']) u
+    where (army->>u)::integer>0 and (a.troops->>u)::integer-(army->>u)::integer < coalesce((a.defense_reserve->>u)::integer,0));
+$$;
+create or replace function world_private.allied(first_id uuid,second_id uuid)
+returns boolean language plpgsql stable set search_path='' as $$
+declare result boolean:=false;
+begin
+  if to_regclass('world_private.alliance_members') is not null then
+    execute 'select exists(select 1 from world_private.alliance_members a join world_private.alliance_members b on a.alliance_id=b.alliance_id where a.user_id=$1 and b.user_id=$2)'
+      into result using first_id,second_id;
+  end if;
+  return result;
+end;
+$$;
 create or replace function world_private.resolve_combat(j world_private.jobs,a world_private.accounts,d world_private.accounts)
 returns jsonb language plpgsql immutable set search_path = '' as $$
 declare ap numeric; dp numeric; dm numeric; victory boolean; fraction_a numeric; fraction_d numeric; pressure numeric;
-  ca jsonb; cd jsonb; stance_loss numeric;
+  ca jsonb; cd jsonb; stance_loss numeric; terrain text; ab numeric; db numeric; atp numeric; dtp numeric; ac numeric; dc numeric;
 begin
-  ap:=(world_private.army_power(j.army)
-    +least((j.army->>'infantry')::integer,(d.troops->>'artillery')::integer)*1.2
+  ab:=world_private.army_power(j.army)-(j.army->>'spy')::integer;
+  db:=world_private.army_power(d.troops)-(d.troops->>'spy')::integer;
+  terrain:=case when j.combat_version>=3 then world_private.terrain(d.x,d.y) else null end;
+  atp:=case when terrain is null then ab else world_private.terrain_power(j.army,terrain) end;
+  dtp:=case when terrain is null then db else world_private.terrain_power(d.troops,terrain) end;
+  ac:=least((j.army->>'infantry')::integer,(d.troops->>'artillery')::integer)*1.2
     +least((j.army->>'armor')::integer,(d.troops->>'infantry')::integer)*3
-    +least((j.army->>'artillery')::integer,(d.troops->>'armor')::integer)*3)*j.attack_multiplier;
+    +least((j.army->>'artillery')::integer,(d.troops->>'armor')::integer)*3;
+  ap:=(atp+ac)*j.attack_multiplier;
   dm:=(1+d.fort_level*0.08)*(1+d.armor_level*0.06)
-    *case d.defense_posture when 'fortified' then 1.08 when 'counterattack' then 0.96 else 1 end;
-  dp:=(world_private.army_power(d.troops)-(d.troops->>'spy')::integer
-    +least((d.troops->>'infantry')::integer,(j.army->>'artillery')::integer)*1.2
+    *case d.defense_posture when 'fortified' then 1.08 when 'counterattack' then 0.96 else 1 end
+    *case terrain when 'urban' then 1.1 when 'highlands' then 1.12 else 1 end;
+  dc:=least((d.troops->>'infantry')::integer,(j.army->>'artillery')::integer)*1.2
     +least((d.troops->>'armor')::integer,(j.army->>'infantry')::integer)*3
-    +least((d.troops->>'artillery')::integer,(j.army->>'armor')::integer)*3)*dm;
+    +least((d.troops->>'artillery')::integer,(j.army->>'armor')::integer)*3;
+  dp:=(dtp+dc)*dm;
   victory:=ap>dp;
   fraction_a:=case when dp=0 then 0 when victory then 0.08+0.12*least(1,dp/greatest(1,ap))
     else least(0.75,0.30+0.25*least(2,dp/greatest(1,ap))) end;
@@ -211,9 +245,8 @@ begin
   cd:=jsonb_set(world_private.army_casualties(d.troops,least(1,fraction_d*
     case d.defense_posture when 'fortified' then 0.85 when 'counterattack' then 1.1 else 1 end)),'{spy}','0');
   return jsonb_build_object('attack_power',round(ap),'defense_power',round(dp),'attack_multiplier',j.attack_multiplier,
-    'attack_base',world_private.army_power(j.army),'defense_base',world_private.army_power(d.troops)-(d.troops->>'spy')::integer,
-    'attack_counter',ap/greatest(j.attack_multiplier,0.01)-world_private.army_power(j.army),
-    'defense_counter',dp/greatest(dm,0.01)-world_private.army_power(d.troops)+(d.troops->>'spy')::integer,
+    'attack_base',ab,'defense_base',db,'attack_counter',ac,'defense_counter',dc,
+    'terrain',terrain,'terrain_attack',case when ab=0 then 1 else atp/ab end,'terrain_defense',case when db=0 then 1 else dtp/db end,
     'defense_multiplier',dm,'victory',victory,'casualties_a',ca,'casualties_d',cd);
 end;
 $$;
@@ -240,7 +273,7 @@ declare j world_private.jobs%rowtype; a world_private.accounts%rowtype; d world_
   casualty_a jsonb; casualty_d jsonb; survivors jsonb; wounded_a jsonb; wounded_d jsonb; report jsonb;
   empty_army constant jsonb:='{"infantry":0,"armor":0,"artillery":0,"spy":0}';
   target_code text; owner_code text; detected boolean; salt integer;
-  combat jsonb; penalty integer; beds_a integer; beds_d integer;
+  combat jsonb; penalty integer; beds_a integer; beds_d integer; uncertainty numeric; intel_low jsonb; intel_high jsonb;
 begin
   if not pg_try_advisory_xact_lock(78241001) then return 0; end if;
   for step in 1..least(greatest(batch_limit,1),200) loop
@@ -300,6 +333,7 @@ begin
       blocked:=d.user_id is null or a.world_id<>d.world_id or exists (
         select 1 from public.social_blocks b where (b.blocker_id=j.owner_id and b.blocked_id=j.target_id)
           or (b.blocker_id=j.target_id and b.blocked_id=j.owner_id));
+      if j.kind in ('raid','spy') then blocked:=blocked or world_private.allied(j.owner_id,j.target_id); end if;
       if j.kind='raid' then blocked:=blocked or not d.raids or d.shield_until>j.due_at; end if;
       if j.kind='duel' then blocked:=blocked or not d.duels; end if;
       if blocked then
@@ -320,9 +354,15 @@ begin
             jsonb_build_object('kind','spy','title','Intrusion detected','detail','Your counterintelligence intercepted enemy operatives.',
               'outcome','defended','loot',0,'target_code',owner_code,'enemy_killed',casualty_a));
         else
-          report:=jsonb_build_object('kind','spy','title','Reconnaissance complete','detail','Intelligence reflects the garrison at arrival.',
-            'outcome','success','loot',0,'target_code',target_code,'enemy_army',d.troops,
-            'enemy_credits',d.credits,'fort_level',d.fort_level,'defense_posture',d.defense_posture,
+          uncertainty:=greatest(0.1,least(0.35,0.3+(d.troops->>'spy')::integer*0.005-(j.army->>'spy')::integer*0.02));
+          select jsonb_object_agg(u,greatest(0,floor((d.troops->>u)::integer*(1-uncertainty)))) ,
+            jsonb_object_agg(u,ceil((d.troops->>u)::integer*(1+uncertainty))) into intel_low,intel_high
+            from unnest(array['infantry','armor','artillery','spy']) u;
+          report:=jsonb_build_object('kind','spy','title','Reconnaissance complete','detail','Estimated garrison bands at arrival; not an exact roster.',
+            'outcome','success','loot',0,'target_code',target_code,'enemy_army_min',intel_low,'enemy_army_max',intel_high,
+            'captured_at',j.due_at,'intel_uncertainty',uncertainty,
+            'enemy_credits_min',floor(d.credits*(1-uncertainty)),'enemy_credits_max',ceil(d.credits*(1+uncertainty)),
+            'fort_level',d.fort_level,'defense_posture',d.defense_posture,
             'defense_multiplier',(1+d.fort_level*0.08)*(1+d.armor_level*0.06)*case d.defense_posture when 'fortified' then 1.08 when 'counterattack' then 0.96 else 1 end,
             'paid_credits',j.paid_credits,'paid_supplies',j.paid_supplies,'expires_at',j.due_at+interval '10 minutes');
         end if;
@@ -370,7 +410,8 @@ begin
           'killed',world_private.army_add(casualty_a,wounded_a,-1),'enemy_killed',world_private.army_add(casualty_d,wounded_d,-1),
           'attack_power',round(ap),'defense_power',round(dp),'attack_multiplier',combat->'attack_multiplier','defense_multiplier',combat->'defense_multiplier',
           'attack_base',combat->'attack_base','defense_base',combat->'defense_base',
-          'attack_counter',combat->'attack_counter','defense_counter',combat->'defense_counter','combat_version',2,'stance',j.stance,'paid_credits',j.paid_credits,'paid_supplies',j.paid_supplies,'loot_pending',loot>0,'target_code',target_code);
+          'attack_counter',combat->'attack_counter','defense_counter',combat->'defense_counter','combat_version',j.combat_version,'stance',j.stance,'paid_credits',j.paid_credits,'paid_supplies',j.paid_supplies,'loot_pending',loot>0,'target_code',target_code,
+          'perspective','attacker','terrain',combat->'terrain','terrain_attack',combat->'terrain_attack','terrain_defense',combat->'terrain_defense','defense_posture',d.defense_posture);
         insert into world_private.reports(owner_id,job_id,data) values(j.target_id,j.id,
           jsonb_build_object('kind',j.kind,'title',case when j.kind='duel' then 'Friendly challenge resolved' when victory then 'Defense breached' else 'Defense held' end,
             'detail',case when j.kind='duel' then 'Friendly exercise. No losses.' else 'An incoming raid has been resolved.' end,
@@ -378,7 +419,8 @@ begin
             'killed',world_private.army_add(casualty_d,wounded_d,-1),'enemy_killed',world_private.army_add(casualty_a,wounded_a,-1),
             'attack_power',round(ap),'defense_power',round(dp),'attack_multiplier',combat->'attack_multiplier','defense_multiplier',combat->'defense_multiplier',
             'attack_base',combat->'attack_base','defense_base',combat->'defense_base',
-          'attack_counter',combat->'attack_counter','defense_counter',combat->'defense_counter','combat_version',2,'target_code',owner_code));
+          'attack_counter',combat->'attack_counter','defense_counter',combat->'defense_counter','combat_version',j.combat_version,'target_code',owner_code,
+          'perspective','defender','terrain',combat->'terrain','terrain_attack',combat->'terrain_attack','terrain_defense',combat->'terrain_defense','defense_posture',d.defense_posture));
       end if;
       insert into world_private.reports(owner_id,job_id,data) values(j.owner_id,j.id,report);
       update world_private.jobs set status='returning',army=j.army,loot_credits=case when j.kind='raid' and not blocked then loot else 0 end,started_at=j.due_at,
@@ -400,7 +442,7 @@ returns jsonb language sql stable set search_path = '' as $$
     'prestige_count',greatest(coalesce(g.prestige_count,0),0),'synced_at',g.updated_at,'last_active_at',a.last_active_at,
     'power',world_private.account_power(a),
     'wealth_tier',case when a.credits>=10000 then 'Established' when a.credits>=3000 then 'Growing' else 'Developing' end,
-    'properties',a.properties,'mine',a.user_id=auth.uid(),'raids',a.raids,'duels',a.duels,'shield_until',a.shield_until,
+    'properties',a.properties,'mine',a.user_id=auth.uid(),'ally',world_private.allied(a.user_id,auth.uid()),'raids',a.raids,'duels',a.duels,'shield_until',a.shield_until,
     'friend',exists(select 1 from public.social_friends f where f.member_a=least(a.user_id,auth.uid())
       and f.member_b=greatest(a.user_id,auth.uid()) and f.status='accepted'))
   from public.profiles p join public.social_handles h on h.user_id=p.id
@@ -412,7 +454,7 @@ returns jsonb language sql stable set search_path = '' as $$
     'started_at',j.started_at,'due_at',j.due_at,'army',j.army,'unit',j.unit,'count',j.count,
     'from_x',j.from_x,'from_y',j.from_y,'to_x',j.to_x,'to_y',j.to_y,
     'upgrade_key',j.upgrade_key,'upgrade_level',j.upgrade_level,'stance',j.stance,'attack_multiplier',j.attack_multiplier,
-    'paid_credits',j.paid_credits,'paid_supplies',j.paid_supplies,'loot_credits',j.loot_credits)
+    'paid_credits',j.paid_credits,'paid_supplies',j.paid_supplies,'loot_credits',j.loot_credits,'combat_version',j.combat_version)
   from (select 1) dummy left join public.social_handles h on h.user_id=j.target_id;
 $$;
 
@@ -422,13 +464,13 @@ declare who uuid:=auth.uid(); a world_private.accounts%rowtype; code text; jobs 
 begin
   if who is null then raise exception 'Sign in required'; end if;
   select * into a from world_private.accounts where user_id=who;
-  if not found then return jsonb_build_object('military_version',2,'server_now',now(),'account',null,'jobs','[]'::jsonb,'reports','[]'::jsonb,'incoming','[]'::jsonb,'journal','[]'::jsonb); end if;
+  if not found then return jsonb_build_object('military_version',3,'server_now',now(),'account',null,'jobs','[]'::jsonb,'reports','[]'::jsonb,'incoming','[]'::jsonb,'journal','[]'::jsonb); end if;
   perform world_private.process_due(100);
   perform world_private.regenerate(who);
   update world_private.accounts set last_active_at=now() where user_id=who
     and (last_active_at is null or last_active_at < now()-interval '1 minute');
   select * into a from world_private.accounts where user_id=who;
-  if not found then return jsonb_build_object('military_version',2,'server_now',now(),'account',null,'jobs','[]'::jsonb,'reports','[]'::jsonb,'incoming','[]'::jsonb,'journal','[]'::jsonb); end if;
+  if not found then return jsonb_build_object('military_version',3,'server_now',now(),'account',null,'jobs','[]'::jsonb,'reports','[]'::jsonb,'incoming','[]'::jsonb,'journal','[]'::jsonb); end if;
   select h.code into code from public.social_handles h where h.user_id=who;
   select coalesce(jsonb_agg(world_private.job_view(j) order by j.due_at),'[]') into jobs
     from world_private.jobs j where j.owner_id=who and j.status<>'completed';
@@ -442,7 +484,7 @@ begin
     'from_x',j.from_x,'from_y',j.from_y,'to_x',j.to_x,'to_y',j.to_y) order by j.due_at),'[]') into incoming
     from world_private.jobs j join public.social_handles h on h.user_id=j.owner_id
       join public.profiles p on p.id=j.owner_id where j.target_id=who and j.kind in ('raid','duel') and j.status='outbound';
-  return jsonb_build_object('military_version',2,'server_now',now(),'account',jsonb_build_object('player_code',code,'world_id',a.world_id,'x',a.x,'y',a.y,
+  return jsonb_build_object('military_version',3,'server_now',now(),'account',jsonb_build_object('player_code',code,'world_id',a.world_id,'x',a.x,'y',a.y,'defense_reserve',a.defense_reserve,
     'credits',a.credits,'supplies',a.supplies,'troops',a.troops,'wounded',a.wounded,'fort_level',a.fort_level,
     'raids',a.raids,'duels',a.duels,'shield_until',a.shield_until,'raid_lock_until',a.raid_lock_until,'wins',a.wins,'losses',a.losses,'properties',a.properties,
     'barracks_level',a.barracks_level,'hospital_level',a.hospital_level,'weapons_level',a.weapons_level,'armor_level',a.armor_level,
@@ -483,7 +525,9 @@ begin
     raise exception 'Enter this world first'; end if;
   if min_x is null or min_y is null or max_x is null or max_y is null or min_x>max_x or min_y>max_y
     or max_x-min_x>48 or max_y-min_y>48 then raise exception 'Zoom in to explore this region'; end if;
-  select coalesce(jsonb_agg(world_private.estate(a) order by a.user_id=auth.uid() desc,a.x,a.y),'[]'),count(*) into rows,size
+  -- Keep the same nearest-first order when dropping the 121st sentinel row.
+  select coalesce(jsonb_agg(world_private.estate(a) order by a.user_id=auth.uid() desc,
+    power((a.x-(min_x+max_x)/2.0)::numeric,2)+power((a.y-(min_y+max_y)/2.0)::numeric,2),a.x,a.y),'[]'),count(*) into rows,size
     from (select a.* from world_private.accounts a where a.world_id=target_world
       and a.x between greatest(0,min_x) and least(95,max_x) and a.y between greatest(0,min_y) and least(95,max_y)
       and not exists(select 1 from public.social_blocks b where (b.blocker_id=auth.uid() and b.blocked_id=a.user_id)
@@ -539,16 +583,17 @@ declare who uuid:=auth.uid(); target uuid; a world_private.accounts%rowtype; d w
   unit text; n integer; cost integer; seconds integer; supply_cost integer; jid uuid; result jsonb;
   k text; total integer; power_a integer; power_d integer; raid_enabled boolean; duel_enabled boolean;
   requested_at timestamptz; stance text; upgrade_key text; quote jsonb; multiplier numeric;
-  facility_slots integer; unit_unlock_level integer;
+  facility_slots integer; unit_unlock_level integer; recalled world_private.jobs%rowtype;
 begin
   if who is null or request_id is null or payload is null or jsonb_typeof(payload)<>'object' or pg_column_size(payload)>4096 then raise exception 'Invalid command'; end if;
-  if action_name not in ('train','heal','raid','duel','spy','defense','upgrade','doctrine','settings','appearance') or action_name is null then raise exception 'Unknown command'; end if;
+  if action_name not in ('train','heal','raid','duel','spy','defense','upgrade','doctrine','settings','appearance','reserve','recall') or action_name is null then raise exception 'Unknown command'; end if;
   if not exists(select 1 from world_private.accounts where user_id=who) then raise exception 'Enter the world first'; end if;
   if action_name in ('raid','duel','spy') then
     select h.user_id into target from public.social_handles h where h.code=upper(trim(payload->>'target_code'));
     if target is null or target=who then raise exception 'Target unavailable'; end if;
   end if;
   perform world_private.process_due(100);
+  perform pg_advisory_xact_lock(78241003);
   perform 1 from world_private.accounts where user_id in (who,target) order by user_id for update;
   select * into a from world_private.accounts where user_id=who;
   if not found then raise exception 'Enter the world first'; end if;
@@ -568,7 +613,27 @@ begin
     raise exception 'Command limit reached. Wait a moment'; end if;
   if (select count(*) from world_private.commands where owner_id=who and created_at>now()-interval '1 day')>=200 then
     raise exception 'Daily command limit reached'; end if;
-  if action_name in ('train','heal') then
+  if action_name='reserve' then
+    if jsonb_typeof(payload->'army') is distinct from 'object' then raise exception 'Choose a reserve formation'; end if;
+    foreach k in array array['infantry','armor','artillery','spy'] loop
+      if coalesce(payload->'army'->>k,'') !~ '^[0-9]{1,4}$' then raise exception 'Invalid reserve count'; end if;
+      n:=(payload->'army'->>k)::integer;
+      if n>2000 then raise exception 'Reserve count exceeds roster capacity'; end if;
+      army:=jsonb_set(army,array[k],to_jsonb(n));
+    end loop;
+    update world_private.accounts set defense_reserve=army where user_id=who;
+  elsif action_name='recall' then
+    select * into recalled from world_private.jobs where id=(payload->>'job_id')::uuid and owner_id=who for update;
+    if not found or recalled.kind not in ('raid','duel','spy') or recalled.status<>'outbound' or recalled.due_at<=now() then
+      raise exception 'Only an outbound mission can be recalled before arrival';
+    end if;
+    seconds:=greatest(5,least(recalled.travel_seconds,ceil(extract(epoch from now()-recalled.started_at))::integer));
+    update world_private.jobs set status='returning',started_at=now(),due_at=now()+make_interval(secs=>seconds) where id=recalled.id;
+    insert into world_private.reports(owner_id,job_id,data) values(who,recalled.id,jsonb_build_object('kind',recalled.kind,
+      'title','Formation recalled','detail','Withdrawal before contact. Troops are returning; mobilization and supplies remain spent.',
+      'outcome','recalled','loot',0,'paid_credits',recalled.paid_credits,'paid_supplies',recalled.paid_supplies));
+    jid:=recalled.id;
+  elsif action_name in ('train','heal') then
     unit:=payload->>'unit';
     if unit is null or unit not in ('infantry','armor','artillery','spy') then raise exception 'Choose a valid unit'; end if;
     if coalesce(payload->>'count','') !~ '^[0-9]{1,3}$' then raise exception 'Choose a whole troop count'; end if;
@@ -620,6 +685,8 @@ begin
     end loop;
     total:=world_private.army_count(army);
     if total<1 or total>250 then raise exception 'Deploy between 1 and 250 troops'; end if;
+    if not world_private.reserve_allows(a,army) then raise exception 'Formation would breach your home reserve order'; end if;
+    if action_name in ('raid','spy') and world_private.allied(who,target) then raise exception 'Alliance members cannot raid or spy on each other'; end if;
     if action_name='spy' then
       if (army->>'spy')::integer<1 or total<>(army->>'spy')::integer then raise exception 'Only operatives can scout'; end if;
     elsif (army->>'spy')::integer<>0 then raise exception 'Operatives cannot join a combat march'; end if;
@@ -636,7 +703,9 @@ begin
     if action_name='spy' then stance:='balanced'; end if;
     multiplier:=(1+a.weapons_level*0.06)*case stance when 'assault' then 1.15 when 'cautious' then 0.92 else 1 end;
     seconds:=greatest(15,ceil(least(900,greatest(30,ceil(sqrt(power((a.x-d.x)::numeric,2)+power((a.y-d.y)::numeric,2))*6)::integer))*(1-0.04*a.logistics_level))::integer);
-    supply_cost:=greatest(5,ceil((ceil(total/3.0)+ceil(seconds/30.0))*(1-0.05*a.logistics_level)*case stance when 'assault' then 1.2 when 'cautious' then 0.9 else 1 end)::integer);
+    supply_cost:=greatest(5,ceil((ceil(total/3.0)+ceil(seconds/30.0))*(1-0.05*a.logistics_level)
+      *case stance when 'assault' then 1.2 when 'cautious' then 0.9 else 1 end
+      *case world_private.terrain(d.x,d.y) when 'urban' then 1.1 when 'highlands' then 1.15 else 1 end)::integer);
     cost:=case action_name when 'raid' then 15+(army->>'infantry')::integer*2+(army->>'armor')::integer*6+(army->>'artillery')::integer*4
       when 'spy' then 5+(army->>'spy')::integer*5 else 0 end;
     if a.supplies<supply_cost then raise exception 'Not enough military supplies'; end if;
@@ -644,9 +713,9 @@ begin
     update world_private.accounts set troops=world_private.army_add(troops,army,-1),supplies=supplies-supply_cost,
       credits=credits-cost,credits_spent=credits_spent+cost where user_id=who;
     insert into world_private.journal(owner_id,kind,credits_delta,supplies_delta) values(who,action_name||'_dispatch',-cost,-supply_cost);
-    insert into world_private.jobs(owner_id,target_id,kind,due_at,travel_seconds,army,target_name,from_x,from_y,to_x,to_y,stance,attack_multiplier,paid_credits,paid_supplies)
+    insert into world_private.jobs(owner_id,target_id,kind,due_at,travel_seconds,army,target_name,from_x,from_y,to_x,to_y,stance,attack_multiplier,paid_credits,paid_supplies,combat_version)
       values(who,target,action_name,now()+make_interval(secs=>seconds),seconds,army,
-        (select username from public.profiles where id=target),a.x,a.y,d.x,d.y,stance,multiplier,cost,supply_cost) returning id into jid;
+        (select username from public.profiles where id=target),a.x,a.y,d.x,d.y,stance,multiplier,cost,supply_cost,3) returning id into jid;
   elsif action_name in ('defense','upgrade') then
     if exists(select 1 from world_private.jobs where owner_id=who and kind='upgrade' and status<>'completed') then raise exception 'A military development project is already active'; end if;
     upgrade_key:=case when action_name='defense' then 'fort' else payload->>'upgrade_key' end;

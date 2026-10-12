@@ -38,6 +38,9 @@ import { SUPPORT_EMAIL } from '../data/legalDocs';
 import { GoldCoinsModal } from '../components/GoldCoinsModal';
 import { DAILY_AD_CAP, adsRemaining, canClaimFree } from '../data/goldCoins';
 import { adsAvailable, adProviderName } from '../lib/rewardedAds';
+import { levelPlayConfig } from '../lib/levelPlayConfig';
+import { nativeAdsLinked, openAdTestSuite } from '../lib/adsSdk';
+import { getAdPresentation } from '../lib/adPresentation';
 import { Icons } from '../theme/icons';
 import { space, semantic, accent, gold, text as T } from '../theme/tokens';
 import { haptics } from '../theme/haptics';
@@ -150,6 +153,7 @@ export default function SettingsScreen({ onBack }: Props) {
   const [restoring,       setRestoring]       = useState(false);
   const [legalDoc,        setLegalDoc]        = useState<LegalDocKind | null>(null);
   const [walletOpen,      setWalletOpen]      = useState(false);
+  const [testingAds,      setTestingAds]      = useState(false);
 
   // ── gold coins ──
   // Primitives only, then derived here rather than in the JSX, so the two rows
@@ -433,11 +437,21 @@ export default function SettingsScreen({ onBack }: Props) {
             label="Rewarded videos"
             subtitle={!adsAvailable() ? 'Unavailable in this build'
               : adProviderName() === 'simulated' ? 'Development simulation - no real videos'
-              : 'Google AdMob - optional rewarded videos'}
+              : 'LevelPlay - optional rewarded videos'}
             icon="tv"
             iconColor={semantic.info}
             rightSlot={{ type: 'value', text: `${adsLeft}/${DAILY_AD_CAP}` }}
           />
+          {levelPlayConfig().testSuite && nativeAdsLinked() && <SettingsRow
+            label="Ad diagnostics" icon="tv" iconColor={semantic.info}
+            disabled={testingAds} rightSlot={{ type: 'chevron' }}
+            onPress={() => {
+              if (testingAds || getAdPresentation() !== 'idle') return;
+              setTestingAds(true);
+              void openAdTestSuite().catch(() => toast.show({ variant: 'warning', title: 'Diagnostics unavailable', subtitle: 'Check your connection and try again.' }))
+                .finally(() => setTestingAds(false));
+            }}
+          />}
         </SettingsSection>
 
         {/* ── 3. Data ── */}

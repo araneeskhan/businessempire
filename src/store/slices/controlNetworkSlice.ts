@@ -85,7 +85,7 @@ export const createControlNetworkSlice: StateCreator<GameState, [], [], ControlN
     const s = get(), now = Date.now(), rule = siteRule(districtId)!, site = s.controlSites[districtId];
     const fleet = FLEET_CATALOG.find(f => f.id === fleetId), owned = s.ownedFleets[fleetId];
     if (!site || !fleet || !owned?.count || s.seizedFleets.includes(fleetId)) return fail('Choose a controlled site and available fleet');
-    if (s.deliveryJobs.some(j => j.fleet === fleetId)
+    if (s.deliveryJobs.some(j => j.fleet === fleetId) || s.venueBookings.some(b => b.fleet === fleetId) || s.fleetUpgradeJobs[fleetId]
       || s.controlConvoys.filter(c => c.fleetId === fleetId).length >= owned.count || s.controlConvoys.length >= 3) return fail('This fleet or convoy slot is already assigned');
     if (!s.activeRoutes.some(id => { const r = ROUTE_CATALOG.find(r => r.id === id); return r && (r.fleetCategory === 'all' || r.fleetCategory === fleet.category); })) return fail('Activate a matching transport route first');
     if (!available(s, escort)) return fail('Escort troops must be available at home');

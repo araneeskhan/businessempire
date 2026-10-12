@@ -16,6 +16,8 @@
 import { normalizeOperations } from '../data/empireOperations';
 import { normalizeControlNetwork } from '../data/controlNetwork';
 import { normalizeWorldVenues } from '../data/worldVenues';
+import { normalizeEngagement } from '../data/empireEngagement';
+import { normalizeRivalStrategy } from '../data/rivalStrategies';
 import { ARMY_CAMPAIGNS } from '../data/warlords';
 import { SAVE_KEYS } from './saveSchema';
 import { normalizePropertyPurchases, normalizePropertyRefurbishments, normalizePropertyUpgrades } from '../data/propertyWork';
@@ -27,6 +29,7 @@ import { CANDIDATE_PAIRS, ELECTION_CYCLE_MS } from '../data/politics';
 import { normalizeTaxOffice } from '../data/taxFiling';
 import { TAX_PERIOD_MS } from '../data/tax';
 import { normalizeFleetUpgradeJobs, normalizeFleetUpgradeReports } from '../data/fleetWork';
+import { normalizeRouteCampaigns, normalizeRouteShares } from '../data/transportOperations';
 
 function defaultElection(): Record<string, unknown> {
   const pair = CANDIDATE_PAIRS[0];
@@ -39,7 +42,7 @@ function defaultElection(): Record<string, unknown> {
   };
 }
 
-export const SAVE_VERSION = 38;
+export const SAVE_VERSION = 42;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -771,6 +774,10 @@ export function migrateSave(
   if (v < 36) s.propertyUpgrades = normalizePropertyUpgrades(s.propertyUpgrades);
   if (v < 37) Object.assign(s, normalizeTaxOffice({ ...s, taxPeriod: null, taxAutoPay: true, taxReceipts: [] }, Date.now()));
   if (v < 38) { s.fleetUpgradeJobs = {}; s.fleetUpgradeReports = []; }
+  if (v < 39) Object.assign(s, normalizeEngagement(s));
+  if (v < 40) Object.assign(s, normalizeOperations(s));
+  if (v < 41) s.rivalStrategy = normalizeRivalStrategy(s.rivalStrategy);
+  if (v < 42) s.routeCampaigns = normalizeRouteCampaigns(s.routeCampaigns);
   s.saveVersion = SAVE_VERSION;
   return s;
 }
@@ -793,6 +800,7 @@ export function migrateSave(
 // function so they can't drift apart again.
 
 export const ARRAY_FIELDS = [
+  'venueBookings', 'fitoutJobs', 'engagementReports', 'acceptedSupplyOffers',
   'purchasedUpgrades', 'unlockedAchievements', 'loans', 'recentLoanTimestamps', 'claimedGoalIds',
   'whispers', 'enterprises', 'activeContracts', 'contractBoard', 'contractResults',
   'hiredAdvisors', 'completedResearch', 'foreclosureDeals', 'unlockedRegions',
@@ -811,6 +819,7 @@ export const ARRAY_FIELDS = [
 ] as const;
 
 export const OBJECT_FIELDS = [
+  'venueDayUses', 'venueResearch', 'propertyFitouts', 'engagementCareer', 'storyRelationships', 'rivalStrategy', 'routeCampaigns',
   'stockHoldings', 'stockPrices', 'stockAvgCost', 'shortHoldings', 'stockTradeWindows',
   'contrabandInventory', 'contrabandPrices', 'contrabandAvgCost',
   'crimeProficiency', 'policeIntel', 'statBoostExpiry', 'statBoostAmount', 'crimeStats',
@@ -843,6 +852,10 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
   Object.assign(out, normalizeOperations(out));
   Object.assign(out, normalizeControlNetwork(out));
   Object.assign(out, normalizeWorldVenues(out));
+  Object.assign(out, normalizeEngagement(out));
+  out.rivalStrategy = normalizeRivalStrategy(out.rivalStrategy);
+  out.routeCampaigns = normalizeRouteCampaigns(out.routeCampaigns);
+  out.routeMarketShare = normalizeRouteShares(out.routeMarketShare);
   if (!['balanced', 'fortified', 'mobile'].includes(String(out.armyDefensePosture))) out.armyDefensePosture = 'balanced';
   if (typeof out.saveOwnerId !== 'string') out.saveOwnerId = null;
   out.riskCareer = normalizeRiskCareer(out.riskCareer);

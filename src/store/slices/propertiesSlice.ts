@@ -10,14 +10,11 @@ import { MARKET_EVENTS, type ActiveMarketEvent } from '../../data/marketEvents';
 import { PRESTIGE_UPGRADES } from '../../data/prestigeUpgrades';
 import { ADVISOR_CATALOG } from '../../data/advisors';
 import { RESEARCH_CATALOG, ECONOMIC_PHASES } from '../../data/research';
+import { researchStrength } from '../../data/researchProgress';
 import type { GameState } from '../types';
 import { clampMetric, districtForProperty, newDistrictState } from '../../data/livingDistricts';
 
-/** Advisor costDiscount is permanent while hired; research costDiscount only
- * counts while its boost is active (activeBoosts expiry) — matches how every
- * other research bonus in this game works (see transportationSlice.ts's
- * identical pattern for fleetCostDiscount).
- * Also factors in the macroeconomic phase property discount. */
+/** Permanent research benefits and active boosts share the same discount rules. */
 export function propertyCostDiscount(state: GameState): number {
   const advisorDiscount = (state.hiredAdvisors || []).reduce((d, id) => {
     const a = ADVISOR_CATALOG.find(x => x.id === id);
@@ -25,9 +22,8 @@ export function propertyCostDiscount(state: GameState): number {
   }, 0);
   const now = Date.now();
   const researchDiscount = (state.completedResearch || []).reduce((d, id) => {
-    if ((state.activeBoosts?.[id] ?? 0) <= now) return d;
     const r = RESEARCH_CATALOG.find(x => x.id === id);
-    return d + (r?.costDiscount ?? 0);
+    return d + (r?.costDiscount ?? 0) * researchStrength(state.activeBoosts?.[id], now);
   }, 0);
   const econDiscount = ECONOMIC_PHASES[state.economicPhase]?.propertyDiscount ?? 0;
   return advisorDiscount + researchDiscount + econDiscount;
@@ -54,9 +50,8 @@ export function propertyUpgradeDiscount(state: GameState): number {
   }, 0);
   const now = Date.now();
   const researchDiscount = state.completedResearch.reduce((d, id) => {
-    if ((state.activeBoosts[id] ?? 0) <= now) return d;
     const r = RESEARCH_CATALOG.find(x => x.id === id);
-    return d + (r?.upgradeDiscount ?? 0);
+    return d + (r?.upgradeDiscount ?? 0) * researchStrength(state.activeBoosts[id], now);
   }, 0);
   return advisorDiscount + researchDiscount;
 }

@@ -27,6 +27,9 @@ import { space } from '../../theme/tokens';
 import { duration, swipeThreshold } from '../../theme/motion';
 import { haptics } from '../../theme/haptics';
 import { playSfx } from '../../lib/audio';
+import { registerToastHandler, type ToastPayload, type ToastVariant } from '../../lib/toastDispatch';
+export { showToastImperative } from '../../lib/toastDispatch';
+export type { ToastPayload, ToastVariant } from '../../lib/toastDispatch';
 // ⚠️ Imported from the source FILES, not the '../ui3d' barrel. Modal3D now
 // imports ToastPortal from this module, so going through the barrel would close
 // a require cycle (ui3d/index → Modal3D → ui/Toast → ui3d/index) and hand this
@@ -37,17 +40,6 @@ import { fmtDelta } from '../../theme/tokens';
 import type { MaterialName } from '../../theme/skin';
 
 // ─── types ────────────────────────────────────────────────────────────────────
-
-export type ToastVariant = 'success' | 'error' | 'warning' | 'info';
-
-export interface ToastPayload {
-  variant: ToastVariant;
-  title: string;
-  subtitle?: string;
-  amount?: number;
-  /** ms before auto-dismiss; default 1500; 0 = never auto-dismiss */
-  dismissAfter?: number;
-}
 
 interface ToastItem extends ToastPayload {
   id: string;
@@ -75,13 +67,6 @@ const VARIANT_CONFIG: Record<ToastVariant, {
 };
 
 // ─── imperative escape hatch (for use outside React, e.g. async sync functions) ──
-
-let _imperativeShow: ((payload: ToastPayload) => void) | null = null;
-
-/** Call this from non-React code (hooks, async functions) when `useToast` is unavailable. */
-export function showToastImperative(payload: ToastPayload) {
-  _imperativeShow?.(payload);
-}
 
 // ─── context ──────────────────────────────────────────────────────────────────
 
@@ -317,8 +302,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   // Wire up imperative escape hatch so async functions (e.g. useCloudSync) can show toasts.
   React.useEffect(() => {
-    _imperativeShow = show;
-    return () => { _imperativeShow = null; };
+    return registerToastHandler(show);
   }, [show]);
 
   const dismiss = useCallback((id: string) => {

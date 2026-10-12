@@ -3,9 +3,9 @@ import {
   xpLevelPct,
   xpIntoLevel,
   xpLevelSpan,
-  getPropertyBaseNetPerSecond,
 } from "../data/properties";
-import React, { useState, useCallback, useMemo, memo } from "react";
+import React, { useState, useCallback, useMemo, useRef, memo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useNavigation } from "@react-navigation/native";
 import { useScreenNow } from "../context/ClockContext";
 import { View, StyleSheet, ScrollView, Pressable, Modal, useWindowDimensions } from "react-native";
@@ -13,8 +13,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Globe, Menu } from "lucide-react-native";
 import {
   useGameStore,
-  PROPERTY_CATALOG,
-  STOCK_CATALOG,
   ECONOMIC_PHASES,
   OPERATION_CATALOG,
   RESEARCH_CATALOG,
@@ -23,7 +21,18 @@ import { PowerCardWidget } from "../components/PowerCardModal";
 import { ProfileModal, AvatarCircle } from "../components/ProfileModal";
 import { LeaderboardModal } from "../components/LeaderboardModal";
 import { CommsModal } from "../components/CommsModal";
-import { OperationsModal, OperationsBrief, type OperationsSection } from "../components/EmpireOperations";
+import { OperationsModal, type OperationsSection } from "../components/EmpireOperations";
+import { DashboardActivity } from "../components/dashboard/DashboardActivity";
+import { RivalStrategyDesk } from "../components/RivalStrategyDesk";
+import { DashboardVenues } from "../components/dashboard/DashboardVenues";
+import { DashboardRewards } from "../components/dashboard/DashboardRewards";
+import { DashboardMarkets } from "../components/dashboard/DashboardMarkets";
+import { DashboardSections, type DashboardSection } from "../components/dashboard/DashboardSections";
+import { DashboardQuickActions } from "../components/dashboard/DashboardQuickActions";
+import { IncomeDrivers } from "../components/IncomeDrivers";
+import { VenuePanel } from "../components/world/VenuePanel";
+import { WORLD_VENUES, type VenueId, type VenueSection } from "../data/worldVenues";
+import type { DashboardDestination } from "../store/dashboardSelector";
 import { CloudConflictPanel } from "../components/CloudConflictPanel";
 import { DashboardDrawer } from "../components/DashboardDrawer";
 import { ControlNetworkModal, ControlNetworkBrief, type ControlSection } from "../components/ControlNetwork";
@@ -44,7 +53,6 @@ import { ExecutiveBoardCard } from "../components/executives/ExecutiveBoardCard"
 import { NemesisCard } from "../components/NemesisCard";
 import { SeasonCard } from "../components/SeasonCard";
 import { AnalystCard } from "../components/AnalystCard";
-import { TodaysBriefingCard } from "../components/TodaysBriefingCard";
 import { RiskBrief } from "../components/RiskDesk";
 import { TurboBoostCard } from "../components/TurboBoostCard";
 import { GoldCoinsModal } from "../components/GoldCoinsModal";
@@ -54,7 +62,7 @@ import {
 } from "../components/NotificationsPanel";
 import type { NotifTab, NotifFocus } from "../data/notifications";
 import { requestFocus } from "../lib/navFocus";
-import { fmt, fmtIPS, fmtTime, fmtMult } from "../theme/tokens";
+import { fmt, fmtTime, fmtMult } from "../theme/tokens";
 import { haptics } from "../theme/haptics";
 import { Icons } from "../theme/icons";
 import {
@@ -70,10 +78,10 @@ import {
   Title,
   Value,
   ValueSm,
-  Body,
   Caption,
   Label,
   Icon3D,
+  Divider3D,
   materials,
   materialForColor,
   glyphOn,
@@ -134,21 +142,23 @@ const HERO_TIERS = [
   { threshold: 1e3, suffix: "K" },
 ];
 function fmtHero(n: number): { whole: string; suffix: string; cents: string } {
+  const abs = Math.abs(n);
+  const prefix = n < 0 ? '-$' : '$';
   for (const { threshold, suffix } of HERO_TIERS) {
-    if (n >= threshold) {
-      const val = n / threshold;
+    if (abs >= threshold) {
+      const val = abs / threshold;
       return {
-        whole: `$${val < 100 ? val.toFixed(1) : Math.round(val).toString()}`,
+        whole: `${prefix}${val < 100 ? val.toFixed(1) : Math.round(val).toString()}`,
         suffix,
         cents: "",
       };
     }
   }
-  const abs = Math.abs(n);
-  const whole = Math.floor(abs);
-  const cents = String(Math.round((abs - whole) * 100)).padStart(2, "0");
+  const rounded = Math.round(abs * 100);
+  const whole = Math.floor(rounded / 100);
+  const cents = String(rounded % 100).padStart(2, "0");
   return {
-    whole: `$${whole.toLocaleString("en-US")}`,
+    whole: `${prefix}${whole.toLocaleString("en-US")}`,
     suffix: "",
     cents: `.${cents}`,
   };
@@ -177,15 +187,11 @@ const HeroPanel = memo(function HeroPanel({
 }: {
   onOpenWallet?: () => void;
 }) {
-  const money = useGameStore((s) => s.money);
-  const nw = useGameStore((s) => s.netWorth());
-  const numMoney =
-    typeof money === "number" ? money : (money as any).toNumber?.() ?? 0;
-  const numNw = typeof nw === "number" ? nw : (nw as any).toNumber?.() ?? 0;
-  const ips = useGameStore((s) => s.incomePerSecond());
-  const numIps = typeof ips === "number" ? ips : (ips as any).toNumber?.() ?? 0;
+  const numMoney = useGameStore((s) => s.money.toNumber());
+  const numNw = useGameStore((s) => s.netWorth());
+  const numIps = useGameStore((s) => s.incomePerSecond().toNumber());
   const heroMoney = fmtHero(numMoney);
-  const nwParts = useGameStore((s) => s.netWorthParts());
+  const nwParts = useGameStore(useShallow((s) => s.netWorthParts()));
   const pctOf = (v: number) => (numNw > 0 ? Math.round((v / numNw) * 100) : 0);
   const allocations = [
     {
@@ -195,16 +201,16 @@ const HeroPanel = memo(function HeroPanel({
       always: true,
     },
     {
-      label: "Props",
+      label: "Property",
       value: nwParts.properties,
       color: materials.green.face[0],
-      always: true,
+      always: false,
     },
     {
       label: "Stocks",
       value: nwParts.stocks,
       color: materials.gold.face[0],
-      always: true,
+      always: false,
     },
     {
       label: "Vault",
@@ -218,34 +224,40 @@ const HeroPanel = memo(function HeroPanel({
       color: materials.orange.face[0],
       always: false,
     },
+    {
+      label: "Collection",
+      value: nwParts.collectibles,
+      color: materials.purple.face[0],
+      always: false,
+    },
   ]
     .filter((a) => a.always || a.value > 0)
     .map((a) => ({
       ...a,
       pct: numNw > 0 ? pctOf(a.value) : a.label === "Cash" ? 100 : 0,
     }));
+  const allocationTotal = allocations.reduce((sum, a) => sum + Math.max(0, a.value), 0);
 
   const nextMs = MILESTONES.find((m) => numMoney < m) ?? null;
   const prevMs =
     nextMs === null ? 0 : MILESTONES[MILESTONES.indexOf(nextMs) - 1] ?? 0;
   const msPct =
-    nextMs === null ? 1 : Math.min((numMoney - prevMs) / (nextMs - prevMs), 1);
+    nextMs === null ? 1 : Math.max(0, Math.min((numMoney - prevMs) / (nextMs - prevMs), 1));
   const msEta =
     nextMs !== null && numIps > 0
       ? fmtTime(((nextMs - numMoney) / numIps) * 1000)
       : null;
 
-  const empireNamee = useGameStore((s) => s.empireNamee);
   const goldCoins = useGameStore((s) => s.goldCoins);
 
   return (
-    <Panel padding={16} elevation="lg">
+    <Panel padding={16} elevation="md" radius={8}>
       <View style={s.heroLabelRow}>
         {/* ⚠️ A `Label` names the thing above it — `soft` (the default)
             underperforms `primary` on a light well by nearly 2:1 in measured
             contrast. Same fix as every other bare `<Label>` on this screen. */}
         <Label ink="primary" containerStyle={s.shrink} numberOfLines={1}>
-          {empireNamee ? `${empireNamee} · ` : ""}Cash on hand
+          Cash on hand
         </Label>
         {/*
           ⚠️ THIS CHIP HAD NO PRESS HANDLER.
@@ -275,7 +287,7 @@ const HeroPanel = memo(function HeroPanel({
       <View style={s.moneyRow}>
         <T3D
           variant="hero"
-          size={40}
+          size={34}
           ink="money"
           numberOfLines={1}
           adjustsFontSizeToFit
@@ -284,13 +296,22 @@ const HeroPanel = memo(function HeroPanel({
           {heroMoney.cents}
         </T3D>
         {!!heroMoney.suffix && (
-          <T3D variant="hero" size={26} ink="money" style={s.moneySuffix}>
+          <T3D variant="hero" size={24} ink="money" style={s.moneySuffix}>
             {heroMoney.suffix}
           </T3D>
         )}
       </View>
 
-      <Well contentStyle={s.allocWell}>
+      <View style={s.heroMetrics}>
+        <View style={s.shrink}><Label size={10}>INCOME / SECOND</Label><ValueSm size={18} ink={numIps >= 0 ? 'good' : 'bad'} numberOfLines={1} adjustsFontSizeToFit>{fmt(numIps)}</ValueSm></View>
+        <Divider3D height={32} />
+        <View style={s.shrink}><Label size={10}>NET WORTH</Label><ValueSm size={18} numberOfLines={1} adjustsFontSizeToFit>{fmt(numNw)}</ValueSm></View>
+      </View>
+      <View style={s.allocation}>
+        <View style={s.allocationBar} accessible={false}>
+          {allocations.filter(a => a.value > 0).map(a => <View key={a.label}
+            style={{ flex: a.value / allocationTotal, backgroundColor: a.color }} />)}
+        </View>
         <View style={s.allocRow}>
           {allocations.map((a) => (
             <AllocPill
@@ -300,11 +321,8 @@ const HeroPanel = memo(function HeroPanel({
               color={a.color}
             />
           ))}
-          <ValueSm size={13} ink="soft">
-            {fmt(numNw)}
-          </ValueSm>
         </View>
-      </Well>
+      </View>
 
       <View style={s.msRow}>
         <Caption size={11}>
@@ -314,16 +332,16 @@ const HeroPanel = memo(function HeroPanel({
           {nextMs === null ? "All cleared" : fmt(nextMs)}
         </ValueSm>
       </View>
+      <View style={s.milestoneTrack}>
       <Bar3D
         value={msPct}
         material={nextMs === null ? "gold" : "blue"}
-        height={20}
-        label={
-          nextMs === null
-            ? "Top of the ladder"
-            : `${Math.round(msPct * 100)}%${msEta ? `  ·  ~${msEta}` : ""}`
-        }
+        height={8}
+        style={s.flex1}
       />
+      <Caption size={10} ink="primary">{nextMs === null ? 'Complete' : `${Math.round(msPct * 100)}%`}</Caption>
+      </View>
+      {msEta && <Caption size={10} containerStyle={s.milestoneEta}>About {msEta} at current income</Caption>}
     </Panel>
   );
 });
@@ -383,6 +401,11 @@ function AuctionPanel() {
 function IncomeStatCell() {
   const income = useGameStore(s => s.incomePerSecond().toNumber());
   return <StatCell icon="trending" value={fmt(income)} label="Income/sec" ink="good" />;
+}
+
+function MaintenanceStatCell() {
+  const maintenance = useGameStore(s => s.maintenanceCostPerSecond());
+  return maintenance > 0 ? <StatCell icon="trendingDown" value={fmt(maintenance)} label="Maintenance /s" ink="bad" /> : null;
 }
 
 function EconomyPhaseCell() {
@@ -453,26 +476,15 @@ export default function DashboardScreen() {
   });
   const xp = useGameStore((s) => s.xp);
   const ownedProperties = useGameStore((s) => s.ownedProperties);
-  const maintenanceCostPerSecond = useGameStore(
-    (s) => s.maintenanceCostPerSecond
-  );
-  const stockPrices = useGameStore((s) => s.stockPrices);
-  const enterprises = useGameStore((s) => s.enterprises);
-  const dailyStreak = useGameStore((s) => s.dailyStreak);
   const reputation = useGameStore((s) => s.reputation);
   const unlockedRegions = useGameStore((s) => s.unlockedRegions);
   const hiredAdvisors = useGameStore((s) => s.hiredAdvisors);
   const claimedGoalIds = useGameStore((s) => s.claimedGoalIds);
   const loans = useGameStore((s) => s.loans);
-  const exposure = useGameStore((s) => s.exposure || 0);
-  const claimDailyBonus = useGameStore((s) => s.claimDailyBonus);
-  const isDailyBonusReady = useGameStore((s) => s.isDailyBonusReady);
-  const isDailySpinReady = useGameStore((s) => s.isDailySpinReady);
   const empireNamee = useGameStore((s) => s.empireNamee);
   const avatarId = useGameStore((s) => s.avatarId);
-  const toast = useToast();
   const themeName = useSkinThemeName();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
 
   // ── UI state ───────────────────────────────────────────────────────────────
   const navigation = useNavigation<any>();
@@ -481,6 +493,20 @@ export default function DashboardScreen() {
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [commsOpen, setCommsOpen] = useState(false);
   const [operationsSection, setOperationsSection] = useState<OperationsSection | null>(null);
+  const [operationsPropertyId, setOperationsPropertyId] = useState('');
+  const [dashboardSection, setDashboardSection] = useState<DashboardSection>('today');
+  const dashboardScroll = useRef<ScrollView>(null);
+  const dashboardOffset = useRef(0);
+  const sectionOffset = useRef(0);
+  const changeDashboardSection = useCallback((section: DashboardSection) => {
+    setDashboardSection(section);
+    // A sticky tab can be pressed far down a long section. Start the next one at its heading.
+    if (dashboardOffset.current > sectionOffset.current) {
+      dashboardScroll.current?.scrollTo({ y: sectionOffset.current, animated: false });
+    }
+  }, []);
+  const [venueOpen, setVenueOpen] = useState<VenueId | null>(null);
+  const [venueSection, setVenueSection] = useState<VenueSection>('manage');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [controlSection, setControlSection] = useState<ControlSection | null>(null);
   const [commsQuery, setCommsQuery] = useState('');
@@ -502,68 +528,34 @@ export default function DashboardScreen() {
   const goTab = useCallback(
     (tab: NotifTab, focus?: NotifFocus) => {
       setNotifPanelOpen(false);
+      if (tab === 'Dashboard') setDashboardSection('today');
       if (focus) requestFocus({ tab, focus });
       navigation.navigate(tab);
     },
     [navigation]
   );
 
-  const maintenance = maintenanceCostPerSecond();
+  const openOperations = useCallback((section: OperationsSection) => {
+    setOperationsPropertyId('');
+    setOperationsSection(section);
+  }, []);
+  const openVenue = useCallback((id: VenueId, section: VenueSection = 'manage') => {
+    setVenueSection(section);
+    setVenueOpen(id);
+  }, []);
+  const openDashboardDestination = useCallback((destination: DashboardDestination) => {
+    if (destination.kind === 'venue') openVenue(destination.id, destination.section);
+    else if (destination.kind === 'operations') {
+      setOperationsPropertyId(destination.propertyId ?? '');
+      setOperationsSection(destination.section);
+    } else goTab(destination.tab, destination.focus);
+  }, [goTab, openVenue]);
+
   const level = getLevel(xp);
   const title = getTitle(level);
   const totalProps = Object.values(ownedProperties ?? {}).reduce(
     (acc, p) => acc + p.count,
     0
-  );
-
-
-  const dailyReady = isDailyBonusReady();
-  const spinReady = isDailySpinReady();
-
-  /**
-   * ⚠️ MEMOISED: this render body runs EVERY SECOND.
-   *
-   * `metaSlice.tick()` writes `money: s.money.add(earned)` on a 1s interval and
-   * `.add()` returns a new Decimal even when `earned` is 0, so `s.money`
-   * selected above re-renders this screen once a second for every player.
-   *
-   * This walk is O(owned x catalog) — a `PROPERTY_CATALOG.find` per owned
-   * property — plus a `Math.pow`, two tier-set lookups and a sort. None of it
-   * depends on the clock or on cash: it moves only when the player BUYS
-   * something, which is what the dep list says.
-   */
-  const topPerformers = useMemo(
-    () =>
-      Object.values(ownedProperties ?? {})
-        .map((owned) => {
-          const def = PROPERTY_CATALOG.find((p) => p.id === owned.id);
-          if (!def) return null;
-          const isEnt = enterprises.includes(owned.id);
-          return { def, owned, income: getPropertyBaseNetPerSecond(def, owned, isEnt) };
-        })
-        .filter(Boolean)
-        .sort((a, b) => b!.income - a!.income)
-        .slice(0, 3) as {
-        def: (typeof PROPERTY_CATALOG)[0];
-        owned: any;
-        income: number;
-      }[],
-    [ownedProperties, enterprises]
-  );
-
-  /** Same reason as `topPerformers`: this moves on the stock tick, not the clock. */
-  const movers = useMemo(
-    () =>
-      STOCK_CATALOG.map((s) => {
-        const sp = stockPrices[s.id];
-        if (!sp || sp.history.length < 2) return null;
-        const change = ((sp.price - sp.history[0]) / sp.history[0]) * 100;
-        return { ...s, change };
-      })
-        .filter(Boolean)
-        .sort((a, b) => Math.abs(b!.change) - Math.abs(a!.change))
-        .slice(0, 4) as any[],
-    [stockPrices]
   );
 
 
@@ -579,7 +571,6 @@ export default function DashboardScreen() {
     <SafeAreaView style={s.safe} edges={["top"]}>
       {/* ══ HUD HEADER ══════════════════════════════════════════════════════ */}
       <View style={s.headerWrap}>
-        <Panel padding={10} elevation="md">
           <View style={s.hudRow}>
             {/* Avatar → profile */}
             {/* AvatarCircle is itself a 3D surface — don't nest it in a Slot3D. */}
@@ -592,21 +583,14 @@ export default function DashboardScreen() {
               accessibilityRole="button"
               accessibilityLabel="Open profile"
             >
-              <AvatarCircle avatarId={avatarId} size={52} />
+              <AvatarCircle avatarId={avatarId} size={44} />
             </Pressable>
 
             {/* Identity */}
             <View style={s.hudIdentity}>
-              <Value size={16} numberOfLines={1}>
+              <Value size={17} numberOfLines={1}>
                 {empireName(empireNamee)}
               </Value>
-              {/* The level moved to the XP bar's own label (below). It used to
-                  sit here as a Chip3D, which cost this 144px-wide column a
-                  fixed ~50px and left the rank title 70px — measured on a
-                  360dp phone, that clipped 5 of the 7 titles ("Mega
-                  Billionaire" needed 81px). The bar underneath had spare room
-                  and is where the level actually belongs: next to the XP that
-                  earns it. */}
               <View style={s.hudRankRow}>
                 <Icon3D name={titleGlyph} size={12} material="gold" flat />
                 <Caption size={11} numberOfLines={1} containerStyle={s.shrink}>
@@ -616,7 +600,7 @@ export default function DashboardScreen() {
             </View>
 
             {/* Actions */}
-            <View style={[s.hudActions, width < 440 && s.hudActionsCompact]}>
+            <View style={[s.hudActions, width < 350 && s.hudActionsCompact]}>
               <IconBtn3D
                 icon={
                   themeName === "dark" ? (
@@ -626,7 +610,7 @@ export default function DashboardScreen() {
                   )
                 }
                 material={themeName === "dark" ? "gold" : "purple"}
-                size={38}
+                size={36}
                 shape="squircle"
                 accessibilityLabel="Toggle light/dark skin"
                 onPress={toggleSkinTheme}
@@ -634,7 +618,7 @@ export default function DashboardScreen() {
               <IconBtn3D
                 icon={<Icons.bell size={17} color="#FFFFFF" />}
                 material={notifCount > 0 ? "gold" : "steel"}
-                size={38}
+                size={36}
                 shape="squircle"
                 badge={notifCount > 0 ? notifCount : undefined}
                 glow={notifCount > 0}
@@ -647,7 +631,7 @@ export default function DashboardScreen() {
               <IconBtn3D
                 icon={<Globe size={18} color="#FFFFFF" />}
                 material="blue"
-                size={38}
+                size={36}
                 shape="squircle"
                 accessibilityLabel="Open World Map"
                 onPress={openWorldMap}
@@ -655,7 +639,7 @@ export default function DashboardScreen() {
               <IconBtn3D
                 icon={<Menu size={18} color="#FFFFFF" />}
                 material="steel"
-                size={38}
+                size={36}
                 shape="squircle"
                 accessibilityLabel="Open menu"
                 onPress={() => {
@@ -667,22 +651,26 @@ export default function DashboardScreen() {
           </View>
 
           {/* XP */}
+          <View style={s.xpRow}>
+          <Label size={10} ink="primary">LEVEL {level}</Label>
           <Bar3D
             value={xpPct(xp)}
             material="gold"
-            height={16}
-            label={`LV ${level} · ${xpIntoLevel(xp)} / ${xpLevelSpan(
-              level
-            )} XP`}
+            height={8}
             style={s.xpBar}
           />
-        </Panel>
+          <Caption size={10}>{xpIntoLevel(xp)} / {xpLevelSpan(level)} XP</Caption>
+          </View>
       </View>
 
       <ScrollView
+        ref={dashboardScroll}
         style={s.scroll}
         contentContainerStyle={s.content}
         showsVerticalScrollIndicator={false}
+        stickyHeaderIndices={[1]}
+        scrollEventThrottle={32}
+        onScroll={event => { dashboardOffset.current = event.nativeEvent.contentOffset.y; }}
       >
         {/* ══ HERO — CASH ON HAND ═══════════════════════════════════════════ */}
         <HeroPanel
@@ -693,123 +681,39 @@ export default function DashboardScreen() {
         />
 
 
-        <View style={{ paddingHorizontal: 16 }}>
-          <TodaysBriefingCard />
-          <RiskBrief />
-          <CloudConflictPanel />
-          <OperationsBrief />
-          <ControlNetworkBrief />
+        <View onLayout={event => { sectionOffset.current = event.nativeEvent.layout.y; }}>
+          <DashboardSections active={dashboardSection} onChange={changeDashboardSection} />
         </View>
-
-        {/* ══ THE ANALYST ═══════════════════════════════════════════════════
-            Directly under the cash hero: the money, then the single best thing
-            to do with it. Every other surface on this screen reports state;
-            this one answers the question the player actually has. Hidden until
-            two property lines exist — with one move available there is no
-            decision to help with. Owns its own 5s clock, and memoises the
-            expensive half on the ownership maps — see AnalystCard.tsx. */}
-        {/* == 2x TURBO ================================================
-            Between the cash figure and the advice on spending it: turbo is
-            the one thing on this screen that changes the number directly
-            above it. It hides itself until a property exists -- doubling an
-            income of zero is an offer to watch a video for nothing. */}
-        <TurboBoostCard />
-
-        <AnalystCard />
-
-        {/* ══ THE CITY ══════════════════════════════════════════════════════
-            The number you earn, the advice on spending it, then the thing you
-            already spent it on. EmpireCity owns its own clock subscription
-            (60s) — do NOT hoist a useNow() up here for it. */}
-        <EmpireCity />
-
-        {/* ══ THE NEMESIS ═══════════════════════════════════════════════════
-            Directly under the city on purpose: what you built, then the man
-            taking a cut of it. Renders nothing until Vale introduces himself. */}
-        <NemesisCard />
-
-        <View style={{ marginTop: 12 }} />
-        <ExecutiveBoardCard />
-
-        {/* ══ WEEKLY SEASON ══════════════════════════════════════════════════ */}
-        <SeasonCard />
-
-        {/* ══ DAILY STREAK ══════════════════════════════════════════════════ */}
-        {dailyStreak > 0 && (
-          <Panel padding={12}>
-            <View style={s.streakRow}>
-              <Slot3D
-                size={44}
-                material="gold"
-                icon={
-                  <Icon3D name="sparkle" size={22} material={glyphOn("gold")} />
-                }
-              />
-              <View style={s.shrink}>
-                <Value size={15}>{dailyStreak}-Day Streak</Value>
-                <Caption size={11}>Log in daily for bigger rewards</Caption>
-              </View>
-              {dailyReady && (
-                <Btn3D
-                  label="CLAIM"
-                  material="green"
-                  size="sm"
-                  glow
-                  haptic="none"
-                  onPress={() => {
-                    const earned = claimDailyBonus();
-                    toast.show(earned > 0
-                      ? { variant: "success", title: "Daily bonus claimed", amount: earned }
-                      : { variant: "info", title: "Daily bonus already claimed" });
-                  }}
-                />
-              )}
-            </View>
-          </Panel>
-        )}
-
-        {/* ══ DAILY SPIN ════════════════════════════════════════════════════ */}
-        <Panel padding={12}>
-          <View style={s.streakRow}>
-            <Slot3D
-              size={44}
-              material="purple"
-              icon={<Icon3D name="dice" size={22} material="paper" />}
-            />
-            <View style={s.shrink}>
-              <Value size={15}>Daily Spin</Value>
-              <Caption size={11}>
-                {spinReady
-                  ? "One free spin — cash, XP, or a rare prestige token"
-                  : "Come back tomorrow for another spin"}
-              </Caption>
-            </View>
-            {spinReady && (
-              <Btn3D
-                label="SPIN"
-                material="green"
-                size="sm"
-                glow
-                haptic="success"
-                onPress={() => setSpinModalOpen(true)}
-              />
-            )}
-          </View>
-        </Panel>
-
-        {/* ══ ALERT BANNERS ═════════════════════════════════════════════════ */}
+        <DashboardQuickActions onOpen={openDashboardDestination} />
+        <CloudConflictPanel />
         <InvestigationAlert />
-
-        <EventBrief onOpen={() => setEventsOpen(true)} />
-        <WorldBrief onOpen={openWorldMap} onOpenArmy={tab => goTab('Army', armyFocus(tab))} />
-        <MarketEventBanner />
-
+        <RiskBrief />
         <SurgeAlert />
 
-        {/* ══ AUCTION ═══════════════════════════════════════════════════════ */}
-        <AuctionPanel />
+        {dashboardSection === 'today' && <>
+          <DashboardRewards onSpin={() => setSpinModalOpen(true)} />
+          <View style={s.columns}>
+            <View style={s.column}>
+              <DashboardActivity onOpen={openDashboardDestination} />
+              <RivalStrategyDesk onOperations={setOperationsSection} />
+            </View>
+            <View style={s.column}>
+              <DashboardHeading title="Growth & rewards" icon="star" material="gold" />
+              <ActiveGoalsCard claimedGoalIds={claimedGoalIds} />
+              <TurboBoostCard />
+            </View>
+          </View>
+          <DashboardVenues onOpen={openVenue} />
+          <DashboardHeading title="Command & community" icon="globe" material="blue" />
+          <View style={s.columns}>
+            <View style={s.column}><EventBrief onOpen={() => setEventsOpen(true)} /><ArmyStatusPanel /></View>
+            <View style={s.column}><WorldBrief onOpen={openWorldMap} onOpenArmy={tab => goTab('Army', armyFocus(tab))} /></View>
+          </View>
+        </>}
 
-        <PowerCardWidget />
+        {dashboardSection === 'empire' && <>
+          <DashboardHeading title="Your empire" icon="property" material="gold" />
+          <EmpireCity title="Skyline" />
 
         {/* ══ KPI GRID ══════════════════════════════════════════════════════ */}
         <View style={s.kpiGrid}>
@@ -820,14 +724,7 @@ export default function DashboardScreen() {
             ink="primary"
           />
           <IncomeStatCell />
-          {maintenance > 0 && (
-            <StatCell
-              icon="trendingDown"
-              value={fmt(maintenance)}
-              label="Maintenance"
-              ink="bad"
-            />
-          )}
+          <MaintenanceStatCell />
           <StatCell
             icon="star"
             value={String(Math.round(reputation))}
@@ -868,117 +765,25 @@ export default function DashboardScreen() {
         {/* ══ ACTIVE OPERATIONS ═════════════════════════════════════════════ */}
         <ActiveOperationsPanels />
 
-        {/* ══ ACTIVE GOALS ══════════════════════════════════════════════════ */}
-        <ActiveGoalsCard claimedGoalIds={claimedGoalIds} />
+          <IncomeDrivers />
+          <DashboardHeading title="Strategy & leadership" icon="crown" material="blue" />
+          <View style={s.columns}>
+            <View style={s.column}><ControlNetworkBrief /><ExecutiveBoardCard /><PowerCardWidget /></View>
+            <View style={s.column}><SeasonCard /><NemesisCard /></View>
+          </View>
+        </>}
 
-        {/* ══ MARKET TICKER ═════════════════════════════════════════════════ */}
-        {movers.length > 0 && (
-          <Panel
-            title="Market"
-            titleIcon={
-              <Icon3D name="trending" size={18} material="paper" flat />
-            }
-            padding={12}
-          >
-            <View style={s.tickerRow}>
-              {movers.map((m) => {
-                const up = m.change >= 0;
-                return (
-                  <View key={m.ticker} style={s.tickerCell}>
-                    <Label size={10} ink="primary">
-                      {m.ticker}
-                    </Label>
-                    <View style={s.tickerChange}>
-                      {/*
-                        ⚠️ `Icons.arrowUp` / `Icons.arrowDown` are
-                        `createImageGameIcon` bitmaps — they ignore the `color`
-                        prop entirely and fit at 2.4× the requested size, so
-                        the direction arrow rendered at a different effective
-                        size than the vector marks everywhere else on this
-                        screen. `INK_MATERIAL` keeps the arrow's tint locked to
-                        the percentage figure beside it in both themes, the
-                        same fix `PortfolioScreen`'s `Cell` and this file's own
-                        `StatCell` already apply.
-                      */}
-                      <Icon3D
-                        name={up ? "trending" : "trendingDown"}
-                        size={13}
-                        material={INK_MATERIAL[up ? "good" : "bad"]}
-                        flat
-                      />
-                      <ValueSm size={13} ink={up ? "good" : "bad"}>
-                        {Math.abs(m.change).toFixed(1)}%
-                      </ValueSm>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          </Panel>
-        )}
+        {dashboardSection === 'markets' && <>
+          <DashboardHeading title="Market watch" icon="trending" material="teal" />
+          <MarketEventBanner />
+          <View style={s.columns}>
+            <View style={s.column}><DashboardMarkets onOpen={openDashboardDestination} /></View>
+            <View style={s.column}><AuctionPanel /><AnalystCard /></View>
+          </View>
+          <Btn3D label="Open stock exchange" material="teal" onPress={() => goTab('Empire', 'stocks')} />
+        </>}
 
-        {/* ══ TOP PERFORMERS ══════════════════════════════════════════════════ */}
-        {topPerformers.length > 0 && (
-          <Panel
-            title="Top Performers"
-            titleIcon={<Icon3D name="trophy" size={18} material="paper" flat />}
-            flush
-          >
-            {topPerformers.map(({ def, owned, income }, idx) => {
-              const isEnt = enterprises.includes(def.id);
-              return (
-                <Panel.Row key={def.id} first={idx === 0}>
-                  <View style={s.perfRow}>
-                    <Slot3D
-                      size={40}
-                      material={
-                        (["gold", "slate", "blue"] as const)[idx] ?? "slate"
-                      }
-                      icon={
-                        isEnt ? (
-                          <Icon3D
-                            name="crown"
-                            size={18}
-                            material={glyphOn(
-                              (["gold", "slate", "blue"] as const)[idx] ??
-                                "slate"
-                            )}
-                          />
-                        ) : (
-                          <Icon3D
-                            name="property"
-                            size={18}
-                            material={glyphOn(
-                              (["gold", "slate", "blue"] as const)[idx] ??
-                                "slate"
-                            )}
-                          />
-                        )
-                      }
-                      qty={idx + 1}
-                    />
-                    <View style={s.shrink}>
-                      <ValueSm size={14} numberOfLines={1}>
-                        {def.name}
-                      </ValueSm>
-                      <Caption size={11} numberOfLines={1}>
-                        {owned.count} owned
-                        {owned.upgradeLevel > 0
-                          ? ` · lv${owned.upgradeLevel}`
-                          : ""}
-                        {isEnt ? " · enterprise" : ""}
-                      </Caption>
-                    </View>
-                    <ValueSm size={13} ink="good">
-                      {fmtIPS(income)}
-                    </ValueSm>
-                  </View>
-                </Panel.Row>
-              );
-            })}
-          </Panel>
-        )}
-
+        {dashboardSection === 'empire' && <>
         {/* ══ LOANS ═════════════════════════════════════════════════════════ */}
         {loans.length > 0 && (
           <AlertPanel
@@ -988,9 +793,6 @@ export default function DashboardScreen() {
             body="Repay in Profile → Loans to stop the interest drain"
           />
         )}
-
-        {/* ══ ARMY ══════════════════════════════════════════════════════════ */}
-        <ArmyStatusPanel />
 
         {/* ══ PRESTIGE READY ════════════════════════════════════════════════ */}
         {hasTrillion && (
@@ -1013,14 +815,20 @@ export default function DashboardScreen() {
               />
               <Title align="center">Build Your Empire</Title>
               <Caption align="center">
-                Head to Empire → Real Estate to buy your first asset
+                Your first property starts a new income stream.
               </Caption>
+              <Btn3D label="Find your first property" material="blue" onPress={() => goTab('Empire', 'properties')} />
             </View>
           </Panel>
         )}
+        </>}
       </ScrollView>
 
-      {operationsSection && <OperationsModal initialSection={operationsSection} onClose={() => setOperationsSection(null)} />}
+      {operationsSection && <OperationsModal initialSection={operationsSection} initialPropertyId={operationsPropertyId} onClose={() => setOperationsSection(null)} />}
+      {venueOpen && <Modal3D visible title={WORLD_VENUES.find(v => v.id === venueOpen)?.name} maxWidth={600}
+        bodyStyle={{ padding: 0, height: Math.max(180, Math.min(640, height - 180)) }} onClose={() => setVenueOpen(null)}>
+        <VenuePanel id={venueOpen} initialSection={venueSection} onClose={() => setVenueOpen(null)} />
+      </Modal3D>}
       {controlSection && <ControlNetworkModal initialSection={controlSection} onClose={() => setControlSection(null)} />}
       {eventsOpen && <EventsModal visible onClose={() => setEventsOpen(false)} onNavigate={goTab} />}
 
@@ -1053,7 +861,7 @@ export default function DashboardScreen() {
         />
       )}
       {drawerOpen && <DashboardDrawer visible onClose={() => setDrawerOpen(false)}
-        onOperations={() => setOperationsSection('leases')}
+        onOperations={() => openOperations('leases')}
         onControl={() => setControlSection('territory')}
         onEvents={() => setEventsOpen(true)}
         onWorld={openWorldMap}
@@ -1094,7 +902,7 @@ export default function DashboardScreen() {
         visible={notifPanelOpen}
         onClose={() => setNotifPanelOpen(false)}
         onGoTab={goTab}
-        onOpenOperations={setOperationsSection}
+        onOpenOperations={openOperations}
         onOpenControl={setControlSection}
         onOpenCeoEvent={() => setEventsOpen(true)}
         onOpenWorld={() => { setNotifPanelOpen(false); openWorldMap(); }}
@@ -1106,6 +914,15 @@ export default function DashboardScreen() {
 // ─── local presentational helpers ────────────────────────────────────────────
 
 /** Coloured dot + "Label NN%" — the net-worth allocation pills. */
+
+function DashboardHeading({ title, icon, material }: {
+  title: string; icon: GlyphName; material: MaterialName;
+}) {
+  return <View style={s.sectionHeading}>
+    <Icon3D name={icon} size={20} material={material} flat />
+    <ValueSm size={18} containerStyle={s.shrink}>{title}</ValueSm>
+  </View>;
+}
 
 function AllocPill({
   label,
@@ -1158,7 +975,7 @@ function StatCell({
         size={9}
         ink="primary"
         align="center"
-        numberOfLines={1}
+        numberOfLines={2}
         style={s.kpiLabel}
       >
         {label}
@@ -1263,19 +1080,22 @@ const ActiveGoalsCard = React.memo(function ActiveGoalsCard({
 }) {
   // Evaluated only on a coarse 5s clock instead of every 1s tick
   const now5s = useScreenNow(5_000);
+  const toast = useToast();
+  const navigation = useNavigation<any>();
   const activeGoals = useMemo(() => {
     const progressState = goalProgressState(useGameStore.getState());
     return ALL_GOALS.filter((g) => !claimedGoalIds.includes(g.id))
       .map((g) => ({ ...g, progress: getGoalProgress(g, progressState) }))
-      .filter((g) => g.progress > 0 && g.progress < g.targetValue)
-      .slice(0, 2);
+      .filter((g) => g.progress > 0)
+      .sort((a, b) => Math.min(1, b.progress / b.targetValue) - Math.min(1, a.progress / a.targetValue))
+      .slice(0, 3);
   }, [claimedGoalIds, now5s]);
 
   if (activeGoals.length === 0) return null;
 
   return (
     <Panel
-      title="Active Goals"
+      title="Your next milestones"
       titleIcon={<Icon3D name="target" size={18} material="paper" flat />}
       flush
     >
@@ -1284,14 +1104,14 @@ const ActiveGoalsCard = React.memo(function ActiveGoalsCard({
         return (
           <Panel.Row key={goal.id} first={i === 0}>
             <View style={s.goalTop}>
-              <ValueSm size={14} numberOfLines={1} containerStyle={s.shrink}>
+              <ValueSm size={14} containerStyle={s.shrink}>
                 {goal.title}
               </ValueSm>
               <ValueSm size={13} ink="money">
                 {fmt(goal.rewardCash)}
               </ValueSm>
             </View>
-            <Caption size={11} numberOfLines={1} style={s.goalDesc}>
+            <Caption size={11} style={s.goalDesc}>
               {goal.description}
             </Caption>
             <Bar3D
@@ -1300,14 +1120,26 @@ const ActiveGoalsCard = React.memo(function ActiveGoalsCard({
               height={18}
               label={`${formatGoalAmount(
                 goal,
-                goal.progress
+                Math.min(goal.progress, goal.targetValue)
               )} / ${formatGoalAmount(goal, goal.targetValue)}  ·  ${Math.round(
                 pct * 100
               )}%`}
             />
+            {pct >= 1 && <Btn3D label="Claim milestone" sublabel={`${fmt(goal.rewardCash)} + ${goal.rewardXP} XP`} material="green" size="sm"
+              style={s.goalClaim} haptic="none" onPress={() => {
+                const before = useGameStore.getState();
+                if (before.claimedGoalIds.includes(goal.id)) return;
+                before.claimGoal(goal.id);
+                const claimed = useGameStore.getState().claimedGoalIds.includes(goal.id);
+                toast.show(claimed ? { variant: 'success', title: goal.title, amount: goal.rewardCash, subtitle: `+${goal.rewardXP} XP`, dismissAfter: 1500 }
+                  : { variant: 'info', title: 'Milestone not ready', dismissAfter: 1500 });
+              }} />}
           </Panel.Row>
         );
       })}
+      <View style={s.goalsFooter}><Btn3D label="All milestones" material="steel" size="sm" onPress={() => {
+        requestFocus({ tab: 'Portfolio', focus: 'goals' }); navigation.navigate('Portfolio');
+      }} /></View>
     </Panel>
   );
 });
@@ -1390,24 +1222,24 @@ function TaskPanel({
 // ─── styles ───────────────────────────────────────────────────────────────────
 
 const s = StyleSheet.create({
-  safe: { flex: 1 },
+  safe: { flex: 1, width: '100%', maxWidth: 960, alignSelf: 'center' },
   scroll: { flex: 1 },
-  content: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 20, gap: 12 },
+  content: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 36, gap: 12 },
 
   flex1: { flex: 1 },
   shrink: { flex: 1, minWidth: 0 },
-  // The chip keeps its intrinsic width; the label takes the rest and ellipsises,
-  // so a long empire name shortens instead of pushing the balance off-screen.
+  // The wallet keeps its intrinsic width; the cash label takes the rest.
   heroLabelRow: { flexDirection: "row", alignItems: "center", gap: 8 },
 
   // HUD header
-  headerWrap: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 2 },
-  hudRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  headerWrap: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6 },
+  hudRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   hudIdentity: { flex: 1, minWidth: 0, gap: 3 },
   hudRankRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  hudActions: { flexDirection: "row", gap: 8 },
-  hudActionsCompact: { width: 90, flexWrap: "wrap", flexShrink: 0 },
-  xpBar: { marginTop: 10 },
+  hudActions: { flexDirection: "row", gap: 6, flexShrink: 0 },
+  hudActionsCompact: { width: 90, flexWrap: "wrap" },
+  xpRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 },
+  xpBar: { flex: 1 },
 
   // Hero
   moneyRow: {
@@ -1418,7 +1250,11 @@ const s = StyleSheet.create({
     marginBottom: 10,
   },
   moneySuffix: { marginLeft: 1 },
-  allocWell: { paddingHorizontal: 10, paddingVertical: 8 },
+  heroMetrics: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 12 },
+  allocation: { gap: 7 },
+  allocationBar: { height: 5, flexDirection: 'row', borderRadius: 3, overflow: 'hidden', gap: 2 },
+  milestoneTrack: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  milestoneEta: { marginTop: 4 },
   allocRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1441,26 +1277,20 @@ const s = StyleSheet.create({
   // KPI
   kpiGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   kpiCell: { flexGrow: 1, flexBasis: "22%", minWidth: 78 },
-  // ⚠️ The four KPI labels are read as a SET, so the grid is sized by the
-  // LONGEST of them. "MAINTENANCE" measured 72px against a 64px content box at
-  // 360dp — clipped — while the other three fit in ~62. Two things were
-  // spending that width without buying anything: 6px of horizontal padding
-  // inside a Well that already insets its own content, and `skin.type3d.label`
-  // carrying 0.9px of tracking that was authored for that ramp's 11px and is
-  // ~10% of the glyph width once the size is overridden down to 9. Tracking
-  // scaled with the size is the general rule; the padding was pure loss.
-  // The word itself can't be shortened: `ledger.ts` already spends "upkeep" on
-  // the ARMY line, and two different drains cannot share one label.
+  // Reserve a two-line label slot so long KPI names cannot shift the grid.
   kpiInner: {
     alignItems: "center",
     paddingVertical: 12,
     paddingHorizontal: 4,
     gap: 4,
   },
-  kpiLabel: { letterSpacing: 0.3 },
+  kpiLabel: { letterSpacing: 0, minHeight: 26 },
 
   // Status
   statusRow: { flexDirection: "row", gap: 8 },
+  columns: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 16 },
+  column: { flexGrow: 1, flexBasis: 300, minWidth: 0, gap: 12 },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 8, paddingBottom: 2 },
   statusCell: {
     flexDirection: "row",
     alignItems: "center",
@@ -1482,21 +1312,13 @@ const s = StyleSheet.create({
     gap: 8,
   },
   goalDesc: { marginTop: 1, marginBottom: 8 },
-
-  // Ticker
-  tickerRow: { flexDirection: "row", justifyContent: "space-between" },
-  tickerCell: { alignItems: "center", gap: 3, flex: 1 },
-  tickerChange: { flexDirection: "row", alignItems: "center", gap: 3 },
-
-  // Performers
-  perfRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  goalClaim: { marginTop: 10 },
+  goalsFooter: { padding: 12 },
 
   // Streak
   streakRow: { flexDirection: "row", alignItems: "center", gap: 12 },
 
   // Empty
   emptyBox: { alignItems: "center", gap: 10, paddingVertical: 8 },
-
-  dualBtn: { flexDirection: "row", gap: 10 },
 
 });

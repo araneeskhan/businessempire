@@ -60,6 +60,8 @@ export function useGameLoop() {
     tickEmpireOperations: useGameStore.getState().tickEmpireOperations,
     tickControlNetwork: useGameStore.getState().tickControlNetwork,
     tickWorldVenues: useGameStore.getState().tickWorldVenues,
+    tickEmpireEngagement: useGameStore.getState().tickEmpireEngagement,
+    tickRivalStrategies: useGameStore.getState().tickRivalStrategies,
     tickPropertyWork:     useGameStore.getState().tickPropertyWork,
     tickFleetUpgrades:    useGameStore.getState().tickFleetUpgrades,
     expireCeoEvent:       useGameStore.getState().expireCeoEvent,
@@ -172,7 +174,7 @@ export function useGameLoop() {
       if ((t + 8) % INTERVALS.auction === 0) a.checkAuction();
       if ((t + 9) % INTERVALS.underground === 0) a.tickUnderground();
       if ((t + 3) % INTERVALS.crime === 0) a.tickCrime();
-      if ((t + 6) % 5 === 0) { a.tickRiskDesk(); a.tickEmpireOperations(); a.tickControlNetwork(); a.tickWorldVenues(); }
+      if ((t + 6) % 5 === 0) { a.tickRiskDesk(); a.tickEmpireOperations(); a.tickControlNetwork(); a.tickWorldVenues(); a.tickEmpireEngagement(); a.tickRivalStrategies(); }
       if ((t + 7) % INTERVALS.army === 0) a.tickArmy();
       if ((t + 4) % INTERVALS.industry === 0) a.tickIndustry();
 
@@ -226,6 +228,8 @@ export function useGameLoop() {
         actionsRef.current.tickEmpireOperations();
         actionsRef.current.tickControlNetwork();
         actionsRef.current.tickWorldVenues();
+        actionsRef.current.tickEmpireEngagement();
+        actionsRef.current.tickRivalStrategies();
         actionsRef.current.expireCeoEvent();
         startLoop();
       } else {

@@ -127,7 +127,7 @@ export type NotifGlyph =
  * Kept as a NAME rather than a closure so this module stays free of store and
  * navigation imports; the panel maps the name to the actual behaviour.
  */
-export type NotifIntent = 'navigate' | 'claimDaily' | 'openCeoEvent' | 'openDeliveries' | 'openStories' | 'openControlSites' | 'openControlRivals' | 'openWorldVenues';
+export type NotifIntent = 'navigate' | 'claimDaily' | 'openCeoEvent' | 'openDeliveries' | 'openStories' | 'openTenants' | 'openOperationsRecord' | 'openControlSites' | 'openControlRivals' | 'openWorldVenues';
 
 export interface NotifDef {
   id: string;

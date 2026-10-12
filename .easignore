@@ -1,6 +1,11 @@
 # EAS Build Ignore File
 # Exclude files not needed to build the Android binary
 
+# Generate native projects from Expo config on the build worker.
+/android/
+/ios/
+/node_modules/
+
 # Private operator credentials are never needed by the app or cloud build.
 google-service-account.json
 *.private.json

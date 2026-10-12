@@ -5,6 +5,7 @@ import { useNow } from '../context/ClockContext';
 import { haptics } from '../theme/haptics';
 import { useToast } from './ui/Toast';
 import { CoinUnlockAction } from './CoinUnlockAction';
+import { MediatedAdBanner } from './MediatedAdBanner';
 import { COINS_PER_AD, DAILY_FREE_COINS, DAILY_AD_CAP, COIN_SINKS,
   adsRemaining, canClaimFree, msUntilReset, unlockProgress } from '../data/goldCoins';
 import { adsAvailable, adsAreSimulated, showRewardedAd } from '../lib/rewardedAds';
@@ -48,14 +49,17 @@ export function GoldCoinsModal({ visible, onClose }: { visible: boolean; onClose
     setWatching(true);
     const owner = state.saveOwnerId;
     try {
-      const result = await showRewardedAd();
-      if (result.status === 'earned' && useGameStore.getState().saveOwnerId === owner) {
+      const result = await showRewardedAd('rewarded', () => {
+        if (useGameStore.getState().saveOwnerId !== owner) return;
         const reward = useGameStore.getState().grantAdReward();
         haptics[reward > 0 ? 'success' : 'warning']();
-        toast.show({ variant: reward > 0 ? 'success' : 'warning',
+        if (mounted.current) toast.show({ variant: reward > 0 ? 'success' : 'warning',
           title: reward > 0 ? `+${reward} gold coins` : 'Daily limit reached',
           subtitle: simulated ? 'Development simulation - no real ad' : 'Rewarded video completed.' });
-      } else {
+      });
+      if (result.status === 'pending') {
+        toast.show({ variant: 'info', title: 'Video closed', subtitle: 'Any confirmed reward will be applied automatically. Your coin allowance has not been used.' });
+      } else if (result.status !== 'earned') {
         toast.show({ variant: 'info', title: result.status === 'dismissed' ? 'Video closed early' : 'No reward granted',
           subtitle: result.status === 'unavailable' || result.status === 'error' ? result.reason : 'Your coin allowance has not been used.' });
       }
@@ -80,7 +84,7 @@ export function GoldCoinsModal({ visible, onClose }: { visible: boolean; onClose
         sublabel={freeReady ? 'No video required' : `Resets in ${hours}h ${minutes}m`}
         material="green" fullWidth disabled={!freeReady} onPress={claimFree}
         icon={<Icon3D name="gift" size={18} material="paper" />} />
-      <Btn3D label={watching ? (phase === 'showing' ? 'Video playing...' : 'Loading video...') : `Watch video / +${COINS_PER_AD} coins`}
+      <Btn3D label={watching ? (phase === 'confirming' ? 'Confirming reward...' : phase === 'showing' ? 'Video playing...' : 'Loading video...') : `Watch video / +${COINS_PER_AD} coins`}
         sublabel={!available ? 'Videos unavailable in this build' : left === 0 ? 'All daily videos used'
           : simulated ? 'Development simulation - no real ad' : 'Optional rewarded video'}
         material="gold" fullWidth disabled={!available || left <= 0 || phase !== 'idle' || watching}
@@ -111,6 +115,7 @@ export function GoldCoinsModal({ visible, onClose }: { visible: boolean; onClose
           </View>
         );
       })}
+      <MediatedAdBanner visible={visible && phase === 'idle'} />
     </Modal3D>
   );
 }

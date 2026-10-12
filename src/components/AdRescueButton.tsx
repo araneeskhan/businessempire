@@ -66,7 +66,7 @@ export function AdRescueButton({
   if (!ad.available) return null;
 
   const capped = ad.left <= 0;
-  const shown = ad.busy ? (ad.phase === 'showing' ? 'Video playing...' : 'Loading video...')
+  const shown = ad.busy ? (ad.phase === 'confirming' ? 'Confirming reward...' : ad.phase === 'showing' ? 'Video playing...' : 'Loading video...')
               : !canRun ? (blockedLabel ?? label)
               : capped ? 'Back tomorrow'
               : label;

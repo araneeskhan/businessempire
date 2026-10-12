@@ -1,4 +1,4 @@
-import { estateArchitecture, mapEstates, publishedWealth, recentlyActive } from './worldMap';
+import { estateArchitecture, estateMatchesLayer, mapEstates, mapLayerCounts, publishedWealth, recentlyActive } from './worldMap';
 import { WORLD_VIEW_LIMIT, type WorldEstate } from './world';
 
 const estate = (code: string, patch: Partial<WorldEstate> = {}): WorldEstate => ({
@@ -36,6 +36,27 @@ describe('estate buildings and public details', () => {
 });
 
 describe('bounded estate layers', () => {
+  it('counts real matches, not retained home or selected context markers', () => {
+    const home = estate('home', { mine: true, raids: true, ally: true });
+    const friend = estate('friend', { friend: true, raids: true });
+    const rival = estate('rival', { raids: true });
+    expect(mapLayerCounts([home, friend, rival, estate('neutral')])).toEqual({ all: 4, allies: 1, contested: 1 });
+    expect(estateMatchesLayer(home, 'allies')).toBe(false);
+    expect(estateMatchesLayer(home, 'contested')).toBe(false);
+    expect(mapLayerCounts([home])).toEqual({ all: 1, allies: 0, contested: 0 });
+    expect(mapLayerCounts([])).toEqual({ all: 0, allies: 0, contested: 0 });
+  });
+  it('uses the latest classification once when counting duplicate server rows', () => {
+    expect(mapLayerCounts([estate('same', { raids: true }), estate('same', { friend: true })]))
+      .toEqual({ all: 1, allies: 1, contested: 0 });
+  });
+  it('includes alliance members and excludes friendly estates from contested territory', () => {
+    const ally = estate('ally', { ally: true, raids: true });
+    const friend = estate('friend', { friend: true, raids: true });
+    const rival = estate('rival', { raids: true });
+    expect(mapEstates([ally, friend, rival], 'allies', null)).toEqual([ally, friend]);
+    expect(mapEstates([ally, friend, rival], 'contested', null)).toEqual([rival]);
+  });
   const home = estate('home', { mine: true });
   const friend = estate('friend', { friend: true });
   const rival = estate('rival', { raids: true });

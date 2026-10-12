@@ -2,6 +2,8 @@ import type { GameState } from './types';
 
 // Local and cloud persistence must serialize the same gameplay fields.
 export const SAVE_KEYS = [
+  'venueBookings', 'venueDayUses', 'venueResearch', 'propertyFitouts', 'fitoutJobs', 'engagementReports', 'rivalStrategy',
+  'engagementCareer', 'acceptedSupplyOffers', 'storyRelationships',
   'worldVenues', 'stadiumMatch', 'stadiumDay', 'stadiumEntries', 'stadiumBest', 'venueSeq', 'venueReports',
   'saveOwnerId',
   'saveVersion',
@@ -261,6 +263,7 @@ export const SAVE_KEYS = [
   'lastVipAuctionEnd',
   'builtHubs',
   'routeMarketShare',
+  'routeCampaigns',
   'seizedFleets',
   'fuelReserve',
   'fuelCapacity',

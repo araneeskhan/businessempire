@@ -1,11 +1,13 @@
 import type { StateCreator } from 'zustand';
 import { Decimal, D } from '../../lib/num';
-import { CRIME_CATALOG, calcSuccessRate, calcBailCost, calcLawyerCost } from '../../data/crimes';
+import { CRIME_CATALOG, calcBailCost, calcLawyerCost } from '../../data/crimes';
 import { CREW_CATALOG } from '../../data/crewMembers';
 import { CRIME_ITEMS, CRAFTED_ITEMS, CONSUMABLES, getItemById } from '../../data/crimeItems';
 import { TRAINING_CATALOG } from '../../data/crimeTraining';
 import { CORRUPT_OFFICIALS } from '../../data/corruptOfficials';
 import { FRONT_CATALOG } from '../../data/frontBusinesses';
+import { planCrime, launderingQuote, settleCrewCrimes, crimeEnergyUpgrade } from '../../data/crimePlanning';
+import { MAX_OFFLINE_SECONDS } from '../../data/rewardTiming';
 import type { GameState } from '../types';
 
 export interface CrimeSlice {
@@ -119,62 +121,22 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     // Energy check
     if (state.crimeEnergy < def.energyCost) return BLOCKED('Not enough energy.');
 
-    // Stat requirement check
-    const effectiveStats = {
-      strength: state.crimeStats.strength + (state.statBoostExpiry.strength > now ? state.statBoostAmount.strength : 0),
-      iq:       state.crimeStats.iq       + (state.statBoostExpiry.iq       > now ? state.statBoostAmount.iq       : 0),
-      agility:  state.crimeStats.agility  + (state.statBoostExpiry.agility  > now ? state.statBoostAmount.agility  : 0),
-      charisma: state.crimeStats.charisma + (state.statBoostExpiry.charisma > now ? state.statBoostAmount.charisma : 0),
-    };
-    if (effectiveStats.strength < def.minStrength || effectiveStats.iq < def.minIQ ||
-        effectiveStats.agility < def.minAgility || effectiveStats.charisma < def.minCharisma) {
-      return BLOCKED('Your stats aren\'t high enough.');
-    }
-
-    // Crew bonus — only crew deployed AND hired
-    const validCrew = [...new Set(deployedCrew)].filter(id => state.hiredCrew.includes(id) && !state.plannedOperation?.crew.includes(id));
-    let crewBonus = 0;
-    for (const crewId of validCrew) {
-      const cm = CREW_CATALOG.find(c => c.id === crewId);
-      if (!cm) continue;
-      const isSpecial = cm.specialTiers.includes(def.tier);
-      crewBonus += cm.successBonus * (isSpecial ? 2 : 1);
-    }
+    const plan = planCrime(def, state, deployedCrew, now);
+    if (!plan.canRun) return BLOCKED(plan.blockedReason!);
 
     // Stat Perks — real mechanical effects unlocked at crimeStats thresholds,
     // matching the "Stat Perks" list shown in CrimeScreen's Overview tab.
     // Higher tier of the same stat replaces the lower tier, it doesn't stack.
-    const { strength: str, iq, agility, charisma: cha } = state.crimeStats;
-    const statPerkPayoutMult =
-      def.primaryStat === 'strength' ? (str >= 10 ? 1.15 : str >= 5 ? 1.05 : 1)
-      : def.primaryStat === 'iq'       ? (iq  >= 10 ? 1.15 : iq  >= 5 ? 1.05 : 1)
-      : def.primaryStat === 'charisma' ? (cha >= 10 ? 1.10 : 1)
-      : 1;
+    const { iq, agility } = state.crimeStats;
     // Ghost Runner / Shadow Step: better odds of slipping away instead of getting busted on a fail.
-    const statPerkBustChanceCut = agility >= 10 ? 0.20 : agility >= 5 ? 0.10 : 0;
     // Cyber Phantom: shorter lockout if busted anyway.
     const statPerkCooldownMult = iq >= 10 ? 0.8 : 1;
     // Shadow Step: a failed crime doesn't cost you the energy.
     const shadowStepEnergyRefund = agility >= 10;
 
-    // Bribed officials: judge reduces lockout
-    const hasDetective = state.bribedOfficials.includes('detective');
-
-    // Proficiency: normalise crimes done → 0–1 (caps at 20 crimes = 1.0)
-    const proficiency = Math.min((state.crimeProficiency[crimeId] ?? 0) / 20, 1);
-
-    // Police intel penalty (resets if detective bribed)
-    const rawIntel = hasDetective ? 0 : (state.policeIntel[crimeId] ?? 0);
-
-    const successRate = calcSuccessRate(def, effectiveStats, proficiency, rawIntel, state.wantedLevel, crewBonus);
+    const successRate = plan.successRate;
     const roll = Math.random();
     const success = roll < successRate;
-
-    // Crew payout multiplier
-    const crewPayoutMult = validCrew.reduce((acc, id) => {
-      const cm = CREW_CATALOG.find(c => c.id === id);
-      return acc * (cm?.payoutMult ?? 1);
-    }, 1);
 
     // Build result
     const newEnergy = state.crimeEnergy - def.energyCost;
@@ -198,15 +160,8 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
 
     get().recordCaseExposure(Math.max(1, Math.round(def.heatGain * (success ? 0.5 : 1))));
     if (success) {
-      // Payout — apply infamy perk multipliers
-      const infamyPayoutMult = (state.unlockedInfamyPerks ?? []).reduce((m: number, id: string) => {
-        if (id === 'street_rep')    return m * 1.10;
-        if (id === 'enforcer_rep')  return m * 1.15;
-        if (id === 'kingpin')       return m * 1.25;
-        return m;
-      }, 1);
       const rawPayout = Math.floor(def.cashMin + Math.random() * (def.cashMax - def.cashMin));
-      const payout    = Math.floor(rawPayout * crewPayoutMult * infamyPayoutMult * statPerkPayoutMult);
+      const payout    = Math.floor(rawPayout * plan.payoutMult);
       const dirty     = Math.floor(payout * def.dirtyMoneyRatio);
       const clean     = payout - dirty;
 
@@ -219,7 +174,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
       }
 
       // Merge loot into inventory
-      const newInventory = [...state.crimeInventory];
+      const newInventory = state.crimeInventory.map(item => ({ ...item }));
       for (const l of loot) {
         const existing = newInventory.find(i => i.itemId === l.itemId);
         if (existing) existing.qty += l.qty;
@@ -237,6 +192,11 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
       const spotted = Math.random() < wt.chance;
       const witnessCount  = spotted ? Math.floor(Math.random() * wt.maxWitnesses) + 1 : 0;
       const witnessWindow = spotted ? now + wt.windowMin * 60_000 : 0;
+      const pendingWitnesses = state.witnessWindow > now ? state.witnessCount : 0;
+      const combinedWitnesses = pendingWitnesses + witnessCount;
+      const combinedPayout = combinedWitnesses > 0
+        ? (pendingWitnesses * state.witnessPayout + witnessCount * payout) / combinedWitnesses : 0;
+      const actualHeat = Math.min(100 - state.heat, plan.heatGain);
 
       newTimeline[0].payout = payout;
       set(s => ({
@@ -250,23 +210,24 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
         infamy:             s.infamy + def.infamyGain,
         xp:                 s.xp + def.xpGain,
         wantedLevel:        newWanted,
+        lastWantedDecay:    state.wantedLevel === 0 ? now : state.lastWantedDecay,
         crimeProficiency:   newProficiency,
         policeIntel:        newIntel,
         crimeInventory:     newInventory,
-        witnessWindow:      spotted ? witnessWindow : s.witnessWindow,
-        witnessCount:       spotted ? witnessCount : s.witnessCount,
-        witnessPayout:      spotted ? payout : s.witnessPayout,
+        witnessWindow:      spotted ? (pendingWitnesses ? Math.min(state.witnessWindow, witnessWindow) : witnessWindow) : s.witnessWindow,
+        witnessCount:       spotted ? combinedWitnesses : s.witnessCount,
+        witnessPayout:      spotted ? combinedPayout : s.witnessPayout,
         crimeTimeline:      newTimeline,
         // heat is declared/owned by undergroundSlice.ts; crime, transportation and
         // underground all write to it.
-        heat:               Math.min(100, s.heat + def.heatGain * ((state.unlockedInfamyPerks ?? []).includes('ghost_protocol') ? 0.75 : 1)),
+        heat:               Math.min(100, s.heat + plan.heatGain),
       }));
-      return { success: true, payout, loot, message: 'Success! You got away clean.', cooldownMin: 0, dirty, clean, xpGained: def.xpGain, witnessed: spotted, witnessCount, finePaid: 0, dirtyLost: 0, repLost: 0, heatGained: def.heatGain, outcome: 'success' as const };
+      return { success: true, payout, loot, message: spotted ? 'Job completed, but witnesses spotted you.' : 'Job completed without witnesses.', cooldownMin: 0, dirty, clean, xpGained: def.xpGain, witnessed: spotted, witnessCount, finePaid: 0, dirtyLost: 0, repLost: 0, heatGained: actualHeat, outcome: 'success' as const };
 
     } else {
       // Fail: bust is a risk, not a certainty — heat from the botched job plus
       // your wanted level determine whether the cops actually grab you
-      const bustChance = Math.max(0.05, Math.min(0.85, 0.35 + state.wantedLevel * 0.10) - statPerkBustChanceCut);
+      const bustChance = plan.bustOnFailure;
       const gotBusted  = Math.random() < bustChance;
       // Shadow Step: a failed crime (busted or slipped) doesn't cost you the energy.
       const failEnergy = shadowStepEnergyRefund ? state.crimeEnergy : newEnergy;
@@ -281,16 +242,16 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
         }, 1);
         const ironWillMult = (state.unlockedInfamyPerks ?? []).includes('iron_will') ? 0.6 : 1;
         const rawCoolMin  = def.failCooldownMin + Math.random() * (def.failCooldownMax - def.failCooldownMin);
-        const cooldownMin = Math.floor(rawCoolMin * officialCooldownMult * ironWillMult * statPerkCooldownMult);
+        const cooldownMin = Math.max(1, Math.floor(rawCoolMin * officialCooldownMult * ironWillMult * statPerkCooldownMult));
         const bustUntil   = now + cooldownMin * 60_000;
 
         // Fine: 5% of current clean money + 3× crime's max payout
-        const bustFine         = Math.floor(state.money.toNumber() * 0.05 + def.cashMax * 3);
+        const bustFine         = plan.arrestFine;
         // Confiscate 20% of dirty money on arrest
         const dirtyConfiscated = Math.floor(state.dirtyMoney * 0.20);
         // Reputation hit scales with crime tier
         const tierRepHit: Record<string, number> = { petty: 5, street: 10, organized: 18, elite: 28 };
-        const repHit           = tierRepHit[def.tier] ?? 8;
+        const repHit           = Math.min(state.reputation, tierRepHit[def.tier] ?? 8);
 
         const bustTimeline = [
           { crimeId, success: false, payout: 0, failCost: bustFine + dirtyConfiscated, t: now, emoji: def.emoji },
@@ -302,6 +263,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
           bustUntil,
           lastBustedCrimeId: crimeId,
           wantedLevel:      newWanted,
+          lastWantedDecay:  state.wantedLevel === 0 ? now : state.lastWantedDecay,
           money:            Decimal.max(D(0), s.money.subtract(bustFine)),
           dirtyMoney:       Math.max(0, s.dirtyMoney - dirtyConfiscated),
           reputation:       Math.max(0, s.reputation - repHit),
@@ -312,14 +274,14 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
           crimeTimeline:    bustTimeline,
           heat:             Math.min(100, s.heat + def.heatGain * 1.5),
         }));
-        return { success: false, payout: 0, loot: [], message: `Busted! Fined, ${cooldownMin}m lockout.`, cooldownMin, dirty: 0, clean: 0, xpGained: Math.floor(def.xpGain * 0.2), witnessed: false, witnessCount: 0, finePaid: bustFine, dirtyLost: dirtyConfiscated, repLost: repHit, heatGained: def.heatGain * 1.5, outcome: 'busted' as const };
+        return { success: false, payout: 0, loot: [], message: `Busted! Fined, ${cooldownMin}m lockout.`, cooldownMin, dirty: 0, clean: 0, xpGained: Math.floor(def.xpGain * 0.2), witnessed: false, witnessCount: 0, finePaid: bustFine, dirtyLost: dirtyConfiscated, repLost: repHit, heatGained: Math.min(100 - state.heat, def.heatGain * 1.5), outcome: 'busted' as const };
       }
 
       // Slipped away — no lockout, but the botched job costs money (damages, bribes)
       // and some reputation damage from being spotted
-      const slipFine  = Math.floor(def.cashMax * 0.75);
+      const slipFine  = plan.escapeCost;
       const slipRepHit: Record<string, number> = { petty: 2, street: 4, organized: 8, elite: 14 };
-      const slipRep   = slipRepHit[def.tier] ?? 3;
+      const slipRep   = Math.min(state.reputation, slipRepHit[def.tier] ?? 3);
 
       const slipTimeline = [
         { crimeId, success: false, payout: 0, failCost: slipFine, t: now, emoji: def.emoji },
@@ -329,6 +291,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
         crimeEnergy:      failEnergy,
         lastEnergyRegen:  state.crimeEnergy === state.crimeMaxEnergy ? now : state.lastEnergyRegen,
         wantedLevel:      newWanted,
+        lastWantedDecay:  state.wantedLevel === 0 ? now : state.lastWantedDecay,
         money:            Decimal.max(D(0), s.money.subtract(slipFine)),
         reputation:       Math.max(0, s.reputation - slipRep),
         infamy:           s.infamy + Math.floor(def.infamyGain * 0.3),
@@ -338,27 +301,20 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
         crimeTimeline:    slipTimeline,
         heat:             Math.min(100, s.heat + def.heatGain * 0.8),
       }));
-      return { success: false, payout: 0, loot: [], message: 'Slipped away — but it cost you.', cooldownMin: 0, dirty: 0, clean: 0, xpGained: Math.floor(def.xpGain * 0.2), witnessed: false, witnessCount: 0, finePaid: slipFine, dirtyLost: 0, repLost: slipRep, heatGained: def.heatGain * 0.8, outcome: 'slipped' as const };
+      return { success: false, payout: 0, loot: [], message: 'Slipped away — but it cost you.', cooldownMin: 0, dirty: 0, clean: 0, xpGained: Math.floor(def.xpGain * 0.2), witnessed: false, witnessCount: 0, finePaid: slipFine, dirtyLost: 0, repLost: slipRep, heatGained: Math.min(100 - state.heat, def.heatGain * 0.8), outcome: 'slipped' as const };
     }
   },
 
   launderMoney: (amount) => {
     const state = get();
-    if (amount <= 0 || state.dirtyMoney < amount) return false;
+    if (!Number.isFinite(amount) || amount <= 0 || state.dirtyMoney < amount) return false;
 
     // Base fee: 20%, reduced by mayor's bribe (data-driven from CORRUPT_OFFICIALS' launderCostReduction) and black market territories
-    const mayorBribe = state.bribedOfficials.reduce((max, id) => {
-      const o = CORRUPT_OFFICIALS.find(x => x.id === id);
-      return Math.max(max, o?.launderCostReduction ?? 0);
-    }, 0);
-    const baseFee    = 0.20 - mayorBribe;
-    const fee        = Math.floor(amount * baseFee);
-    const cleaned    = amount - fee;
+    const { cleaned } = launderingQuote(amount, state.bribedOfficials);
 
     set(s => ({
       dirtyMoney: s.dirtyMoney - amount,
       money:      s.money.add(cleaned),
-      totalEarned: s.totalEarned.add(cleaned),
     }));
     get()._logTx('launder', 'Money laundered', cleaned);
     return true;
@@ -367,7 +323,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
   // Writes to `ownedFronts`, which is declared/owned by legalTaxSlice.ts.
   launderViaFronts: (amount: number) => {
     const s = get();
-    if (amount <= 0 || s.dirtyMoney < amount) return false;
+    if (!Number.isFinite(amount) || amount <= 0 || s.dirtyMoney < amount) return false;
     type FrontEntry = { level: number; launderUsedToday: number; lastDayReset: number };
     const now = Date.now();
     const newFronts = { ...s.ownedFronts } as Record<string, FrontEntry>;
@@ -404,7 +360,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     }, 0);
     const fee = Math.floor(laundering * (0.20 - mayorBribe));
     const cleaned = laundering - fee;
-    set({ dirtyMoney: s.dirtyMoney - laundering, money: s.money.add(cleaned), totalEarned: s.totalEarned.add(cleaned), ownedFronts: newFronts });
+    set({ dirtyMoney: s.dirtyMoney - laundering, money: s.money.add(cleaned), ownedFronts: newFronts });
     get()._logTx('launder', 'Money laundered via fronts', cleaned);
     return true;
   },
@@ -437,6 +393,8 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
   assignCrewToCrime: (crewId, crimeId) => {
     const state = get();
     if (!state.hiredCrew.includes(crewId) || state.plannedOperation?.crew.includes(crewId) || !CRIME_CATALOG.some(c => c.id === crimeId)) return;
+    const crime = CRIME_CATALOG.find(c => c.id === crimeId)!;
+    if (!planCrime(crime, state, [crewId], Date.now(), true).canRun) return;
     // Seed the run timer — without this the first tick treats epoch 0 as the
     // last run and simulates millions of missed intervals
     set(s => ({
@@ -456,88 +414,23 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
   tickAssignedCrew: () => {
     const state = get();
     const now = Date.now();
-    const assigned = state.assignedCrew ?? {};
-    const crewLastRun = { ...state.crewLastRun };
-    const entries = Object.entries(assigned);
-    if (entries.length === 0) return;
-
-    // Auto-run intervals by tier (ms)
-    const TIER_INTERVAL_MS: Record<string, number> = {
-      petty:      5  * 60_000,
-      street:     12 * 60_000,
-      organized:  25 * 60_000,
-      elite:      60 * 60_000,
-    };
-
-    let moneyEarned = 0;
-    let dirtyEarned = 0;
-    let heatGained  = 0;
-    const newTimeline: GameState['crimeTimeline'] = [];
-    let clockAdvanced = false;
-
-    for (const [crewId, crimeId] of entries) {
-      if (!state.hiredCrew.includes(crewId)) continue;
-      if (state.plannedOperation?.crew.includes(crewId)) continue;
-      const def = CRIME_CATALOG.find(c => c.id === crimeId);
-      if (!def) continue;
-
-      const intervalMs = TIER_INTERVAL_MS[def.tier] ?? 5 * 60_000;
-      // Unseeded timer (old saves) starts now; cap missed runs at the 4h offline window
-      const lastRun = crewLastRun[crewId] || now;
-      const totalTicksPassed = Math.floor((now - lastRun) / intervalMs);
-      if (totalTicksPassed <= 0) {
-        if (!crewLastRun[crewId]) { crewLastRun[crewId] = now; clockAdvanced = true; }
-        continue;
-      }
-      clockAdvanced = true;
-
-      crewLastRun[crewId] = lastRun + totalTicksPassed * intervalMs;
-      const ticksMissed = Math.min(totalTicksPassed, Math.ceil(1 * 3_600_000 / intervalMs));
-
-      const cm = CREW_CATALOG.find(c => c.id === crewId);
-      const isSpecial = cm?.specialTiers.includes(def.tier) ?? false;
-      const crewBonus = cm ? cm.successBonus * (isSpecial ? 2 : 1) : 0;
-
-      const effectiveStats = {
-        strength: state.crimeStats.strength + (state.statBoostExpiry.strength > now ? state.statBoostAmount.strength : 0),
-        iq:       state.crimeStats.iq       + (state.statBoostExpiry.iq       > now ? state.statBoostAmount.iq       : 0),
-        agility:  state.crimeStats.agility  + (state.statBoostExpiry.agility  > now ? state.statBoostAmount.agility  : 0),
-        charisma: state.crimeStats.charisma + (state.statBoostExpiry.charisma > now ? state.statBoostAmount.charisma : 0),
-      };
-      const proficiency = Math.min((state.crimeProficiency[crimeId] ?? 0) / 20, 1);
-      const successRate = calcSuccessRate(def, effectiveStats, proficiency, state.policeIntel[crimeId] ?? 0, state.wantedLevel, crewBonus);
-
-      for (let i = 0; i < ticksMissed; i++) {
-        const success = Math.random() < successRate;
-        heatGained += def.heatGain;
-        if (success) {
-          const payout = def.cashMin + Math.random() * (def.cashMax - def.cashMin);
-          const clean = payout * (1 - def.dirtyMoneyRatio);
-          const dirty = payout * def.dirtyMoneyRatio;
-          moneyEarned += clean;
-          dirtyEarned += dirty;
-          newTimeline.push({ crimeId, success: true, payout, t: now - (ticksMissed - i) * intervalMs, emoji: def.emoji });
-        } else {
-          newTimeline.push({ crimeId, success: false, payout: 0, t: now - (ticksMissed - i) * intervalMs, emoji: def.emoji });
-        }
-      }
-    }
-
-    const totalEarned = moneyEarned + dirtyEarned;
-    if (!clockAdvanced) return;
-    const trimmedTimeline = [...newTimeline.reverse(), ...(state.crimeTimeline ?? [])].slice(0, 30);
+    if (Object.keys(state.assignedCrew).length === 0) return;
+    const result = settleCrewCrimes(state, now);
+    if (!Object.entries(result.crewLastRun).some(([id, t]) => state.crewLastRun[id] !== t)) return;
+    const totalEarned = result.clean + result.dirty;
+    const trimmedTimeline = [...result.timeline, ...state.crimeTimeline].sort((a, b) => b.t - a.t).slice(0, 30);
     set({
-      money:               state.money.add(moneyEarned),
-      dirtyMoney:          state.dirtyMoney + dirtyEarned,
+      money:               state.money.add(result.clean),
+      dirtyMoney:          state.dirtyMoney + result.dirty,
       totalEarned:         state.totalEarned.add(totalEarned),
       totalCrimeEarnings:  state.totalCrimeEarnings + totalEarned,
-      totalDirtyEarned:    state.totalDirtyEarned + dirtyEarned,
+      totalDirtyEarned:    state.totalDirtyEarned + result.dirty,
       // heat is declared/owned by undergroundSlice.ts
-      heat:                Math.min(100, state.heat + heatGained),
-      crewLastRun,
+      heat:                Math.min(100, state.heat + result.heat),
+      crewLastRun:         result.crewLastRun,
       crimeTimeline:       trimmedTimeline,
     });
-    if (heatGained > 0) get().recordCaseExposure(Math.max(1, Math.round(heatGained * 0.5)));
+    if (result.heat > 0) get().recordCaseExposure(Math.max(1, Math.round(result.heat * 0.5)));
   },
 
   dismissOfflineCrimeReport: () => {
@@ -709,6 +602,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
 
   sellLootItem: (itemId, qty) => {
     const state = get();
+    if (!Number.isSafeInteger(qty) || qty <= 0) return false;
     const slot  = state.crimeInventory.find(i => i.itemId === itemId);
     if (!slot || slot.qty < qty) return false;
     const def   = getItemById(itemId);
@@ -742,7 +636,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     const newInventory = state.crimeInventory
       .map(i => {
         if (i.itemId === itemId || i.itemId === item.combinePair!) return { ...i, qty: i.qty - 1 };
-        return i;
+        return { ...i };
       })
       .filter(i => i.qty > 0);
 
@@ -801,13 +695,11 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
 
   upgradeMaxEnergy: () => {
     const state = get();
-    // Each upgrade costs 3× the previous: $2M, $6M, $18M, $54M, $162M, $486M
-    const currentUpgrades = Math.round((state.crimeMaxEnergy - 10) / 5);
-    const cost = 2_000_000 * Math.pow(3, currentUpgrades);
-    const newMax = state.crimeMaxEnergy + 5;
-    if (newMax > 40) return false; // cap at 40 energy
+    const { cost, next: newMax, capped } = crimeEnergyUpgrade(state.crimeMaxEnergy);
+    if (capped) return false;
     if (state.money.lt(cost)) return false;
-    set({ money: state.money.subtract(cost), crimeMaxEnergy: newMax });
+    set({ money: state.money.subtract(cost), crimeMaxEnergy: newMax,
+      lastEnergyRegen: state.crimeEnergy >= state.crimeMaxEnergy ? Date.now() : state.lastEnergyRegen });
     return true;
   },
 
@@ -893,7 +785,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     const newInventory = state.crimeInventory
       .map((i: { itemId: string; qty: number }) => i.itemId === itemId ? { ...i, qty: i.qty - 1 } : i)
       .filter((i: { itemId: string; qty: number }) => i.qty > 0);
-    set(s => ({ money: s.money.add(newPrice), crimeInventory: newInventory }));
+    set(s => ({ money: s.money.add(newPrice), totalEarned: s.totalEarned.add(newPrice), crimeInventory: newInventory }));
     return { success: true, newPrice, bust: false };
   },
 
@@ -923,6 +815,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     const wantedDecayMs = 2 * 60_000;
     const wantedTicks   = Math.floor((now - state.lastWantedDecay) / wantedDecayMs);
     const bribedOfficials = state.bribedOfficials ?? [];
+    if (state.wantedLevel <= 0) updates.lastWantedDecay = now;
     if (wantedTicks >= 1 && state.wantedLevel > 0) {
       // Data-driven from CORRUPT_OFFICIALS' wantedDecayMult — every bribed
       // official who declares one stacks multiplicatively.
@@ -935,16 +828,17 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
       updates.lastWantedDecay  = state.lastWantedDecay + wantedTicks * wantedDecayMs;
     }
 
-    // Crew salary (every 60s = "1 week")
+    // Payroll and passive income share the crew's capped offline window.
     const hiredCrew = state.hiredCrew ?? [];
-    const salaryTicks = Math.floor((now - state.lastCrimeTick) / 60_000);
+    const elapsedPayrollMs = Math.max(0, now - state.lastCrimeTick);
+    const salaryTicks = Math.floor(Math.min(elapsedPayrollMs, MAX_OFFLINE_SECONDS * 1000) / 60_000);
     if (salaryTicks >= 1) {
       const totalSalary = hiredCrew.reduce((sum, id) => {
         const cm = CREW_CATALOG.find(c => c.id === id);
         return sum + (cm?.weeklySalary ?? 0) * salaryTicks;
       }, 0);
       if (totalSalary > 0) updates.money = Decimal.max(D(0), state.money.subtract(totalSalary));
-      updates.lastCrimeTick = now;
+      updates.lastCrimeTick = now - elapsedPayrollMs % 60_000;
     }
 
     // Check training completion
@@ -968,6 +862,8 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
       const passiveDirty = passiveDirtyPerTick * salaryTicks;
       updates.dirtyMoney     = state.dirtyMoney + passiveDirty;
       updates.totalDirtyEarned = state.totalDirtyEarned + passiveDirty;
+      updates.totalEarned = state.totalEarned.add(passiveDirty);
+      updates.totalCrimeEarnings = state.totalCrimeEarnings + passiveDirty;
     }
 
     if (Object.keys(updates).length > 0) set(updates as any);

@@ -1,12 +1,11 @@
 import type { StateCreator } from 'zustand';
 import { RESEARCH_CATALOG } from '../../data/research';
-import { PRESTIGE_UPGRADES } from '../../data/prestigeUpgrades';
-import { ADVISOR_CATALOG } from '../../data/advisors';
+import { researchProjectQuote } from '../../data/researchProgress';
 import type { GameState } from '../types';
 
 export interface ResearchSlice {
-  completedResearch: string[];   // ever completed — used for prerequisites only
-  activeResearch: { id: string; completesAt: number } | null;
+  completedResearch: string[];   // permanent knowledge and prerequisites
+  activeResearch: { id: string; completesAt: number; durationMs?: number } | null;
   activeBoosts: Record<string, number>;   // researchId → expiresAt — boost effects gated here
   startResearch: (researchId: string) => boolean;
   rushResearch: () => boolean;
@@ -27,34 +26,14 @@ export const createResearchSlice: StateCreator<GameState, [], [], ResearchSlice>
     // Prerequisites must have been completed at least once
     if (!def.requires.every(req => state.completedResearch.includes(req))) return false;
 
-    // Apply advisor research discount. (costDiscount on RESEARCH_CATALOG
-    // entries is property-buy-cost discount per its own doc comment and
-    // description text — e.g. Market Research's "-15% property buy costs" —
-    // it does NOT discount future research; that was this function reusing
-    // the wrong field. costDiscount is wired into propertiesSlice.ts instead.)
-    const industryBuffs = (state as any).getDomesticIndustryBuffs ? (state as any).getDomesticIndustryBuffs() : null;
-    const discount = state.hiredAdvisors.reduce((acc, id) => {
-      const a = ADVISOR_CATALOG.find(x => x.id === id);
-      return acc + (a?.researchDiscount ?? 0);
-    }, 0) + (industryBuffs?.techResearchDiscount || 0);
-    const totalDiscount = Math.min(discount, 0.80);
-    const cost = Math.floor(def.cost * (1 - totalDiscount));
-    if (state.money.lt(cost)) return false;
-
-    // Apply prestige research speed bonus
-    const prestigeSpeedMult = state.purchasedPrestigeUpgrades.reduce((acc, id) => {
-      const u = PRESTIGE_UPGRADES.find(x => x.id === id);
-      return acc * (u?.researchSpeedMult ?? 1);
-    }, 1);
-
-    const megatechRep = (state as any).factionReputation?.['megatech'] || 0;
-    const megatechDiscount = Math.max(0.1, 1 - (megatechRep * 0.003)); // Up to 30% reduction
-
-    const durationMs = Math.floor(def.durationSec * 1000 * prestigeSpeedMult * megatechDiscount);
+    const quote = researchProjectQuote(def, { ...state,
+      industryDiscount: state.getDomesticIndustryBuffs?.().techResearchDiscount,
+      megatechReputation: state.factionReputation?.megatech });
+    if (state.money.lt(quote.cost)) return false;
 
     set(s => ({
-      money: s.money.subtract(cost),
-      activeResearch: { id: researchId, completesAt: Date.now() + durationMs },
+      money: s.money.subtract(quote.cost),
+      activeResearch: { id: researchId, completesAt: Date.now() + quote.durationMs, durationMs: quote.durationMs },
     }));
     return true;
   },

@@ -1,16 +1,14 @@
 import React, { useEffect } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { Icons, type IconName } from '../theme/icons';
-import { EmojiIcon } from './ui';
 import { CRIME_CATALOG } from '../data/crimes';
 import { CRIME_ITEMS, CRAFTED_ITEMS } from '../data/crimeItems';
 import { playSfx } from '../lib/audio';
 import { haptics } from '../theme/haptics';
 import { AdRescueButton } from './AdRescueButton';
 import {
-  Modal3D, Well, Btn3D, Slot3D,
+  Modal3D, Well, Btn3D, Slot3D, Icon3D,
   Value, ValueSm, Caption, Label,
-  inkOnDark, type MaterialName, type InkRole,
+  type GlyphName, type MaterialName, type InkRole,
 } from './ui3d';
 
 type Outcome = 'success' | 'busted' | 'slipped' | 'blocked';
@@ -30,6 +28,7 @@ export interface CrimeResult {
   repLost:      number;
   heatGained:   number;
   cooldownMin:  number;
+  briefing?: { successRate: number; arrestChance: number; energySpent: number; policeIntel: number; wantedPenalty: number };
 }
 
 interface Props {
@@ -38,12 +37,12 @@ interface Props {
 }
 
 const OUTCOME_CONFIG: Record<Outcome, {
-  material: MaterialName; icon: IconName; headline: string; sub: string;
+  material: MaterialName; icon: GlyphName; headline: string; sub: string;
 }> = {
-  success: { material: 'green', icon: 'success', headline: 'Job Done',     sub: 'You got away clean.' },
-  busted:  { material: 'red',   icon: 'wanted',  headline: 'Busted',       sub: 'Cops got you. Lawyer up.' },
+  success: { material: 'green', icon: 'shield',  headline: 'Job Done',     sub: 'Job completed without witnesses.' },
+  busted:  { material: 'red',   icon: 'locked',  headline: 'Busted',       sub: 'The job failed and you were arrested.' },
   slipped: { material: 'gold',  icon: 'warning', headline: 'Slipped Away', sub: 'Job failed — but you ran.' },
-  blocked: { material: 'slate', icon: 'info',    headline: 'Blocked',      sub: '' },
+  blocked: { material: 'slate', icon: 'speech',  headline: 'Blocked',      sub: '' },
 };
 
 function money(val: number) {
@@ -52,26 +51,24 @@ function money(val: number) {
 
 /** One label/value line inside a Well. */
 function Row({ label, value, ink = 'primary', icon }: {
-  label: string; value: string; ink?: InkRole; icon?: IconName;
+  label: string; value: string; ink?: InkRole; icon?: GlyphName;
 }) {
-  const Ic = icon ? Icons[icon] : null;
   return (
     <View style={s.row}>
-      {Ic && <Ic size={15} color={inkOnDark.soft} />}
-      <Caption size={13} containerStyle={s.shrink} style={s.shrink} numberOfLines={1}>{label}</Caption>
-      <ValueSm size={14} ink={ink}>{value}</ValueSm>
+      {icon && <Icon3D name={icon} size={15} material="steel" flat />}
+      <Caption size={13} containerStyle={s.shrink}>{label}</Caption>
+      <ValueSm size={14} ink={ink} containerStyle={s.rowValue}>{value}</ValueSm>
     </View>
   );
 }
 
 /** Headline callout — witnesses, lockout. */
 function Callout({ icon, title, sub, material }: {
-  icon: IconName; title: string; sub: string; material: MaterialName;
+  icon: GlyphName; title: string; sub: string; material: MaterialName;
 }) {
-  const Ic = Icons[icon];
   return (
     <Well contentStyle={s.callout}>
-      <Slot3D size={38} material={material} icon={<Ic size={18} color="#FFFFFF" />} />
+      <Slot3D size={38} material={material} icon={<Icon3D name={icon} size={18} material="paper" flat />} />
       <View style={s.shrink}>
         <ValueSm size={13}>{title}</ValueSm>
         <Caption size={11}>{sub}</Caption>
@@ -98,7 +95,6 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
 
   const crime = CRIME_CATALOG.find(c => c.id === result.crimeId);
   const cfg   = OUTCOME_CONFIG[result.outcome];
-  const Ic    = Icons[cfg.icon];
 
   const getItemName = (id: string) =>
     (CRIME_ITEMS as any[]).find(i => i.id === id)?.name
@@ -110,7 +106,7 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
       visible={!!result}
       onClose={onDismiss}
       title={cfg.headline}
-      titleIcon={<Ic size={20} color="#FFFFFF" />}
+      titleIcon={<Icon3D name={cfg.icon} size={20} material="paper" flat />}
       headerTone={cfg.material}
       scrollable
       maxWidth={400}
@@ -121,11 +117,20 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
         <Slot3D
           size={68}
           material={cfg.material}
-          icon={<EmojiIcon emoji={crime?.emoji ?? '🔫'} size={32} color="#FFFFFF" fallback="crosshair" />}
+          image={crime?.image}
+          icon={<Icon3D name="crime" size={32} material="paper" flat />}
         />
         <Value size={17} align="center">{crime?.name ?? 'Unknown Job'}</Value>
-        <Caption align="center">{cfg.sub}</Caption>
+        <Caption align="center">{result.outcome === 'success' && result.witnessed ? 'Job completed. Witnesses saw you.' : cfg.sub}</Caption>
       </View>
+      {result.briefing && <Well contentStyle={s.well}>
+        <Row label="Success odds at dispatch" value={`${Math.round(result.briefing.successRate * 100)}%`} />
+        <Row label="Arrest risk at dispatch" value={`${Math.round(result.briefing.arrestChance * 100)}%`} ink="warn" />
+        <Row label="Energy spent" value={`${result.briefing.energySpent}`} />
+        <Caption size={11}>{result.briefing.policeIntel > 0 ? 'Police familiarity reduced your odds. '
+          : 'Police had no familiarity penalty. '}{result.briefing.wantedPenalty > 0 ? 'Your wanted level also reduced your odds.' : 'No wanted penalty applied.'}</Caption>
+        <Caption size={11}>An outcome is a chance roll, not a guarantee.</Caption>
+      </Well>}
 
       {result.outcome === 'success' && (
         <>
@@ -138,18 +143,18 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
 
           <Label>Stats</Label>
           <Well contentStyle={s.well}>
-            <Row label="XP Gained"      value={`+${result.xpGained}`}              ink="good" icon="sparkles" />
-            <Row label="Heat Generated" value={`+${result.heatGained.toFixed(1)}`} ink="bad"  icon="heat" />
+            <Row label="XP Gained"      value={`+${result.xpGained}`}              ink="good" icon="sparkle" />
+            <Row label="Heat Generated" value={`+${result.heatGained.toFixed(1)}`} ink="bad"  icon="warning" />
           </Well>
 
           {result.witnessed && (
             <>
               <Label>Witnesses</Label>
               <Callout
-                icon="users"
+                icon="user"
                 material="gold"
                 title={`${result.witnessCount} witness${result.witnessCount > 1 ? 'es' : ''} spotted you`}
-                sub="Go to the Overview tab to deal with them."
+                sub="Witness accounts can increase your wanted level."
               />
             </>
           )}
@@ -177,8 +182,8 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
             {result.dirtyLost > 0 && (
               <Row label="Dirty Cash Seized" value={`-${money(result.dirtyLost)}`} ink="bad" icon="locked" />
             )}
-            <Row label="Reputation Hit" value={`-${result.repLost}`}               ink="warn" icon="incomeDown" />
-            <Row label="Heat Generated" value={`+${result.heatGained.toFixed(1)}`} ink="bad"  icon="heat" />
+            <Row label="Reputation Hit" value={`-${result.repLost}`}               ink="warn" icon="trendingDown" />
+            <Row label="Heat Generated" value={`+${result.heatGained.toFixed(1)}`} ink="bad"  icon="warning" />
           </Well>
 
           <Label>Lockout</Label>
@@ -186,7 +191,7 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
             icon="clock"
             material="red"
             title={`In custody for ${result.cooldownMin} min`}
-            sub="Post bail or hire a lawyer from Overview."
+            sub="Bail halves the remaining sentence; a lawyer clears it."
           />
           {/* The sentence runs out on its own — this only buys back the wait,
               and never the fine, which was taken when the job resolved. */}
@@ -202,7 +207,7 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
 
           <Label>Stats</Label>
           <Well contentStyle={s.well}>
-            <Row label="XP Gained" value={`+${result.xpGained}`} ink="good" icon="sparkles" />
+            <Row label="XP Gained" value={`+${result.xpGained}`} ink="good" icon="sparkle" />
           </Well>
         </>
       )}
@@ -212,13 +217,13 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
           <Label>Costs</Label>
           <Well contentStyle={s.well}>
             <Row label="Cover-up Expenses" value={`-${money(result.finePaid)}`}      ink="warn" icon="money" />
-            <Row label="Reputation Damage" value={`-${result.repLost}`}               ink="warn" icon="incomeDown" />
-            <Row label="Heat Generated"    value={`+${result.heatGained.toFixed(1)}`} ink="bad"  icon="heat" />
+            <Row label="Reputation Damage" value={`-${result.repLost}`}               ink="warn" icon="trendingDown" />
+            <Row label="Heat Generated"    value={`+${result.heatGained.toFixed(1)}`} ink="bad"  icon="warning" />
           </Well>
 
           <Label>Stats</Label>
           <Well contentStyle={s.well}>
-            <Row label="XP Gained" value={`+${result.xpGained}`} ink="good" icon="sparkles" />
+            <Row label="XP Gained" value={`+${result.xpGained}`} ink="good" icon="sparkle" />
           </Well>
         </>
       )}
@@ -233,6 +238,7 @@ const s = StyleSheet.create({
   well:      { paddingHorizontal: 12, paddingVertical: 8 },
   emptyWell: { paddingVertical: 12, paddingHorizontal: 12 },
   row:       { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  rowValue:  { maxWidth: '52%', alignItems: 'flex-end' },
 
   callout: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10 },
 });

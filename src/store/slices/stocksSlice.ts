@@ -6,6 +6,7 @@ import {
 import { getPlayerLevel } from '../../data/properties';
 import { ADVISOR_CATALOG } from '../../data/advisors';
 import { RESEARCH_CATALOG, ECONOMIC_PHASES } from '../../data/research';
+import { researchMultiplier } from '../../data/researchProgress';
 import { track } from '../../lib/analytics';
 import { BOARDROOM_CATALOG, boardroomMarketEffect } from '../../data/boardrooms';
 import type { GameState } from '../types';
@@ -34,9 +35,8 @@ function stockReturnMult(state: GameState): number {
   }, 1);
   const now = Date.now();
   const researchMult = state.completedResearch.reduce((acc, id) => {
-    if ((state.activeBoosts[id] ?? 0) <= now) return acc;
     const r = RESEARCH_CATALOG.find(x => x.id === id);
-    return acc * (r?.stockMult ?? 1);
+    return acc * researchMultiplier(r?.stockMult, state.activeBoosts[id], now);
   }, 1);
   return advisorMult * researchMult;
 }

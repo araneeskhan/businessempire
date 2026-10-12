@@ -16,6 +16,7 @@ export const worldArmyPower = (army: WorldArmy) => WORLD_UNITS.reduce((n, key) =
 
 export interface WorldBounds { min_x: number; min_y: number; max_x: number; max_y: number; }
 export interface WorldEstate {
+  ally?: boolean;
   player_code: string; username: string; empire_name: string; avatar_id: string;
   world_id: number; x: number; y: number; power: number; wealth_tier: string;
   properties: string[]; mine: boolean; friend: boolean; raids: boolean; duels: boolean;
@@ -24,6 +25,7 @@ export interface WorldEstate {
   prestige_count?: number; synced_at?: string | null; last_active_at?: string | null;
 }
 export interface WorldAccount {
+  defense_reserve?: WorldArmy;
   player_code: string; world_id: number; x: number; y: number; credits: number; supplies: number;
   troops: WorldArmy; wounded: WorldArmy; fort_level: number; raids: boolean; duels: boolean;
   shield_until: string; raid_lock_until: string; wins: number; losses: number;
@@ -33,6 +35,7 @@ export interface WorldAccount {
   trained_total: number; troops_killed: number; troops_lost: number; credits_spent: number; looted_total: number; looted_lost: number;
 }
 export interface WorldJob {
+  combat_version?: number;
   id: string; kind: 'train' | 'heal' | 'raid' | 'duel' | 'spy' | 'upgrade' | 'objective'; status: 'outbound' | 'returning';
   target_code: string | null; target_name: string; started_at: string; due_at: string;
   army: WorldArmy; unit?: WorldUnit; count?: number; from_x: number; from_y: number; to_x: number; to_y: number;
@@ -40,6 +43,9 @@ export interface WorldJob {
   paid_credits?: number; paid_supplies?: number; loot_credits?: number;
 }
 export interface WorldReport {
+  perspective?: 'attacker' | 'defender'; terrain?: 'plains' | 'urban' | 'highlands';
+  terrain_attack?: number; terrain_defense?: number; captured_at?: string; intel_uncertainty?: number;
+  enemy_army_min?: WorldArmy; enemy_army_max?: WorldArmy; enemy_credits_min?: number; enemy_credits_max?: number;
   id: string; job_id: string; kind: 'raid' | 'duel' | 'spy' | 'train' | 'heal' | 'upgrade' | 'objective'; created_at: string;
   title: string; detail: string; outcome: string; loot: number; army?: WorldArmy; wounded?: WorldArmy;
   enemy_army?: WorldArmy; enemy_credits?: number; fort_level?: number; expires_at?: string;
@@ -57,7 +63,7 @@ export interface WorldSnapshot {
 }
 export interface WorldRegion { estates: WorldEstate[]; truncated: boolean; }
 export interface WorldPlayerPage { estates: WorldEstate[]; has_more: boolean; }
-export type WorldAction = 'train' | 'heal' | 'raid' | 'duel' | 'spy' | 'defense' | 'settings' | 'appearance' | 'upgrade' | 'doctrine';
+export type WorldAction = 'train' | 'heal' | 'raid' | 'duel' | 'spy' | 'defense' | 'settings' | 'appearance' | 'upgrade' | 'doctrine' | 'reserve' | 'recall';
 export type WorldUpgrade = 'barracks' | 'hospital' | 'fort' | 'weapons' | 'armor' | 'logistics';
 export type WorldStance = 'balanced' | 'assault' | 'cautious';
 

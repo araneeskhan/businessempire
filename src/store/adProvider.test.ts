@@ -1,230 +1,186 @@
-/**
- * THE EVENT-ORDERING CONTRACT — "backgrounded mid-video" in a unit test.
- *
- * The device checklist calls this the single most important ad test: start a
- * video, switch away, come back, and confirm nothing was paid unless the
- * network said EARNED. That test needs a real SDK and a real phone, so until
- * one exists the claim is unverified — which is exactly the kind of gap that
- * ships. This file drives `makeAdMobProvider`'s own callbacks with a fake SDK,
- * so the ORDERING rule is checked on every commit and only the native plumbing
- * is left to the device.
- *
- * The rule, in one line: `EARNED_REWARD` sets a flag, `CLOSED` reports it, and
- * nothing else can produce a payout. Granting on close, on show(), on a timer,
- * or optimistically-with-rollback is the standard way a rewarded integration
- * becomes fraud — open the ad, background the app, come back to a reward.
- *
- * `adFailure.test.ts` is the other half: it proves the STORE grants nothing for
- * every non-`earned` status. Together they cover the whole path.
- */
-import { makeAdMobProvider, AD_LOAD_TIMEOUT_MS, __resetAdProvider, showRewardedAd, type AdResult } from '../lib/rewardedAds';
+import { AppState, Platform } from 'react-native';
+import { makeLevelPlayProvider, AD_LOAD_TIMEOUT_MS, AD_CLOSE_GRACE_MS, AD_LATE_REWARD_MS,
+  __resetAdProvider, showRewardedAd, showInterstitial, adsAvailable, type AdResult } from '../lib/rewardedAds';
 import { getAdPresentation } from '../lib/adPresentation';
 
-// ── a fake AdMob ─────────────────────────────────────────────────────────────
-
-const T = { OPENED: 'opened', CLOSED: 'closed', ERROR: 'error' } as const;
-const R = { LOADED: 'loaded', EARNED_REWARD: 'earned_reward' } as const;
-
-type Handler = (payload?: unknown) => void;
-
-/** The last ad object the provider created, so a test can fire its events. */
-let live: FakeAd | null = null;
-
-class FakeAd {
-  handlers = new Map<string, Handler[]>();
-  shown = false;
-  showThrows = false;
-  showRejects = false;
-
-  addAdEventListener(type: string, fn: Handler) {
-    const list = this.handlers.get(type) ?? [];
-    list.push(fn);
-    this.handlers.set(type, list);
-    return () => this.handlers.set(type, (this.handlers.get(type) ?? []).filter(f => f !== fn));
-  }
-  load() { /* the test drives LOADED by hand */ }
-  show() {
-    if (this.showThrows) throw new Error('show blew up');
-    if (this.showRejects) return Promise.reject(new Error('show rejected'));
-    this.shown = true;
-  }
-  /** Fire an SDK event exactly as the real one would. */
-  fire(type: string, payload?: unknown) {
-    [...(this.handlers.get(type) ?? [])].forEach(f => f(payload));
-  }
+const mockInitialize = jest.fn(async () => {});
+const mockAds: any[] = [];
+class MockAd {
+  listener: any;
+  loadAd = jest.fn(async () => {});
+  showAd = jest.fn(async () => {});
+  remove = jest.fn(async () => {});
+  setListener(listener: any) { this.listener = listener; }
+  constructor(public adUnitId: string) { mockAds.push(this); }
 }
-
-const fakeSdk = {
-  RewardedAd: {
-    createForAdRequest: () => { live = new FakeAd(); return live; },
-  },
-  RewardedInterstitialAd: {
-    createForAdRequest: () => { live = new FakeAd(); return live; },
-  },
-  AdEventType: T,
-  RewardedAdEventType: R,
-  TestIds: { REWARDED: 'test/rewarded', REWARDED_INTERSTITIAL: 'test/rewarded-int' },
-  default: () => ({ initialize: () => Promise.resolve() }),
-};
-
+let mockLinked = true;
 jest.mock('../lib/adsSdk', () => ({
-  nativeAdsLinked: () => true,
-  loadAdsSdk: () => (global as any).__FAKE_ADS_SDK__,
+  initializeAdsSdk: () => mockInitialize(),
+  loadAdsSdk: () => mockLinked ? { LevelPlayRewardedAd: MockAd, LevelPlayInterstitialAd: MockAd } : null,
 }));
-
-beforeAll(() => { (global as any).__FAKE_ADS_SDK__ = fakeSdk; });
-beforeEach(() => { live = null; __resetAdProvider(); jest.useFakeTimers(); });
-afterEach(() => { __resetAdProvider(); jest.useRealTimers(); });
-
-/**
- * Start a show() and wait until the provider has created its ad and attached
- * its listeners. `ensureInitialized` is a promise, so the load path needs a
- * microtask flush before the fake ad is reachable.
- */
-async function begin(format: 'rewarded' | 'rewardedInterstitial' = 'rewarded') {
-  const provider = makeAdMobProvider(format);
-  if (!provider) throw new Error('provider was not built');
+jest.mock('../lib/levelPlayConfig', () => ({ levelPlayConfig: () => ({
+  appKey: '28a344a05', rewarded: 'c1gnfhsikpiun9v1', interstitial: '86eqzyekpknw2ol1',
+}) }));
+const originalOS = Platform.OS, originalState = AppState.currentState;
+beforeEach(() => {
+  Platform.OS = 'android'; AppState.currentState = 'active';
+  jest.useFakeTimers(); jest.clearAllMocks(); __resetAdProvider();
+  mockAds.length = 0; mockLinked = true; mockInitialize.mockResolvedValue(undefined);
+});
+afterEach(() => {
+  __resetAdProvider(); jest.clearAllTimers(); jest.useRealTimers();
+  Platform.OS = originalOS; AppState.currentState = originalState;
+});
+async function flush() { for (let i = 0; i < 12; i++) await Promise.resolve(); }
+async function begin(format: 'rewarded' | 'interstitial' = 'rewarded', credit = jest.fn()) {
+  const provider = makeLevelPlayProvider(format)!;
+  expect(provider.name).toBe('levelplay');
   const settled: AdResult[] = [];
-  const promise = provider.show().then(r => { settled.push(r); return r; });
-  await Promise.resolve();
-  await Promise.resolve();
-  if (!live) throw new Error('no ad was created');
-  return { promise, ad: live, settled };
+  const promise = provider.show(credit).then(result => { settled.push(result); return result; });
+  await flush();
+  return { promise, settled, credit, ad: mockAds.at(-1) as MockAd };
 }
+function display(ad: MockAd) { ad.listener.onAdLoaded(); ad.listener.onAdDisplayed(); }
 
-describe('the rewarded-ad event contract', () => {
-  it('refuses overlapping videos instead of sharing one earned result', async () => {
-    let finish!: (result: AdResult) => void;
-    const show = jest.fn(() => new Promise<AdResult>(resolve => { finish = resolve; }));
-    __resetAdProvider({ name: 'controlled', show });
-    const first = showRewardedAd();
+describe('LevelPlay reward contract', () => {
+  it('loads the rewarded ad unit, not a Unity network placement', async () => {
+    const { promise, ad, credit } = await begin();
+    expect(ad.adUnitId).toBe('c1gnfhsikpiun9v1');
+    display(ad); ad.listener.onAdRewarded();
+    expect(credit).toHaveBeenCalledTimes(1);
+    ad.listener.onAdClosed();
+    await expect(promise).resolves.toEqual({ status: 'earned' });
+    expect(ad.showAd).toHaveBeenCalledWith();
+    expect(ad.remove).toHaveBeenCalledTimes(1);
+  });
+  it('never rewards display, clicks, backgrounding or an unconfirmed close', async () => {
+    const { promise, ad, credit, settled } = await begin();
+    display(ad);
+    expect(getAdPresentation()).toBe('showing');
+    AppState.currentState = 'background';
+    jest.advanceTimersByTime(AD_LOAD_TIMEOUT_MS * 3);
+    expect(settled).toHaveLength(0);
+    expect(credit).not.toHaveBeenCalled();
+    ad.listener.onAdClosed(); jest.advanceTimersByTime(AD_CLOSE_GRACE_MS);
+    await expect(promise).resolves.toEqual({ status: 'pending' });
+    jest.advanceTimersByTime(AD_LATE_REWARD_MS);
+    expect(ad.remove).toHaveBeenCalledTimes(1);
+    expect(credit).not.toHaveBeenCalled();
+  });
+  it('accepts a reward after close during the grace period exactly once', async () => {
+    const { promise, ad, credit } = await begin();
+    display(ad); ad.listener.onAdClosed();
+    expect(getAdPresentation()).toBe('confirming');
+    ad.listener.onAdRewarded(); ad.listener.onAdRewarded();
+    await expect(promise).resolves.toEqual({ status: 'earned' });
+    expect(credit).toHaveBeenCalledTimes(1);
+    expect(ad.remove).toHaveBeenCalledTimes(1);
+  });
+  it('releases the UI, but still credits a delayed callback after the promise settles', async () => {
+    const credit = jest.fn();
+    const promise = showRewardedAd('rewarded', credit); await flush();
+    const ad = mockAds[0];
+    display(ad); ad.listener.onAdClosed(); jest.advanceTimersByTime(AD_CLOSE_GRACE_MS);
+    await expect(promise).resolves.toEqual({ status: 'pending' });
+    expect(getAdPresentation()).toBe('idle');
+    expect(ad.remove).not.toHaveBeenCalled();
+    ad.listener.onAdRewarded(); ad.listener.onAdRewarded();
+    expect(credit).toHaveBeenCalledTimes(1);
+    expect(ad.remove).toHaveBeenCalledTimes(1);
+  });
+  it('keeps delayed rewards isolated from a subsequent ad attempt', async () => {
+    const firstCredit = jest.fn(), secondCredit = jest.fn();
+    const first = showRewardedAd('rewarded', firstCredit); await flush();
+    const firstAd = mockAds[0]; display(firstAd); firstAd.listener.onAdClosed();
+    jest.advanceTimersByTime(AD_CLOSE_GRACE_MS); await first;
+    const second = showRewardedAd('rewarded', secondCredit); await flush();
+    const secondAd = mockAds[1]; display(secondAd);
+    firstAd.listener.onAdRewarded();
+    expect(firstCredit).toHaveBeenCalledTimes(1);
+    expect(secondCredit).not.toHaveBeenCalled();
+    expect(getAdPresentation()).toBe('showing');
+    secondAd.listener.onAdRewarded(); secondAd.listener.onAdClosed(); await second;
+    expect(secondCredit).toHaveBeenCalledTimes(1);
+  });
+  it('times out loading, removes the object and ignores late load/reward callbacks', async () => {
+    const { promise, ad, credit } = await begin();
+    jest.advanceTimersByTime(AD_LOAD_TIMEOUT_MS);
+    await expect(promise).resolves.toMatchObject({ status: 'unavailable' });
+    ad.listener.onAdLoaded(); ad.listener.onAdRewarded();
+    expect(ad.showAd).not.toHaveBeenCalled();
+    expect(credit).not.toHaveBeenCalled();
+    expect(ad.remove).toHaveBeenCalledTimes(1);
+  });
+  it('does not display a loaded ad after the app enters the background', async () => {
+    const { promise, ad } = await begin();
+    AppState.currentState = 'background'; ad.listener.onAdLoaded();
+    await expect(promise).resolves.toMatchObject({ status: 'unavailable' });
+    expect(ad.showAd).not.toHaveBeenCalled();
+  });
+  it('initialization failure permits a subsequent request', async () => {
+    mockInitialize.mockRejectedValueOnce(new Error('offline'));
+    const provider = makeLevelPlayProvider('rewarded')!;
+    await expect(provider.show()).resolves.toMatchObject({ status: 'unavailable' });
+    expect(mockAds).toHaveLength(0);
+    const second = provider.show(); await flush();
+    const ad = mockAds[0]; display(ad); ad.listener.onAdRewarded(); ad.listener.onAdClosed();
+    await expect(second).resolves.toEqual({ status: 'earned' });
+  });
+  it('does not construct an ad if initialization finishes after the timeout', async () => {
+    let finish!: () => void;
+    mockInitialize.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+    const promise = makeLevelPlayProvider('rewarded')!.show(); await flush();
+    jest.advanceTimersByTime(AD_LOAD_TIMEOUT_MS); await promise;
+    finish(); await flush(); expect(mockAds).toHaveLength(0);
+  });
+  it('load/display failures and rejected show promises never pay', async () => {
+    const one = await begin(); one.ad.listener.onAdLoadFailed();
+    await expect(one.promise).resolves.toMatchObject({ status: 'unavailable' });
+    const two = await begin(); two.ad.listener.onAdDisplayFailed();
+    await expect(two.promise).resolves.toMatchObject({ status: 'unavailable' });
+    const three = await begin(); three.ad.showAd.mockRejectedValueOnce(new Error('no activity'));
+    three.ad.listener.onAdLoaded();
+    await expect(three.promise).resolves.toMatchObject({ status: 'unavailable' });
+    for (const attempt of [one, two, three]) expect(attempt.credit).not.toHaveBeenCalled();
+  });
+  it('completed interstitials can never pay a rewarded benefit', async () => {
+    const { promise, ad, credit } = await begin('interstitial');
+    expect(ad.adUnitId).toBe('86eqzyekpknw2ol1');
+    display(ad); ad.listener.onAdRewarded(); ad.listener.onAdClosed();
+    await expect(promise).resolves.toEqual({ status: 'dismissed' });
+    expect(credit).not.toHaveBeenCalled();
+  });
+  it('locks full-screen presentation until close, even if the reward arrives earlier', async () => {
+    const credit = jest.fn();
+    const first = showRewardedAd('rewarded', credit); await flush();
     expect(getAdPresentation()).toBe('loading');
     await expect(showRewardedAd()).resolves.toMatchObject({ status: 'unavailable' });
-    expect(show).toHaveBeenCalledTimes(1);
-    finish({ status: 'earned' });
-    await expect(first).resolves.toEqual({ status: 'earned' });
+    const ad = mockAds[0]; display(ad); ad.listener.onAdRewarded(); ad.listener.onAdRewarded();
+    expect(credit).toHaveBeenCalledTimes(1);
+    expect(getAdPresentation()).toBe('showing');
+    await expect(showRewardedAd()).resolves.toMatchObject({ status: 'unavailable' });
+    ad.listener.onAdClosed(); await first;
     expect(getAdPresentation()).toBe('idle');
+    expect(credit).toHaveBeenCalledTimes(1);
   });
-  it('cleans up a timed-out ad so late loading cannot unexpectedly show it', async () => {
-    const { promise, ad } = await begin();
-    jest.advanceTimersByTime(AD_LOAD_TIMEOUT_MS + 1);
-    await promise;
-    ad.fire(R.LOADED);
-    expect(ad.shown).toBe(false);
-    expect([...ad.handlers.values()].flat()).toHaveLength(0);
+  it('rate limits natural-break ads without granting reward callbacks', async () => {
+    const fakeShow = jest.fn(async () => ({ status: 'dismissed' } as AdResult));
+    __resetAdProvider({ name: 'controlled', show: fakeShow });
+    showInterstitial(); await flush(); showInterstitial(); await flush();
+    expect(fakeShow).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(180_001); showInterstitial(); await flush();
+    expect(fakeShow).toHaveBeenCalledTimes(2);
   });
-  it('handles a rejected asynchronous presentation and removes every listener', async () => {
-    const { promise, ad } = await begin();
-    ad.showRejects = true;
-    ad.fire(R.LOADED);
-    await expect(promise).resolves.toEqual({ status: 'error', reason: 'show rejected' });
-    expect([...ad.handlers.values()].flat()).toHaveLength(0);
+  it('provides no native ads on web or without the native SDK', () => {
+    Platform.OS = 'web'; expect(makeLevelPlayProvider('rewarded')).toBeNull();
+    Platform.OS = 'android'; mockLinked = false; expect(makeLevelPlayProvider('rewarded')).toBeNull();
   });
-  it('⚠️ BACKGROUNDED MID-VIDEO: closing without EARNED pays nothing', async () => {
-    const { promise, ad } = await begin();
-
-    ad.fire(R.LOADED);
-    expect(ad.shown).toBe(true);
-    ad.fire(T.OPENED);
-
-    // The player switches away and comes back, then backs out. The network
-    // never reported a completed view, so EARNED_REWARD never fires...
-    ad.fire(T.CLOSED);
-
-    // ...and the ONLY outcome available is `dismissed`. There is no branch in
-    // the provider that can turn this into a payout.
-    await expect(promise).resolves.toEqual({ status: 'dismissed' });
-  });
-
-  it('pays only when the network reports EARNED, and only on close', async () => {
-    const { promise, ad, settled } = await begin();
-
-    ad.fire(R.LOADED);
-    ad.fire(T.OPENED);
-    ad.fire(R.EARNED_REWARD);
-
-    // ⚠️ EARNED alone must NOT resolve. The ad is still on screen; resolving
-    // here would let the caller pay out while the video is mid-flight.
-    await Promise.resolve();
-    expect(settled).toHaveLength(0);
-
-    ad.fire(T.CLOSED);
-    await expect(promise).resolves.toEqual({ status: 'earned' });
-  });
-
-  it('⚠️ showing is not earning — an ad that opens and never earns is dismissed', async () => {
-    const { promise, ad } = await begin();
-    ad.fire(R.LOADED);
-    ad.fire(T.OPENED);
-    ad.fire(T.CLOSED);
-    await expect(promise).resolves.toEqual({ status: 'dismissed' });
-  });
-
-  it('⚠️ a slow presentation cannot swallow a real EARNED', async () => {
-    // The regression this file was written for. The load timeout used to be
-    // cleared on OPENED rather than on LOADED, so backgrounding the app in
-    // between left it armed — and the window is unbounded, because the ad
-    // cannot present until the player returns. Past the timeout the promise
-    // settled `unavailable`, and the EARNED that arrived afterwards was
-    // discarded: a full video watched, and nothing paid.
-    const { promise, ad } = await begin();
-
-    ad.fire(R.LOADED);                            // load succeeded — timer must die here
-    jest.advanceTimersByTime(AD_LOAD_TIMEOUT_MS * 3);   // ...player was away this long
-    ad.fire(T.OPENED);
-    ad.fire(R.EARNED_REWARD);
-    ad.fire(T.CLOSED);
-
-    await expect(promise).resolves.toEqual({ status: 'earned' });
-  });
-
-  it('a genuine no-fill still times out rather than hanging the button', async () => {
-    // The timeout must not be removed outright: an ad request that neither
-    // loads nor errors would otherwise leave the button reading "Loading..."
-    // for the rest of the session with nothing on screen to explain it.
-    const { promise } = await begin();
-    jest.advanceTimersByTime(AD_LOAD_TIMEOUT_MS + 1);
-    const r = await promise;
-    expect(r.status).toBe('unavailable');
-  });
-
-  it('an SDK error is reported as `unavailable`, never as earned', async () => {
-    const { promise, ad } = await begin();
-    ad.fire(T.ERROR, { message: 'no fill' });
-    const r = await promise;
-    expect(r.status).toBe('unavailable');
-    expect(r).toHaveProperty('reason');
-  });
-
-  it('a throwing show() resolves `error` instead of rejecting', async () => {
-    const { promise, ad } = await begin();
-    ad.showThrows = true;
-    ad.fire(R.LOADED);
-    const r = await promise;
-    expect(r.status).toBe('error');
-  });
-
-  it('⚠️ resolves exactly once, whatever order the SDK fires in', async () => {
-    // Real SDKs have been known to double-fire CLOSED, and an EARNED arriving
-    // after settlement must not re-open a settled promise.
-    const { promise, ad, settled } = await begin();
-    ad.fire(R.LOADED);
-    ad.fire(T.OPENED);
-    ad.fire(R.EARNED_REWARD);
-    ad.fire(T.CLOSED);
-    ad.fire(T.CLOSED);
-    ad.fire(R.EARNED_REWARD);
-    ad.fire(T.ERROR, { message: 'late' });
-    await promise;
-    expect(settled).toEqual([{ status: 'earned' }]);
-  });
-
-  it('the interstitial format uses its own ad class and the same rules', async () => {
-    const { promise, ad } = await begin('rewardedInterstitial');
-    ad.fire(R.LOADED);
-    ad.fire(T.OPENED);
-    ad.fire(T.CLOSED);
-    // Un-requested video, no completed view — still not a payout.
-    await expect(promise).resolves.toEqual({ status: 'dismissed' });
+  it('never simulates rewards in an unlinked release build', async () => {
+    const development = (global as any).__DEV__;
+    try {
+      (global as any).__DEV__ = false; mockLinked = false; __resetAdProvider();
+      expect(adsAvailable()).toBe(false);
+      await expect(showRewardedAd()).resolves.toMatchObject({ status: 'unavailable' });
+    } finally { (global as any).__DEV__ = development; }
   });
 });

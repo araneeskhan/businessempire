@@ -6,12 +6,14 @@ import {
 } from '../../data/properties';
 import { PRESTIGE_UPGRADES } from '../../data/prestigeUpgrades';
 import { RESEARCH_CATALOG } from '../../data/research';
+import { researchStrength } from '../../data/researchProgress';
 import { FLEET_CATALOG, fleetHourlyMaintenance } from '../../data/transportation';
 import {
   incomePerSecond as _computeIncomePerSecondCached,
   stockPortfolioValue as _computeStockPortfolioValueCached,
   netWorth as _computeNetWorthCached,
   netWorthParts as _computeNetWorthPartsCached,
+  incomePerSecondOf,
   type NetWorthParts,
 } from '../derived';
 import {
@@ -22,6 +24,7 @@ import {
 import type { GameState } from '../types';
 import { creditTaxIncome } from '../taxOffice';
 import { garnishMultiplier } from '../../data/tax';
+import { operatingFleetCount } from '../../data/transportOperations';
 
 export interface MetaSlice {
   saveVersion: number;
@@ -145,8 +148,7 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
     const prestigeMilestoneMult = (state.purchasedPrestigeUpgrades ?? []).reduce((mult, id) =>
       mult * (PRESTIGE_UPGRADES.find(upgrade => upgrade.id === id)?.milestoneMult ?? 1), 1);
     const researchMilestoneBoost = (state.completedResearch ?? []).reduce((bonus, id) => {
-      if ((state.activeBoosts?.[id] ?? 0) <= now) return bonus;
-      return bonus + (RESEARCH_CATALOG.find(research => research.id === id)?.milestoneBoost ?? 0);
+      return bonus + (RESEARCH_CATALOG.find(research => research.id === id)?.milestoneBoost ?? 0) * researchStrength(state.activeBoosts?.[id], now);
     }, 0);
     let total = 0;
     for (const [id, owned] of Object.entries(ownedProperties) as [string, OwnedProperty][]) {
@@ -237,7 +239,18 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
     // Cap foreground-tick delta at 5s - anything larger belongs to offline earnings
     const elapsedMs  = Math.max(0, Math.min(now - lastTickTime, 5_000));
     const elapsed    = elapsedMs / 1000;
-    const gross = incomePerSecond().toNumber() / garnishMultiplier(state.taxArrears) * elapsed;
+    let incomeRate = incomePerSecond().toNumber();
+    const vehicles = FLEET_CATALOG.reduce((sum, fleet) => sum + operatingFleetCount(state, fleet.id), 0);
+    if (vehicles > 0 && elapsed > 0) {
+      const sinceFuelTick = Math.max(0, (now - elapsedMs - state.lastTransportTick) / 1000);
+      const remainingFuel = Math.max(0, state.fuelReserve - vehicles * sinceFuelTick);
+      const running = Math.min(elapsed, remainingFuel / vehicles);
+      if (running < elapsed) {
+        const transportRate = state.transportIncomePerSec();
+        incomeRate = incomePerSecondOf({ ...state, transportIncomePerSec: () => transportRate * running / elapsed }).toNumber();
+      }
+    }
+    const gross = incomeRate / garnishMultiplier(state.taxArrears) * elapsed;
     // Accumulate actual elapsed ms as active seconds (not a fixed integer per tick)
     const activeIncrement = drawnCard ? 0 : elapsed;
 

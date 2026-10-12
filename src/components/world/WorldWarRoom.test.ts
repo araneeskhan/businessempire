@@ -76,6 +76,25 @@ it('uses the verified roster and keeps map/report shortcuts in the shared flow',
   expect(handlers.onMap).toHaveBeenCalledTimes(1); expect(handlers.onReports).toHaveBeenCalledTimes(1);
   expect(handlers.onAction).not.toHaveBeenCalled();
 });
+it('saves absolute home reserves through the shared authoritative command', async () => {
+  const handlers = props();
+  await act(async () => { renderer = TestRenderer.create(React.createElement(WorldWarRoom, handlers)); });
+  const preset = renderer!.root.findAll(n => n.props.label === '50% of ready' && typeof n.props.onPress === 'function')[0];
+  await act(async () => preset.props.onPress());
+  await act(async () => button('Save reserve orders').props.onPress());
+  expect(handlers.onAction).toHaveBeenCalledWith('reserve', { army: { infantry: 10, armor: 0, artillery: 0, spy: 1 } }, 'Home reserves updated');
+});
+it('confirms recall and never offers it for an already returning march', async () => {
+  const handlers = { ...props(), jobs: [{ ...job('march'), kind: 'raid' as const }] };
+  await act(async () => { renderer = TestRenderer.create(React.createElement(WorldWarRoom, handlers)); });
+  await act(async () => button('Recall formation').props.onPress());
+  expect(handlers.onAction).not.toHaveBeenCalled();
+  expect(text()).toContain('not refunded');
+  await act(async () => button('Confirm withdrawal').props.onPress());
+  expect(handlers.onAction).toHaveBeenCalledWith('recall', { job_id: 'march' }, 'Formation returning');
+  await act(async () => renderer!.update(React.createElement(WorldWarRoom, { ...handlers, jobs: [{ ...handlers.jobs[0], status: 'returning' }] })));
+  expect(text()).not.toContain('Recall formation');
+});
 it('uses game-style section cards and keeps the parent drill-down header synchronized', async () => {
   const handlers = { ...props(), onSectionChange: jest.fn(), onOperations: jest.fn(), unreadReports: 2 };
   await act(async () => { renderer = TestRenderer.create(React.createElement(WorldWarRoom, handlers)); });

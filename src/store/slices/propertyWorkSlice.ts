@@ -24,6 +24,7 @@ export const createPropertyWorkSlice: StateCreator<GameState, [], [], PropertyWo
     const s = get(); const now = Date.now();
     const def = PROPERTY_CATALOG.find(p => p.id === id);
     if (!def || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000 || s.pendingPropertyPurchases[id] || s.propertyRefurbishments[id] || s.propertyUpgrades[id]) return 0;
+    if (s.fitoutJobs.some(j => j.propertyId === id)) return 0;
     const deal = foreclosureDealId ? s.foreclosureDeals.find(d => d.id === foreclosureDealId) : undefined;
     if (foreclosureDealId && (!deal || deal.propertyId !== id || deal.claimed || deal.expiresAt <= now || quantity !== 1)) return 0;
     const owned = s.ownedProperties[id];
@@ -56,6 +57,7 @@ export const createPropertyWorkSlice: StateCreator<GameState, [], [], PropertyWo
     const s = get(); const now = Date.now();
     const owned = s.ownedProperties[id]; const def = PROPERTY_CATALOG.find(p => p.id === id);
     if (!owned || !def || owned.count < 1 || s.propertyRefurbishments[id] || s.pendingPropertyPurchases[id] || s.propertyUpgrades[id]) return false;
+    if (s.fitoutJobs.some(j => j.propertyId === id)) return false;
     const condition = Math.max(0, Math.min(100, owned.condition ?? 100));
     if (condition >= 100) return false;
     const cost = getRefurbishCost(def, owned, s);
@@ -69,6 +71,7 @@ export const createPropertyWorkSlice: StateCreator<GameState, [], [], PropertyWo
     const s = get(), owned = s.ownedProperties[id], now = Date.now();
     if (!owned || owned.count < 1 || !PROPERTY_CATALOG.some(p => p.id === id) || s.propertyUpgrades[id]
       || s.pendingPropertyPurchases[id] || s.propertyRefurbishments[id]) return false;
+    if (s.fitoutJobs.some(j => j.propertyId === id)) return false;
     const cost = Math.ceil(owned.upgradeCost * (1 - Math.min(propertyUpgradeDiscount(s), 0.80)));
     const nextUpgradeCost = Math.floor(owned.upgradeCost * 5);
     if (!Number.isFinite(cost) || cost <= 0 || !Number.isFinite(nextUpgradeCost) || nextUpgradeCost <= 0

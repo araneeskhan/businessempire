@@ -44,7 +44,7 @@ export const RiskBrief = memo(function RiskBrief({ always = false }: { always?: 
   return <Panel padding={12} title="Risk & operations" headerTone={c || debt > 0 ? 'orange' : 'teal'}>
     <View style={s.head}><Icon3D name={c || debt > 0 ? 'legal' : 'spy'} size={26} material={c || debt > 0 ? 'orange' : 'teal'} />
       <View style={s.flex}><T3D variant="heading" size={14}>{c ? 'Legal response required' : debt > 0 ? 'Unpaid judgment' : op ? 'Operation in progress' : 'Evidence watch'}</T3D>
-        <Caption size={11}>{c ? `Filing closes in ${fmtTime(Math.ceil(due / 1000))}` : debt > 0 ? `${fmt(debt)} outstanding; new operations blocked` : op ? `${RISK_OPERATIONS.find(d => d.id === op.template)?.name} / ${op.phase}` : `${Math.round(exposure)} / ${CASE_THRESHOLD} evidence exposure`}</Caption>
+        <Caption size={11}>{c ? `Filing closes in ${fmtTime(due)}` : debt > 0 ? `${fmt(debt)} outstanding; new operations blocked` : op ? `${RISK_OPERATIONS.find(d => d.id === op.template)?.name} / ${op.phase}` : `${Math.round(exposure)} / ${CASE_THRESHOLD} evidence exposure`}</Caption>
       </View>
     </View>
     <View style={s.buttons}>

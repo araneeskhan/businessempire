@@ -9,6 +9,7 @@ import {
   fleetHourlyMaintenance, FLEET_MAINTENANCE_RATES,
 } from '../data/transportation';
 import { fleetCostDiscount, fleetUpgradeDurationMs, fleetUpgradeLabel } from '../data/fleetWork';
+import { maxAffordableFuel, operatingFleetCount, routeCampaignQuote, routeRetentionFloor, routeIsOperational, type RouteCampaignStrategy } from '../data/transportOperations';
 import { FleetWorkProgress, FleetWorkshopResult } from '../components/FleetWorkProgress';
 import type { OperationDef } from '../data/operations';
 import { fmt, fmtTime } from '../theme/tokens';
@@ -16,6 +17,7 @@ import { Icons } from '../theme/icons';
 import { haptics } from '../theme/haptics';
 import { useToast, ConfirmDialog } from '../components/ui';
 import { OperationsBrief } from '../components/EmpireOperations';
+import { engagementFleetBusy } from '../data/empireEngagement';
 import { ControlNetworkBrief } from '../components/ControlNetwork';
 import { ActionCue } from '../components/ActionCue';
 import {
@@ -175,8 +177,10 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
   const fuelCapacity          = useGameStore(s => s.fuelCapacity);
   const currentFuelPrice      = useGameStore(s => s.currentFuelPrice);
   const buyFuel               = useGameStore(s => s.buyFuel);
+  const fuelMax               = useGameStore(s => maxAffordableFuel(s));
   const upgradeFuelCapacity   = useGameStore(s => s.upgradeFuelCapacity);
   const transportIncomePerSec = useGameStore(s => s.transportIncomePerSec);
+  const operatingUnits = useGameStore(s => FLEET_CATALOG.reduce((sum, fleet) => sum + operatingFleetCount(s, fleet.id), 0));
 
   const fleets     = ownedFleets           ?? {};
   const routes     = activeRoutes          ?? [];
@@ -195,8 +199,9 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
   const fuelRoom = Math.max(0, Math.floor(fuelCapacity - fuelReserve));
   const fuel10 = Math.min(10_000, fuelRoom);
   const fuel50 = Math.min(50_000, fuelRoom);
-  const purchaseFuel = (gallons: number) => {
-    if (gallons <= 0) return;
+  const purchaseFuel = (gallons: number | 'max') => {
+    if (gallons !== 'max' && gallons <= 0) return;
+    useGameStore.getState().tickTransport();
     const before = useGameStore.getState();
     if (buyFuel(gallons)) {
       const after = useGameStore.getState();
@@ -263,7 +268,7 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
             {weeklyCost > 0 && (
               <View style={{ flex: 1 }}>
                 <Label size={9}>Driver Payroll</Label>
-                <ValueSm size={12} ink="bad">-{fmt(weeklyCost)}/wk</ValueSm>
+                <ValueSm size={12} ink="bad">-{fmt(weeklyCost)}/min</ValueSm>
               </View>
             )}
             {totalFleetMaintPerHour > 0 && (
@@ -299,7 +304,7 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Label size={10}>Consumption</Label>
             <ValueSm size={12} ink={fuelReserve > 0 ? "warn" : "bad"}>
-              -{fuelReserve > 0 ? totalUnits : 0} Gal/sec
+              -{fuelReserve > 0 ? operatingUnits : 0} Gal/sec
             </ValueSm>
           </View>
         </Well>
@@ -313,6 +318,9 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
               onPress={() => purchaseFuel(fuel50)} />}
           </View>
         ) : <Caption size={11} ink="good">Storage is full. Your fleet is ready to operate.</Caption>}
+        <Btn3D label="Buy max" sublabel={fuelMax > 0 ? `${fmtGallons(fuelMax)} / ${fmt(Math.ceil(fuelMax * currentFuelPrice))}` : fuelRoom <= 0 ? 'Storage full' : 'Not enough cash'}
+          material="teal" size="sm" fullWidth style={s.mt8} haptic="none"
+          disabled={fuelMax <= 0} onPress={() => purchaseFuel('max')} />
         <Btn3D label="Expand fuel storage" sublabel={fuelCapacity > Math.floor(Number.MAX_SAFE_INTEGER / 2) ? 'Max capacity' : fmt(fuelCapacity)} material="gold"
           size="sm" fullWidth style={s.mt8} haptic="none"
           disabled={fuelCapacity > Math.floor(Number.MAX_SAFE_INTEGER / 2)} onPress={() => {
@@ -467,6 +475,8 @@ function fleetWorkFeedback(fleetId: string, started: boolean, toast: ReturnType<
     toast.show({ variant: 'warning', title: 'Workshop already busy', subtitle: 'This fleet has a refit in progress' });
   } else if (state.seizedFleets.includes(fleetId)) {
     toast.show({ variant: 'warning', title: 'Fleet seized', subtitle: 'Recover the fleet before booking a refit' });
+  } else if (engagementFleetBusy(state, fleetId)) {
+    toast.show({ variant: 'warning', title: 'Fleet committed', subtitle: 'Finish its shipment, convoy or venue activity before a refit' });
   } else {
     toast.show({ variant: 'error', title: 'Refit not booked', subtitle: 'Check your cash and fleet availability' });
   }
@@ -481,6 +491,7 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
   const fleetSubUpgrades   = useGameStore(s => s.fleetSubUpgrades ?? {});
   const buyFleetSubUpgrade = useGameStore(s => s.buyFleetSubUpgrade);
   const work = useGameStore(s => s.fleetUpgradeJobs[fleetId ?? '']);
+  const committed = useGameStore(s => !!fleetId && engagementFleetBusy(s, fleetId));
   const isSeized = useGameStore(s => !!fleetId && s.seizedFleets.includes(fleetId));
   const discount = useGameStore(s => fleetCostDiscount(s.hiredAdvisors, s.completedResearch, s.activeBoosts));
   const toast = useToast();
@@ -596,13 +607,13 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
 
       {isOwned && level < fleet.maxLevel && (
         <Btn3D
-          label={work ? 'Workshop Busy' : `Upgrade to ${UPG_LEVEL_NAMES[level + 1]}`}
+          label={committed ? 'Fleet Committed' : work ? 'Workshop Busy' : `Upgrade to ${UPG_LEVEL_NAMES[level + 1]}`}
           sublabel={work ? 'Refit in progress' : `${fmt(upgCost)} · ${fmtDuration(upgradeDuration)} · ×${fleet.upgradeMultipliers[level + 1]}`}
           material="gold"
           size="md"
           fullWidth
           muted={!canUpgrade}
-          disabled={!!work || isSeized}
+          disabled={!!work || isSeized || committed}
           haptic="success"
           onPress={() => {
             const ok = upgradeFleet(fleet.id);
@@ -658,7 +669,7 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
                     material={isActive ? 'green' : 'blue'}
                     size="xs"
                     muted={!isActive && !canBuy}
-                    disabled={isActive || !!work || isSeized}
+                    disabled={isActive || !!work || isSeized || committed}
                     haptic="success"
                     onPress={() => {
                       const ok = buyFleetSubUpgrade(fleetId, sub.id);
@@ -714,6 +725,7 @@ const FleetCard = memo(function FleetCard({
   onReplace,
 }: FleetCardProps) {
   const work = useGameStore(s => s.fleetUpgradeJobs[fleet.id]);
+  const committed = useGameStore(s => engagementFleetBusy(s, fleet.id));
   const canAfford = useGameStore(s => {
     if (locked) return false;
     const m = s.money;
@@ -724,7 +736,7 @@ const FleetCard = memo(function FleetCard({
   const isOwned = owned > 0;
   const upgCost = upgradeCost;
   const canAffordUpgrade = useGameStore(s => {
-    if (level >= fleet.maxLevel || work || isSeized) return false;
+    if (level >= fleet.maxLevel || work || isSeized || committed) return false;
     const m = s.money;
     return typeof m === 'number' ? m >= upgCost : (m as any).gte?.(upgCost) ?? false;
   });
@@ -852,7 +864,7 @@ const FleetCard = memo(function FleetCard({
               onPress={handleBuy}
             />
             <Btn3D
-              label={work ? 'In Workshop' : level < fleet.maxLevel ? `Upgrade (${UPG_LEVEL_NAMES[level + 1]})` : 'Max Level'}
+              label={committed ? 'Fleet committed' : work ? 'In Workshop' : level < fleet.maxLevel ? `Upgrade (${UPG_LEVEL_NAMES[level + 1]})` : 'Max Level'}
               sublabel={work ? 'Refit in progress' : level < fleet.maxLevel ? `${fmt(upgCost)} · ${fmtDuration(fleetUpgradeDurationMs(fleet, level, owned))}` : 'Maxed'}
               material={level < fleet.maxLevel && canAffordUpgrade ? 'gold' : 'slate'}
               size="sm"
@@ -860,7 +872,7 @@ const FleetCard = memo(function FleetCard({
               style={{ flex: 1 }}
               contentStyle={{ paddingHorizontal: 6 }}
               muted={level >= fleet.maxLevel || !canAffordUpgrade}
-              disabled={level >= fleet.maxLevel || !!work}
+              disabled={level >= fleet.maxLevel || !!work || committed}
               haptic="success"
               onPress={handleUpgrade}
             />
@@ -1022,12 +1034,18 @@ const RouteCard = memo(function RouteCard({
   route, isActive, isSmugOn, hasFleet, hasReg, locked, ips,
   onActivate, onToggleSmug, onRequestClose,
 }: RouteCardProps) {
-  const routeMarketShare = useGameStore(s => (s as any).routeMarketShare);
-  const fightPriceWar = useGameStore(s => (s as any).fightPriceWar);
+  const routeMarketShare = useGameStore(s => s.routeMarketShare);
+  const fightPriceWar = useGameStore(s => s.fightPriceWar);
+  const campaign = useGameStore(s => s.routeCampaigns[route.id]);
+  const retention = useGameStore(s => routeRetentionFloor(route, s));
+  const operational = useGameStore(s => s.fuelReserve > 0 && routeIsOperational(route, s));
   const money = useGameStore(s => s.money);
+  const now = useScreenNow(5000), toast = useToast();
+  const [campaignChoice, setCampaignChoice] = useState<RouteCampaignStrategy | null>(null);
 
   const share = Math.round(routeMarketShare?.[route.id] ?? 100);
-  const canFight = share < 100 && ((money as any).gte ? (money as any).gte(50000) : (money as any) >= 50000);
+  const protectedUntil = campaign?.until ?? 0;
+  const protectedRoute = protectedUntil > now;
 
   const canAct = useGameStore(s => {
     if (locked || isActive) return false;
@@ -1037,7 +1055,7 @@ const RouteCard = memo(function RouteCard({
   const catMat: MaterialName = route.fleetCategory === 'all' ? TRANSPORT_ACCENT : materialForColor(CATEGORY_COLOR[route.fleetCategory as FleetCategory], 'blue');
 
   return (
-    <Panel padding={12} style={locked && !isActive ? s.dim : undefined}>
+    <><Panel padding={12} style={locked && !isActive ? s.dim : undefined}>
       <View style={s.row}>
         <Slot3D size={44} material={isActive ? catMat : 'dim'} icon={<Icon3D name={(route.glyph || 'pin') as any} size={21} material="paper" flat />} />
         <View style={s.shrink}>
@@ -1081,21 +1099,19 @@ const RouteCard = memo(function RouteCard({
       {isActive && (
         <View style={s.mt10}>
           <View style={s.rowBetween}>
-            <Label size={11}>Market Share (Drops over time)</Label>
+            <Label size={11}>Market Share</Label>
             <ValueSm size={12} ink={share < 75 ? 'bad' : 'good'}>{share}%</ValueSm>
           </View>
           <Bar3D value={share / 100} material={share < 75 ? 'red' : 'green'} height={12} style={s.mt8} />
-          {share < 100 && (
-            <Btn3D
-              label="Fight Price War"
-              sublabel="$50.0k"
-              material="gold"
-              size="sm"
-              muted={!canFight}
-              onPress={() => fightPriceWar(route.id)}
-              style={s.mt8}
-            />
-          )}
+          <Caption size={10} style={s.mt8}>Service retention floor {retention}%</Caption>
+          {protectedRoute ? <Caption size={11} ink="good">{campaign?.strategy === 'contract' ? 'Exclusive contract' : 'Promotion'} / {Math.ceil((protectedUntil - now) / 60_000)}m protected</Caption>
+            : <View style={{ gap: 6, marginTop: 8 }}>{(['promotion', 'contract'] as const).map(strategy => {
+              const quote = routeCampaignQuote(route, strategy);
+              return <Btn3D key={strategy} label={strategy === 'promotion' ? 'Launch promotion' : 'Secure exclusive contract'}
+                sublabel={`${fmt(quote.cost)} / ${quote.durationMs / 60_000}m protection`} material={strategy === 'promotion' ? 'gold' : 'teal'} size="sm"
+                disabled={!operational || money.lt(quote.cost)} onPress={() => setCampaignChoice(strategy)} />;
+            })}</View>}
+          {!operational && <Caption size={10} ink="warn">Fuel and an available fleet are required.</Caption>}
         </View>
       )}
 
@@ -1131,7 +1147,13 @@ const RouteCard = memo(function RouteCard({
           <Btn3D label="Close Route" material="red" size="sm" style={s.flex1} onPress={() => onRequestClose(route.id)} />
         </View>
       )}
-    </Panel>
+    </Panel><ConfirmDialog visible={!!campaignChoice} title={campaignChoice === 'contract' ? 'Secure exclusive contract?' : 'Launch route promotion?'}
+      description={campaignChoice ? `${fmt(routeCampaignQuote(route, campaignChoice).cost)} / restore 100% market share and protect it for ${routeCampaignQuote(route, campaignChoice).durationMs / 60_000} minutes.` : ''}
+      confirmLabel="Confirm campaign" onCancel={() => setCampaignChoice(null)} onConfirm={() => {
+        if (!campaignChoice) return;
+        const ok = fightPriceWar(route.id, campaignChoice); setCampaignChoice(null);
+        toast.show({ variant: ok ? 'success' : 'warning', title: ok ? 'Route campaign secured' : 'Campaign unavailable' });
+      }} /></>
   );
 });
 
@@ -1278,7 +1300,7 @@ const DriverCard = memo(function DriverCard({
         </View>
           <Divider3D />
         <View style={s.statCol}>
-          <Label size={9}>Weekly Pay</Label>
+          <Label size={9}>Pay / minute</Label>
           <ValueSm size={13} ink="bad">{fmt(driver.weeklySalary)}</ValueSm>
         </View>
       </Well>
@@ -1347,7 +1369,7 @@ const DriversTab = memo(function DriversTab() {
         onCancel={() => setConfirmFire(null)}
       />
 
-      <Body ink="soft">Hire specialist operators to multiply income for their fleet category. Salaries are deducted weekly.</Body>
+      <Body ink="soft">Payroll interval: 60s.</Body>
 
       {TRANSPORT_DRIVERS.map(driver => (
         <DriverCard

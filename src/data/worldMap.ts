@@ -35,8 +35,20 @@ export function recentlyActive(estate: WorldEstate, now: number): boolean {
 }
 
 export type WorldMapLayer = 'all' | 'allies' | 'contested';
+export function estateMatchesLayer(estate: WorldEstate, layer: WorldMapLayer): boolean {
+  if (layer === 'all') return true;
+  if (estate.mine) return false;
+  return layer === 'allies' ? !!(estate.friend || estate.ally) : estate.raids && !estate.ally && !estate.friend;
+}
+
+export function mapLayerCounts(estates: readonly WorldEstate[]): Record<WorldMapLayer, number> {
+  const unique = [...new Map(estates.map(e => [e.player_code, e])).values()];
+  return { all: unique.length, allies: unique.filter(e => estateMatchesLayer(e, 'allies')).length,
+    contested: unique.filter(e => estateMatchesLayer(e, 'contested')).length };
+}
+
 export function mapEstates(estates: readonly WorldEstate[], layer: WorldMapLayer, selected: string | null): WorldEstate[] {
   const unique = new Map(estates.map(e => [e.player_code, e]));
-  return [...unique.values()].filter(e => e.mine || e.player_code === selected || layer === 'all' || (layer === 'allies' ? e.friend : e.raids))
+  return [...unique.values()].filter(e => e.mine || e.player_code === selected || estateMatchesLayer(e, layer))
     .sort((a, b) => Number(b.mine) - Number(a.mine) || Number(b.player_code === selected) - Number(a.player_code === selected)).slice(0, WORLD_VIEW_LIMIT);
 }

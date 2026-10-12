@@ -1,6 +1,7 @@
 import { FLEET_CATALOG, FLEET_SUB_UPGRADES, type FleetCategory, type FleetDef } from './transportation';
 import { ADVISOR_CATALOG } from './advisors';
 import { RESEARCH_CATALOG } from './research';
+import { researchStrength } from './researchProgress';
 
 interface FleetWorkBase {
   id: string;
@@ -41,8 +42,7 @@ export function fleetUpgradeDurationMs(fleet: FleetDef, currentLevel: number, co
 
 export function fleetCostDiscount(advisorIds: readonly string[], researchIds: readonly string[], boosts: Record<string, number>, now = Date.now()): number {
   const advisorDiscount = advisorIds.reduce((sum, id) => sum + (ADVISOR_CATALOG.find(a => a.id === id)?.fleetCostDiscount ?? 0), 0);
-  const researchDiscount = researchIds.reduce((sum, id) => sum + ((boosts[id] ?? 0) > now
-    ? RESEARCH_CATALOG.find(r => r.id === id)?.fleetCostDiscount ?? 0 : 0), 0);
+  const researchDiscount = researchIds.reduce((sum, id) => sum + (RESEARCH_CATALOG.find(r => r.id === id)?.fleetCostDiscount ?? 0) * researchStrength(boosts[id], now), 0);
   return Math.max(0, Math.min(0.8, advisorDiscount + researchDiscount));
 }
 

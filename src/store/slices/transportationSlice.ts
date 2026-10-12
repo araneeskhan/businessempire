@@ -10,6 +10,8 @@ import {
 } from '../../data/fleetWork';
 import { transportIncomePerSec as _computeTransportIncomePerSecCached } from '../derived';
 import type { GameState } from '../types';
+import { driverPayroll, maxAffordableFuel, operatingFleetCount, routeIsOperational, routeRetentionFloor, routeCampaignQuote, type RouteCampaign, type RouteCampaignStrategy } from '../../data/transportOperations';
+import { MAX_OFFLINE_SECONDS } from '../../data/rewardTiming';
 
 export interface TransportationSlice {
   ownedFleets: Record<string, { count: number; level: number; hasDriver: boolean }>;
@@ -27,13 +29,14 @@ export interface TransportationSlice {
   lastDemandEventCheck: number;
   builtHubs: string[];
   routeMarketShare: Record<string, number>;
+  routeCampaigns: Record<string, RouteCampaign>;
   seizedFleets: string[];
 
   // Fuel System
   fuelReserve: number;
   fuelCapacity: number;
   currentFuelPrice: number;
-  buyFuel: (gallons: number) => boolean;
+  buyFuel: (gallons: number | 'max') => boolean;
   upgradeFuelCapacity: () => boolean;
 
   // Ambush System
@@ -50,7 +53,7 @@ export interface TransportationSlice {
   buyFleetSubUpgrade: (fleetId: string, upgradeId: string) => boolean;
   tickFleetUpgrades: (now?: number) => FleetUpgradeReport[];
   toggleSmugRoute: (routeId: string) => boolean;
-  fightPriceWar: (routeId: string) => boolean;
+  fightPriceWar: (routeId: string, strategy?: RouteCampaignStrategy) => boolean;
   buildHub: (hubId: string) => boolean;
   replaceSeizedFleet: (fleetId: string) => boolean;
   tickTransport: () => void;
@@ -73,6 +76,7 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
   lastDemandEventCheck: Date.now(),
   builtHubs: [],
   routeMarketShare: {},
+  routeCampaigns: {},
   seizedFleets: [],
 
   fuelReserve: 100_000,
@@ -80,11 +84,13 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
   currentFuelPrice: 1.50,
   activeAmbush: null,
 
-  buyFuel: (gallons: number) => {
+  buyFuel: (gallons: number | 'max') => {
+    if (gallons !== 'max' && (!Number.isSafeInteger(gallons) || gallons <= 0)) return false;
+    if (!Number.isFinite(get().currentFuelPrice) || get().currentFuelPrice <= 0) return false;
+    get().tickTransport();
     const state = get();
-    if (!Number.isSafeInteger(gallons) || gallons <= 0) return false;
     const available = Math.floor(state.fuelCapacity - state.fuelReserve);
-    const actualGallons = Math.min(gallons, available);
+    const actualGallons = gallons === 'max' ? maxAffordableFuel(state) : Math.min(gallons, available);
     if (actualGallons <= 0) return false;
     const cost = Math.ceil(actualGallons * state.currentFuelPrice);
     if (state.money.lt(cost)) return false;
@@ -113,46 +119,17 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
 
   resolveAmbush: (choice) => {
     const state = get();
-    const ambush = (state as any).activeAmbush;
-    if (!ambush) return;
-
-    if (choice === 'bribe') {
-      const bribeCost = 5_000_000;
-      if (state.money.lt(bribeCost)) return; // can't afford
-      set(s => ({ money: s.money.subtract(bribeCost), activeAmbush: null }));
-    } else if (choice === 'mercenaries') {
-      const mercCost = 1_000_000;
-      if (state.money.lt(mercCost)) return; // can't afford
-      const success = Math.random() < 0.75;
-      if (success) {
-        set(s => ({ money: s.money.subtract(mercCost), activeAmbush: null }));
-      } else {
-        // Failed! Seize fleet
-        const def = ROUTE_CATALOG.find(r => r.id === ambush.routeId);
-        if (def) {
-          set(s => {
-            const nextRoutes = s.activeRoutes.filter(r => r !== ambush.routeId);
-            const seized = [...s.seizedFleets, def.requiresFleet];
-            return {
-              money: s.money.subtract(mercCost),
-              activeRoutes: nextRoutes,
-              seizedFleets: seized,
-              activeAmbush: null
-            };
-          });
-        }
-      }
-    } else {
-      // Abandon
-      const def = ROUTE_CATALOG.find(r => r.id === ambush.routeId);
-      if (def) {
-        set(s => ({
-          activeRoutes: s.activeRoutes.filter(r => r !== ambush.routeId),
-          seizedFleets: [...s.seizedFleets, def.requiresFleet],
-          activeAmbush: null
-        }));
-      }
-    }
+    const ambush = state.activeAmbush;
+    if (!ambush || !['bribe', 'mercenaries', 'abandon'].includes(choice)) return;
+    const cost = choice === 'bribe' ? 5_000_000 : choice === 'mercenaries' ? 1_000_000 : 0;
+    if (state.money.lt(cost)) return;
+    const lost = choice === 'abandon' || (choice === 'mercenaries' && Math.random() >= 0.75);
+    const route = ROUTE_CATALOG.find(r => r.id === ambush.routeId);
+    const fleet = lost && route?.requiresFleet && FLEET_CATALOG.some(f => f.id === route.requiresFleet) ? route.requiresFleet : null;
+    const affected = (id: string) => lost && (id === ambush.routeId || (!!fleet && ROUTE_CATALOG.find(r => r.id === id)?.requiresFleet === fleet));
+    set(s => ({ money: s.money.subtract(cost), activeAmbush: null,
+      activeRoutes: s.activeRoutes.filter(id => !affected(id)), activeSmugRoutes: s.activeSmugRoutes.filter(id => !affected(id)),
+      seizedFleets: fleet ? [...new Set([...s.seizedFleets, fleet])] : s.seizedFleets }));
   },
 
   buyFleet: (fleetId: string) => {
@@ -179,6 +156,7 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     const def   = FLEET_CATALOG.find(f => f.id === fleetId);
     const entry = state.ownedFleets[fleetId];
     if (!def || !entry || entry.count < 1 || state.fleetUpgradeJobs[fleetId] || state.seizedFleets.includes(fleetId)) return false;
+    if (state.venueBookings.some(b => b.fleet === fleetId) || state.deliveryJobs.some(j => j.fleet === fleetId) || state.controlConvoys.some(c => c.fleetId === fleetId)) return false;
     const currentLevel = entry.level;
     if (!Number.isSafeInteger(currentLevel) || currentLevel < 0 || currentLevel >= def.maxLevel) return false;
     const now = Date.now();
@@ -202,16 +180,22 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     if ((state.hiredTransportDrivers ?? []).includes(driverId)) return false;
     const def = TRANSPORT_DRIVERS.find(d => d.id === driverId);
     if (!def) return false;
-    if (state.money.lt(def.hiringCost)) return false;
+    const now = Date.now(), payroll = driverPayroll(state, now, true);
+    if (state.money.lt(def.hiringCost + payroll.cost)) return false;
     set(s => ({
-      money:                  s.money.subtract(def.hiringCost),
+      money:                  s.money.subtract(def.hiringCost + payroll.cost),
       hiredTransportDrivers:  [...(s.hiredTransportDrivers ?? []), driverId],
+      lastTransportSalaryTick: now,
     }));
     return true;
   },
 
   fireTransportDriver: (driverId: string) => {
-    set(s => ({ hiredTransportDrivers: (s.hiredTransportDrivers ?? []).filter((id: string) => id !== driverId) }));
+    const state = get();
+    if (!state.hiredTransportDrivers.includes(driverId)) return;
+    const now = Date.now(), payroll = driverPayroll(state, now, true);
+    set(s => ({ money: Decimal.max(D(0), s.money.subtract(payroll.cost)), lastTransportSalaryTick: now,
+      hiredTransportDrivers: s.hiredTransportDrivers.filter(id => id !== driverId) }));
   },
 
   activateRoute: (routeId: string) => {
@@ -221,6 +205,7 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     if (!def) return false;
     if ((state.unlockedRegions ?? []).length < def.requiresRegions) return false;
     if (def.requiresFleet && !(state.ownedFleets[def.requiresFleet]?.count > 0)) return false;
+    if (!routeIsOperational(def, state)) return false;
     if (state.money.lt(def.activationCost)) return false;
     set(s => ({
       money:        s.money.subtract(def.activationCost),
@@ -254,6 +239,7 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     const entry = state.ownedFleets[fleetId];
     const fleet = FLEET_CATALOG.find(f => f.id === fleetId);
     if (!fleet || !entry || entry.count < 1 || state.fleetUpgradeJobs[fleetId] || state.seizedFleets.includes(fleetId)) return false;
+    if (state.venueBookings.some(b => b.fleet === fleetId) || state.deliveryJobs.some(j => j.fleet === fleetId) || state.controlConvoys.some(c => c.fleetId === fleetId)) return false;
     const existing = state.fleetSubUpgrades?.[fleetId] ?? [];
     if (existing.includes(upgradeId)) return false;
     const def = FLEET_SUB_UPGRADES.find(u => u.id === upgradeId && u.fleetId === fleetId);
@@ -305,6 +291,7 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     if (!def || !def.smuggling) return false;
     if (!(state.activeRoutes ?? []).includes(routeId)) return false;
     const active = (state.activeSmugRoutes ?? []).includes(routeId);
+    if (!active && (!routeIsOperational(def, state) || state.fuelReserve <= 0)) return false;
     set(s => ({
       activeSmugRoutes: active
         ? (s.activeSmugRoutes ?? []).filter((id: string) => id !== routeId)
@@ -313,15 +300,18 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     return true;
   },
 
-  fightPriceWar: (routeId: string) => {
+  fightPriceWar: (routeId: string, strategy = 'promotion') => {
     const state = get();
-    // E.g. cost 5% of current money or fixed amount based on route
-    const cost = 50_000;
-    if (state.money.lt(cost)) return false;
+    const route = ROUTE_CATALOG.find(r => r.id === routeId), now = Date.now();
+    if (!route || !['promotion', 'contract'].includes(strategy) || !state.activeRoutes.includes(routeId)
+      || !routeIsOperational(route, state) || state.fuelReserve <= 0 || (state.routeCampaigns[routeId]?.until ?? 0) > now) return false;
+    const quote = routeCampaignQuote(route, strategy);
+    if (!Number.isFinite(quote.cost) || state.money.lt(quote.cost)) return false;
     
     set(s => ({
-      money: s.money.subtract(cost),
-      routeMarketShare: { ...s.routeMarketShare, [routeId]: 100 }
+      money: s.money.subtract(quote.cost),
+      routeMarketShare: { ...s.routeMarketShare, [routeId]: 100 },
+      routeCampaigns: { ...s.routeCampaigns, [routeId]: { strategy, startedAt: now, until: now + quote.durationMs } },
     }));
     return true;
   },
@@ -337,7 +327,7 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     
     // Validate required fleets
     for (const f of hubDef.requiredFleets) {
-      if (!state.ownedFleets[f] || state.ownedFleets[f].count < 1) return false;
+      if (operatingFleetCount(state, f) < 1) return false;
     }
     
     set(s => ({
@@ -368,9 +358,12 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
 
   tickTransport: () => {
     const now   = Date.now();
-    const state = get();
-    const elapsed = (now - (state.lastTransportTick ?? now)) / 1000;
-    if (elapsed < 1) return;
+    let state = get();
+    const elapsed = Math.min(MAX_OFFLINE_SECONDS, (now - (state.lastTransportTick ?? now)) / 1000);
+    if (!Number.isFinite(elapsed) || elapsed < 1) return;
+    if (state.activeAmbush && now >= state.activeAmbush.expiresAt) { state.resolveAmbush('abandon'); state = get(); }
+    const vehicles = FLEET_CATALOG.reduce((sum, fleet) => sum + operatingFleetCount(state, fleet.id), 0);
+    const runningSeconds = vehicles > 0 ? Math.min(elapsed, Math.max(0, state.fuelReserve) / vehicles) : 0;
 
     const updates: any = { lastTransportTick: now };
 
@@ -380,24 +373,18 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     if (newFuelPrice > 5.0) newFuelPrice = 5.0;
     updates.currentFuelPrice = newFuelPrice;
 
-    const activeRouteCount = state.activeRoutes?.length || 0;
+    const operationalRoutes = state.activeRoutes.filter(id => { const route = ROUTE_CATALOG.find(r => r.id === id); return route && routeIsOperational(route, state); });
+    const activeRouteCount = operationalRoutes.length;
     if (state.fuelReserve > 0) {
-      const totalVehicles = Object.values(state.ownedFleets ?? {}).reduce(
-        (sum, fleet) => sum + Math.max(0, fleet.count), 0
-      );
-      const consumption = Math.floor(totalVehicles * elapsed);
+      const consumption = vehicles * runningSeconds;
       updates.fuelReserve = Math.max(0, (state as any).fuelReserve - consumption);
     }
 
     // --- AMBUSH SYSTEM TICK ---
-    if ((state as any).activeAmbush) {
-      if (now > (state as any).activeAmbush.expiresAt) {
-        (get() as any).resolveAmbush('abandon');
-      }
-    } else if (activeRouteCount > 0) {
-      const ambushChance = Math.min(0.05, 0.005 * activeRouteCount * elapsed);
+    if (!state.activeAmbush && activeRouteCount > 0 && runningSeconds > 0) {
+      const ambushChance = Math.min(0.05, 0.005 * activeRouteCount * runningSeconds);
       if (Math.random() < ambushChance) {
-        const routeId = state.activeRoutes[Math.floor(Math.random() * state.activeRoutes.length)];
+        const routeId = operationalRoutes[Math.floor(Math.random() * operationalRoutes.length)];
         updates.activeAmbush = { routeId, expiresAt: now + 30_000 };
       }
     }
@@ -406,7 +393,7 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
 
     let moneyDelta = 0;
     if (ips > 0) {
-      const earned = ips * elapsed;
+      const earned = ips * (vehicles > 0 ? runningSeconds : elapsed);
       // Cash earnings and totalEarned are already credited every second via metaSlice.tick()'s
       // incomePerSecond() call. We do not add `earned` to moneyDelta here to avoid double crediting.
       updates.totalTransportEarned = (state.totalTransportEarned ?? 0) + earned;
@@ -417,10 +404,13 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     if (activeRoutes.length > 0) {
       const newShares = { ...(state.routeMarketShare || {}) };
       let changedShare = false;
-      for (const routeId of activeRoutes) {
+      for (const routeId of operationalRoutes) {
+        const route = ROUTE_CATALOG.find(r => r.id === routeId)!;
         const curShare = newShares[routeId] ?? 100;
-        if (curShare > 50) { // drops to minimum 50%
-          newShares[routeId] = Math.max(50, curShare - (elapsed * 0.1)); // drain ~6% per minute
+        const floor = routeRetentionFloor(route, state);
+        const protectedSeconds = Math.min(elapsed, Math.max(0, (state.routeCampaigns[routeId]?.until ?? 0) - (now - elapsed * 1000)) / 1000);
+        if (curShare > floor) {
+          newShares[routeId] = Math.max(floor, curShare - Math.max(0, elapsed - protectedSeconds) * 0.02);
           changedShare = true;
         }
       }
@@ -428,14 +418,14 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     }
 
     // Smuggling busts
-    const activeSmugglingRoutes = state.activeSmugRoutes || [];
-    if (activeSmugglingRoutes.length > 0) {
+    const activeSmugglingRoutes = state.activeSmugRoutes.filter(id => operationalRoutes.includes(id));
+    if (activeSmugglingRoutes.length > 0 && runningSeconds > 0) {
       const newSeized = [...(state.seizedFleets || [])];
       let busted = false;
       const { ROUTE_CATALOG } = require('../../data/transportation');
       for (const routeId of activeSmugglingRoutes) {
         const rDef = ROUTE_CATALOG.find((r: any) => r.id === routeId);
-        if (rDef && Math.random() < (0.005 * elapsed)) { // 0.5% chance per second of elapsed time
+        if (rDef && Math.random() < (1 - Math.exp(-0.005 * runningSeconds))) {
           if (!newSeized.includes(rDef.requiresFleet)) {
             newSeized.push(rDef.requiresFleet);
             busted = true;
@@ -453,38 +443,28 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
 
     // Driver salaries — weeklySalary charged per 60s "week", same cadence as crew
     const hiredDrivers = state.hiredTransportDrivers ?? [];
-    if (hiredDrivers.length > 0) {
-      const salaryTicks = Math.floor((now - (state.lastTransportSalaryTick ?? now)) / 60_000);
-      if (salaryTicks >= 1) {
-        const totalSalary = hiredDrivers.reduce((sum: number, id: string) => {
-          const d = TRANSPORT_DRIVERS.find(x => x.id === id);
-          return sum + (d?.weeklySalary ?? 0) * Math.min(salaryTicks, 240);
-        }, 0);
-        moneyDelta -= totalSalary;
-        updates.lastTransportSalaryTick = now;
-      }
-    } else if (!state.lastTransportSalaryTick) {
-      updates.lastTransportSalaryTick = now;
-    }
+    const payroll = driverPayroll(state, now);
+    moneyDelta -= payroll.cost;
+    updates.lastTransportSalaryTick = payroll.paidAt;
 
     // Smuggling passive dirty money — Ghost Sal moves contraband 40% faster
-    const activeSmug = state.activeSmugRoutes ?? [];
+    const activeSmug = (updates.activeSmugRoutes ?? activeSmugglingRoutes) as string[];
     const ghostSalMult = hiredDrivers.includes('ghost_sal') ? 1.40 : 1;
     const smugMult   = (state.transportUpgrades ?? []).reduce((m: number, id: string) => {
       const u = TRANSPORT_UPGRADES.find(x => x.id === id);
       return u?.effect === 'smug_mult' ? m * u.value : m;
     }, 1) * ghostSalMult;
-    if (activeSmug.length > 0) {
+    if (activeSmug.length > 0 && runningSeconds > 0) {
       const dirtyRate = activeSmug.reduce((s: number, rid: string) => {
         const r = ROUTE_CATALOG.find(x => x.id === rid);
         return s + (r?.smugDirtyPerSec ?? 0);
       }, 0) * smugMult;
-      const dirtyEarned = dirtyRate * elapsed;
+      const dirtyEarned = dirtyRate * runningSeconds;
       updates.dirtyMoney       = (state.dirtyMoney ?? 0) + dirtyEarned;
       updates.totalDirtyEarned = (state.totalDirtyEarned ?? 0) + dirtyEarned;
       // heat is declared/owned by undergroundSlice.ts; crime, transportation and
       // underground all write to it.
-      updates.heat = Math.min(100, (state.heat ?? 0) + 0.002 * activeSmug.length * elapsed);
+      updates.heat = Math.min(100, (state.heat ?? 0) + 0.002 * activeSmug.length * runningSeconds);
     }
 
     // Demand event expiry

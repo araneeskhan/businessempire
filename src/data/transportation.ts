@@ -614,7 +614,7 @@ export interface TransportHubDef {
 
 export const TRANSPORT_HUBS: TransportHubDef[] = [
   { id: 'intermodal_port', name: 'Inter-Modal Cargo Port', description: 'Links Road, Rail, and Sea fleets for massive logistics efficiency.', cost: 1_000_000_000, requiredFleets: ['freight_rail', 'cargo_ship', 'longhaultrucks'], globalIncomeMult: 0.25 },
-  { id: 'global_aerohub', name: 'Global AeroHub', description: 'Connects Air and Road networks for rapid delivery worldwide.', cost: 50_000_000_000, requiredFleets: ['cargo_plane', 'delivery'], globalIncomeMult: 0.35 },
+  { id: 'global_aerohub', name: 'Global AeroHub', description: 'Connects Air and Road networks for rapid delivery worldwide.', cost: 50_000_000_000, requiredFleets: ['cargo_airline', 'delivery'], globalIncomeMult: 0.35 },
 ];
 
 // ─── GLOBAL TRANSPORT UPGRADES ───────────────────────────────────────────────

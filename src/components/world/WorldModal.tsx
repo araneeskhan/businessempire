@@ -2,7 +2,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { ActivityIndicator, AppState, FlatList, Image, Keyboard, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Archive, Check, ChevronDown, ChevronUp, Crosshair, Eye, Flag, HeartPulse, MessageCircle, Package, RefreshCw, Search, Shield, Swords, UserPlus, Wallet, X } from 'lucide-react-native';
-import { Screen3D, Header3D, Btn3D, IconBtn3D, Tabs3D, Well, Caption, Label, Value, ValueSm, Input3D } from '../ui3d';
+import { Screen3D, Header3D, Btn3D, IconBtn3D, Tabs3D, Well, Caption, Label, Value, ValueSm, Input3D, Modal3D } from '../ui3d';
 import { ToastPortal } from '../ui/Toast';
 import { useToast } from '../ui';
 import { WorldFormationPresets } from './WorldFormationPresets';
@@ -20,11 +20,16 @@ import { readWorldReports, useWorldInbox } from '../../store/worldStore';
 import { emptyWorldArmy, WORLD_UNITS, WORLD_UNIT_RULES, worldArmyCount,
   type WorldAccount, type WorldAction, type WorldArmy, type WorldBounds, type WorldEstate, type WorldReport, type WorldStance } from '../../data/world';
 import { combatEstimate, deploymentSlots, missionQuote, WORLD_MILITARY_VERSION, WORLD_STANCES } from '../../data/worldMilitary';
+import { intelligenceBounds, reserveIssue, worldTerrain, WORLD_TERRAIN, type WorldTerrain } from '../../data/worldTactics';
 import { WorldMap } from './WorldMap';
 import { WorldWarRoom, WorldQuantity, militaryTime as timeText, type WarRoomSection } from './WorldWarRoom';
 import type { ArmyCommandTab } from '../../lib/armyNavigation';
 import { useArmyNavigation } from '../../hooks/useArmyNavigation';
 import { VenuePanel } from './VenuePanel';
+import { BattleDebrief } from './BattleDebrief';
+import { intelFreshness } from '../../data/battleDebrief';
+import { useAllianceProjects } from '../../hooks/useAllianceProjects';
+import { AllianceProjectPanel } from './AllianceProjectPanel';
 import type { VenueId } from '../../data/worldVenues';
 import { WorldPlayers } from './WorldPlayers';
 import { EstateArt } from './EstateArt';
@@ -79,9 +84,12 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   const empireName = useGameStore(s => s.empireNamee);
   const localPower = useGameStore(s => s.armyPower());
   const developments = useGameStore(s => s.worldVenues);
+  const venueBookings = useGameStore(s => s.venueBookings);
   const [venueSelected, setVenueSelected] = useState<VenueId | null>(null);
   const [playersOpen, setPlayersOpen] = useState(false);
   const [tab, setTab] = useState<Tab>(initialTab);
+  const [allianceOpen, setAllianceOpen] = useState(false);
+  const alliance = useAllianceProjects(tab === 'map' && !!account);
   const [warSection, setWarSection] = useState<WarRoomSection>(initialWarSection);
   const [mapPaneHeight, setMapPaneHeight] = useState(Math.max(100, height - 160));
   const [bounds, setBounds] = useState<WorldBounds | null>(null);
@@ -237,7 +245,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   const serverReady = snapshot?.military_version === WORLD_MILITARY_VERSION;
   const deploymentFull = !!account && jobs.filter(j => ['raid', 'duel', 'spy', 'objective'].includes(j.kind)).length >= deploymentSlots(account);
   const quote = account && picked && mission ? missionQuote(account, picked, army, mission, stance) : null;
-  const intel = picked ? reports.find(report => report.target_code === picked.player_code && report.enemy_army && report.expires_at) : undefined;
+  const intel = picked ? reports.find(report => report.target_code === picked.player_code && (report.enemy_army || report.enemy_army_min) && report.expires_at) : undefined;
   useEffect(() => {
     if (!account || !mission) return;
     setArmy(current => {
@@ -335,9 +343,11 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
         {!!regionError && <Caption size={10} ink="warn" style={styles.regionNotice}>{regionError}</Caption>}
         {truncated && <Caption size={10} style={styles.regionNotice}>Dense district. Zoom in to reveal more estates.</Caption>}
         <WorldMap estates={displayedEstates} selected={picked?.player_code ?? null} home={home} destination={destination}
-          jobs={jobs} onSelect={pick} onRegion={onRegion} serverOffset={serverOffset}
+          jobs={jobs} onSelect={pick} onRegion={onRegion} serverOffset={serverOffset} online={!!account}
           onPlayers={account ? () => { setQuery(''); setPlayersOpen(v => !v); setSelected(null); setVenueSelected(null); setMission(null); } : undefined}
-          onVenueSelect={pickVenue} venueSelected={venueSelected} developments={developments} />
+          onVenueSelect={pickVenue} venueSelected={venueSelected} developments={developments} bookings={venueBookings}
+          landmark={alliance.data?.landmark?.world_id === account?.world_id ? alliance.data?.landmark : null}
+          onLandmarkSelect={() => setAllianceOpen(true)} />
         {venueSelected && <View style={[styles.inspector, { backgroundColor: panelBg, borderColor: border, maxHeight: Math.min(480, mapPaneHeight * 0.78) }]}>
           <VenuePanel key={venueSelected} id={venueSelected} onClose={() => setVenueSelected(null)} />
         </View>}
@@ -355,6 +365,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
             <View style={styles.row}><Caption size={11}>{format(picked.power)} power</Caption><Caption size={11}>{picked.wealth_tier}</Caption>
               <Caption size={11} ink={picked.raids ? 'warn' : 'good'}>{picked.raids ? 'Raids enabled' : 'Protected'}</Caption></View>
             <ShieldStatus until={picked.shield_until} offset={serverOffset} />
+            <Caption size={11}>{WORLD_TERRAIN[worldTerrain(picked.x, picked.y)].name}{picked.ally ? ' / Alliance partner' : ''}</Caption>
             <EstateBuildings ids={picked.properties} />
             {picked.mine && account && <Caption size={10}>{skylineError || (cosmeticKey === remoteCosmeticKey ? 'Skyline synced / Cosmetic buildings' : 'Skyline sync pending')}</Caption>}
             {picked.mine ? <Btn3D label="Open Army Command" icon={<Shield size={15} color="#FFFFFF" />} size="sm" material="teal" fullWidth
@@ -364,7 +375,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
                 <Btn3D label={picked.friend ? 'Friends' : requestedFriends.includes(picked.player_code) ? 'Requested' : 'Add friend'} icon={<UserPlus size={14} color="#FFFFFF" />} material="teal" size="sm" style={styles.flex}
                   disabled={friendBusy || picked.friend || requestedFriends.includes(picked.player_code)} onPress={() => { void addFriend(); }} /></View>
               {targetDeployed && <Caption size={10}>A mission to this estate is already active.</Caption>}
-              <Btn3D label="Scout" icon={<Eye size={14} color="#FFFFFF" />} material="gold" size="sm" fullWidth disabled={busy || !serverReady || deploymentFull || targetDeployed || account.troops.spy === 0} onPress={() => beginMission('spy')} />
+              <Btn3D label="Scout" icon={<Eye size={14} color="#FFFFFF" />} material="gold" size="sm" fullWidth disabled={busy || !serverReady || picked.ally || deploymentFull || targetDeployed || account.troops.spy === 0} onPress={() => beginMission('spy')} />
               <View style={styles.row}>
                 <Btn3D label="Challenge" icon={<Flag size={14} color="#FFFFFF" />} material="blue" size="sm" style={styles.flex} disabled={busy || !serverReady || deploymentFull || targetDeployed || !picked.duels} onPress={() => beginMission('duel')} />
                 <RaidAction account={account} target={picked} power={ownEstate.power} offset={serverOffset}
@@ -379,14 +390,16 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
               {account && mission !== 'spy' && <WorldFormationPresets owner={account.player_code} army={army} available={account.troops} onLoad={setArmy} />}
               {mission !== 'spy' && <><Tabs3D tabs={Object.entries(WORLD_STANCES).map(([key, rule]) => ({ key, label: rule.label }))} active={stance} onChange={key => setStance(key as WorldStance)} material="red" />
                 <Caption size={10}>Attack x{quote?.multiplier.toFixed(2)} / Casualties x{WORLD_STANCES[stance].casualties.toFixed(2)} / Carry x{WORLD_STANCES[stance].haul.toFixed(2)}</Caption>
-                <Caption size={10}>{format(quote?.power ?? 0)} estimated attack before unit counters / Enemy garrison is private</Caption></>}
+                <Caption size={10}>{format(quote?.power ?? 0)} estimated attack with terrain, before unit counters / Enemy garrison is private</Caption>
+                {quote && <Caption size={10}>{WORLD_TERRAIN[quote.terrain].name}: infantry x{WORLD_TERRAIN[quote.terrain].infantry.toFixed(2)}, armor x{WORLD_TERRAIN[quote.terrain].armor.toFixed(2)}, artillery x{WORLD_TERRAIN[quote.terrain].artillery.toFixed(2)} / Defender cover x{WORLD_TERRAIN[quote.terrain].defense.toFixed(2)}</Caption>}</>}
               <Caption size={11}>{worldArmyCount(army)} troops / {timeText(quote?.seconds ?? 0)} each way</Caption>
-              {mission !== 'spy' && intel && quote && <IntelForecast report={intel} army={army} multiplier={quote.multiplier} offset={serverOffset} />}
+              {mission !== 'spy' && intel && quote && <IntelForecast report={intel} army={army} multiplier={quote.multiplier} offset={serverOffset} terrain={quote.terrain} />}
               <Caption size={11}>{quote?.credits} credits + {quote?.supplies} supplies{mission === 'duel' ? ' / No battle losses' : ''}</Caption>
               <Caption size={10}>{worldArmyCount(quote?.remaining ?? emptyWorldArmy())} troops remain at home</Caption>
+              {!!reserveIssue(account, army) && <Caption size={10} ink="warn">{reserveIssue(account, army)}</Caption>}
               {quote && (account.credits < quote.credits || account.supplies < quote.supplies) && <Caption size={10} ink="warn">Insufficient military funding or supplies.</Caption>}
               <Btn3D label={busy ? 'Sending...' : 'Dispatch'} material={mission === 'raid' ? 'red' : 'teal'} size="sm" fullWidth
-                disabled={busy || !serverReady || deploymentFull || !quote || account.credits < quote.credits || account.supplies < quote.supplies || WORLD_UNITS.some(u => army[u] > account.troops[u]) || worldArmyCount(army) < 1 || worldArmyCount(army) > 250} onPress={sendMission} />
+                disabled={busy || !serverReady || !!reserveIssue(account, army) || deploymentFull || !quote || account.credits < quote.credits || account.supplies < quote.supplies || WORLD_UNITS.some(u => army[u] > account.troops[u]) || worldArmyCount(army) < 1 || worldArmyCount(army) > 250} onPress={sendMission} />
             </>}
           </ScrollView>
         </View>}
@@ -413,6 +426,10 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
           {!!error && <Caption size={11} ink="warn">{error}</Caption>}
         </Well>
       </View>}
+      {allianceOpen && account && <Modal3D visible title="Alliance legacy" scrollable maxWidth={560} onClose={() => setAllianceOpen(false)}>
+        <AllianceProjectPanel account={account} role={alliance.data?.role} refreshWorld={session.refresh}
+          onObjectives={() => { setAllianceOpen(false); openArmy('operations'); }} />
+      </Modal3D>}
       <ToastPortal />
     </CommandCanvas>
     </ClockActivityProvider>
@@ -424,15 +441,23 @@ function CommandCanvas({ embedded, children }: { embedded: boolean; children: Re
     : <Screen3D edges={['top', 'bottom']} vignette={false}>{children}</Screen3D>;
 }
 
-function IntelForecast({ report, army, multiplier, offset }: { report: WorldReport; army: WorldArmy; multiplier: number; offset: number }) {
+function IntelForecast({ report, army, multiplier, offset, terrain }: { report: WorldReport; army: WorldArmy; multiplier: number; offset: number; terrain: WorldTerrain }) {
   const now = useScreenNow(5_000) + offset;
-  if (!report.enemy_army || !report.expires_at || Date.parse(report.expires_at) <= now) return null;
-  const estimate = combatEstimate(army, report.enemy_army, multiplier, report.defense_multiplier ?? (1 + (report.fort_level ?? 1) * 0.08));
+  const freshness = intelFreshness(report, now);
+  const bounds = intelligenceBounds(report, now);
+  if (!bounds) return null;
+  const defense = report.defense_multiplier ?? (1 + (report.fort_level ?? 1) * 0.08);
+  const best = combatEstimate(army, bounds.low, multiplier, defense, terrain);
+  const worst = combatEstimate(army, bounds.high, multiplier, defense, terrain);
+  // Mix conservative endpoints: counter bonuses also vary with the hidden roster.
+  const lowRatio = Math.min(best.attackPower, worst.attackPower) / Math.max(1, best.defensePower, worst.defensePower);
+  const highRatio = Math.max(best.attackPower, worst.attackPower) / Math.max(1, Math.min(best.defensePower, worst.defensePower));
   return <View style={styles.reportDetails}>
     <Label size={9}>SCOUTED GARRISON / ESTIMATE ONLY</Label>
-    <ValueSm size={12} ink={estimate.advantage ? 'good' : 'warn'}>{estimate.advantage ? 'Attack favored' : 'Defense favored'} / Strength x{estimate.ratio.toFixed(2)}</ValueSm>
-    <Caption size={10}>Attack {estimate.attackPower} / Defense {estimate.defensePower}, including unit counters</Caption>
+    <ValueSm size={12} ink={lowRatio > 1 ? 'good' : 'warn'}>{lowRatio > 1 ? 'Attack favored across observed range' : highRatio <= 1 ? 'Defense favored across observed range' : 'Contested outcome'} / Strength x{lowRatio.toFixed(2)} to x{highRatio.toFixed(2)}</ValueSm>
+    <Caption size={10}>Estimated defense {best.defensePower} to {worst.defensePower}. Bands widen as intelligence ages; they are not a guarantee.</Caption>
     <Caption size={10}>Recorded intel / Garrison and defenses can change before arrival</Caption>
+    <Caption size={10} ink={freshness.label === 'Fresh' ? 'good' : 'warn'}>{freshness.label} / {freshness.age ?? 0}s old / {freshness.confidence}</Caption>
   </View>;
 }
 
@@ -453,6 +478,7 @@ const ReportRow = memo(function ReportRow({ report, offset }: { report: WorldRep
       {expanded ? <ChevronUp size={16} color={ink.muted} /> : <ChevronDown size={16} color={ink.muted} />}
     </Pressable>
     {expanded && <View style={styles.reportDetails}>
+      <BattleDebrief report={report} />
       <CommandCaption size={12}>{report.detail}</CommandCaption>
       {!!report.loot && <CommandValue size={12} ink={report.loot > 0 ? 'good' : 'bad'}>{report.loot > 0 ? '+' : '-'}{format(Math.abs(report.loot))} military credits{report.loot_pending ? ' / In transit' : ''}</CommandValue>}
       {report.paid_credits != null && <CommandCaption size={11}>Operation cost: {format(report.paid_credits)} credits{report.paid_supplies ? ` + ${report.paid_supplies} supplies` : ''}</CommandCaption>}
@@ -466,18 +492,22 @@ const ReportRow = memo(function ReportRow({ report, offset }: { report: WorldRep
       {report.enemy_killed && <CommandCaption size={11}>Enemy permanent losses: {worldArmyCount(report.enemy_killed)}</CommandCaption>}
       {report.returned_at && <CommandCaption size={11} ink="good">Return complete / {worldArmyCount(report.returned_army ?? emptyWorldArmy())} troops returned</CommandCaption>}
       {report.attack_multiplier != null && <CommandCaption size={11}>{report.kind === 'objective' ? `Contribution x${report.attack_multiplier.toFixed(2)}` : `Attack x${report.attack_multiplier.toFixed(2)} / Defense x${(report.defense_multiplier ?? 1).toFixed(2)}`}{report.stance ? ` / ${report.stance}` : ''}</CommandCaption>}
-      {report.enemy_army && report.expires_at && <IntelReport report={report} offset={offset} />}
+      {(report.enemy_army || report.enemy_army_min) && report.expires_at && <IntelReport report={report} offset={offset} />}
       {!!report.target_code && <CommandCaption size={10}>{report.target_code}</CommandCaption>}
     </View>}
   </CommandPanel>;
 });
 function IntelReport({ report, offset }: { report: WorldReport; offset: number }) {
   const now = useScreenNow(5_000) + offset;
+  const freshness = intelFreshness(report, now);
   const left = Math.max(0, (Date.parse(report.expires_at!) - now) / 1000);
+  const bounds = intelligenceBounds(report, now);
   return <View style={styles.reportDetails}>
+    <CommandCaption size={11}>{freshness.label} observation{freshness.age !== null ? ` / ${timeText(freshness.age)} old` : ''}</CommandCaption>
+    <CommandCaption size={10}>{freshness.confidence}</CommandCaption>
     <CommandValue size={12} ink={left ? 'good' : 'warn'}>{left ? `Intel valid for ${timeText(left)}` : 'Intel expired'}</CommandValue>
-    {!!left && <><CommandCaption size={11}>{WORLD_UNITS.map(u => `${report.enemy_army![u]} ${WORLD_UNIT_RULES[u].name}`).join(' / ')}</CommandCaption>
-      <CommandCaption size={11}>War chest: {format(report.enemy_credits ?? 0)} / Fortification: {report.fort_level}</CommandCaption>
+    {bounds && <><CommandCaption size={11}>{WORLD_UNITS.map(u => `${bounds.low[u]}-${bounds.high[u]} ${WORLD_UNIT_RULES[u].name}`).join(' / ')}</CommandCaption>
+      <CommandCaption size={11}>Observed war chest: {format(report.enemy_credits_min ?? report.enemy_credits ?? 0)}-{format(report.enemy_credits_max ?? report.enemy_credits ?? 0)} / Fortification: {report.fort_level}</CommandCaption>
       {report.defense_posture && <CommandCaption size={11}>{report.defense_posture} / Home defense x{(report.defense_multiplier ?? 1).toFixed(2)}</CommandCaption>}</>}
   </View>;
 }
@@ -495,7 +525,7 @@ function RaidAction({ account, target, power, offset, disabled, onPress }: {
   const bracket = Math.max(power, target.power) <= Math.max(100, Math.min(power, target.power) * 2);
   return <Btn3D label={shielded ? 'Shielded' : !bracket ? 'Mismatch' : 'Raid'} icon={<Swords size={14} color="#FFFFFF" />}
     accessibilityLabel={shielded ? 'Raid unavailable: active shield' : !bracket ? 'Raid unavailable: power bracket mismatch' : 'Prepare raid'}
-    material="red" size="sm" style={styles.flex} disabled={disabled || shielded || !bracket || !account.raids || !target.raids} onPress={onPress} />;
+    material="red" size="sm" style={styles.flex} disabled={disabled || target.ally || shielded || !bracket || !account.raids || !target.raids} onPress={onPress} />;
 }
 function EstateBuildings({ ids }: { ids: string[] }) {
   const catalog = useMemo(() => ids.map(id => PROPERTY_CATALOG.find(p => p.id === id)).filter(p => p != null), [ids]);

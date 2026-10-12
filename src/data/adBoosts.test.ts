@@ -55,7 +55,7 @@ describe('every boost declares its own ceiling', () => {
   });
 
   it('only the level-up flow uses the un-requested interstitial format', () => {
-    const interstitials = AD_BOOSTS.filter(b => b.format === 'rewardedInterstitial');
+    const interstitials = AD_BOOSTS.filter(b => b.format === 'interstitial');
     expect(interstitials.map(b => b.id)).toEqual(['levelUp']);
   });
 

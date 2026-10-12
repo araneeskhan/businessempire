@@ -1,19 +1,20 @@
 import { getPlayerLevel } from '../data/properties';
 import React, { useState, memo } from 'react';
-import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { useGameStore } from '../store/gameStore';
+import { useCrimeContext } from '../hooks/useCrimeContext';
+import { planCrime, launderingQuote, crimeEnergyUpgrade, CREW_CRIME_INTERVAL, MAX_CRIME_ENERGY } from '../data/crimePlanning';
+import { CrimeJobCard } from '../components/crime/CrimeJobCard';
 import { useFocusSection } from '../lib/navFocus';
 import { OperationBoard, RiskBrief } from '../components/RiskDesk';
 import { OperationsBrief } from '../components/EmpireOperations';
-import { ActionCue } from '../components/ActionCue';
 import { AdRescueButton } from '../components/AdRescueButton';
 import {
   CRIME_CATALOG,
   TIER_LABEL,
-  calcSuccessRate,
   TRAINING_CATALOG,
   CREW_CATALOG,
   CORRUPT_OFFICIALS,
@@ -173,12 +174,12 @@ const GEAR_TIER_MATERIAL: Record<GearTier, MaterialName> = {
 
 // ─── Infamy Perks: spend infamy for passive bonuses ───────────────────────────
 const INFAMY_PERKS = [
-  { id: 'street_rep', cost: 10, emoji: '🏚️', name: 'Street Rep', desc: '+15% payout on all crimes', type: 'payout' as const },
+  { id: 'street_rep', cost: 10, emoji: '🏚️', name: 'Street Rep', desc: '+10% payout on all crimes', type: 'payout' as const },
   { id: 'ghost_protocol', cost: 25, emoji: '👻', name: 'Ghost Protocol', desc: '−25% heat gained per crime', type: 'heat' as const },
   { id: 'underground_network', cost: 50, emoji: '🕸️', name: 'Underground Network', desc: 'Crew earns +30% per auto-run', type: 'crew' as const },
   { id: 'iron_will', cost: 75, emoji: '🧱', name: 'Iron Will', desc: 'Bust cooldown −40% shorter', type: 'bust' as const },
-  { id: 'enforcer_rep', cost: 100, emoji: '⚔️', name: 'Enforcer Rep', desc: '+25% payout on all crimes (stacks)', type: 'payout' as const },
-  { id: 'kingpin', cost: 200, emoji: '👑', name: 'Kingpin', desc: '+50% payout on all crimes (stacks)', type: 'payout' as const },
+  { id: 'enforcer_rep', cost: 100, emoji: '⚔️', name: 'Enforcer Rep', desc: '+15% payout on all crimes (stacks)', type: 'payout' as const },
+  { id: 'kingpin', cost: 200, emoji: '👑', name: 'Kingpin', desc: '+25% payout on all crimes (stacks)', type: 'payout' as const },
 ];
 const PERK_TYPE_MATERIAL: Record<string, MaterialName> = {
   payout: 'gold',
@@ -214,22 +215,17 @@ const TIER_TABS = ['all', 'best', 'petty', 'street', 'organized', 'elite'] as co
 type TierFilter = (typeof TIER_TABS)[number];
 
 const STAT_MILESTONES = [
-  { stat: 'strength' as const, threshold: 5, label: 'Street Fighter', desc: '+15% payout on robbery & assault crimes' },
-  { stat: 'strength' as const, threshold: 10, label: 'Iron Enforcer', desc: '+30% payout + intimidate witnesses always works' },
-  { stat: 'iq' as const, threshold: 5, label: 'Script Kiddie', desc: '+15% payout on hacking & fraud crimes' },
-  { stat: 'iq' as const, threshold: 10, label: 'Cyber Phantom', desc: '+30% payout + −20% bust cooldown timer' },
-  { stat: 'agility' as const, threshold: 5, label: 'Ghost Runner', desc: '+10% escape success rate on all crimes' },
-  { stat: 'agility' as const, threshold: 10, label: 'Shadow Step', desc: '+20% escape + no energy cost on failed crimes' },
+  { stat: 'strength' as const, threshold: 5, label: 'Street Fighter', desc: '+5% payout on strength jobs' },
+  { stat: 'strength' as const, threshold: 10, label: 'Iron Enforcer', desc: '+15% payout on strength jobs; intimidation succeeds' },
+  { stat: 'iq' as const, threshold: 5, label: 'Script Kiddie', desc: '+5% payout on intellect jobs' },
+  { stat: 'iq' as const, threshold: 10, label: 'Cyber Phantom', desc: '+15% payout on intellect jobs; 20% shorter custody' },
+  { stat: 'agility' as const, threshold: 5, label: 'Ghost Runner', desc: 'Arrest chance on failure reduced by 10 points (5% floor)' },
+  { stat: 'agility' as const, threshold: 10, label: 'Shadow Step', desc: 'Arrest chance on failure reduced by 20 points (5% floor); failed jobs refund energy' },
   { stat: 'charisma' as const, threshold: 5, label: 'Silver Tongue', desc: 'Paying witnesses costs 20% less' },
-  { stat: 'charisma' as const, threshold: 10, label: 'Master Manipulator', desc: '+25% payout on con/scam crimes + free witness pay once/day' },
+  { stat: 'charisma' as const, threshold: 10, label: 'Master Manipulator', desc: '+10% payout on charisma jobs; free witness payoff once/day' },
 ];
 
-const TIER_INTERVAL_MS: Record<string, number> = {
-  petty: 5 * 60_000,
-  street: 12 * 60_000,
-  organized: 25 * 60_000,
-  elite: 60 * 60_000,
-};
+const TIER_INTERVAL_MS = CREW_CRIME_INTERVAL;
 const TIER_INTERVAL_LABEL: Record<string, string> = {
   petty: 'every 5 min',
   street: 'every 12 min',
@@ -444,20 +440,6 @@ function EnergyRow({ crimeEnergy, crimeMaxEnergy }: { crimeEnergy: number; crime
   );
 }
 
-/** Effective stats including temporary consumable boosts */
-function useBoostedStats() {
-  const crimeStats      = useGameStore(s => s.crimeStats);
-  const statBoostExpiry = useGameStore(s => s.statBoostExpiry);
-  const statBoostAmount = useGameStore(s => s.statBoostAmount);
-  const now = Date.now();
-  return {
-    strength: crimeStats.strength + (statBoostExpiry.strength > now ? statBoostAmount.strength : 0),
-    iq: crimeStats.iq + (statBoostExpiry.iq > now ? statBoostAmount.iq : 0),
-    agility: crimeStats.agility + (statBoostExpiry.agility > now ? statBoostAmount.agility : 0),
-    charisma: crimeStats.charisma + (statBoostExpiry.charisma > now ? statBoostAmount.charisma : 0),
-  };
-}
-
 // ═══════════════════════════════════════════════════════════════════════════════
 // BUST CARD — premium in-custody UI with crime-scaled bail/lawyer costs
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -666,7 +648,45 @@ const TrainingInProgressPanel = memo(function TrainingInProgressPanel({ activeTr
   );
 });
 
-const OverviewTab = memo(function OverviewTab({ onDrawer }: { onDrawer: () => void }) {
+const CrimeNextMove = memo(function CrimeNextMove({ onNavigate }: { onNavigate: (tab: SubTab) => void }) {
+  const context = useCrimeContext();
+  const now = useScreenNow(1000);
+  const jobs = CRIME_CATALOG.map(crime => ({ crime, plan: planCrime(crime, context, context.hiredCrew, now) }));
+  const ready = jobs.filter(job => job.plan.canRun).sort((a, b) => b.plan.netPerEnergy - a.plan.netPerEnergy);
+  const qualified = jobs.filter(job => !job.plan.levelLocked && !job.plan.missingStats.length);
+  const recovering = qualified.filter(job => !job.plan.capacityShortfall && job.plan.energyWaitMs > 0)
+    .sort((a, b) => a.plan.energyWaitMs - b.plan.energyWaitMs)[0];
+  const needsCapacity = qualified.filter(job => job.plan.capacityShortfall > 0)
+    .sort((a, b) => a.crime.energyCost - b.crime.energyCost)[0];
+  if (context.bustUntil > now) return null;
+  const best = ready[0];
+  const nextUnlock = jobs.filter(job => job.plan.levelLocked).sort((a, b) => a.crime.minPlayerLevel - b.crime.minPlayerLevel)[0];
+  return <Panel padding={12} radius={8} headerTone={best && best.plan.expectedNet >= 0 ? 'teal' : 'gold'}>
+    <View style={s.rowBetween}>
+      <Label size={9}>FIELD DESK</Label>
+      <Caption size={11}>{ready.length} jobs ready</Caption>
+    </View>
+    <ValueSm size={16} style={s.mt4}>{best ? best.plan.expectedNet >= 0 ? best.crime.name : 'Police pressure is costly'
+      : recovering ? 'Recovering energy' : jobs.every(job => job.plan.levelLocked) && nextUnlock
+        ? `First job at level ${nextUnlock.crime.minPlayerLevel}` : needsCapacity ? 'Expand your energy tank' : 'Build your skills'}</ValueSm>
+    <Caption size={12} style={s.mt4}>{best ? best.plan.expectedNet >= 0
+      ? `${Math.round(best.plan.successRate * 100)}% success / ${best.crime.energyCost} energy / ${fmt(best.plan.expectedNet)} expected net`
+      : 'Ready jobs currently risk more in fines than their expected earnings.'
+      : recovering ? `${recovering.crime.name} ready in ~${Math.ceil(recovering.plan.energyWaitMs / 60_000)}m`
+      : jobs.every(job => job.plan.levelLocked) && nextUnlock
+        ? `${nextUnlock.crime.name} unlocks at level ${nextUnlock.crime.minPlayerLevel}. Your empire is currently level ${getPlayerLevel(context.xp)}.`
+        : needsCapacity ? `${needsCapacity.crime.name} needs ${needsCapacity.crime.energyCost} capacity. Your tank holds ${context.crimeMaxEnergy}.`
+          : 'Training opens up more jobs and improves your odds.'}</Caption>
+    <View style={[s.actionRow, { flexWrap: 'wrap' }]}>
+      <Btn3D label="Review jobs" material="teal" size="sm" style={s.flex1} onPress={() => onNavigate('crimes')}
+        icon={<Icon3D name="crime" material="paper" size={15} flat />} />
+      <Btn3D label="Training" material="blue" size="sm" style={s.flex1} onPress={() => onNavigate('training')}
+        icon={<Icon3D name="dumbbell" material="paper" size={15} flat />} />
+    </View>
+  </Panel>;
+});
+
+const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDrawer: () => void; onNavigate: (tab: SubTab) => void }) {
   const crimeStats         = useGameStore(s => s.crimeStats);
   const crimeEnergy        = useGameStore(s => s.crimeEnergy);
   const crimeMaxEnergy     = useGameStore(s => s.crimeMaxEnergy);
@@ -685,6 +705,11 @@ const OverviewTab = memo(function OverviewTab({ onDrawer }: { onDrawer: () => vo
   const postBail            = useGameStore(s => s.postBail);
   const lawyerUp            = useGameStore(s => s.lawyerUp);
   const toast = useToast();
+  const isDark = useSkinThemeName() === 'dark';
+  const [showPerks, setShowPerks] = useState(false);
+  const launderFee = launderingQuote(dirtyMoney, bribedOfficials).feeRate;
+  const capacityUpgrade = crimeEnergyUpgrade(crimeMaxEnergy);
+  const canExpand = useGameStore(s => !capacityUpgrade.capped && s.money.gte(capacityUpgrade.cost));
   const heatInk: InkRole = heat > 70 ? 'bad' : heat > 40 ? 'warn' : 'good';
 
   const hasJudge = bribedOfficials.includes('judge');
@@ -703,6 +728,8 @@ const OverviewTab = memo(function OverviewTab({ onDrawer }: { onDrawer: () => vo
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      <HeroCard onDrawer={onDrawer} />
+      <RiskBrief />
       {bustUntil > 0 && (
         <BustCard
           bustUntil={bustUntil}
@@ -725,6 +752,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer }: { onDrawer: () => vo
       )}
 
       <WitnessBanner crimeStats={crimeStats} />
+      <CrimeNextMove onNavigate={onNavigate} />
 
       {/* KPI row */}
       <View style={s.tileRow}>
@@ -767,7 +795,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer }: { onDrawer: () => vo
           label={`${crimeEnergy} / ${crimeMaxEnergy}`}
           style={s.mt8}
         />
-        <AdRescueButton
+        {crimeEnergy < crimeMaxEnergy && <AdRescueButton
           boost="energy"
           material="gold"
           label="Refill the tank now"
@@ -776,7 +804,16 @@ const OverviewTab = memo(function OverviewTab({ onDrawer }: { onDrawer: () => vo
           blockedLabel="Tank is already full"
           successTitle="Energy restored"
           successSubtitle="Full tank. Go and use it."
-        />
+        />}
+        {crimeEnergy >= crimeMaxEnergy && <Caption size={11} ink="good" style={s.mt8}>Tank full</Caption>}
+        {!capacityUpgrade.capped ? <Btn3D label={`Capacity ${crimeMaxEnergy} to ${capacityUpgrade.next}`}
+          sublabel={fmt(capacityUpgrade.cost)} material="blue" size="md" fullWidth muted={!canExpand} style={s.mt10}
+          accessibilityLabel="Upgrade crime energy capacity"
+          onPress={() => {
+            const ok = useGameStore.getState().upgradeMaxEnergy();
+            toast.show({ variant: ok ? 'success' : 'error', title: ok ? 'Energy capacity expanded' : 'Not enough cash',
+              subtitle: ok ? `Maximum energy is now ${capacityUpgrade.next}` : `Need ${fmt(capacityUpgrade.cost)}` });
+          }} /> : <Caption size={11} ink="good" style={s.mt8}>Maximum capacity: {MAX_CRIME_ENERGY} energy</Caption>}
       </Panel>
 
       <T3D variant="heading" size={15} style={s.sectionHead}>Operative Stats</T3D>
@@ -795,8 +832,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer }: { onDrawer: () => vo
       </View>
 
       <View style={s.perkList}>
-        {STAT_MILESTONES.map((m, i) => {
-          const isDark = useSkinThemeName() === 'dark';
+        {(showPerks ? STAT_MILESTONES : STAT_MILESTONES.filter(m => crimeStats[m.stat] >= m.threshold)).map((m, i) => {
           const current = crimeStats[m.stat] ?? 0;
           const unlocked = current >= m.threshold;
           const material = STAT_MATERIAL[m.stat];
@@ -871,6 +907,8 @@ const OverviewTab = memo(function OverviewTab({ onDrawer }: { onDrawer: () => vo
           );
         })}
       </View>
+      <Btn3D label={showPerks ? 'Hide locked perks' : 'View all 8 skill perks'} size="sm" material="steel"
+        onPress={() => setShowPerks(v => !v)} />
 
       {dirtyMoney > 0 && (
         <>
@@ -879,13 +917,13 @@ const OverviewTab = memo(function OverviewTab({ onDrawer }: { onDrawer: () => vo
             titleIcon={<Icon3D name="money" size={19} material="red" flat />}>
             <View style={s.rowBetween}>
               <T3D variant="hero" size={22} ink="bad">{fmt(dirtyMoney)}</T3D>
-              <Chip label="20% Launder Fee" material="red" />
+              <Chip label={`${Math.round(launderFee * 100)}% Launder Fee`} material="red" />
             </View>
             <View style={s.actionRow}>
-              <Btn3D label={`Launder 50% (${fmt(Math.floor((dirtyMoney / 2) * 0.8))})`} material="blue" size="sm" style={s.flex1}
+              <Btn3D label="Launder half" sublabel={fmt(launderingQuote(Math.floor(dirtyMoney / 2), bribedOfficials).cleaned)} material="blue" size="sm" style={s.flex1}
                 onPress={() => launderMoney(Math.floor(dirtyMoney / 2))}
               />
-              <Btn3D label={`Launder All (${fmt(Math.floor(dirtyMoney * 0.8))})`} material="red" size="sm" style={s.flex1}
+              <Btn3D label="Launder all" sublabel={fmt(launderingQuote(dirtyMoney, bribedOfficials).cleaned)} material="red" size="sm" style={s.flex1}
                 onPress={() => launderMoney(dirtyMoney)}
               />
             </View>
@@ -1014,301 +1052,91 @@ const DeployedCrewRow = memo(function DeployedCrewRow({
 // ═══════════════════════════════════════════════════════════════════════════════
 // CRIMES
 // ═══════════════════════════════════════════════════════════════════════════════
-const CrimesTab = memo(function CrimesTab() {
-  const crimeEnergy      = useGameStore(s => s.crimeEnergy);
-  const crimeMaxEnergy   = useGameStore(s => s.crimeMaxEnergy);
-  const bustUntil        = useGameStore(s => s.bustUntil);
-  const crimeProficiency = useGameStore(s => s.crimeProficiency);
-  const policeIntel      = useGameStore(s => s.policeIntel);
-  const wantedLevel      = useGameStore(s => s.wantedLevel);
-  const attemptCrime     = useGameStore(s => s.attemptCrime);
-  const hiredCrew        = useGameStore(s => s.hiredCrew);
-  const plannedOperation = useGameStore(s => s.plannedOperation);
-  const availableCrew = hiredCrew.filter(id => !plannedOperation?.crew.includes(id));
-  const xp = useGameStore(s => s.xp);
-  const playerLevel = getPlayerLevel(xp);
-  const [tierFilter, setTierFilter] = useState<TierFilter>('all');
+const CrimesTab = memo(function CrimesTab({ onNavigate }: { onNavigate: (tab: SubTab) => void }) {
+  const { width } = useWindowDimensions();
+  const context = useCrimeContext();
+  const now = useScreenNow(1000);
+  const attemptCrime = useGameStore(s => s.attemptCrime);
+  const [tierFilter, setTierFilter] = useState<TierFilter>(() =>
+    CRIME_CATALOG.some(c => planCrime(c, context, context.hiredCrew, now).canRun) ? 'best' : 'all');
   const [crimeResult, setCrimeResult] = useState<CrimeResult | null>(null);
   const toast = useToast();
-  const boosted = useBoostedStats();
-  const isBusted = bustUntil > Date.now();
-  const isDark = useSkinThemeName() === 'dark';
+  const plans = CRIME_CATALOG.map(crime => ({
+    crime, plan: planCrime(crime, context, context.hiredCrew, now),
+  })).sort((a, b) => a.crime.minPlayerLevel - b.crime.minPlayerLevel);
+  const available = plans.filter(job => job.plan.canRun).sort((a, b) => b.plan.netPerEnergy - a.plan.netPerEnergy);
+  const filtered = tierFilter === 'best' ? available
+    : plans.filter(job => tierFilter === 'all' || job.crime.tier === tierFilter);
+  const inCustody = context.bustUntil > now;
+  const allLevelLocked = plans.every(job => job.plan.levelLocked);
+  const needsTraining = !allLevelLocked && plans.filter(job => !job.plan.levelLocked)
+    .every(job => job.plan.missingStats.length > 0);
+  const emptyTitle = inCustody ? 'Operations on hold' : allLevelLocked
+    ? `First job at level ${plans[0].crime.minPlayerLevel}` : needsTraining ? 'Build your skills' : 'Prepare your next job';
 
-  function attempt(crimeId: string) {
-    const curNow = Date.now();
-    if (bustUntil > curNow) {
-      toast.show({ variant: 'error', title: "You're in custody", subtitle: `Release in ${fmtCountdown(bustUntil - curNow)}` });
+  function attempt(crime: typeof CRIME_CATALOG[number]) {
+    // Re-read at press time: energy, boosts and custody may have changed.
+    const state = useGameStore.getState();
+    const plan = planCrime(crime, state, state.hiredCrew, Date.now());
+    const result = attemptCrime(crime.id, plan.validCrew);
+    if (result.outcome === 'blocked') {
+      toast.show({ variant: 'error', title: 'Job unavailable', subtitle: result.message });
       return;
     }
-    // Your whole crew backs you up on every job you personally run — you're
-    // already paying their weekly salary, so there's no separate "deploy" step.
-    const r = attemptCrime(crimeId, availableCrew);
-    if (r.outcome !== 'blocked') setCrimeResult({ crimeId, ...r });
+    setCrimeResult({ crimeId: crime.id, ...result, briefing: {
+      successRate: plan.successRate, arrestChance: plan.arrestChance,
+      energySpent: state.crimeEnergy - useGameStore.getState().crimeEnergy,
+      policeIntel: plan.intel, wantedPenalty: plan.wantedPenalty,
+    } });
   }
 
-  /** Mirrors attemptCrime's own crew-bonus math so the preview rate matches reality. */
-  function crewBonusFor(tier: string): number {
-    return availableCrew.reduce((acc, crewId) => {
-      const cm = CREW_CATALOG.find(c => c.id === crewId);
-      if (!cm) return acc;
-      const isSpecial = cm.specialTiers.includes(tier as any);
-      return acc + cm.successBonus * (isSpecial ? 2 : 1);
-    }, 0);
-  }
-
-  const filtered = tierFilter === 'best'
-    ? CRIME_CATALOG.filter(c => !isBusted && playerLevel >= c.minPlayerLevel && crimeEnergy >= c.energyCost
-        && boosted.strength >= c.minStrength && boosted.iq >= c.minIQ
-        && boosted.agility >= c.minAgility && boosted.charisma >= c.minCharisma)
-      .sort((a, b) => {
-        const score = (c: typeof CRIME_CATALOG[number]) =>
-          calcSuccessRate(c, boosted, Math.min((crimeProficiency[c.id] ?? 0) / 20, 1),
-            policeIntel[c.id] ?? 0, wantedLevel, crewBonusFor(c.tier))
-          * (c.cashMin + c.cashMax) / 2 / Math.max(1, c.energyCost);
-        return score(b) - score(a);
-      })
-    : CRIME_CATALOG.filter(c => tierFilter === 'all' || c.tier === tierFilter);
-
-  return (
-    <View style={s.flex1}>
-      <CrimeResultModal result={crimeResult} onDismiss={() => setCrimeResult(null)} />
-
-      <View style={s.stickyHeader}>
-        <EnergyRow crimeEnergy={crimeEnergy} crimeMaxEnergy={crimeMaxEnergy} />
-        <Tabs3D
-          tabs={TIER_TABS.map(t => ({ key: t, label: t === 'all' ? 'All'
-            : t === 'best' ? 'Best Fit' : TIER_LABEL[t] }))}
-          active={tierFilter}
-          onChange={k => setTierFilter(k as TierFilter)}
-          material={tierFilter === 'all' ? CRIME_MATERIAL
-            : tierFilter === 'best' ? 'green' : TIER_MATERIAL[tierFilter]}
-          scrollable
-          style={s.mt10}
-        />
+  return <View style={s.flex1}>
+    <CrimeResultModal result={crimeResult} onDismiss={() => setCrimeResult(null)} />
+    <View style={s.stickyHeader}>
+      <View style={s.rowBetween}>
+        <View>
+          <Label size={9}>JOB BOARD</Label>
+          <ValueSm size={14}>{available.length} ready / {CRIME_CATALOG.length} jobs</ValueSm>
+        </View>
+        <View style={s.titleRow}>
+          <Icon3D name="bolt" size={16} material="gold" flat />
+          <ValueSm size={14}>{context.crimeEnergy} / {context.crimeMaxEnergy}</ValueSm>
+        </View>
       </View>
-
-      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-        {tierFilter === 'best' && (
-          <Well contentStyle={{ padding: 12 }}>
-            <Label size={9}>JOB BOARD</Label>
-            <ValueSm size={13}>Expected payout per energy</ValueSm>
-            <Caption size={11}>Available jobs only. Success estimates include your skills, crew and current police attention.</Caption>
-          </Well>
-        )}
-        {tierFilter === 'best' && filtered.length === 0 && (
-          <Panel padding={14}>
-            <Caption size={12} align="center">
-              {isBusted ? 'Jobs resume after release. Return to Overview to post bail or wait it out.'
-                : 'No job is available right now. Recover energy or train to unlock more options.'}
-            </Caption>
-          </Panel>
-        )}
-        {filtered.map(crime => {
-          const levelLocked = playerLevel < crime.minPlayerLevel;
-          const material = TIER_MATERIAL[crime.tier];
-
-          if (levelLocked) {
-            /**
-             * ⚠️ A LOCKED CRIME IS A GOAL, NOT A DEAD CONTROL.
-             *
-             * This card stacked FOUR dimming mechanisms on the same content:
-             * `s.dim` (0.55 opacity) on the Panel, `material="dim"` on the slot,
-             * `dim` AGAIN on the glyph inside that dim slot — whose outline then
-             * almost traces the container's own — and `locked`, which paints
-             * Slot3D's 62%-black scrim plus a padlock straight over
-             * `crime.image`. The art was under a scrim under a padlock at 55%
-             * opacity, i.e. invisible, and `skin.ts` defines `dim` as "locked /
-             * unaffordable", so the whole row read as BROKEN rather than as
-             * something you are working toward.
-             *
-             * Same defect the hero roster, the avatar picker, the Daily Bonus
-             * calendar, the season ladder and the fleet card all carried, and the
-             * same fix: keep the TIER material, show the art, and let the words
-             * carry the requirement. The padlock is redundant three times over —
-             * the level chip, the "Unlocks in" row and the missing Execute button
-             * all say it already.
-             */
-            const levelsToGo = crime.minPlayerLevel - playerLevel;
-            return (
-              <Panel key={crime.id} padding={14} headerTone={material}>
-                <View style={s.row}>
-                  <Slot3D
-                    size={44}
-                    material={material}
-                    image={crime.image}
-                    icon={<Icon3D name={CRIME_STAT_GLYPH[crime.primaryStat]} size={21} material={material} />}
-                  />
-                  <View style={s.shrink}>
-                    <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{crime.name}</Value>
-                    <View style={s.titleRow}>
-                      <Chip label={TIER_LABEL[crime.tier]} material={material} />
-                      <Chip label={`LEVEL ${crime.minPlayerLevel}`} material="dim" />
-                    </View>
-                  </View>
-                </View>
-
-                {/* The card used to print the crime's NAME and nothing else — not
-                    what the job is, not what it pays. A locked row that states
-                    only its own gate gives the player no reason to want it. Same
-                    call the War Room makes for an espionage rung it cannot yet
-                    afford: show the goal WITH the number it takes, because hiding
-                    the figure hides the goal. */}
-                <Caption size={12} style={s.mt8}>{crime.description}</Caption>
-
-                <View style={[s.rowBetween, s.mt8]}>
-                  <Label size={9}>Est. Payout</Label>
-                  <ValueSm size={12} ink="money">{`${fmt(crime.cashMin)}–${fmt(crime.cashMax)}`}</ValueSm>
-                </View>
-                <View style={s.rowBetween}>
-                  <Label size={9}>Unlocks In</Label>
-                  <ValueSm size={12} ink="warn">
-                    {`${levelsToGo} level${levelsToGo === 1 ? '' : 's'}`}
-                  </ValueSm>
-                </View>
-              </Panel>
-            );
-          }
-
-          const rate = calcSuccessRate(crime, boosted, Math.min((crimeProficiency[crime.id] ?? 0) / 20, 1), policeIntel[crime.id] ?? 0, wantedLevel, crewBonusFor(crime.tier));
-          const ratePct = rate * 100;
-          const canEnergy = crimeEnergy >= crime.energyCost;
-          const meetsStats = boosted.strength >= crime.minStrength && boosted.iq >= crime.minIQ
-            && boosted.agility >= crime.minAgility && boosted.charisma >= crime.minCharisma;
-          const canAttempt = canEnergy && meetsStats && !isBusted;
-          const rateInk: InkRole = ratePct >= 60 ? 'good' : ratePct >= 35 ? 'warn' : 'bad';
-          const rateMaterial: MaterialName = ratePct >= 60 ? 'green' : ratePct >= 35 ? 'gold' : 'red';
-          const prof = crimeProficiency[crime.id] ?? 0;
-          const masteryLabel = prof >= 50 ? 'MASTER' : prof >= 20 ? 'EXPERT' : prof >= 5 ? 'SKILLED' : null;
-
-          return (
-            <Panel key={crime.id} padding={14} headerTone={material}>
-              <View style={s.row}>
-                <Slot3D
-                  size={44}
-                  material={material}
-                  image={crime.image}
-                  icon={<Icon3D name={CRIME_STAT_GLYPH[crime.primaryStat]} size={22} material={material} />}
-                />
-                <View style={s.shrink}>
-                  <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{crime.name}</Value>
-                  <View style={s.titleRow}>
-                    <Chip label={TIER_LABEL[crime.tier]} material={material} />
-                    {!!masteryLabel && <Chip label={masteryLabel} material="gold" />}
-                  </View>
-                </View>
-              </View>
-
-              <Caption size={12} style={s.mt8}>{crime.description}</Caption>
-
-              <View style={s.mt8}>
-                <View style={s.rowBetween}>
-                  <Label size={9}>Success Rate</Label>
-                  <ValueSm size={12} ink={rateInk}>{ratePct.toFixed(0)}%</ValueSm>
-                </View>
-                <Bar3D value={rate} material={rateMaterial} height={14} style={s.mt4} />
-                <Caption size={10} style={s.mt4}>
-                  {crime.tier === 'elite' ? 'Elite crimes: max 52% even fully trained'
-                    : crime.tier === 'organized' ? 'Organized crime: max 65% ceiling'
-                    : crime.tier === 'street' ? 'Street crime: max 78% ceiling'
-                    : 'Improved by stats, crew & proficiency'}
-                </Caption>
-              </View>
-
-              {/* 3D Triple Inset Hub */}
-              <View style={s.crimeStatGrid}>
-                {/* Payout */}
-                <View style={[
-                  s.crimeStatPod,
-                  isDark
-                    ? { backgroundColor: 'rgba(34, 197, 94, 0.14)', borderColor: 'rgba(34, 197, 94, 0.35)', borderBottomColor: '#15803D' }
-                    : s.crimeStatPodPayout
-                ]}>
-                  {/* ⚠️ This was `Icons.money`, and the header comment's claim
-                      that the surviving `Icons.*` are all vector is FALSE for
-                      exactly this one: `theme/icons.ts` overrides `money` with
-                      `createImageGameIcon`, which renders an <Image> at
-                      `size * 2.4` inside a `size x size` View with no
-                      `overflow: hidden`. `size={10}` therefore painted a 24px
-                      bitmap in a 10px box — spilling 7px on every side into the
-                      label beside it, silently ignoring `color`, and sitting in a
-                      row of three pods whose third mark is a correctly-sized 10px
-                      `Icon3D star`. Two of three pods agreed; the money one was
-                      two and a half times bigger than both.
-                      (`energy` below is genuinely FontAwesome — not overridden —
-                      so it stays: `bolt` is this screen's AGILITY stat and would
-                      collide with the medallion on an agility crime's own card.) */}
-                  <View style={s.crimeStatEyebrow}>
-                    <Icon3D name="money" size={10} material="green" flat />
-                    <Label size={8} ink="good" style={s.crimeStatLabel}>EST. PAYOUT</Label>
-                  </View>
-                  <ValueSm size={13} ink="money" numberOfLines={1} adjustsFontSizeToFit>
-                    {`${fmt(crime.cashMin)}–${fmt(crime.cashMax)}`}
-                  </ValueSm>
-                </View>
-
-                {/* Energy */}
-                <View style={[
-                  s.crimeStatPod,
-                  isDark
-                    ? { backgroundColor: 'rgba(234, 179, 8, 0.14)', borderColor: 'rgba(234, 179, 8, 0.35)', borderBottomColor: '#A16207' }
-                    : s.crimeStatPodEnergy
-                ]}>
-                  <View style={s.crimeStatEyebrow}>
-                    <Icons.energy size={10} color={canEnergy ? '#F59E0B' : '#EF4444'} />
-                    <Label size={8} style={s.crimeStatLabel}>ENERGY</Label>
-                  </View>
-                  <ValueSm size={13} ink={canEnergy ? 'warn' : 'bad'} numberOfLines={1} adjustsFontSizeToFit>
-                    {`${crime.energyCost} Energy`}
-                  </ValueSm>
-                </View>
-
-                {/* XP */}
-                <View style={[
-                  s.crimeStatPod,
-                  isDark
-                    ? { backgroundColor: 'rgba(59, 130, 246, 0.14)', borderColor: 'rgba(59, 130, 246, 0.35)', borderBottomColor: '#1D4ED8' }
-                    : s.crimeStatPodXP
-                ]}>
-                  <View style={s.crimeStatEyebrow}>
-                    <Icon3D name="star" size={10} material="blue" flat />
-                    <Label size={8} style={s.crimeStatLabel}>REWARD</Label>
-                  </View>
-                  <ValueSm size={13} ink="primary" numberOfLines={1} adjustsFontSizeToFit>
-                    {`+${crime.xpGain} XP`}
-                  </ValueSm>
-                </View>
-              </View>
-
-              {!meetsStats && (
-                <View style={[
-                  s.statWarningAlert,
-                  isDark && { backgroundColor: 'rgba(239, 68, 68, 0.15)', borderColor: 'rgba(239, 68, 68, 0.35)' }
-                ]}>
-                  <Icon3D name="warning" size={14} material="red" flat />
-                  <Caption size={11} ink="bad" containerStyle={s.shrink} numberOfLines={2}>
-                    Requires STR {crime.minStrength} · IQ {crime.minIQ} · AGI {crime.minAgility} · CHA {crime.minCharisma}
-                  </Caption>
-                </View>
-              )}
-
-              {/* Colour encodes AVAILABILITY, not crime tier. Tier identity is
-                  already carried by the medallion, the chip and the header band —
-                  reusing it here made every petty crime's Execute button 'slate'
-                  grey, which reads as 'disabled' even when it is perfectly usable. */}
-              <Btn3D
-                label={isBusted ? 'In Custody' : !meetsStats ? 'Stats Too Low' : !canEnergy ? 'Not Enough Energy' : `Execute ${crime.name}`}
-                material={canAttempt ? 'green' : 'dim'} size="md" fullWidth
-                muted={!canAttempt} disabled={!canAttempt} glow={canAttempt}
-                haptic="heavy" style={s.mt10}
-                onPress={() => attempt(crime.id)}
-              />
-            </Panel>
-          );
-        })}
-        <View style={s.bottomPad} />
-      </ScrollView>
+      <Tabs3D tabs={TIER_TABS.map(t => ({ key: t, label: t === 'all' ? 'All jobs'
+          : t === 'best' ? 'Best Fit' : TIER_LABEL[t] }))}
+        active={tierFilter} onChange={key => setTierFilter(key as TierFilter)}
+        material={tierFilter === 'best' ? 'teal' : 'steel'} scrollable style={s.mt8} />
     </View>
-  );
+    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      {tierFilter === 'best' && available.length > 0 && <View style={s.boardNote}>
+        <Caption size={11}>Ranked by expected net per energy, including failure costs.</Caption>
+        {available[0].plan.expectedNet < 0 && <Caption size={11} ink="warn">
+          Every ready job has a negative net estimate. Train or lower police attention before running.
+        </Caption>}
+      </View>}
+      {filtered.length === 0 && <Panel padding={14} radius={8}>
+        <ValueSm size={15}>{emptyTitle}</ValueSm>
+        <Caption size={12} style={s.mt8}>{inCustody
+          ? 'You are in custody. Jobs reopen when you are released.'
+          : allLevelLocked ? `${plans[0].crime.name} unlocks at level ${plans[0].crime.minPlayerLevel}. Current empire level: ${getPlayerLevel(context.xp)}.`
+            : needsTraining ? 'Your unlocked jobs need stronger operative skills.' : 'No jobs are ready at your current energy and capacity.'}</Caption>
+        <Btn3D label={inCustody ? 'Custody' : allLevelLocked ? 'Next unlocks' : needsTraining ? 'Training' : 'Recovery'}
+          material="blue" size="md" fullWidth style={s.mt10}
+          icon={<Icon3D name={needsTraining ? 'dumbbell' : allLevelLocked ? 'crime' : 'bolt'} material="paper" size={17} flat />}
+          onPress={() => inCustody ? onNavigate('overview') : allLevelLocked ? setTierFilter('all')
+            : onNavigate(needsTraining ? 'training' : 'overview')} />
+      </Panel>}
+      <View style={s.jobGrid}>
+        {filtered.map(({ crime, plan }, index) => <View key={crime.id} style={width >= 700 ? s.jobHalf : s.jobFull}>
+          <CrimeJobCard crime={crime} plan={plan}
+            recommended={tierFilter === 'best' && index === 0 && plan.expectedNet >= 0}
+            onAttempt={() => attempt(crime)} onPrepare={onNavigate} />
+        </View>)}
+      </View>
+      <View style={s.bottomPad} />
+    </ScrollView>
+  </View>;
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1613,17 +1441,15 @@ function AssignedTick() {
 }
 
 function CrimePicker({ crewId, onSelect, onClose }: { crewId: string; onSelect: (crimeId: string) => void; onClose: () => void }) {
-  const crimeProficiency = useGameStore(s => s.crimeProficiency);
-  const policeIntel      = useGameStore(s => s.policeIntel);
-  const wantedLevel      = useGameStore(s => s.wantedLevel);
+  const context = useCrimeContext();
+  const now = useScreenNow(1000);
   const assignedCrew     = useGameStore(s => s.assignedCrew);
-  const boosted = useBoostedStats();
   const cm = CREW_CATALOG.find(c => c.id === crewId);
   const currentCrimeId = assignedCrew[crewId];
 
   return (
     <Modal3D visible onClose={onClose} title={`Assign ${cm?.name ?? 'Crew'}`} headerTone={CRIME_MATERIAL} scrollable maxWidth={460}>
-      <Caption size={12}>Pick a crime to auto-run while you're away</Caption>
+      <Caption size={12}>Crew jobs use no energy. Skills and level requirements still apply.</Caption>
 
       {!!currentCrimeId && (
         <Btn3D label="Unassign" sublabel="Remove from auto-run" material="red" size="lg" block fullWidth
@@ -1643,17 +1469,18 @@ function CrimePicker({ crewId, onSelect, onClose }: { crewId: string; onSelect: 
             {crimes.map(crime => {
               const isAssigned = currentCrimeId === crime.id;
               const isSpecial = cm?.specialTiers.includes(crime.tier) ?? false;
-              const crewBonus = cm ? cm.successBonus * (isSpecial ? 2 : 1) : 0;
-              const proficiency = Math.min((crimeProficiency[crime.id] ?? 0) / 20, 1);
-              const rate = calcSuccessRate(crime, boosted, proficiency, policeIntel[crime.id] ?? 0, wantedLevel, crewBonus);
+              const plan = planCrime(crime, context, [crewId], now, true);
+              const rate = plan.successRate;
               const rateInk: InkRole = rate >= 0.7 ? 'good' : rate >= 0.4 ? 'warn' : 'bad';
 
               return (
                 <Pressable
                   key={crime.id}
+                  disabled={!plan.canRun}
                   onPress={() => { onSelect(crime.id); onClose(); }}
                   accessibilityRole="button"
                   accessibilityLabel={crime.name}
+                  accessibilityState={{ disabled: !plan.canRun, selected: isAssigned }}
                 >
                   <Well style={s.mt8} contentStyle={s.row}>
                     <Slot3D size={36} material={material}
@@ -1665,8 +1492,9 @@ function CrimePicker({ crewId, onSelect, onClose }: { crewId: string; onSelect: 
                       </View>
                       <Caption size={11}>
                         <Caption size={11} ink={rateInk}>{Math.round(rate * 100)}% success</Caption>
-                        {'  ·  '}{fmt(crime.cashMin)}–{fmt(crime.cashMax)}
+                        {'  /  '}{fmt(plan.payoutMin)}–{fmt(plan.payoutMax)}
                       </Caption>
+                      {!!plan.blockedReason && <Caption size={11} ink="warn">{plan.blockedReason}</Caption>}
                     </View>
                     {isAssigned && <AssignedTick />}
                   </Well>
@@ -1741,7 +1569,7 @@ const HiredCrewCard = memo(function HiredCrewCard({
       <View style={s.tileRow}>
         <StatCol label="SUCCESS" value={`+${(member.successBonus * 100).toFixed(0)}%`} ink="good" />
         <StatCol label="PAYOUT" value={`×${member.payoutMult.toFixed(2)}`} ink="money" />
-        <StatCol label="SALARY/WK" value={fmt(member.weeklySalary)} ink="bad" />
+        <StatCol label="SALARY / MIN" value={fmt(member.weeklySalary)} ink="bad" />
       </View>
 
       <View style={s.actionRow}>
@@ -1785,7 +1613,7 @@ const AvailableCrewCard = memo(function AvailableCrewCard({
       <View style={s.tileRow}>
         <StatCol label="SUCCESS" value={`+${(member.successBonus * 100).toFixed(0)}%`} ink="good" />
         <StatCol label="PAYOUT" value={`×${member.payoutMult.toFixed(2)}`} ink="money" />
-        <StatCol label="SALARY/WK" value={fmt(member.weeklySalary)} ink="bad" />
+        <StatCol label="SALARY / MIN" value={fmt(member.weeklySalary)} ink="bad" />
       </View>
 
       <Btn3D
@@ -1794,7 +1622,7 @@ const AvailableCrewCard = memo(function AvailableCrewCard({
         material={roleMaterial} size="md" fullWidth muted={!canAfford} haptic="success" style={s.mt10}
         onPress={() => {
           const ok = hireCrew(member.id);
-          if (ok) toast.show({ variant: 'success', title: `${member.name} hired`, subtitle: `${fmt(member.weeklySalary)}/wk salary` });
+          if (ok) toast.show({ variant: 'success', title: `${member.name} hired`, subtitle: `${fmt(member.weeklySalary)} per real minute` });
           else toast.show({ variant: 'error', title: 'Cannot hire', subtitle: 'Insufficient funds' });
         }}
       />
@@ -1835,7 +1663,7 @@ const CrewTab = memo(function CrewTab() {
         <View style={s.tileRow}>
           <Cell value={`${hiredCrew.length}/${CREW_CATALOG.length}`} label="Hired" ink="primary" />
           <Cell value={`${deployedCount}/${hiredCrew.length || 0}`} label="Deployed" ink={deployedCount > 0 ? 'good' : 'muted'} />
-          <Cell value={totalSalary > 0 ? fmt(totalSalary) : '—'} label="Salary/wk" ink={totalSalary > 0 ? 'bad' : 'muted'} />
+          <Cell value={totalSalary > 0 ? fmt(totalSalary) : '—'} label="Salary/min" ink={totalSalary > 0 ? 'bad' : 'muted'} />
         </View>
 
         {hiredCrew.length > 0 && deployedCount === 0 && (
@@ -2073,9 +1901,10 @@ function OfflineCrimeReportModal({ report, onDismiss }: { report: OfflineCrimeRe
     <Modal3D
       visible onClose={onDismiss} title="While You Were Away" headerTone={CRIME_MATERIAL}
       titleIcon={<Icon3D name="clock" size={19} material={CRIME_MATERIAL} flat />} scrollable dismissible={false}
-      footer={<Btn3D label="Collect & Continue" material={CRIME_MATERIAL} size="md" fullWidth haptic="success" onPress={onDismiss} />}
+      footer={<Btn3D label="Continue" material={CRIME_MATERIAL} size="md" fullWidth haptic="success" onPress={onDismiss} />}
     >
       <Caption size={12} align="center">Your crew worked for {timeAway}</Caption>
+      <Caption size={11} align="center">Earnings already credited to your empire.</Caption>
 
       {report.runs.map((run, i) => {
         const member = CREW_CATALOG.find(c => c.id === run.crewId);
@@ -2115,13 +1944,12 @@ function HeroCard({ onDrawer }: { onDrawer: () => void }) {
   const wantedLevel = useGameStore(st => st.wantedLevel);
 
   return (
-    <Panel padding={14} headerTone={CRIME_MATERIAL} elevation="lg">
+    <Panel padding={12} radius={8} elevation="sm">
       <View style={s.row}>
         <View style={s.shrink}>
-          <Label size={9}>Criminal Underworld</Label>
+          <Label size={9}>Career earnings</Label>
           <View style={s.heroValueRow}>
-            <T3D variant="hero" size={22} ink="money">{fmt(totalCrimeEarnings)}</T3D>
-            <Caption size={11}>earned</Caption>
+            <T3D variant="hero" size={24} ink="money" stroke={0}>{fmt(totalCrimeEarnings)}</T3D>
           </View>
           <View style={s.pillsRow}>
             {dirtyMoney > 0 && <Chip label={`${fmt(dirtyMoney)} dirty`} material="red" />}
@@ -2164,11 +1992,6 @@ function HeroCard({ onDrawer }: { onDrawer: () => void }) {
 export default function CrimeScreen() {
   const offlineCrimeReport = useGameStore(st => st.offlineCrimeReport);
   const dismissOfflineCrimeReport = useGameStore(st => st.dismissOfflineCrimeReport);
-  const heat = useGameStore(st => st.heat);
-  const wantedLevel = useGameStore(st => st.wantedLevel);
-  const energy = useGameStore(st => st.crimeEnergy);
-  const activeTraining = useGameStore(st => st.activeTraining);
-  const crewCount = useGameStore(st => st.hiredCrew.length);
   // The offline report is written by the resume pass, whatever tab the player
   // is on. CrimeScreen stays mounted after its first visit and a <Modal>
   // portals to the root, so without this the report — which is
@@ -2187,40 +2010,15 @@ export default function CrimeScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <Header3D eyebrow="UNDERWORLD OPS" title="Crime" />
 
-      {activeTab === 'overview' && <View style={s.heroWrap}>
-        <HeroCard onDrawer={() => setDrawerOpen(true)} />
-      </View>}
-
-      {activeTab === 'overview' && <View style={s.cueWrap}><RiskBrief /></View>}
-
-      {activeTab === 'overview' && wantedLevel < 4 && heat < 70 && <View style={s.cueWrap}>
-        <ActionCue
-          eyebrow="UNDERWORLD PRIORITY"
-          title={activeTraining ? 'Training in progress'
-            : crewCount === 0 ? 'Build your first crew'
-            : energy > 0 ? 'A job is ready to run' : 'Use the downtime'}
-          detail={activeTraining ? 'See the current course and your next stat milestone.'
-            : crewCount === 0 ? 'A crew opens up automated operations.'
-            : energy > 0 ? 'Pick a job that fits your skills and risk tolerance.'
-            : 'Train a skill while energy recovers.'}
-          action={activeTraining ? 'Open Training' : crewCount === 0 ? 'Open Crew'
-            : energy > 0 ? 'Open Crimes' : 'Open Training'}
-          glyph={activeTraining ? 'dumbbell'
-            : crewCount === 0 ? 'user' : energy > 0 ? 'crime' : 'brain'}
-          material="purple"
-          onPress={() => setActiveTab(activeTraining ? 'training' : crewCount === 0 ? 'crew'
-            : energy > 0 ? 'crimes' : 'training')}
-        />
-      </View>}
 
       <View style={s.tabsWrap}>
         <Tabs3D tabs={SUB_TABS} active={activeTab} onChange={k => setActiveTab(k as SubTab)} material={CRIME_MATERIAL} scrollable />
       </View>
 
       <View style={s.flex1}>
-        {activeTab === 'overview' && <OverviewTab onDrawer={() => setDrawerOpen(true)} />}
+        {activeTab === 'overview' && <OverviewTab onDrawer={() => setDrawerOpen(true)} onNavigate={setActiveTab} />}
         {activeTab === 'operations' && <View style={s.flex1}><View style={s.cueWrap}><OperationsBrief section="stories" /></View><OperationBoard /></View>}
-        {activeTab === 'crimes' && <CrimesTab />}
+        {activeTab === 'crimes' && <CrimesTab onNavigate={setActiveTab} />}
         {activeTab === 'training' && <TrainingTab />}
         {activeTab === 'shop' && <ShopTab />}
         {activeTab === 'crew' && <CrewTab />}
@@ -2238,7 +2036,7 @@ export default function CrimeScreen() {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
-  safe: { flex: 1 },
+  safe: { flex: 1, width: '100%', maxWidth: 960, alignSelf: 'center' },
   flex1: { flex: 1 },
   shrink: { flex: 1, minWidth: 0 },
   noShrink: { flexShrink: 0 },
@@ -2251,6 +2049,10 @@ const s = StyleSheet.create({
   stickyHeader: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8 },
 
   content: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
+  boardNote: { gap: 5, paddingVertical: 4 },
+  jobGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' },
+  jobHalf: { width: '48.5%' },
+  jobFull: { width: '100%' },
 
   cell: { alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4, gap: 2 },
   chip: { paddingHorizontal: 7, paddingVertical: 2 },
@@ -2280,7 +2082,7 @@ const s = StyleSheet.create({
   mt4: { marginTop: 4 },
   mt8: { marginTop: 8 },
   mt10: { marginTop: 10 },
-  bottomPad: { height: 24 },
+  bottomPad: { height: 36 },
 
   // Stat tile luxury 3D styles
   statTileCard: {

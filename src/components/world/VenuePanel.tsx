@@ -4,15 +4,18 @@ import { useIsFocused } from '@react-navigation/native';
 import { CircleDollarSign, Crosshair, Hammer, Trophy, X } from 'lucide-react-native';
 import Svg from 'react-native-svg';
 import { VenueArt } from './WorldAtlas';
-import { WORLD_VENUES, newVenue, venueQuote, stadiumTicket, stadiumTarget, stadiumPosition, type VenueId, type StadiumMatch } from '../../data/worldVenues';
+import { WORLD_VENUES, newVenue, venueQuote, stadiumTicket, stadiumTarget, stadiumPosition, type VenueId, type VenueSection, type StadiumMatch } from '../../data/worldVenues';
 import { useGameStore } from '../../store/gameStore';
 import { useScreenNow } from '../../context/ClockContext';
 import { Bar3D, Btn3D, Caption, IconBtn3D, Label, Tabs3D, Value, ValueSm, Well, useInk } from '../ui3d';
 import { useToast } from '../ui/Toast';
 import { fmt } from '../../theme/tokens';
 import { militaryTime } from './WorldWarRoom';
+import { VenueManagement } from '../EngagementPanels';
 
-export const VenuePanel = memo(function VenuePanel({ id, onClose }: { id: VenueId; onClose: () => void }) {
+export const VenuePanel = memo(function VenuePanel({ id, onClose, initialSection = 'manage' }: {
+  id: VenueId; onClose: () => void; initialSection?: VenueSection;
+}) {
   const rule = WORLD_VENUES.find(v => v.id === id)!;
   const venue = useGameStore(s => s.worldVenues[id]) ?? newVenue();
   const match = useGameStore(s => s.stadiumMatch);
@@ -20,9 +23,10 @@ export const VenuePanel = memo(function VenuePanel({ id, onClose }: { id: VenueI
   const entries = useGameStore(s => s.stadiumEntries);
   const day = useGameStore(s => s.stadiumDay);
   const reports = useGameStore(s => s.venueReports);
+  const engagement = useGameStore(s => s.engagementReports);
   const develop = useGameStore(s => s.developWorldVenue);
   const enter = useGameStore(s => s.enterStadium);
-  const [tab, setTab] = useState(id === 'stadium' ? 'play' : 'develop');
+  const [tab, setTab] = useState<string>(initialSection);
   const now = useScreenNow(1000);
   const ink = useInk(), toast = useToast();
   const quote = venueQuote(id, venue.level, useGameStore.getState().incomePerSecond().toNumber());
@@ -38,7 +42,8 @@ export const VenuePanel = memo(function VenuePanel({ id, onClose }: { id: VenueI
     <View style={s.row}><View style={s.art}><Svg width={96} height={90} viewBox="-50 -53 100 95"><VenueArt id={id} /></Svg></View>
       <View style={s.flex}><Label size={9}>LOCAL DISTRICT VENUE / LEVEL {venue.level}</Label><Value size={19}>{rule.name}</Value><Caption size={11}>{rule.detail}</Caption></View>
       <IconBtn3D size={32} icon={<X size={16} color="#FFFFFF" />} accessibilityLabel="Close venue" material="steel" onPress={onClose} /></View>
-    <Tabs3D active={tab} onChange={setTab} tabs={[...(id === 'stadium' ? [{ key: 'play', label: 'Match Day' }] : []), { key: 'develop', label: 'Development' }, { key: 'record', label: 'Record' }]} material="teal" />
+    <Tabs3D scrollable active={tab} onChange={setTab} tabs={[{ key: 'manage', label: 'Manage' }, ...(id === 'stadium' ? [{ key: 'play', label: 'Match Day' }] : []), { key: 'develop', label: 'Development' }, { key: 'record', label: 'Record' }]} material="teal" />
+    {tab === 'manage' && <VenueManagement key={id} venue={id} />}
     {tab === 'play' && <>
       <View style={s.metrics}><View style={s.flex}><Label size={9}>PERSONAL BEST</Label><ValueSm size={20}>{best}%</ValueSm></View>
         <View style={s.flex}><Label size={9}>MATCHES TODAY</Label><ValueSm size={20}>{today}/3</ValueSm></View></View>
@@ -64,8 +69,11 @@ export const VenuePanel = memo(function VenuePanel({ id, onClose }: { id: VenueI
       {!project && venue.level < 3 && money.lt(quote.cost) && <Caption size={10} ink="warn">Not enough business cash for this project</Caption>}
     </>}
     {tab === 'record' && <>
+      {engagement.filter(r => r.id.startsWith(`booking-${id}-`)).map(report => <View key={report.id} style={s.record}>
+        <ValueSm size={13} ink={report.success ? 'good' : 'warn'}>{report.title}</ValueSm><Caption size={11}>{report.detail}</Caption>
+        <Caption size={10}>{new Date(report.at).toLocaleString()} / Net {fmt(report.amount)}</Caption></View>)}
       {reports.filter(r => r.venue === id).map(report => <View key={report.id} style={s.record}><ValueSm size={13}>{report.title}</ValueSm><Caption size={10}>{new Date(report.at).toLocaleString()}</Caption><Caption size={11}>{report.detail}</Caption></View>)}
-      {!reports.some(r => r.venue === id) && <Caption size={12}>No venue activity recorded yet.</Caption>}
+      {!reports.some(r => r.venue === id) && !engagement.some(r => r.id.startsWith(`booking-${id}-`)) && <Caption size={12}>No venue activity recorded yet.</Caption>}
     </>}
   </ScrollView>;
 });

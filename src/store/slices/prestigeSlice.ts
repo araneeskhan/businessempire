@@ -72,8 +72,10 @@ export const createPrestigeSlice: StateCreator<GameState, [], [], PrestigeSlice>
       activeCeoEvent: null, ceoEventOpenedAt: 0, ceoEventExpiresAt: 0, ceoEventIncomeSnapshot: 0,
       ownedProperties: {},
       pendingPropertyPurchases: {}, propertyRefurbishments: {}, propertyUpgrades: {},
+      propertyFitouts: {}, fitoutJobs: [],
       activeAdCampaigns: {},
       livingDistricts: {}, tenantLeases: {}, leaseCampaigns: {}, storyArc: null, storyNextAt: Date.now() + 8 * 60_000,
+      rivalStrategy: { plan: null, nextAt: 0, sequence: 0, pressure: {}, reports: [] },
       plannedOperation: null,
       // Legal cases, evidence and debt survive prestige; it is not an amnesty.
       districtReports: [],

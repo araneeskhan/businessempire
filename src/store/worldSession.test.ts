@@ -5,6 +5,7 @@ import { useAuthStore } from './authStore';
 import { useWorldInbox } from './worldStore';
 import { commandWorld, readWorld, worldRequestId } from '../lib/world';
 import { emptyWorldArmy, type WorldAccount, type WorldSnapshot } from '../data/world';
+import { WORLD_MILITARY_VERSION } from '../data/worldMilitary';
 
 jest.mock('./authStore', () => ({ useAuthStore: require('zustand').create(() => ({ user: { id: 'alice' } })) }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
@@ -20,7 +21,7 @@ const snapshot = (seconds: number, infantry: number): WorldSnapshot => {
     defense_posture: 'balanced', power: infantry * 4, available_power: infantry * 4, escrow_credits: 0,
     trained_total: infantry, troops_killed: 0, troops_lost: 0, credits_spent: 0, looted_total: 0, looted_lost: 0 };
   return { server_now: new Date(T0 + seconds * 1000).toISOString(), account,
-    jobs: [], incoming: [], reports: [], journal: [], military_version: 2 };
+    jobs: [], incoming: [], reports: [], journal: [], military_version: WORLD_MILITARY_VERSION };
 };
 const sessions = new Map<string, ReturnType<typeof useWorldSession>>();
 function Probe({ name }: { name: string }) { sessions.set(name, useWorldSession()); return null; }
@@ -43,6 +44,13 @@ afterEach(async () => {
 });
 
 describe('Army and map session integration', () => {
+  it('keeps old-server snapshots readable but blocks tactical commands', async () => {
+    (readWorld as jest.Mock).mockResolvedValue({ ...snapshot(0, 10), military_version: 2 });
+    await act(async () => { renderer = TestRenderer.create(tree()); });
+    expect(sessions.get('army')!.snapshot?.account?.troops.infantry).toBe(10);
+    await act(async () => { expect(await sessions.get('map')!.run('reserve', { army: emptyWorldArmy() })).toBe(false); });
+    expect(commandWorld).not.toHaveBeenCalled();
+  });
   it('shares one roster after refresh and a command through either entry point', async () => {
     await act(async () => { renderer = TestRenderer.create(tree()); });
     expect(sessions.get('army')!.snapshot).toBe(sessions.get('map')!.snapshot);

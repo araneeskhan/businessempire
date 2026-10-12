@@ -10,6 +10,8 @@ export { invalidateDerivedCaches } from './derived';
 import { createEmpireOperationsSlice } from './slices/empireOperationsSlice';
 import { createControlNetworkSlice } from './slices/controlNetworkSlice';
 import { createWorldVenuesSlice } from './slices/worldVenuesSlice';
+import { createEmpireEngagementSlice } from './slices/empireEngagementSlice';
+import { createRivalStrategySlice } from './slices/rivalStrategySlice';
 import { leaseIncomeMultiplier, type TenantLease } from '../data/empireOperations';
 import { createMetaSlice } from './slices/metaSlice';
 import { createLoansSlice } from './slices/loansSlice';
@@ -198,6 +200,8 @@ export const useGameStore = create<GameState>()(
   ...createEmpireOperationsSlice(set, get, api),
   ...createControlNetworkSlice(set, get, api),
   ...createWorldVenuesSlice(set, get, api),
+  ...createEmpireEngagementSlice(set, get, api),
+  ...createRivalStrategySlice(set, get, api),
   ...createGoldSlice(set, get, api),
   ...createAdBoostSlice(set, get, api),
   ...createLoansSlice(set, get, api),

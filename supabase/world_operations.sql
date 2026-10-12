@@ -32,7 +32,7 @@ create table if not exists world_private.alliance_messages (
 create index if not exists alliance_chat on world_private.alliance_messages(alliance_id,id desc);
 create table if not exists world_private.objectives (
   id uuid primary key default gen_random_uuid(), world_id integer not null references world_private.worlds(id),
-  round bigint not null, kind text not null check(kind in ('depot','recon','extraction')), title text not null,
+  round bigint not null, kind text not null check(kind in ('depot','recon','extraction','escort','sabotage')), title text not null,
   required_power integer not null, reward integer not null, ends_at timestamptz not null, unique(world_id,round,kind)
 );
 create table if not exists world_private.objective_entries (
@@ -44,6 +44,8 @@ create table if not exists world_private.objective_entries (
 );
 create index if not exists objectives_expiry on world_private.objectives(world_id,ends_at);
 create index if not exists objective_alliance_support on world_private.objective_entries(objective_id,alliance_id);
+alter table world_private.objectives drop constraint if exists objectives_kind_check;
+alter table world_private.objectives add constraint objectives_kind_check check(kind in ('depot','recon','extraction','escort','sabotage'));
 create table if not exists world_private.alliance_reports (
   reporter_id uuid not null references world_private.accounts(user_id) on delete cascade,
   message_id bigint not null references world_private.alliance_messages(id) on delete cascade,
@@ -85,7 +87,10 @@ begin
       select coalesce(sum(power),0) into pooled from world_private.objective_entries
         where objective_id=e.objective_id and (e.alliance_id is not null and alliance_id=e.alliance_id or owner_id=e.owner_id);
       won:=pooled>=o.required_power;
-      casualties:=world_private.army_casualties(j.army,case when o.kind='recon' then 0 else case when won then 0.04 else 0.12 end end);
+      casualties:=world_private.army_casualties(j.army,case when o.kind='recon' then 0
+        when o.kind='escort' then case when won then 0.02 else 0.10 end
+        when o.kind='sabotage' then case when won then 0.06 else 0.16 end
+        else case when won then 0.04 else 0.12 end end);
       beds:=100+a.hospital_level*100-world_private.army_count(a.wounded)
         -(select coalesce(sum(world_private.army_count(army)),0) from world_private.jobs where owner_id=j.owner_id and kind='heal' and status<>'completed');
       recovered:=world_private.triage(casualties,greatest(0,beds));
@@ -119,7 +124,8 @@ begin
   perform world_private.regenerate(who);
   insert into world_private.objectives(world_id,round,kind,title,required_power,reward,ends_at)
     select a.world_id,current_round,kind,title,power,reward,to_timestamp((current_round+1)*900)
-      from (values('depot','Supply depot',250,180),('recon','Signals reconnaissance',12,100),('extraction','Civilian extraction',400,260)) as defs(kind,title,power,reward)
+      from (values('depot','Supply depot',250,180),('recon','Signals reconnaissance',12,100),('extraction','Civilian extraction',400,260),
+        ('escort','Relief convoy escort',300,200),('sabotage','Communications sabotage',180,150)) as defs(kind,title,power,reward)
     on conflict do nothing;
   select * into membership from world_private.alliance_members where user_id=who;
   delete from world_private.objectives where world_id=a.world_id and ends_at<now()-interval '7 days'
@@ -139,7 +145,7 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('id',i.alliance_id,'name',al.name)), '[]') into invites
     from world_private.alliance_invites i join world_private.alliances al on al.id=i.alliance_id where i.user_id=who and i.expires_at>now();
   select jsonb_build_object('id',al.id,'name',al.name,'role',membership.role) into result from world_private.alliances al where al.id=membership.alliance_id;
-  return jsonb_build_object('version',1,'server_now',now(),'alliance',result,'members',roster,'messages',messages,'invites',invites,'objectives',objectives);
+  return jsonb_build_object('version',2,'server_now',now(),'alliance',result,'members',roster,'messages',messages,'invites',invites,'objectives',objectives);
 end;
 $$;
 
@@ -151,12 +157,17 @@ declare who uuid:=auth.uid(); a world_private.accounts%rowtype; m world_private.
   signature jsonb:=jsonb_build_object('extension',action_name,'payload',payload); result jsonb:='{}'; requested_at timestamptz;
 begin
   if who is null or request_id is null or payload is null or jsonb_typeof(payload)<>'object' or pg_column_size(payload)>4096
-    or action_name is null or action_name not in ('create','invite','join','leave','role','message','report','kick','objective') then raise exception 'Invalid alliance command'; end if;
+    or action_name is null or action_name not in ('create','invite','join','leave','role','message','report','kick','objective','supply') then raise exception 'Invalid alliance command'; end if;
   requested_at:=(payload->>'requested_at')::timestamptz;
   if requested_at is null or requested_at<now()-interval '1 day' or requested_at>now()+interval '5 minutes' then raise exception 'Command expired'; end if;
   perform world_private.process_due(100);
   -- Common ordered locks serialize membership changes and prevent invite/leave races.
   perform pg_advisory_xact_lock(78241003);
+  if action_name='supply' then
+    select user_id into target from public.social_handles where code=upper(trim(payload->>'code'));
+    if target is null or target=who then raise exception 'Choose another alliance member'; end if;
+    perform 1 from world_private.accounts where user_id in (who,target) order by user_id for update;
+  end if;
   select * into a from world_private.accounts where user_id=who for update;
   if not found then raise exception 'Enter the World first'; end if;
   select * into previous from world_private.commands c where owner_id=who and c.request_id=world_operations_command.request_id;
@@ -169,7 +180,20 @@ begin
   perform world_private.regenerate(who);
   select * into a from world_private.accounts where user_id=who;
   select * into m from world_private.alliance_members where user_id=who;
-  if action_name='create' then
+  if action_name='supply' then
+    if m.user_id is null or not world_private.allied(who,target) then raise exception 'Only alliance members can receive supplies'; end if;
+    if exists(select 1 from public.social_blocks where blocker_id=who and blocked_id=target or blocker_id=target and blocked_id=who) then raise exception 'Member unavailable'; end if;
+    if coalesce(payload->>'count','') !~ '^[0-9]{1,3}$' then raise exception 'Choose a whole supply amount'; end if;
+    count:=(payload->>'count')::integer;
+    if count<10 or count>100 then raise exception 'Send between 10 and 100 supplies'; end if;
+    if exists(select 1 from world_private.journal where owner_id=who and kind='alliance_supply_sent' and created_at>now()-interval '10 minutes') then raise exception 'Supply convoy is on a ten-minute cooldown'; end if;
+    perform world_private.regenerate(target);
+    if a.supplies<count then raise exception 'Not enough supplies'; end if;
+    if not exists(select 1 from world_private.accounts where user_id=target and world_id=a.world_id and supplies+count<=500) then raise exception 'Recipient does not have enough supply storage'; end if;
+    update world_private.accounts set supplies=supplies-count where user_id=who;
+    update world_private.accounts set supplies=supplies+count where user_id=target;
+    insert into world_private.journal(owner_id,kind,supplies_delta) values(who,'alliance_supply_sent',-count),(target,'alliance_supply_received',count);
+  elsif action_name='create' then
     if exists(select 1 from world_private.jobs where owner_id=who and kind='objective' and status<>'completed') then raise exception 'Wait for your reinforcements before changing alliances'; end if;
     name:=trim(payload->>'name');
     if m.user_id is not null or name is null or name !~ '^[A-Za-z0-9][A-Za-z0-9 _-]{2,31}$' then raise exception 'Choose a 3-32 character alliance name'; end if;
@@ -243,9 +267,17 @@ begin
       total:=total+count; army:=jsonb_set(army,array[unit],to_jsonb(count));
     end loop;
     if total<1 or total>250 then raise exception 'Formation must contain 1-250 troops'; end if;
+    if not world_private.reserve_allows(a,army) then raise exception 'Formation would breach your home reserve order'; end if;
     if o.kind='recon' then
       if total<>(army->>'spy')::integer then raise exception 'Reconnaissance requires operatives only'; end if;
       power:=total*3;
+    elsif o.kind='sabotage' then
+      if (army->>'spy')::integer<1 or (army->>'infantry')::integer<1 or (army->>'armor')::integer>0 or (army->>'artillery')::integer>0 then
+        raise exception 'Sabotage requires infantry and operatives only'; end if;
+      power:=(army->>'spy')::integer*8+(army->>'infantry')::integer*2;
+    elsif o.kind='escort' then
+      if (army->>'infantry')::integer<1 or (army->>'spy')::integer>0 then raise exception 'Escort requires infantry and frontline support'; end if;
+      power:=floor(((army->>'infantry')::integer*5+(army->>'armor')::integer*10+(army->>'artillery')::integer*2)*(1+0.05*a.logistics_level));
     else
       if (army->>'spy')::integer<>0 then raise exception 'Combat objectives require frontline troops'; end if;
       power:=floor(world_private.army_power(army)*(1+0.06*a.weapons_level));
@@ -255,7 +287,8 @@ begin
     if a.supplies<supply_cost then raise exception 'Insufficient supplies'; end if;
     update world_private.accounts set troops=world_private.army_add(troops,army,-1),supplies=supplies-supply_cost where user_id=who;
     insert into world_private.jobs(owner_id,kind,due_at,army,from_x,from_y,to_x,to_y,target_name,paid_supplies,attack_multiplier)
-      values(who,'objective',o.ends_at,army,a.x,a.y,a.x,a.y,o.title,supply_cost,1+0.06*a.weapons_level) returning id into job;
+      values(who,'objective',o.ends_at,army,a.x,a.y,a.x,a.y,o.title,supply_cost,
+        case when o.kind in ('recon','sabotage') then 1 when o.kind='escort' then 1+0.05*a.logistics_level else 1+0.06*a.weapons_level end) returning id into job;
     insert into world_private.objective_entries values(job,o.id,who,m.alliance_id,power);
     insert into world_private.journal(owner_id,kind,supplies_delta) values(who,'objective_dispatch',-supply_cost);
     result:=jsonb_build_object('job_id',job);

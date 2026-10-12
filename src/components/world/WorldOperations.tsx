@@ -3,15 +3,18 @@ import { AppState, View, TextInput, ScrollView, StyleSheet } from 'react-native'
 import { useIsFocused } from '@react-navigation/native';
 import { Flag, UsersRound, Send, RefreshCw } from 'lucide-react-native';
 import { useAuthStore } from '../../store/authStore';
-import { WORLD_UNITS, WORLD_UNIT_RULES, emptyWorldArmy, worldArmyCount, worldArmyPower, type WorldArmy, type WorldAccount } from '../../data/world';
+import { WORLD_UNIT_RULES, emptyWorldArmy, worldArmyCount, type WorldArmy, type WorldAccount } from '../../data/world';
 import { readWorldOperations, commandWorldOperations, type AllianceAction, type AllianceSnapshot, type WorldObjective } from '../../lib/worldOperations';
 import { blockSocialPlayer } from '../../lib/comms';
 import { worldRequestId } from '../../lib/world';
 import { WorldQuantity } from './WorldWarRoom';
 import { WorldFormationPresets } from './WorldFormationPresets';
+import { OBJECTIVE_RULES, objectivePower, objectiveFormationIssue } from '../../data/worldObjectives';
+import { AllianceProjectPanel } from './AllianceProjectPanel';
 import { Tabs3D, Panel, Value, ValueSm, Caption, Label, Btn3D, IconBtn3D, useInk } from '../ui3d';
 import { useToast, ConfirmDialog } from '../ui';
 import { useScreenNow } from '../../context/ClockContext';
+import { reserveIssue } from '../../data/worldTactics';
 
 export function WorldOperations({ account, refreshWorld }: { account: WorldAccount; refreshWorld: () => Promise<void> }) {
   const userId = useAuthStore(s => s.user?.id), focused = useIsFocused();
@@ -64,11 +67,12 @@ export function WorldOperations({ account, refreshWorld }: { account: WorldAccou
     } catch { if (ticket === live.current) toast.show({ variant: 'warning', title: 'Could not block player' }); }
     finally { if (ticket === live.current) { sending.current = false; setBusy(false); } }
   };
-  const power = selected?.kind === 'recon' ? army.spy * 3 : Math.floor(worldArmyPower(army) * (1 + account.weapons_level * 0.06));
+  const power = selected ? objectivePower(selected.kind, army, account) : 0;
   const supplyCost = Math.max(5, Math.ceil(worldArmyCount(army) * (1 - account.logistics_level * 0.05)));
   return <><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
     <View style={s.row}><Value size={18} style={s.flex}>Joint operations</Value><IconBtn3D icon={<RefreshCw size={16} color="#FFFFFF" />} accessibilityLabel="Refresh joint operations" size={34} onPress={() => { unavailable.current = false; void refresh(); }} /></View>
-    <Tabs3D scrollable tabs={[{ key: 'objectives', label: 'Objectives' }, { key: 'alliance', label: 'Alliance' }, { key: 'chat', label: 'Chat' }]} active={tab} onChange={setTab} />
+    <Tabs3D scrollable tabs={[{ key: 'objectives', label: 'Objectives' }, { key: 'alliance', label: 'Alliance' }, { key: 'projects', label: 'Legacy' }, { key: 'chat', label: 'Chat' }]} active={tab} onChange={setTab} />
+    {tab === 'projects' && <AllianceProjectPanel account={account} role={data?.alliance?.role} refreshWorld={refreshWorld} onObjectives={() => setTab('objectives')} />}
     {!!error && <Caption ink="warn">{error}{unavailable.current ? ' Apply supabase/world_operations.sql after the updated world.sql.' : ''}</Caption>}
     {!data && !error && <Caption>Connecting to the operations desk...</Caption>}
     {tab === 'objectives' && data?.objectives.map(o => <Panel key={o.id} padding={12}>
@@ -76,20 +80,27 @@ export function WorldOperations({ account, refreshWorld }: { account: WorldAccou
       <Caption>{o.kind === 'recon' ? 'Operative support' : 'Formation power'} {o.required_power} / Team reward pool {o.reward} military credits</Caption>
       <Caption>{Math.max(0, Math.ceil((Date.parse(o.ends_at) - now) / 1000))}s to resolution / {data.alliance ? 'Alliance reinforcements pool their power' : 'Independent operation'}</Caption>
       <Caption ink={o.support_power >= o.required_power ? 'good' : 'warn'}>Committed support {o.support_power} / {o.required_power}</Caption>
-      <Caption>{o.kind === 'recon' ? 'No combat casualties' : '4% casualties if secured; 12% if unsuccessful'} / Troops return 30s after resolution</Caption>
+      <Caption>{OBJECTIVE_RULES[o.kind].description}</Caption>
+      <Caption>{OBJECTIVE_RULES[o.kind].victoryLoss}% casualties if secured; {OBJECTIVE_RULES[o.kind].defeatLoss}% if unsuccessful / Return 30s after resolution</Caption>
       <Btn3D label={o.enlisted ? 'Formation committed' : 'Prepare formation'} material="teal" size="sm" disabled={busy || o.enlisted || Date.parse(o.ends_at) < now + 60_000} onPress={() => { setSelected(o); setArmy(emptyWorldArmy()); }} />
       {selected?.id === o.id && !o.enlisted && <View style={s.section}>
-        {(o.kind === 'recon' ? ['spy'] as const : WORLD_UNITS.filter(u => u !== 'spy')).map(unit => <View key={unit} style={s.row}><Caption style={s.flex}>{WORLD_UNIT_RULES[unit].name}</Caption><WorldQuantity label={WORLD_UNIT_RULES[unit].name} value={army[unit]} max={Math.min(250 - worldArmyCount(army) + army[unit], account.troops[unit])} onChange={n => setArmy(a => ({ ...a, [unit]: n }))} /></View>)}
-        {o.kind !== 'recon' && <WorldFormationPresets owner={account.player_code} army={army} available={account.troops} onLoad={setArmy} />}
+        {OBJECTIVE_RULES[o.kind].units.map(unit => <View key={unit} style={s.row}><Caption style={s.flex}>{WORLD_UNIT_RULES[unit].name}</Caption><WorldQuantity label={WORLD_UNIT_RULES[unit].name} value={army[unit]} max={Math.min(250 - worldArmyCount(army) + army[unit], account.troops[unit])} onChange={n => setArmy(a => ({ ...a, [unit]: n }))} /></View>)}
+        {o.kind !== 'recon' && o.kind !== 'sabotage' && <WorldFormationPresets owner={account.player_code} army={army} available={account.troops} onLoad={setArmy} />}
         <Caption>Contribution {power} / Supplies {supplyCost} / {worldArmyCount(army)} troops</Caption>
-        <Btn3D label="Commit reinforcements" material="gold" size="sm" disabled={busy || !worldArmyCount(army) || account.supplies < supplyCost} onPress={() => { void command('objective', { id: o.id, army }, 'Formation committed').then(ok => { if (ok) setSelected(null); }); }} />
+        {!!objectiveFormationIssue(o.kind, army) && <Caption ink="warn">{objectiveFormationIssue(o.kind, army)}</Caption>}
+        {!!reserveIssue(account, army) && <Caption ink="warn">{reserveIssue(account, army)}</Caption>}
+        <Btn3D label="Commit reinforcements" material="gold" size="sm" disabled={busy || !!reserveIssue(account, army) || !!objectiveFormationIssue(o.kind, army) || account.supplies < supplyCost} onPress={() => { void command('objective', { id: o.id, army }, 'Formation committed').then(ok => { if (ok) setSelected(null); }); }} />
       </View>}
     </Panel>)}
     {tab === 'alliance' && data && <View style={s.section}>
       <View style={s.row}><UsersRound size={18} color={ink.good} /><ValueSm>{data.alliance?.name ?? 'Independent command'}</ValueSm></View>
       {data.alliance ? <>
         <Caption>{data.members.length}/12 members / Your role: {data.alliance.role}</Caption>
+        {data.version >= 2 && <Caption>Shared objectives pool committed troops. Alliance members cannot raid or spy on each other. Supply transfers use your real military reserve.</Caption>}
         {data.members.map(member => <View key={member.code} style={s.section}><ValueSm>{member.name}</ValueSm><Caption>{member.code} / {member.role}</Caption>
+          {data.version >= 2 && member.code !== account.player_code && <Btn3D label="Send 25 supplies" size="sm" material="teal" disabled={busy || account.supplies < 25}
+            sublabel="10-minute sender cooldown / No credit reward" onPress={() => setConfirmation({ action: 'supply', payload: { code: member.code, count: 25 },
+              title: `Support ${member.name}?`, description: 'Transfer 25 of your military supplies. The transfer is final and requires free storage at the recipient.', success: 'Supplies delivered' })} />}
           {data.alliance?.role !== 'member' && member.role === 'member' && <Btn3D label="Remove member" size="sm" material="steel" disabled={busy} onPress={() => setConfirmation({ action: 'kick', payload: { code: member.code }, title: `Remove ${member.name}?`, description: 'Their committed reinforcements must return first. They will need a new invitation to rejoin.', success: 'Member removed' })} />}
           {data.alliance?.role === 'leader' && member.code !== account.player_code && <View style={s.row}>
             <Btn3D label={member.role === 'officer' ? 'Demote' : 'Make officer'} size="sm" material="steel" disabled={busy} onPress={() => { void command('role', { code: member.code, role: member.role === 'officer' ? 'member' : 'officer' }, 'Role updated'); }} />
@@ -98,7 +109,7 @@ export function WorldOperations({ account, refreshWorld }: { account: WorldAccou
         </View>)}
         {data.alliance.role !== 'member' && <><TextInput style={inputStyle} value={code} onChangeText={setCode} placeholder="Friend player ID" placeholderTextColor={ink.muted} maxLength={32} autoCapitalize="characters" accessibilityLabel="Friend player ID" />
           <Btn3D label="Invite friend" material="teal" size="sm" disabled={busy || !code.trim()} onPress={() => { void command('invite', { code }, 'Invitation sent').then(ok => { if (ok) setCode(''); }); }} /></>}
-        <Btn3D label="Leave alliance" material="steel" size="sm" disabled={busy} onPress={() => setConfirmation({ action: 'leave', payload: {}, title: 'Leave this alliance?', description: 'Committed reinforcements must return first. Transfer leadership if other members remain.', success: 'Alliance left' })} />
+        <Btn3D label="Leave alliance" material="steel" size="sm" disabled={busy} onPress={() => setConfirmation({ action: 'leave', payload: {}, title: 'Leave this alliance?', description: 'Committed reinforcements must return first. Transfer leadership if other members remain. Landmark contributions are not refunded; the landmark is removed if the alliance dissolves.', success: 'Alliance left' })} />
       </> : <>
         {data.invites.map(invite => <Btn3D key={invite.id} label={`Join ${invite.name}`} material="teal" disabled={busy} onPress={() => { void command('join', { id: invite.id }, 'Alliance joined'); }} />)}
         <TextInput style={inputStyle} value={name} onChangeText={setName} placeholder="Alliance name" placeholderTextColor={ink.muted} maxLength={32} accessibilityLabel="Alliance name" />

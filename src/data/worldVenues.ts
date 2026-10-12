@@ -2,6 +2,7 @@ import type { DistrictId, DistrictMetric } from './livingDistricts';
 import type { WorldEstate } from './world';
 
 export type VenueId = 'stadium' | 'exchange' | 'harbor' | 'laboratory';
+export type VenueSection = 'manage' | 'play' | 'develop' | 'record';
 export const WORLD_VENUES = [
   { id: 'stadium', name: 'Victory Stadium', district: 'leisure_coast', metric: 'morale', color: '#D46672', x: 2, y: -2, cost: 2500, detail: 'Match nights, supporters and hospitality', project: 'Expand the stands' },
   { id: 'exchange', name: 'Meridian Exchange', district: 'financial_hub', metric: 'demand', color: '#D6AC3F', x: -2, y: -2, cost: 4000, detail: 'Commercial confidence and investor activity', project: 'Develop the trading quarter' },

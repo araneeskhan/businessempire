@@ -60,15 +60,15 @@
 // ─── Formats ──────────────────────────────────────────────────────────────────
 
 /**
- * The two AdMob formats this game uses.
+ * The two full-screen formats mediated by LevelPlay.
  *
  * `rewarded` is opt-in: the player pressed a button that said what they would
- * get. `rewardedInterstitial` appears at a natural break WITHOUT being asked
+ * get. `interstitial` appears at a natural break WITHOUT being asked
  * for, which is why the only thing using it is the level-up flow and why that
  * reward is not contingent on it. Mixing the two up is how an idle game ends up
  * showing an unskippable video for something the player never requested.
  */
-export type AdFormat = 'rewarded' | 'rewardedInterstitial';
+export type AdFormat = 'rewarded' | 'interstitial';
 
 // ─── The catalog ──────────────────────────────────────────────────────────────
 
@@ -286,7 +286,7 @@ export const AD_BOOSTS: readonly AdBoost[] = [
     dailyCap: 12,
   },
   {
-    id: 'levelUp', kind: 'instant', format: 'rewardedInterstitial',
+    id: 'levelUp', kind: 'instant', format: 'interstitial',
     label: 'Claim Rewards & Continue',
     blurb: 'Collects the level-up bonus.',
     where: 'Level-up modal',

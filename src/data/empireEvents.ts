@@ -63,11 +63,18 @@ export function eventChoiceBlocker(state: GameState, outcome: CeoOutcome, quoted
   if (state.supplies < Math.round(supplies)) return `Need ${Math.round(supplies)} supplies`;
   return null;
 }
-export function eligibleEmpireEvent(event: CeoEventDef, state: GameState): boolean {
+export function eligibleEmpireEvent(event: CeoEventDef, state: GameState, army?: { verified: boolean; ready: number }): boolean {
   const requirement = event.requires ?? CATEGORY_REQUIREMENT[eventKind(event)];
   if (requirement === 'property') return LIVING_DISTRICTS.some(d => districtOwnedCount(state.ownedProperties, d.id) > 0);
   if (requirement === 'transport') return state.activeRoutes.length > 0;
-  if (requirement === 'army') return Object.values(state.troops).some(n => n > 0);
+  if (requirement === 'army') {
+    if (army?.verified) {
+      // Local event effects cannot debit a server-owned supply balance.
+      const affectsLocalSupplies = [event.accept, event.decline, event.alternate].some(outcome => outcome?.effects.some(effect => effect.kind === 'armySuppliesPercent'));
+      return !affectsLocalSupplies && army.ready > 0;
+    }
+    return Object.values(state.troops).some(n => n > 0);
+  }
   if (requirement === 'crime') return getPlayerLevel(state.xp) >= 10 || state.totalCrimeEarnings > 0 || state.hiredCrew.length > 0;
   return true;
 }

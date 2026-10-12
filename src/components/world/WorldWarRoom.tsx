@@ -7,7 +7,7 @@ import { Btn3D, Icon3D, Input3D, Slot3D, Surface3D, TroopPortrait, Well, glyphOn
 import { useScreenNow } from '../../context/ClockContext';
 import { useSkinThemeName } from '../../theme/skinTheme';
 import { fontFamily } from '../../theme/tokens';
-import { WORLD_UNITS, WORLD_UNIT_RULES, worldArmyCount, type WorldAccount, type WorldAction, type WorldJob,
+import { WORLD_UNITS, WORLD_UNIT_RULES, worldArmyCount, emptyWorldArmy, type WorldArmy, type WorldAccount, type WorldAction, type WorldJob,
   type WorldJournalEntry, type WorldUnit, type WorldUpgrade } from '../../data/world';
 import { defenseMultiplier, deploymentSlots, healingSlots, hospitalCapacity, rosterSummary, trainingQuote, trainingSlots,
   upgradeQuote, WORLD_UNIT_UNLOCK, WORLD_UPGRADES } from '../../data/worldMilitary';
@@ -15,6 +15,7 @@ import { CommandButton, CommandCaption, CommandLabel, CommandPanel, CommandProgr
   CommandValue, useCommandPalette } from './CommandUI';
 import { CommandBase } from './CommandBase';
 import { ArmySectionCard } from '../army/ArmySectionCard';
+import { WORLD_TERRAIN, worldTerrain } from '../../data/worldTactics';
 
 export type WarRoomSection = 'command' | 'training' | 'development' | 'medical' | 'treasury';
 export type MilitaryAction = (action: WorldAction, payload: Record<string, unknown>, title: string) => Promise<boolean>;
@@ -25,7 +26,8 @@ const counters: Record<WorldUnit, string> = { infantry: 'Counters artillery', ar
 const journalNames: Record<string, string> = { train: 'Troop recruitment', heal: 'Hospital treatment', raid_dispatch: 'Raid mobilization',
   spy_dispatch: 'Reconnaissance deployment', duel_dispatch: 'Exercise supplies', raid_loot: 'Loot delivered', raid_loss: 'Estate raided',
   raid_penalty: 'Failed raid reparations', repelled_raider: 'Raid defense reward', objective_reward: 'Joint operation reward',
-  objective_dispatch: 'Objective mobilization', alliance_charter: 'Alliance charter' };
+  objective_dispatch: 'Objective mobilization', alliance_charter: 'Alliance charter',
+  alliance_supply_sent: 'Alliance supplies sent', alliance_supply_received: 'Alliance supplies received' };
 export const militaryNumber = (n: number) => Math.round(Number.isFinite(n) ? n : 0).toLocaleString();
 export function militaryTime(seconds: number) {
   const whole = Math.max(0, Math.ceil(Number.isFinite(seconds) ? seconds : 0));
@@ -125,10 +127,10 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
             </Pressable>)}
           </Well>
           <SectionHeading title="Active deployments" detail={deployments.length + ' / ' + deploymentSlots(account) + ' formations / 250 troops per formation'} />
-          {deployments.length ? deployments.map(job => <WorldOperation key={job.id} job={job} offset={offset} />)
+          {deployments.length ? deployments.map(job => <WorldOperation key={job.id} job={job} offset={offset} busy={busy} onAction={onAction} />)
             : <EmptyState icon={<Crosshair size={24} color={palette.muted} />} title="All formations at home" detail="No active deployments." />}
           <CommandPanel title="Home Defense" headerTone="blue" titleIcon={<Shield size={18} color="#FFFFFF" />}>
-            <CommandCaption size={11}>Defense multiplier x{defenseMultiplier(account).toFixed(2)}</CommandCaption>
+            <CommandCaption size={11}>Defense x{defenseMultiplier(account).toFixed(2)} / {WORLD_TERRAIN[worldTerrain(account.x, account.y)].name} cover x{WORLD_TERRAIN[worldTerrain(account.x, account.y)].defense.toFixed(2)}</CommandCaption>
             <CommandTabs tabs={postures} active={account.defense_posture} disabled={busy} onChange={key => {
               if (!busy && key !== account.defense_posture) void onAction('doctrine', { defense_posture: key }, 'Defensive doctrine updated');
             }} />
@@ -136,6 +138,7 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
               : account.defense_posture === 'counterattack' ? '-4% defense / +10% own casualties / +20% enemy casualty pressure' : 'Standard defense and casualty pressure'}</CommandCaption>
             <CommandCaption size={10} ink="muted">Deployed troops cannot defend your estate.</CommandCaption>
           </CommandPanel>
+          <ReserveOrders account={account} busy={busy} onAction={onAction} />
           <CommandPanel title="Rules of Engagement" headerTone="slate">
             <EngagementSwitch label="Friendly exercises" detail="Supplies only / No casualties or loot" value={account.duels} busy={busy}
               onChange={duels => { void onAction('settings', { raids: account.raids, duels }, 'Exercise settings updated'); }} />
@@ -312,7 +315,10 @@ const FacilityCard = memo(function FacilityCard({ upgrade, account, busy, occupi
       onPress={() => { void onAction('upgrade', { upgrade_key: upgrade }, rule.name + ' project started'); }} />
   </CommandPanel>;
 });
-export const WorldOperation = memo(function WorldOperation({ job, offset, incoming = false }: { job: WorldJob; offset: number; incoming?: boolean }) {
+export const WorldOperation = memo(function WorldOperation({ job, offset, incoming = false, busy = false, onAction }: {
+  job: WorldJob; offset: number; incoming?: boolean; busy?: boolean; onAction?: MilitaryAction;
+}) {
+  const [confirmRecall, setConfirmRecall] = useState(false);
   const palette = useCommandPalette();
   const now = useScreenNow(1_000) + offset;
   const due = Date.parse(job.due_at); const started = Date.parse(job.started_at);
@@ -329,8 +335,28 @@ export const WorldOperation = memo(function WorldOperation({ job, offset, incomi
     <CommandProgress value={1 - left * 1000 / duration} tone={incoming || job.kind === 'raid' ? 'bad' : job.kind === 'train' ? 'blue' : 'good'} height={4} />
     {!incoming && deploymentKinds.has(job.kind) && <CommandCaption size={10}>{worldArmyCount(job.army)} troops{job.kind !== 'spy' ? ' / ' + (job.stance ?? 'balanced') + ' / attack x' + (job.attack_multiplier ?? 1).toFixed(2) : ''}</CommandCaption>}
     {!!job.loot_credits && <CommandCaption size={10} ink="good">{militaryNumber(job.loot_credits)} credits in transit</CommandCaption>}
+    {!incoming && onAction && ['raid', 'duel', 'spy'].includes(job.kind) && job.status === 'outbound' && left > 0 && <>
+      {confirmRecall && <CommandCaption size={10} ink="warn">Withdraw before contact? Troops travel home; credits and supplies are not refunded.</CommandCaption>}
+      <CommandButton label={confirmRecall ? 'Confirm withdrawal' : 'Recall formation'} tone="secondary" disabled={busy}
+        onPress={() => { if (!confirmRecall) setConfirmRecall(true); else void onAction('recall', { job_id: job.id }, 'Formation returning').then(ok => { if (ok) setConfirmRecall(false); }); }} />
+      {confirmRecall && <CommandButton label="Keep marching" tone="secondary" disabled={busy} onPress={() => setConfirmRecall(false)} />}
+    </>}
   </CommandPanel>;
 });
+function ReserveOrders({ account, busy, onAction }: { account: WorldAccount; busy: boolean; onAction: MilitaryAction }) {
+  const [reserve, setReserve] = useState<WorldArmy>(account.defense_reserve ?? emptyWorldArmy());
+  useEffect(() => { setReserve(account.defense_reserve ?? emptyWorldArmy()); }, [account.defense_reserve]);
+  const changed = WORLD_UNITS.some(u => reserve[u] !== (account.defense_reserve?.[u] ?? 0));
+  return <CommandPanel title="Home reserve orders" headerTone="teal">
+    <CommandCaption size={11}>Minimum ready troops kept at home. Reserves remain available for defense; casualties can leave the garrison below its order.</CommandCaption>
+    {WORLD_UNITS.map(unit => <View style={s.row} key={unit}><View style={s.flex}><CommandValue size={12}>{WORLD_UNIT_RULES[unit].name}</CommandValue>
+      <CommandCaption size={10}>{account.troops[unit]} ready / {account.defense_reserve?.[unit] ?? 0} reserved</CommandCaption></View>
+      <WorldQuantity value={reserve[unit]} max={2000} label={`${unit} home reserve`} onChange={n => setReserve(r => ({ ...r, [unit]: n }))} /></View>)}
+    <View style={s.actions}>{[0, 25, 50].map(percent => <Btn3D key={percent} size="sm" material="steel" label={percent ? `${percent}% of ready` : 'Release reserves'} disabled={busy}
+      onPress={() => setReserve(Object.fromEntries(WORLD_UNITS.map(u => [u, Math.ceil(account.troops[u] * percent / 100)])) as WorldArmy)} />)}</View>
+    <CommandButton label="Save reserve orders" disabled={busy || !changed} onPress={() => { void onAction('reserve', { army: reserve }, 'Home reserves updated'); }} />
+  </CommandPanel>;
+}
 const JournalRow = memo(function JournalRow({ entry }: { entry: WorldJournalEntry }) {
   const palette = useCommandPalette(); const gain = entry.credits_delta > 0;
   const name = entry.kind.startsWith('upgrade_') ? WORLD_UPGRADES[entry.kind.slice(8) as WorldUpgrade]?.name ?? 'Military development' : journalNames[entry.kind] ?? entry.kind;

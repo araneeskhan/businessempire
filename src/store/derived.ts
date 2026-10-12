@@ -28,6 +28,8 @@ import { SUB_BUSINESS_CATALOG, getSubBusinessBaseGrossPerSecond } from '../data/
 import { SYNERGIES } from '../data/synergies';
 import { ADVISOR_CATALOG } from '../data/advisors';
 import { RESEARCH_CATALOG, ECONOMIC_PHASES, type EconomicPhase } from '../data/research';
+import { operatingFleetCount, routeIsOperational } from '../data/transportOperations';
+import { researchStrength, researchMultiplier } from '../data/researchProgress';
 import { PRESTIGE_UPGRADES } from '../data/prestigeUpgrades';
 import { REGION_CATALOG } from '../data/regions';
 import type { ActiveContract } from '../data/contracts';
@@ -96,14 +98,12 @@ function _computeIncomePerSecond(state: GameState): Decimal {
 
     // ── Research bonuses (only while boost is active) ─────────────────────
     const researchIncomeMult = completedResearch.reduce((acc, id) => {
-      if ((activeBoosts[id] ?? 0) <= _boostNow) return acc;
       const r = RESEARCH_CATALOG.find(x => x.id === id);
-      return acc * (r?.incomeMult ?? 1);
+      return acc * researchMultiplier(r?.incomeMult, activeBoosts[id], _boostNow);
     }, 1);
     const researchSubMult = completedResearch.reduce((acc, id) => {
-      if ((activeBoosts[id] ?? 0) <= _boostNow) return acc;
       const r = RESEARCH_CATALOG.find(x => x.id === id);
-      return acc * (r?.subIncomeMult ?? 1);
+      return acc * researchMultiplier(r?.subIncomeMult, activeBoosts[id], _boostNow);
     }, 1);
 
     // ── Economic cycle multiplier ──────────────────────────────────────────
@@ -123,9 +123,8 @@ function _computeIncomePerSecond(state: GameState): Decimal {
     // the milestone multiplier (was declared on RESEARCH_CATALOG, described in
     // the UI, and never read anywhere).
     const researchMilestoneBoost = completedResearch.reduce((acc, id) => {
-      if ((activeBoosts[id] ?? 0) <= _boostNow) return acc;
       const r = RESEARCH_CATALOG.find(x => x.id === id);
-      return acc + (r?.milestoneBoost ?? 0);
+      return acc + (r?.milestoneBoost ?? 0) * researchStrength(activeBoosts[id], _boostNow);
     }, 0);
 
     // ── Reputation multiplier (0→0.5x, 50→1.0x, 100→1.5x) ────────────────
@@ -459,7 +458,7 @@ function _computeNetWorthParts(state: GameState): NetWorthParts {
 function _computeTransportIncomePerSec(state: GameState): number {
     if ((state as any).fuelReserve <= 0) return 0;
 
-    const activeRoutes    = state.activeRoutes ?? [];
+    const activeRoutes    = (state.activeRoutes ?? []).filter(id => { const route = ROUTE_CATALOG.find(r => r.id === id); return route && routeIsOperational(route, state); });
     const hiredDrivers    = state.hiredTransportDrivers ?? [];
     const upgrades        = state.transportUpgrades ?? [];
     const demandEvent     = state.activeDemandEvent;
@@ -488,9 +487,8 @@ function _computeTransportIncomePerSec(state: GameState): number {
     // ── Research fleet bonuses (only while boost active) ──────────────────────
     const _boostNow = Date.now();
     const researchFleetMult = state.completedResearch.reduce((m: number, id: string) => {
-      if ((state.activeBoosts[id] ?? 0) <= _boostNow) return m;
       const r = RESEARCH_CATALOG.find(x => x.id === id);
-      return r?.fleetIncomeMult ? m * r.fleetIncomeMult : m;
+      return m * researchMultiplier(r?.fleetIncomeMult, state.activeBoosts[id], _boostNow);
     }, 1);
 
     // ── Synergy fleet multiplier ───────────────────────────────────────────
@@ -527,7 +525,7 @@ function _computeTransportIncomePerSec(state: GameState): number {
       const def = FLEET_CATALOG.find(f => f.id === fleetId);
       if (!def) continue;
 
-      const availableCount = Math.max(0, entry.count - (state.controlConvoys ?? []).filter(c => c.fleetId === fleetId).length);
+      const availableCount = operatingFleetCount(state, fleetId);
       if (!availableCount) continue;
 
       let bestDriver: (typeof TRANSPORT_DRIVERS)[number] | null = null;

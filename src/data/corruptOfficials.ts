@@ -37,7 +37,7 @@ export const CORRUPT_OFFICIALS: CorruptOfficialDef[] = [
     flavour: '"I didn\'t see anything. I never see anything on this street."',
     bribeCost: 10_000,
     minInfamy: 5,
-    benefit: 'Wanted level decays 50% faster. Petty crimes ignored.',
+    benefit: 'Wanted level decays 50% faster.',
     wantedDecayMult: 1.5,
     wantedCapReduction: 0,
     bustCooldownMult: 1.0,

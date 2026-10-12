@@ -1,4 +1,4 @@
-export type AdPresentation = 'idle' | 'loading' | 'showing';
+export type AdPresentation = 'idle' | 'loading' | 'showing' | 'confirming';
 
 let presentation: AdPresentation = 'idle';
 const listeners = new Set<() => void>();

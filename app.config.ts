@@ -7,7 +7,7 @@
  *   3. Keep all Android config in one auditable place.
  *
  * USAGE:
- *   Local dev / preview:    expo start / eas build   (BUILD_NUMBER defaults to 8)
+ *   Local dev / preview:    expo start / eas build   (BUILD_NUMBER defaults to 10)
  *   CI release build:       BUILD_NUMBER=42 eas build -p android --profile production
  *
  * The static app.json is no longer used after this file exists. Delete or keep it
@@ -18,8 +18,8 @@ import type { ExpoConfig, ConfigContext } from 'expo/config';
 
 // Auto-increment strategy:
 //   CI pipeline sets BUILD_NUMBER=<github run number or monotonic counter>.
-//   Local dev: defaults to 8. Keep the production EAS profile in sync.
-const BUILD_NUMBER = parseInt(process.env.BUILD_NUMBER ?? '8', 10);
+//   Local dev: defaults to 10. Keep the production EAS profile in sync.
+const BUILD_NUMBER = parseInt(process.env.BUILD_NUMBER ?? '10', 10);
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -47,7 +47,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
                                          // command fails with an owner mismatch — being
                                          // logged in as a member of that org is not
                                          // enough on its own.
-  version:      '1.0.6',                 // Semantic version — bump manually per release
+  version:      '1.0.8',                 // Semantic version — bump manually per release
   description:  'Build your empire from street hustler to global tycoon.',
 
   // ─── Display ───────────────────────────────────────────────────────────────
@@ -173,6 +173,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 
   // ─── Plugins ───────────────────────────────────────────────────────────────
   plugins: [
+    './plugins/withLevelPlay',
     // expo-font — custom Nunito game font
     'expo-font',
 
@@ -229,37 +230,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
 
-    // react-native-google-mobile-ads — writes the AdMob APPLICATION_ID into the
-    // native manifest. This is NOT the same value as an ad UNIT id: the SDK
-    // crashes on startup if the app id is missing or malformed, which is why it
-    // lives here (a build-time manifest fact) rather than in `extra` beside the
-    // unit ids (a runtime lookup).
-    //
-    // ⚠️ The plugin warns *"No 'iosAppId' was provided. The native Google Mobile
-    // Ads SDK will crash on iOS without it."* on every config resolve. That is
-    // EXPECTED and must not be silenced by inventing an id: this app ships to
-    // Android only (`platforms` above), so no iOS target is ever built and there
-    // is nothing for the SDK to crash. Writing a placeholder there would be a
-    // real crash waiting for whoever turns iOS back on, in exchange for hiding a
-    // line of build output.
-    //
-    // ⚠️ This plugin makes the SDK inject com.google.android.gms.permission.AD_ID.
-    // It is required for rewarded ads to fill and must NOT be added to
-    // `blockedPermissions` above — blocking it does not make the ads work
-    // without tracking, it makes them stop being served. It DOES have to be
-    // declared in the Play Console Data-safety form.
-    [
-      'react-native-google-mobile-ads',
-      {
-        androidAppId: 'ca-app-pub-3573537168206869~5680122498',
-
-        // Ads are only ever requested from a button the player pressed, so there
-        // is nothing to gain from initialising the measurement SDK during app
-        // launch — it is startup cost paid on every cold start for a screen most
-        // sessions never open.
-        delayAppMeasurementInit: true,
-      },
-    ],
     // Sentry — crash reporting config plugin (injects upload-sourcemaps into build)
     // NOTE: app.json had a duplicate "@sentry/react-native" entry — removed here.
     // Only the /expo sub-path is the config plugin; the bare package name is not.
@@ -276,13 +246,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // ─── Extra (runtime-accessible via Constants.expoConfig.extra) ─────────────
   extra: {
     buildNumber: BUILD_NUMBER,
-    admobAppId: {
-      android: 'ca-app-pub-3573537168206869~5680122498',
-    },
-    adUnitIds: {
-      android: 'ca-app-pub-3573537168206869/1412061653',
-      androidRewarded: 'ca-app-pub-3573537168206869/1412061653',
-      androidRewardedInterstitial: 'ca-app-pub-3573537168206869/9427795819',
+    levelPlay: {
+      androidAppKey: '28a344a05',
+      rewardedAdUnitId: 'c1gnfhsikpiun9v1',
+      interstitialAdUnitId: '86eqzyekpknw2ol1',
+      bannerAdUnitId: '8mzbtr69byg88etf',
+      testSuite: process.env.LEVELPLAY_TEST_SUITE === 'true',
     },
     // eas.projectId links this checkout to @araneeskhans-team/aneesurrehman.
     // ⚠️ `eas init` CANNOT write it here — it only patches a static app.json,

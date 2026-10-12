@@ -3,7 +3,7 @@ import { useGameStore } from '../store/gameStore';
 import { useToast } from '../components/ui/Toast';
 import { haptics } from '../theme/haptics';
 import { adsAvailable, adsAreSimulated, showRewardedAd } from '../lib/rewardedAds';
-import { getAdPresentation } from '../lib/adPresentation';
+import { getAdPresentation, type AdPresentation } from '../lib/adPresentation';
 import { useAdPresentation } from './useAdPresentation';
 import { boostById, failureMessage, type BoostId, type BoostFailure } from '../data/adBoosts';
 
@@ -14,7 +14,7 @@ export interface AdBoostHandle {
   ready: boolean;
   simulated: boolean;
   available: boolean;
-  phase: 'idle' | 'loading' | 'showing';
+  phase: AdPresentation;
 }
 
 export function useAdBoost(
@@ -60,23 +60,26 @@ export function useAdBoost(
     setBusy(true);
     const owner = state.saveOwnerId;
     try {
-      const result = await showRewardedAd(boostById(id).format);
-      if (result.status !== 'earned') {
-        return fail(result.status === 'dismissed' ? 'dismissed'
-          : result.status === 'unavailable' ? 'unavailable' : 'error');
-      }
-      // Never credit a video started on a different save after an account switch.
-      if (useGameStore.getState().saveOwnerId !== owner) return fail('error');
-      if (!useGameStore.getState().grantBoost(id)) return fail('capped');
-      haptics.success();
-      toast.show({
-        variant: 'success',
-        title: latest.current?.successTitle ?? boostById(id).label,
-        subtitle: simulated ? 'Simulated video - development only'
-          : latest.current?.successSubtitle ?? boostById(id).blurb,
+      let granted = false;
+      const options = latest.current;
+      const result = await showRewardedAd(boostById(id).format, () => {
+        // Delayed callbacks must never credit a different account's save.
+        if (useGameStore.getState().saveOwnerId !== owner) return;
+        if (!useGameStore.getState().grantBoost(id)) return;
+        granted = true;
+        haptics.success();
+        if (mounted.current) {
+          toast.show({ variant: 'success', title: options?.successTitle ?? boostById(id).label,
+            subtitle: simulated ? 'Simulated video - development only' : options?.successSubtitle ?? boostById(id).blurb });
+          options?.onGranted?.();
+        }
       });
-      if (mounted.current) latest.current?.onGranted?.();
-      return true;
+      if (result.status === 'pending') {
+        if (mounted.current) toast.show({ variant: 'info', title: 'Video closed', subtitle: 'Any confirmed reward will be applied automatically. Your allowance is only used for confirmed rewards.' });
+        return granted;
+      }
+      if (result.status !== 'earned') return fail(result.status === 'dismissed' ? 'dismissed' : result.status === 'unavailable' ? 'unavailable' : 'error');
+      return granted;
     } finally {
       locked.current = false;
       if (mounted.current) setBusy(false);

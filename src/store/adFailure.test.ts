@@ -27,7 +27,7 @@ import { COINS_PER_AD } from '../data/goldCoins';
 import { boostById } from '../data/adBoosts';
 
 /** Every way an ad can fail to be watched. */
-const FAILURES = ['unavailable', 'dismissed', 'error'] as const;
+const FAILURES = ['unavailable', 'dismissed', 'pending', 'error'] as const;
 
 /** Everything an ad is allowed to move, in one comparable blob. */
 function snapshot() {

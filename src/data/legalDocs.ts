@@ -14,7 +14,7 @@
 // ⚠️ This is drafted to accurately describe what the app in THIS REPO actually
 // does (Supabase auth + optional cloud save, a public leaderboard keyed to a
 // chosen username, AsyncStorage local persistence, Sentry crash reporting,
-// consent-gated aggregate gameplay analytics, Google AdMob rewarded/interstitial ads
+// consent-gated aggregate gameplay analytics, LevelPlay-mediated ads
 // (which collect the device Advertising ID — see §1), no in-app purchases for
 // real money, a fictional crime-satire setting). It is not a substitute for
 // review by a lawyer
@@ -41,7 +41,7 @@ export const COMPANY_NAME = 'Business Empire';
  * read this constant, and `npm run build:legal` republishes the hosted copies.
  */
 export const SUPPORT_EMAIL = 'bachashai@gmail.com';
-export const LEGAL_LAST_UPDATED = 'September 30, 2026';
+export const LEGAL_LAST_UPDATED = 'October 11, 2026';
 /**
  * The developer is established in France — which is also the identity the Play
  * Console account is verified under, and those two must not disagree.
@@ -91,7 +91,7 @@ export const PRIVACY_POLICY: LegalDoc = {
         'Friends and messages — we store friend requests, friendships, blocks, reports and messages for account-based Community features. Messages are available to the conversation participants, not to the public directory. Players can block or report abusive contact.',
         'Diagnostic and crash data — we use Sentry, a third-party crash-reporting service, to automatically capture technical details (device model, OS version, app version, and the state of the app) when the Game crashes or encounters an error, so we can fix it. We configure Sentry not to collect personally identifiable information by default.',
         'Gameplay analytics — with analytics enabled in Settings, signed-in players can submit limited gameplay event and category counts to our Supabase backend. Aggregate records contain no names, messages, financial balances or player IDs. A separate private submission budget uses your account ID and a time window to limit excessive requests. Guests do not submit gameplay analytics. You can disable analytics at any time in Settings.',
-        'Advertising data — the Game shows optional rewarded and interstitial ads through Google AdMob. When an ad is requested, AdMob receives your device\'s Advertising ID (a resettable identifier you control from your device settings), along with coarse device, network, and ad-interaction information, in order to select and measure ads and to prevent ad fraud. Watching an ad is always optional: every reward an ad accelerates is also reachable without watching one, and no ad is ever required to progress. You can reset or delete your Advertising ID at any time from Android Settings → Privacy → Ads.',
+        'Advertising data — the Game uses Unity LevelPlay mediation with ironSource Ads and Unity Ads for optional rewarded videos, occasional interstitials at level-up breaks, and a banner in the Gold Coins screen. When you open an advertising feature, these services may collect your device\'s Advertising ID (when available), IP address, device and app information, and ad-interaction data to deliver and measure ads and prevent fraud. Before initialization, we deny advertising consent, signal an opt-out of data sale or sharing, and request non-behavioral Unity ads; this does not eliminate all technical data collection. We do not send your email, profile name, empire name or game balances to the ad SDK. Rewarded videos are optional and every reward they accelerate is reachable without watching one. Interstitials never determine whether you receive your level-up reward. You can reset or delete your Advertising ID in Android Settings → Privacy → Ads. Unity describes its processing at https://unity.com/legal/game-player-and-app-user-privacy-policy.',
         'Device permissions — if you enable notifications, we schedule local, on-device reminders (for example, "your offline earnings are about to cap"). These notifications are generated entirely on your device and are never sent through a remote push server, and no data about you leaves your device to create them.',
       ],
     },
@@ -120,7 +120,7 @@ export const PRIVACY_POLICY: LegalDoc = {
       bullets: [
         'Supabase — provides authentication and database hosting for accounts, cloud saves, the leaderboard and Community.',
         'Sentry — provides crash and error reporting so we can identify and fix technical problems.',
-        'Google AdMob — serves rewarded and interstitial ads to support optional in-game boosts and rewards.',
+        'Unity LevelPlay, ironSource Ads and Unity Ads — mediate and serve rewarded videos, interstitial ads and a banner to support the Game. Their player privacy policy is available at https://unity.com/legal/game-player-and-app-user-privacy-policy.',
         'Your device\'s app store (Google Play or a web browser) — processes basic install and update information under its own privacy policy, entirely outside our control.',
       ],
     },

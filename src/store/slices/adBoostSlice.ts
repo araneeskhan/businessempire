@@ -15,11 +15,11 @@ import type { GameState } from '../types';
  * thinnest possible wrapper over it, the same way `goldSlice` is over
  * `goldCoins.ts`. The maths, the caps and the clocks live in the pure module.
  *
- * ── ⚠️ THE CALLER MUST ALREADY HOLD AN `earned` RESULT ─────────────────────
+ * ── ⚠️ THE CALLER MUST HAVE A CONFIRMED REWARD CALLBACK ───────────────────
  *
  * `grantBoost` does not show an ad and cannot check whether one played. Its
- * contract is the same as `grantAdReward`'s: the UI awaits `showRewardedAd`,
- * gets `{ status: 'earned' }`, and only then calls in. `useAdBoost` is the one
+ * contract is the same as `grantAdReward`'s: `showRewardedAd` invokes its
+ * deduplicated reward callback, and only then calls in. `useAdBoost` is the one
  * hook that does this correctly and every surface goes through it.
  *
  * It re-checks the daily cap itself rather than trusting the caller, because a

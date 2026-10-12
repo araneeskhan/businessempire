@@ -174,6 +174,7 @@ export function NotificationsPanel({
       return;
     }
     if (n.intent === 'openDeliveries' || n.intent === 'openStories') { onClose(); onOpenOperations?.(n.intent === 'openDeliveries' ? 'deliveries' : 'stories'); return; }
+    if (n.intent === 'openTenants' || n.intent === 'openOperationsRecord') { onClose(); onOpenOperations?.(n.intent === 'openTenants' ? 'leases' : 'record'); return; }
     if (n.intent === 'openControlSites' || n.intent === 'openControlRivals') { onClose(); onOpenControl?.(n.intent === 'openControlSites' ? 'territory' : 'rivals'); return; }
     if (n.intent === 'openCeoEvent') { onClose(); onOpenCeoEvent(); return; }
     if (n.intent === 'openWorldVenues') { onClose(); if (onOpenWorld) onOpenWorld(); else onGoTab('Dashboard'); return; }

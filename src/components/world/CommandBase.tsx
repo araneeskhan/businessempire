@@ -1,8 +1,10 @@
 import React, { memo } from 'react';
+import { Platform } from 'react-native';
 import Svg, { Circle, Ellipse, G, Line, Path, Rect } from 'react-native-svg';
 
 export const CommandBase = memo(function CommandBase({ dark }: { dark: boolean }) {
-  return <Svg width="100%" height={132} viewBox="0 0 360 190" pointerEvents="none" accessibilityElementsHidden>
+  return <Svg width="100%" height={132} viewBox="0 0 360 190" pointerEvents="none"
+    {...(Platform.OS === 'web' ? { 'aria-hidden': true } : { accessibilityElementsHidden: true })}>
     <Path d="M25 109L172 31L335 103L190 176Z" fill={dark ? '#3D6550' : '#AEC7A4'} />
     <Path d="M25 109L190 176L335 103V112L190 184L25 118Z" fill={dark ? '#294636' : '#789780'} />
     <Path d="M57 106L181 45M119 149L278 70M47 103L210 167M109 67L287 142" stroke={dark ? '#647D68' : '#D5DFC1'} strokeWidth={11} />

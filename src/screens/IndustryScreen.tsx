@@ -15,11 +15,13 @@ import { fmt } from '../theme/tokens';
 import { MegaProjectsContent } from './MegaProjectsScreen';
 
 type IndustryTab = 'factories' | 'warehouse' | 'projects';
+type WarehouseSale = { good: FinishedGoodId; qty: number };
 const routeNames: Record<OutputRoute, string> = { export: 'Export', domestic: 'Domestic', military: 'Military' };
 const statusNames = { unbuilt: 'UNBUILT', paused: 'PAUSED', inputs: 'NEEDS INPUTS', storage: 'STORAGE BLOCKED', running: 'PRODUCING' };
 
 export function IndustryContent() {
   const [tab, setTab] = useState<IndustryTab>('factories'), [filter, setFilter] = useState('all'), [freight, setFreight] = useState(false);
+  const [sale, setSale] = useState<WarehouseSale | null>(null), toast = useToast();
   const palette = useDeskPalette();
   const state = useGameStore(useShallow(s => ({ facilities: s.facilities, stock: s.warehouseStock, tier: s.warehouseTier, earned: s.totalIndustryEarned,
     capacity: s.getWarehouseCapacity(), xp: s.xp, exportBonus: s.getMegaProjectBuffs().exportPriceBonusPct ?? 0 })));
@@ -54,9 +56,14 @@ export function IndustryContent() {
             active={filter} onChange={setFilter} />
           {shown.map(site => <FacilityCard key={site.def.id} def={site.def} exportBonus={state.exportBonus} />)}
           {!shown.length && <Empty title={filter === 'blocked' ? 'No blocked production lines' : 'No facilities commissioned'} detail={filter === 'blocked' ? 'Inputs and storage are available.' : 'Available sites appear under All sites.'} />}
-        </> : <WarehouseDesk />}
+        </> : <WarehouseDesk onRequestSale={setSale} />}
       </View>
     </ScrollView>}
+    <ConfirmDialog visible={!!sale} variant="warning" title="Export stored goods?" confirmLabel="Sell goods" onCancel={() => setSale(null)}
+      description={sale ? sale.qty + ' ' + FINISHED_GOODS[sale.good].name + ' for ' + fmt(Math.floor(FINISHED_GOODS[sale.good].baseExportValue * sale.qty * (1 + state.exportBonus))) + '. This removes goods available to freight, construction and domestic benefits.' : ''}
+      onConfirm={() => { if (!sale) return; const paid = useGameStore.getState().sellIndustrialGoods(sale.good, sale.qty); setSale(null);
+        toast.show(paid ? { variant: 'success', title: fmt(paid) + ' export receipts', subtitle: 'Goods sold / Warehouse space released' }
+          : { variant: 'warning', title: 'Goods not sold', subtitle: 'The available inventory changed' }); }} />
     {freight && <OperationsModal initialSection="deliveries" onClose={() => setFreight(false)} />}
   </View>;
 }
@@ -136,8 +143,8 @@ const FacilityCard = memo(function FacilityCard({ def, exportBonus }: { def: Fac
   </DeskPanel>;
 });
 function PlusIcon() { return <Factory size={15} color="#FFFFFF" />; }
-const WarehouseDesk = memo(function WarehouseDesk() {
-  const palette = useDeskPalette(), toast = useToast(), [sale, setSale] = useState<{ good: FinishedGoodId; qty: number } | null>(null);
+const WarehouseDesk = memo(function WarehouseDesk({ onRequestSale }: { onRequestSale: (sale: WarehouseSale) => void }) {
+  const palette = useDeskPalette(), toast = useToast();
   const state = useGameStore(useShallow(s => ({ stock: s.warehouseStock, money: s.money, tier: s.warehouseTier, capacity: s.getWarehouseCapacity(),
     exportBonus: s.getMegaProjectBuffs().exportPriceBonusPct ?? 0 })));
   const total = Object.values(state.stock).reduce((sum, qty) => sum + qty, 0), next = WAREHOUSE_TIERS.find(tier => tier.tier === state.tier + 1);
@@ -166,15 +173,10 @@ const WarehouseDesk = memo(function WarehouseDesk() {
       const rule = FINISHED_GOODS[id], held = state.stock[id] ?? 0;
       return <DeskPanel key={id}><View style={s.row}><Boxes size={18} color={palette.good} /><View style={s.flex}><DeskTitle size={14}>{rule.name}</DeskTitle>
         <DeskCaption size={10}>{fmt(Math.floor(rule.baseExportValue * (1 + state.exportBonus)))} export value per unit</DeskCaption></View><DeskValue size={18}>{held.toLocaleString()}</DeskValue></View>
-        <View style={s.actions}><DeskButton label={'Sell ' + Math.min(10, held)} tone="secondary" icon={<ArrowRight size={14} color={palette.soft} />} style={s.action} onPress={() => setSale({ good: id, qty: Math.min(10, held) })} />
-          <DeskButton label="Sell all" icon={<ArrowRight size={14} color="#FFFFFF" />} style={s.action} onPress={() => setSale({ good: id, qty: held })} /></View></DeskPanel>;
+        <View style={s.actions}><DeskButton label={'Sell ' + Math.min(10, held)} accessibilityLabel={'Sell ' + Math.min(10, held) + ' ' + rule.name} tone="secondary" icon={<ArrowRight size={14} color={palette.soft} />} style={s.action} onPress={() => onRequestSale({ good: id, qty: Math.min(10, held) })} />
+          <DeskButton label="Sell all" accessibilityLabel={'Sell all ' + rule.name} icon={<ArrowRight size={14} color="#FFFFFF" />} style={s.action} onPress={() => onRequestSale({ good: id, qty: held })} /></View></DeskPanel>;
     })}
     {!Object.keys(FINISHED_GOODS).some(id => (state.stock[id] ?? 0) > 0) && <Empty title="No stored finished goods" detail="Non-export routes retain eligible output in this warehouse." />}
-    <ConfirmDialog visible={!!sale} variant="warning" title="Export stored goods?" confirmLabel="Sell goods" onCancel={() => setSale(null)}
-      description={sale ? sale.qty + ' ' + FINISHED_GOODS[sale.good].name + ' for ' + fmt(Math.floor(FINISHED_GOODS[sale.good].baseExportValue * sale.qty * (1 + state.exportBonus))) + '. This removes goods available to freight, construction and domestic benefits.' : ''}
-      onConfirm={() => { if (!sale) return; const paid = useGameStore.getState().sellIndustrialGoods(sale.good, sale.qty); setSale(null);
-        toast.show(paid ? { variant: 'success', title: fmt(paid) + ' export receipts', subtitle: 'Goods sold / Warehouse space released' }
-          : { variant: 'warning', title: 'Goods not sold', subtitle: 'The available inventory changed' }); }} />
   </>;
 });
 const s = StyleSheet.create({ flex: { flex: 1, minWidth: 0 }, content: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 36 }, body: { maxWidth: 900, width: '100%', alignSelf: 'center', gap: 10 },

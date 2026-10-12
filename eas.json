@@ -13,7 +13,8 @@
         "gradleCommand": ":app:assembleDebug"
       },
       "env": {
-        "BUILD_NUMBER": "0"
+        "BUILD_NUMBER": "0",
+        "LEVELPLAY_TEST_SUITE": "true"
       }
     },
     "preview": {
@@ -22,6 +23,7 @@
         "buildType": "apk"
       },
       "env": {
+        "LEVELPLAY_TEST_SUITE": "true",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true",
         "EAS_BUILD_NO_EXPO_GO_WARNING": "true"
       }
@@ -31,7 +33,8 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "BUILD_NUMBER": "8",
+        "BUILD_NUMBER": "10",
+        "LEVELPLAY_TEST_SUITE": "false",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true",
         "EAS_BUILD_NO_EXPO_GO_WARNING": "true"
       }

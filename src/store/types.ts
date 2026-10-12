@@ -18,6 +18,7 @@ import type { AchievementDef } from '../data/achievements';
 import type { OwnedSubBusiness } from '../data/subBusinesses';
 import type { ActiveLoan } from '../data/loans';
 import type { FleetUpgradeJob, FleetUpgradeReport } from '../data/fleetWork';
+import type { RouteCampaign, RouteCampaignStrategy } from '../data/transportOperations';
 import type { ActiveContract, ContractOffer, ContractResult } from '../data/contracts';
 import type { SpinRewardDef } from '../data/dailySpin';
 import type { EconomicPhase } from '../data/research';
@@ -62,10 +63,12 @@ import type { PropertyWorkSlice } from './slices/propertyWorkSlice';
 import type { EmpireOperationsSlice } from './slices/empireOperationsSlice';
 import type { ControlNetworkSlice } from './slices/controlNetworkSlice';
 import type { WorldVenuesSlice } from './slices/worldVenuesSlice';
+import type { EmpireEngagementSlice } from './slices/empireEngagementSlice';
+import type { RivalStrategySlice } from './slices/rivalStrategySlice';
 import type { CeoEventsSlice } from './slices/ceoEventsSlice';
 
 export interface GameState extends
-  ChronicleSlice, IndustrySlice, BoardroomSlice, PoliticsSlice, MegaProjectsSlice, OffshoreSlice, CollectiblesSlice, ExecutiveSlice, LivingDistrictsSlice, RiskDeskSlice, PropertyWorkSlice, CeoEventsSlice, EmpireOperationsSlice, ControlNetworkSlice, WorldVenuesSlice {
+  ChronicleSlice, IndustrySlice, BoardroomSlice, PoliticsSlice, MegaProjectsSlice, OffshoreSlice, CollectiblesSlice, ExecutiveSlice, LivingDistrictsSlice, RiskDeskSlice, PropertyWorkSlice, CeoEventsSlice, EmpireOperationsSlice, ControlNetworkSlice, WorldVenuesSlice, EmpireEngagementSlice, RivalStrategySlice {
   saveVersion: number;
   saveOwnerId: string | null;
   lastFrontIncomeAt: number;
@@ -139,7 +142,7 @@ export interface GameState extends
 
   // Research
   completedResearch: string[];                   // ever completed — used for prerequisites only
-  activeResearch: { id: string; completesAt: number } | null;
+  activeResearch: { id: string; completesAt: number; durationMs?: number } | null;
   activeBoosts: Record<string, number>;          // researchId → expiresAt — boost effects gated here
   activeSynergies: Record<string, number>;       // synergyId → expiresAt — time-limited synergy boosts
 
@@ -630,9 +633,10 @@ export interface GameState extends
   toggleSmugRoute: (routeId: string) => boolean;
   
   routeMarketShare: Record<string, number>;
+  routeCampaigns: Record<string, RouteCampaign>;
   builtHubs: string[];
   seizedFleets: string[];
-  fightPriceWar: (id: string) => boolean;
+  fightPriceWar: (id: string, strategy?: RouteCampaignStrategy) => boolean;
   buildHub: (id: string) => boolean;
   replaceSeizedFleet: (id: string) => boolean;
 
@@ -640,7 +644,7 @@ export interface GameState extends
   fuelReserve: number;
   fuelCapacity: number;
   currentFuelPrice: number;
-  buyFuel: (gallons: number) => boolean;
+  buyFuel: (gallons: number | 'max') => boolean;
   upgradeFuelCapacity: () => boolean;
 
   // Ambush System

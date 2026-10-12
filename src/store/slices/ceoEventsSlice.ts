@@ -10,6 +10,16 @@ import { EVENT_RESPONSE_MS, EVENT_HISTORY_LIMIT, EVENT_TYPES, freshEventCareer, 
 import { LIVING_DISTRICTS, districtOwnedCount, newDistrictState, clampMetric } from '../../data/livingDistricts';
 import { Decimal, D } from '../../lib/num';
 import type { GameState } from '../types';
+import { useAuthStore } from '../authStore';
+import { useWorldInbox } from '../worldStore';
+import { worldArmyCount } from '../../data/world';
+
+function eligibleForPlayer(event: CeoEventDef, state: GameState) {
+  const userId = useAuthStore.getState().user?.id;
+  if (!userId) return eligibleEmpireEvent(event, state);
+  const inbox = useWorldInbox.getState(), account = inbox.userId === userId ? inbox.snapshot?.account : null;
+  return eligibleEmpireEvent(event, state, { verified: true, ready: account ? worldArmyCount(account.troops) : 0 });
+}
 
 export interface CeoEventsSlice {
   activeCeoEvent: CeoEventDef | null;
@@ -209,7 +219,7 @@ export const createCeoEventsSlice: StateCreator<GameState, [], [], CeoEventsSlic
     const event = state.activeCeoEvent;
     if (!event) return false;
     const expired = state.ceoEventExpiresAt > 0 && state.ceoEventExpiresAt <= now;
-    if (!expired && eligibleEmpireEvent(event, state)) return false;
+    if (!expired && eligibleForPlayer(event, state)) return false;
     const report: EventReport = { id: `${event.id}_${state.ceoEventOpenedAt}`, eventId: event.id,
       title: event.title, kind: eventKind(event), choice: expired ? 'Offer passed' : 'Circumstances changed', outcome: 'passed',
       at: expired ? state.ceoEventExpiresAt : now, effects: [] };
@@ -237,7 +247,7 @@ export const createCeoEventsSlice: StateCreator<GameState, [], [], CeoEventsSlic
     const firstBrief = state.eventCareer.resolved + state.eventCareer.passed === 0 && state.completedCeoEventIds.length === 0;
     if (!firstBrief && Math.random() > CEO_EVENT_FIRE_CHANCE) return;
     let event = firstBrief ? CEO_EVENT_BY_ID.empire_debut
-      : drawCeoEvent(state.completedCeoEventIds, Math.random, candidate => eligibleEmpireEvent(candidate, state));
+      : drawCeoEvent(state.completedCeoEventIds, Math.random, candidate => eligibleForPlayer(candidate, state));
     if (!event) return;
 
     if (event.id === 'rival_opportunist_pact') {

@@ -180,6 +180,17 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
 /** The full, severity-sorted list. Fresh array per call — read imperatively. */
 export function selectNotifications(s: GameState, now = Date.now()): NotifDef[] {
   const rows = buildNotifications(buildNotifSnapshot(s, now));
+  const rival = s.rivalStrategy?.plan;
+  if (rival && rival.deadlineAt > now) rows.push({ id: `rival_strategy_${rival.id}`, severity: 'warn', glyph: 'trending',
+    title: 'Rival strategy announced', body: 'A competitor is moving into your district. Open Competitive intelligence on the dashboard to respond.', tab: 'Dashboard', intent: 'navigate' });
+  const tenantDecisions = Object.values(s.tenantLeases).filter(l => l.expiresAt > now
+    && (!l.renewed && l.expiresAt - now <= 600_000 || !l.requestResolved && now >= l.signedAt + 300_000));
+  if (tenantDecisions.length) rows.push({ id: 'tenant_decisions', severity: 'opportunity', glyph: 'property', title: 'Tenant desk',
+    body: `${tenantDecisions.length} leases have an optional service or renewal decision.`, tab: 'Dashboard', intent: 'openTenants' });
+  const recentActivities = (s.engagementReports ?? []).filter(r => now >= r.at && now - r.at < 15 * 60_000);
+  if (recentActivities.length) rows.push({ id: `engagement_${recentActivities[0].id}`, severity: 'info', glyph: 'contract',
+    title: `${recentActivities.length} activity update${recentActivities.length === 1 ? '' : 's'}`, body: recentActivities[0].title,
+    tab: 'Dashboard', intent: 'openOperationsRecord' });
   const fleetReport = s.fleetUpgradeReports?.[0];
   if (fleetReport && now >= fleetReport.at && now - fleetReport.at < 15 * 60_000) {
     const name = FLEET_CATALOG.find(fleet => fleet.id === fleetReport.fleetId)?.name ?? 'Fleet';

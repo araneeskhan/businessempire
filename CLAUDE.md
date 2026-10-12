@@ -1,5 +1,10 @@
 # Business Empire — Project Context
 
+> Advertising update (October 11, 2026): historical AdMob and direct Unity bridge
+> notes below are superseded. The game uses the official `unity-levelplay-mediation`
+> SDK with ironSource Ads and the Unity Ads adapter. Do not reinstall AdMob or the
+> local direct bridge. See `docs/levelplay-integration.md` for configuration and device testing.
+
 ## What We're Building
 A **Business Tycoon / Idle Simulation** mobile game built with React Native (Expo).
 Think AdVenture Capitalist meets GTA's criminal empire — numbers, passive income, crime RPG, satisfying UI, no 3D.

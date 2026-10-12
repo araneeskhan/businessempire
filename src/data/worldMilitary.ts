@@ -1,7 +1,9 @@
 import { WORLD_UNIT_RULES, WORLD_UNITS, worldArmyCount, worldArmyPower, worldTravelSeconds,
   type WorldAccount, type WorldArmy, type WorldEstate, type WorldJob, type WorldSnapshot, type WorldStance, type WorldUnit, type WorldUpgrade } from './world';
 
-export const WORLD_MILITARY_VERSION = 2;
+import { terrainPower, worldTerrain, WORLD_TERRAIN, type WorldTerrain } from './worldTactics';
+
+export const WORLD_MILITARY_VERSION = 3;
 export const WORLD_STANCES: Record<WorldStance, { label: string; attack: number; casualties: number; haul: number; supplies: number }> = {
   balanced: { label: 'Balanced', attack: 1, casualties: 1, haul: 1, supplies: 1 },
   assault: { label: 'Assault', attack: 1.15, casualties: 1.2, haul: 1.05, supplies: 1.2 },
@@ -49,20 +51,22 @@ export function rosterSummary(a: WorldAccount, jobs: WorldJob[]) {
 }
 export function missionQuote(a: WorldAccount, target: WorldEstate, army: WorldArmy, kind: 'raid' | 'duel' | 'spy', stance: WorldStance) {
   const seconds = worldTravelSeconds(a, target); const count = worldArmyCount(army);
+  const terrain = worldTerrain(target.x, target.y);
   const supplyPercent = kind === 'spy' ? 100 : stance === 'assault' ? 120 : stance === 'cautious' ? 90 : 100;
   return { seconds, credits: kind === 'raid' ? 15 + army.infantry * 2 + army.armor * 6 + army.artillery * 4 : kind === 'spy' ? 5 + army.spy * 5 : 0,
-    supplies: Math.max(5, Math.ceil((Math.ceil(count / 3) + Math.ceil(seconds / 30)) * (100 - 5 * a.logistics_level) * supplyPercent / 10000)),
+    terrain, supplies: Math.max(5, Math.ceil((Math.ceil(count / 3) + Math.ceil(seconds / 30)) * (100 - 5 * a.logistics_level)
+      * supplyPercent * Math.round(WORLD_TERRAIN[terrain].supplies * 100) / 1_000_000)),
     multiplier: kind === 'spy' ? 1 : attackMultiplier(a, stance),
-    power: Math.round((worldArmyPower(army) - army.spy) * attackMultiplier(a, stance)),
+    power: Math.round(terrainPower(army, terrain) * attackMultiplier(a, stance)),
     remaining: WORLD_UNITS.reduce((result, unit) => ({ ...result, [unit]: a.troops[unit] - army[unit] }), {} as WorldArmy) };
 }
 
 // Presentation-only forecast. The server resolves against the garrison at arrival.
-export function combatEstimate(attack: WorldArmy, defense: WorldArmy, attackMod: number, defenseMod: number) {
+export function combatEstimate(attack: WorldArmy, defense: WorldArmy, attackMod: number, defenseMod: number, terrain?: WorldTerrain) {
   const counters = (army: WorldArmy, enemy: WorldArmy) => Math.min(army.infantry, enemy.artillery) * 1.2
     + Math.min(army.armor, enemy.infantry) * 3 + Math.min(army.artillery, enemy.armor) * 3;
-  const attackPower = (worldArmyPower(attack) - attack.spy + counters(attack, defense)) * attackMod;
-  const defensePower = (worldArmyPower(defense) - defense.spy + counters(defense, attack)) * defenseMod;
+  const attackPower = ((terrain ? terrainPower(attack, terrain) : worldArmyPower(attack) - attack.spy) + counters(attack, defense)) * attackMod;
+  const defensePower = ((terrain ? terrainPower(defense, terrain) : worldArmyPower(defense) - defense.spy) + counters(defense, attack)) * defenseMod * (terrain ? WORLD_TERRAIN[terrain].defense : 1);
   return { attackPower: Math.round(attackPower), defensePower: Math.round(defensePower),
     advantage: attackPower > defensePower, ratio: attackPower / Math.max(1, defensePower) };
 }

@@ -12,9 +12,9 @@ const ISLANDS = [{ x: 0, y: 0, scale: 1, name: 'MERIDIAN ISLAND', biome: 'city' 
   { x: 5, y: 5, scale: 0.8, name: 'SUNWARD KEYS', biome: 'coast' }];
 const COLORS = { city: '#79B779', forest: '#639865', snow: '#DFEEE9', coast: '#A3BF69' };
 
-export const WorldAtlas = memo(function WorldAtlas({ originX, originY, cell, home, estates, venues, bounds, dark }: {
+export const WorldAtlas = memo(function WorldAtlas({ originX, originY, cell, home, estates, venues, bounds, dark, routes = true }: {
   originX: number; originY: number; cell: number; home: { x: number; y: number }; estates: WorldEstate[];
-  venues: VenuePosition[]; bounds: WorldBounds; dark: boolean;
+  venues: VenuePosition[]; bounds: WorldBounds; dark: boolean; routes?: boolean;
 }) {
   const scale = cell / 72;
   const inView = (x: number, y: number, padding = 5) => x >= bounds.min_x - padding && x <= bounds.max_x + padding && y >= bounds.min_y - padding && y <= bounds.max_y + padding;
@@ -37,7 +37,7 @@ export const WorldAtlas = memo(function WorldAtlas({ originX, originY, cell, hom
       <Ellipse cy={14 * scale} rx={30 * scale} ry={18 * scale} fill="#86674D" />
       <Ellipse cy={9 * scale} rx={30 * scale} ry={18 * scale} fill="#B7CD89" />
     </G>)}
-    {venues.map(v => <Path key={v.id} d={`M${originX + home.x * cell} ${originY + home.y * cell} Q${originX + v.x * cell} ${originY + home.y * cell} ${originX + v.x * cell} ${originY + v.y * cell}`}
+    {routes && venues.map(v => <Path key={v.id} d={`M${originX + home.x * cell} ${originY + home.y * cell} Q${originX + v.x * cell} ${originY + home.y * cell} ${originX + v.x * cell} ${originY + v.y * cell}`}
       stroke="#FCF5D7" strokeWidth={3 * scale} strokeDasharray={`${8 * scale} ${7 * scale}`} fill="none" opacity={0.7} />)}
   </G>;
 });
@@ -57,8 +57,8 @@ function Cottage({ x, y, color }: { x: number; y: number; color: string }) {
     <Rect x={-7} y={-7} width={4} height={5} fill="#71ACBC" /><Rect x={4} y={-7} width={4} height={5} fill="#71ACBC" /></G>;
 }
 
-export const VenueMarker = memo(function VenueMarker({ venue, x, y, zoom, level, active, selected, dark, onSelect }: {
-  venue: VenuePosition; x: number; y: number; zoom: number; level: number; active: boolean; selected: boolean; dark: boolean; onSelect: (id: VenueId) => void;
+export const VenueMarker = memo(function VenueMarker({ venue, x, y, zoom, level, active, hosting, selected, dark, onSelect }: {
+  venue: VenuePosition; x: number; y: number; zoom: number; level: number; active: boolean; hosting?: boolean; selected: boolean; dark: boolean; onSelect: (id: VenueId) => void;
 }) {
   const rule = WORLD_VENUES.find(v => v.id === venue.id)!;
   const touch: Pick<GProps, 'onPress' | 'accessibilityLabel'> & { accessibilityRole?: 'button' } = Platform.OS === 'web' ? {} : {
@@ -70,6 +70,8 @@ export const VenueMarker = memo(function VenueMarker({ venue, x, y, zoom, level,
       <Ellipse cy={22} rx={47} ry={19} fill="#244F54" opacity={0.2} />
       {selected && <Ellipse cy={6} rx={51} ry={33} fill="none" stroke={rule.color} strokeWidth={3} />}
       <VenueArt id={venue.id} />
+      {hosting && <><Path d="M-40,-20 L-40,-51 L-20,-46 L-40,-39" fill="#F0BF44" stroke="#634D29" strokeWidth={1.5} />
+        <Ellipse cy={7} rx={48} ry={30} fill="none" stroke="#F0BF44" strokeWidth={2} strokeDasharray="5 6" /></>}
       <Circle cx={37} cy={-32} r={9} fill={active ? '#D9AD40' : rule.color} stroke="#FFFFFF" strokeWidth={2} />
       <SvgText x={37} y={-29} textAnchor="middle" fontSize={9} fill="#FFFFFF" fontWeight="700">{active ? '...' : level || '+'}</SvgText>
     </G>
