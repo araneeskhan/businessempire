@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { useAuthStore } from '../store/authStore';
+import { clearWebAuthCallback, isAuthCallback } from './authRedirect';
 
 /**
  * Supabase auth deep links — the one place that turns a callback URL into a
@@ -24,16 +25,32 @@ export function looksLikeEmail(value: string): boolean {
  *
  * Returns true when a session (or the password-reset form) is now live.
  */
-export async function handleAuthDeepLink(url: string): Promise<boolean> {
+let lastCallback: { url: string; at: number; result: Promise<boolean> } | null = null;
+
+/** Linking and the Android browser session can deliver the same one-time code. */
+export function handleAuthDeepLink(url: string): Promise<boolean> {
+  if (!isAuthCallback(url)) return Promise.resolve(false);
+  if (lastCallback?.url === url && Date.now() - lastCallback.at < 30_000) return lastCallback.result;
+  const result = consumeCallback(url);
+  const entry = { url, at: Infinity, result };
+  lastCallback = entry;
+  void result.then(ok => {
+    if (lastCallback === entry) {
+      if (ok) entry.at = Date.now();
+      else lastCallback = null;
+    }
+  });
+  return result;
+}
+
+async function consumeCallback(url: string): Promise<boolean> {
   // Supabase puts the tokens in the FRAGMENT for implicit-flow callbacks and in
   // a `?code=` QUERY param for PKCE. Reading only the fragment silently ignored
   // every PKCE callback, which is what a project configured for the newer flow
   // sends — so both are handled and neither is assumed.
-  const [base, fragment = ''] = url.split('#');
-  const query = base.includes('?') ? base.slice(base.indexOf('?') + 1) : '';
-
-  const hash = new URLSearchParams(fragment);
-  const search = new URLSearchParams(query);
+  const parsed = new URL(url);
+  const hash = new URLSearchParams(parsed.hash.slice(1));
+  const search = parsed.searchParams;
 
   const accessToken  = hash.get('access_token')  ?? search.get('access_token');
   const refreshToken = hash.get('refresh_token') ?? search.get('refresh_token');
@@ -43,10 +60,21 @@ export async function handleAuthDeepLink(url: string): Promise<boolean> {
   // A link can also come back carrying only an error (expired link, used link).
   // Reporting nothing at all is what made "I clicked the link and nothing
   // happened" the standard outcome of a stale email.
+  const providerError = hash.get('error') ?? search.get('error');
+  const errorCode = hash.get('error_code') ?? search.get('error_code');
   const errDesc = hash.get('error_description') ?? search.get('error_description');
-  if (errDesc && !accessToken && !code) return false;
+  if (providerError || errorCode || errDesc) {
+    useAuthStore.getState().setAuthError(errorCode === 'otp_expired'
+      ? 'This sign-in link has expired. Request a new link and try again.'
+      : 'Sign-in was not authorized or the link is invalid. Please try again.');
+    clearWebAuthCallback();
+    return false;
+  }
 
   const isRecovery = type === 'recovery';
+  const previousResetMode = useAuthStore.getState().passwordResetMode;
+  if (!code && !(accessToken && refreshToken)) return false;
+  useAuthStore.getState().setAuthError('');
 
   /**
    * ⚠️ RESET MODE IS SET **BEFORE** THE SESSION, NEVER AFTER.
@@ -69,26 +97,28 @@ export async function handleAuthDeepLink(url: string): Promise<boolean> {
         access_token: accessToken, refresh_token: refreshToken,
       });
       if (error || !data.session) throw error ?? new Error('no session');
-      // Recovery deliberately does NOT call the store's setSession: App.tsx
-      // routes on `passwordResetMode`, and the `onAuthStateChange` listener
-      // already carries the session in.
-      if (!isRecovery) useAuthStore.getState().setSession(data.session);
+      useAuthStore.getState().setSession(data.session);
+      clearWebAuthCallback();
       return true;
     }
 
     if (code) {
       const { data, error } = await supabase.auth.exchangeCodeForSession(code);
       if (error || !data.session) throw error ?? new Error('no session');
-      if (!isRecovery) useAuthStore.getState().setSession(data.session);
+      if ('redirectType' in data && data.redirectType === 'recovery') useAuthStore.getState().setPasswordResetMode(true);
+      useAuthStore.getState().setSession(data.session);
+      clearWebAuthCallback();
       return true;
     }
   } catch {
     // A failed exchange must not leave the app parked on a reset form for a
     // reset that never started.
-    if (isRecovery) useAuthStore.getState().setPasswordResetMode(false);
+    if (isRecovery) useAuthStore.getState().setPasswordResetMode(previousResetMode);
+    useAuthStore.getState().setAuthError('Could not finish signing in. Open the newest link on the device where you started, or try signing in again.');
+    clearWebAuthCallback();
     return false;
   }
 
-  if (isRecovery) useAuthStore.getState().setPasswordResetMode(false);
+  if (isRecovery) useAuthStore.getState().setPasswordResetMode(previousResetMode);
   return false;
 }

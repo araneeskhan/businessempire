@@ -1,6 +1,11 @@
 import { worldArmyCount, worldArmyPower, type WorldArmy, type WorldAccount, type WorldUnit } from './world';
 
 export type ObjectiveKind = 'depot' | 'recon' | 'extraction' | 'escort' | 'sabotage';
+// Matches the fixed objective titles in world_operations.sql; never player copy.
+export const OBJECTIVE_TITLES: Record<ObjectiveKind, string> = {
+  depot: 'Supply depot', recon: 'Signals reconnaissance', extraction: 'Civilian extraction',
+  escort: 'Relief convoy escort', sabotage: 'Communications sabotage',
+};
 export const OBJECTIVE_RULES: Record<ObjectiveKind, { units: readonly WorldUnit[]; description: string; victoryLoss: number; defeatLoss: number }> = {
   depot: { units: ['infantry', 'armor', 'artillery'], description: 'Combat power with weapons research.', victoryLoss: 4, defeatLoss: 12 },
   extraction: { units: ['infantry', 'armor', 'artillery'], description: 'Secure an evacuation corridor with frontline power.', victoryLoss: 4, defeatLoss: 12 },

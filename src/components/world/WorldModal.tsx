@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, Image, Keyboard, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, Image, Keyboard, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { GameModal as Modal } from "../GameModal";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Archive, Check, ChevronDown, ChevronUp, Crosshair, Eye, Flag, HeartPulse, MessageCircle, Package, RefreshCw, Search, Shield, Swords, UserPlus, Wallet, X } from 'lucide-react-native';
 import { Screen3D, Header3D, Btn3D, IconBtn3D, Tabs3D, Well, Caption, Label, Value, ValueSm, Input3D, Modal3D } from '../ui3d';
@@ -37,6 +38,10 @@ import { EstateEconomy } from './EstateEconomy';
 import { estateArchitecture } from '../../data/worldMap';
 import Svg from 'react-native-svg';
 import { CommandButton, CommandCaption, CommandLabel, CommandPanel, CommandTitle, CommandValue, useCommandPalette } from './CommandUI';
+import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../../i18n/LocalizedText";
+
+
 
 type Tab = ArmyCommandTab;
 type MissionKind = 'raid' | 'duel' | 'spy';
@@ -306,10 +311,10 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
         <Resource label="DEPLOYED" value={jobs.filter(j => ['raid', 'duel', 'spy', 'objective'].includes(j.kind)).length} icon={<Swords size={13} color={commandPalette.bad} />} />
       </Well>}
       {!!error && <View style={[styles.banner, { borderColor: border }]}><Caption size={11} ink="warn">{error}</Caption></View>}
-      {!!account && !serverReady && <View style={styles.banner}><Caption size={11} ink="warn">Military server update required. Reapply supabase/world.sql, then refresh. Your existing army is preserved.</Caption></View>}
-      {loading && <View style={styles.loading}><ActivityIndicator color={dark ? '#64D8B3' : '#268566'} size="small" /><Caption size={11}>Connecting...</Caption></View>}
+      {!!account && !serverReady && <View style={styles.banner}><Caption localize size={11} ink="warn">Military server update required. Reapply supabase/world.sql, then refresh. Your existing army is preserved.</Caption></View>}
+      {loading && <View style={styles.loading}><ActivityIndicator color={dark ? '#64D8B3' : '#268566'} size="small" /><Caption localize size={11}>Connecting...</Caption></View>}
       {!account && !loading && <View style={[styles.enroll, { borderColor: border }]}>
-        <Caption size={12}>{!userId ? 'Your properties stay local. Sign in to join the shared world.'
+        <Caption localize size={12}>{!userId ? 'Your properties stay local. Sign in to join the shared world.'
           : unavailable ? 'Online forces need the world server deployment. Your local empire is unchanged.'
             : 'Start with a protected estate, 3,000 military credits, and a starter garrison. Raids are off.'}</Caption>
         {!userId ? <Btn3D label="Open Profile" material="blue" size="sm" onPress={() => { onClose(); onOpenProfile?.(); }} disabled={!onOpenProfile} />
@@ -330,7 +335,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
             {results.map(estate => <Pressable key={estate.player_code} style={styles.searchRow} accessibilityRole="button" onPress={() => {
               Keyboard.dismiss(); pick(estate); setDestination({ x: estate.x, y: estate.y, seq: Date.now() }); setQuery('');
             }}><View style={styles.flex}><ValueSm size={12}>{estate.username}</ValueSm><Caption size={10}>{estate.player_code}</Caption></View>
-              <Caption size={11}>{format(estate.power)} power</Caption></Pressable>)}
+              <Caption localize size={11}><GameLocalizedMessage message={"{{v1}} power"} values={{v1: (format(estate.power))}} /></Caption></Pressable>)}
             {!!searchError && <Caption size={11} style={styles.searchRow}>{searchError}</Caption>}
           </ScrollView>
         </View>}
@@ -341,7 +346,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
             }} />
         </View>}
         {!!regionError && <Caption size={10} ink="warn" style={styles.regionNotice}>{regionError}</Caption>}
-        {truncated && <Caption size={10} style={styles.regionNotice}>Dense district. Zoom in to reveal more estates.</Caption>}
+        {truncated && <Caption localize size={10} style={styles.regionNotice}>Dense district. Zoom in to reveal more estates.</Caption>}
         <WorldMap estates={displayedEstates} selected={picked?.player_code ?? null} home={home} destination={destination}
           jobs={jobs} onSelect={pick} onRegion={onRegion} serverOffset={serverOffset} online={!!account}
           onPlayers={account ? () => { setQuery(''); setPlayersOpen(v => !v); setSelected(null); setVenueSelected(null); setMission(null); } : undefined}
@@ -352,7 +357,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
           <VenuePanel key={venueSelected} id={venueSelected} onClose={() => setVenueSelected(null)} />
         </View>}
         {incoming.length > 0 && <Pressable style={[styles.incoming, { backgroundColor: panelBg, borderColor: border }]} onPress={() => openArmy('forces')} accessibilityRole="button">
-          <Swords size={16} color="#D46666" /><ValueSm size={11}>{incoming.length} incoming {incoming.length === 1 ? 'mission' : 'missions'}</ValueSm><ChevronUp size={15} color={ink.muted} />
+          <Swords size={16} color="#D46666" /><ValueSm localize size={11}><GameLocalizedMessage message={"{{v1}} incoming {{v2}}"} values={{v1: (incoming.length), v2: (incoming.length === 1 ? 'mission' : 'missions')}} translateValues={["v2"]} /></ValueSm><ChevronUp size={15} color={ink.muted} />
         </Pressable>}
         {picked && <View style={[styles.inspector, { backgroundColor: panelBg, borderColor: border, maxHeight: mission ? Math.min(560, mapPaneHeight * 0.78) : Math.min(440, mapPaneHeight * 0.65) }]}>
           <ScrollView contentContainerStyle={styles.inspectContent} keyboardShouldPersistTaps="handled">
@@ -362,8 +367,8 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
               <Caption size={10}>{picked.mine && !account ? 'Local empire' : picked.player_code}</Caption></View>
               <IconBtn3D size={32} material="steel" icon={<X size={15} color="#FFFFFF" />} accessibilityLabel="Close estate details" onPress={() => { setSelected(null); setMission(null); }} /></View>
             <EstateEconomy estate={picked} offset={serverOffset} />
-            <View style={styles.row}><Caption size={11}>{format(picked.power)} power</Caption><Caption size={11}>{picked.wealth_tier}</Caption>
-              <Caption size={11} ink={picked.raids ? 'warn' : 'good'}>{picked.raids ? 'Raids enabled' : 'Protected'}</Caption></View>
+            <View style={styles.row}><Caption localize size={11}><GameLocalizedMessage message={"{{v1}} power"} values={{v1: (format(picked.power))}} /></Caption><Caption size={11}>{picked.wealth_tier}</Caption>
+              <Caption localize size={11} ink={picked.raids ? 'warn' : 'good'}>{picked.raids ? 'Raids enabled' : 'Protected'}</Caption></View>
             <ShieldStatus until={picked.shield_until} offset={serverOffset} />
             <Caption size={11}>{WORLD_TERRAIN[worldTerrain(picked.x, picked.y)].name}{picked.ally ? ' / Alliance partner' : ''}</Caption>
             <EstateBuildings ids={picked.properties} />
@@ -374,30 +379,30 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
                 onPress={() => { onClose(); onContact(picked.player_code); }} />
                 <Btn3D label={picked.friend ? 'Friends' : requestedFriends.includes(picked.player_code) ? 'Requested' : 'Add friend'} icon={<UserPlus size={14} color="#FFFFFF" />} material="teal" size="sm" style={styles.flex}
                   disabled={friendBusy || picked.friend || requestedFriends.includes(picked.player_code)} onPress={() => { void addFriend(); }} /></View>
-              {targetDeployed && <Caption size={10}>A mission to this estate is already active.</Caption>}
+              {targetDeployed && <Caption localize size={10}>A mission to this estate is already active.</Caption>}
               <Btn3D label="Scout" icon={<Eye size={14} color="#FFFFFF" />} material="gold" size="sm" fullWidth disabled={busy || !serverReady || picked.ally || deploymentFull || targetDeployed || account.troops.spy === 0} onPress={() => beginMission('spy')} />
               <View style={styles.row}>
                 <Btn3D label="Challenge" icon={<Flag size={14} color="#FFFFFF" />} material="blue" size="sm" style={styles.flex} disabled={busy || !serverReady || deploymentFull || targetDeployed || !picked.duels} onPress={() => beginMission('duel')} />
                 <RaidAction account={account} target={picked} power={ownEstate.power} offset={serverOffset}
                   disabled={busy || !serverReady || deploymentFull || targetDeployed} onPress={() => beginMission('raid')} /></View>
             </> : account && mission && <>
-              <View style={styles.row}><ValueSm size={13}>{mission === 'spy' ? 'Reconnaissance' : mission === 'duel' ? 'Friendly challenge' : 'Raid formation'}</ValueSm>
+              <View style={styles.row}><ValueSm localize size={13}>{mission === 'spy' ? 'Reconnaissance' : mission === 'duel' ? 'Friendly challenge' : 'Raid formation'}</ValueSm>
                 <Pressable onPress={() => setMission(null)} accessibilityLabel="Cancel mission preparation" accessibilityRole="button" style={styles.smallIcon}><X size={17} color={ink.muted} /></Pressable></View>
               {(mission === 'spy' ? ['spy'] as const : ['infantry', 'armor', 'artillery'] as const).map(unit => <View style={styles.row} key={unit}>
-                <View style={styles.flex}><ValueSm size={12}>{WORLD_UNIT_RULES[unit].name}</ValueSm><Caption size={10}>{format(account.troops[unit])} available</Caption></View>
+                <View style={styles.flex}><ValueSm localize size={12}>{WORLD_UNIT_RULES[unit].name}</ValueSm><Caption localize size={10}><GameLocalizedMessage message={"{{v1}} available"} values={{v1: (format(account.troops[unit]))}} /></Caption></View>
                 <WorldQuantity value={army[unit]} max={Math.min(account.troops[unit], Math.max(0, 250 - worldArmyCount(army) + army[unit]))} onChange={n => setArmy(current => ({ ...current, [unit]: n }))} />
               </View>)}
               {account && mission !== 'spy' && <WorldFormationPresets owner={account.player_code} army={army} available={account.troops} onLoad={setArmy} />}
               {mission !== 'spy' && <><Tabs3D tabs={Object.entries(WORLD_STANCES).map(([key, rule]) => ({ key, label: rule.label }))} active={stance} onChange={key => setStance(key as WorldStance)} material="red" />
-                <Caption size={10}>Attack x{quote?.multiplier.toFixed(2)} / Casualties x{WORLD_STANCES[stance].casualties.toFixed(2)} / Carry x{WORLD_STANCES[stance].haul.toFixed(2)}</Caption>
-                <Caption size={10}>{format(quote?.power ?? 0)} estimated attack with terrain, before unit counters / Enemy garrison is private</Caption>
-                {quote && <Caption size={10}>{WORLD_TERRAIN[quote.terrain].name}: infantry x{WORLD_TERRAIN[quote.terrain].infantry.toFixed(2)}, armor x{WORLD_TERRAIN[quote.terrain].armor.toFixed(2)}, artillery x{WORLD_TERRAIN[quote.terrain].artillery.toFixed(2)} / Defender cover x{WORLD_TERRAIN[quote.terrain].defense.toFixed(2)}</Caption>}</>}
-              <Caption size={11}>{worldArmyCount(army)} troops / {timeText(quote?.seconds ?? 0)} each way</Caption>
+                <Caption localize size={10}><GameLocalizedMessage2 message={"Attack x{{v1}} / Casualties x{{v2}} / Carry x{{v3}}"} values={{v1: (quote?.multiplier.toFixed(2)), v2: (WORLD_STANCES[stance].casualties.toFixed(2)), v3: (WORLD_STANCES[stance].haul.toFixed(2))}} /></Caption>
+                <Caption localize size={10}><GameLocalizedMessage message={"{{v1}} estimated attack with terrain, before unit counters / Enemy garrison is private"} values={{v1: (format(quote?.power ?? 0))}} /></Caption>
+                {quote && <Caption localize size={10}><GameLocalizedMessage message={"{{v1}}: infantry x{{v2}}, armor x{{v3}}, artillery x{{v4}} / Defender cover x{{v5}}"} values={{v1: (WORLD_TERRAIN[quote.terrain].name), v2: (WORLD_TERRAIN[quote.terrain].infantry.toFixed(2)), v3: (WORLD_TERRAIN[quote.terrain].armor.toFixed(2)), v4: (WORLD_TERRAIN[quote.terrain].artillery.toFixed(2)), v5: (WORLD_TERRAIN[quote.terrain].defense.toFixed(2))}} translateValues={["v1"]} /></Caption>}</>}
+              <Caption localize size={11}><GameLocalizedMessage message={"{{v1}} troops / {{v2}} each way"} values={{v1: (worldArmyCount(army)), v2: (timeText(quote?.seconds ?? 0))}} /></Caption>
               {mission !== 'spy' && intel && quote && <IntelForecast report={intel} army={army} multiplier={quote.multiplier} offset={serverOffset} terrain={quote.terrain} />}
-              <Caption size={11}>{quote?.credits} credits + {quote?.supplies} supplies{mission === 'duel' ? ' / No battle losses' : ''}</Caption>
-              <Caption size={10}>{worldArmyCount(quote?.remaining ?? emptyWorldArmy())} troops remain at home</Caption>
-              {!!reserveIssue(account, army) && <Caption size={10} ink="warn">{reserveIssue(account, army)}</Caption>}
-              {quote && (account.credits < quote.credits || account.supplies < quote.supplies) && <Caption size={10} ink="warn">Insufficient military funding or supplies.</Caption>}
+              <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} credits + {{v2}} supplies{{v3}}"} values={{v1: (quote?.credits), v2: (quote?.supplies), v3: (mission === 'duel' ? ' / No battle losses' : '')}} /></Caption>
+              <Caption localize size={10}><GameLocalizedMessage message={"{{v1}} troops remain at home"} values={{v1: (worldArmyCount(quote?.remaining ?? emptyWorldArmy()))}} /></Caption>
+              {!!reserveIssue(account, army) && <Caption localize size={10} ink="warn">{reserveIssue(account, army)}</Caption>}
+              {quote && (account.credits < quote.credits || account.supplies < quote.supplies) && <Caption localize size={10} ink="warn">Insufficient military funding or supplies.</Caption>}
               <Btn3D label={busy ? 'Sending...' : 'Dispatch'} material={mission === 'raid' ? 'red' : 'teal'} size="sm" fullWidth
                 disabled={busy || !serverReady || !!reserveIssue(account, army) || deploymentFull || !quote || account.credits < quote.credits || account.supplies < quote.supplies || WORLD_UNITS.some(u => army[u] > account.troops[u]) || worldArmyCount(army) < 1 || worldArmyCount(army) > 250} onPress={sendMission} />
             </>}
@@ -419,7 +424,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
       {confirmation && <View style={styles.confirmLayer}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!busy) setConfirmation(null); }} accessibilityLabel="Dismiss confirmation" accessibilityRole="button" />
         <Well contentStyle={styles.confirmBox} style={styles.confirmWidth}>
-          <Value size={18}>{confirmation.title}</Value><Caption size={12}>{confirmation.detail}</Caption>
+          <Value localize size={18}>{confirmation.title}</Value><Caption localize size={12}>{confirmation.detail}</Caption>
           <View style={styles.row}><Btn3D label="Cancel" size="sm" material="steel" style={styles.flex} disabled={busy} onPress={() => setConfirmation(null)} />
             <Btn3D label={busy ? 'Confirming...' : 'Confirm'} icon={<Check size={15} color="#FFFFFF" />} size="sm" material="red" style={styles.flex} disabled={busy}
               onPress={() => { void perform(confirmation.action, confirmation.payload, confirmation.action === 'raid' ? 'Raid dispatched' : 'Engagement settings updated'); }} /></View>
@@ -453,11 +458,11 @@ function IntelForecast({ report, army, multiplier, offset, terrain }: { report: 
   const lowRatio = Math.min(best.attackPower, worst.attackPower) / Math.max(1, best.defensePower, worst.defensePower);
   const highRatio = Math.max(best.attackPower, worst.attackPower) / Math.max(1, Math.min(best.defensePower, worst.defensePower));
   return <View style={styles.reportDetails}>
-    <Label size={9}>SCOUTED GARRISON / ESTIMATE ONLY</Label>
-    <ValueSm size={12} ink={lowRatio > 1 ? 'good' : 'warn'}>{lowRatio > 1 ? 'Attack favored across observed range' : highRatio <= 1 ? 'Defense favored across observed range' : 'Contested outcome'} / Strength x{lowRatio.toFixed(2)} to x{highRatio.toFixed(2)}</ValueSm>
-    <Caption size={10}>Estimated defense {best.defensePower} to {worst.defensePower}. Bands widen as intelligence ages; they are not a guarantee.</Caption>
-    <Caption size={10}>Recorded intel / Garrison and defenses can change before arrival</Caption>
-    <Caption size={10} ink={freshness.label === 'Fresh' ? 'good' : 'warn'}>{freshness.label} / {freshness.age ?? 0}s old / {freshness.confidence}</Caption>
+    <Label localize size={9}>SCOUTED GARRISON / ESTIMATE ONLY</Label>
+    <ValueSm localize size={12} ink={lowRatio > 1 ? 'good' : 'warn'}><GameLocalizedMessage message={"{{v1}} / Strength x{{v2}} to x{{v3}}"} values={{v1: (lowRatio > 1 ? 'Attack favored across observed range' : highRatio <= 1 ? 'Defense favored across observed range' : 'Contested outcome'), v2: (lowRatio.toFixed(2)), v3: (highRatio.toFixed(2))}} translateValues={["v1"]} /></ValueSm>
+    <Caption localize size={10}><GameLocalizedMessage message={"Estimated defense {{v1}} to {{v2}}. Bands widen as intelligence ages; they are not a guarantee."} values={{v1: (best.defensePower), v2: (worst.defensePower)}} /></Caption>
+    <Caption localize size={10}>Recorded intel / Garrison and defenses can change before arrival</Caption>
+    <Caption localize size={10} ink={freshness.label === 'Fresh' ? 'good' : 'warn'}><GameLocalizedMessage message={"{{v1}} / {{v2}}s old / {{v3}}"} values={{v1: (freshness.label), v2: (freshness.age ?? 0), v3: (freshness.confidence)}} /></Caption>
   </View>;
 }
 
@@ -515,7 +520,7 @@ function ShieldStatus({ until, offset }: { until: string; offset: number }) {
   const now = useScreenNow(10_000) + offset;
   const left = Math.max(0, (Date.parse(until) - now) / 1000);
   if (!left) return null;
-  return <View style={styles.row}><Shield size={14} color="#2EAC85" /><Caption size={11} ink="good">Shield: {timeText(left)}</Caption></View>;
+  return <View style={styles.row}><Shield size={14} color="#2EAC85" /><Caption localize size={11} ink="good"><GameLocalizedMessage message={"Shield: {{v1}}"} values={{v1: (timeText(left))}} /></Caption></View>;
 }
 function RaidAction({ account, target, power, offset, disabled, onPress }: {
   account: WorldAccount; target: WorldEstate; power: number; offset: number; disabled: boolean; onPress: () => void;
@@ -529,9 +534,9 @@ function RaidAction({ account, target, power, offset, disabled, onPress }: {
 }
 function EstateBuildings({ ids }: { ids: string[] }) {
   const catalog = useMemo(() => ids.map(id => PROPERTY_CATALOG.find(p => p.id === id)).filter(p => p != null), [ids]);
-  if (!catalog.length) return <Caption size={10}>Headquarters estate</Caption>;
+  if (!catalog.length) return <Caption localize size={10}>Headquarters estate</Caption>;
   return <View style={styles.buildings}>{catalog.map(property => <View key={property.id} style={styles.building}>
-    <Image source={property.image} style={styles.buildingImage} resizeMode="contain" /><Caption size={9} numberOfLines={2} style={styles.center}>{property.name}</Caption>
+    <Image source={property.image} style={styles.buildingImage} resizeMode="contain" /><Caption localize size={9} numberOfLines={2} style={styles.center}>{property.name}</Caption>
   </View>)}</View>;
 }
 const styles = StyleSheet.create({

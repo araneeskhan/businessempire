@@ -115,6 +115,7 @@ function Chip3DBase({
         */}
         {!!suffix && (
           <T3D
+            localize
             variant="valueSm"
             size={Math.max(10, height * 0.40)}
             ink="soft"

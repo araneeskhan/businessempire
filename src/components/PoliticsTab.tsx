@@ -16,11 +16,15 @@ import {
   T3D, Value, ValueSm, Caption, Label,
   type MaterialName,
 } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
   return (
     <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.chip}>
-      <T3D variant="label" size={9} stroke={0}>{label}</T3D>
+      <T3D localize variant="label" size={9} stroke={0}>{label}</T3D>
     </Surface3D>
   );
 }
@@ -39,9 +43,7 @@ const BillCountdown = memo(function BillCountdown({ expiresAt }: { expiresAt: nu
   const now = useScreenNow(1000);
   const remaining = Math.max(0, expiresAt - now);
   return (
-    <Caption size={11} ink={remaining < 300_000 ? 'warn' : 'good'}>
-      Expires in {fmtTime(remaining)}
-    </Caption>
+    <Caption localize size={11} ink={remaining < 300_000 ? 'warn' : 'good'}><GameLocalizedMessage2 message={"Expires in {{v1}}"} values={{v1: (fmtTime(remaining))}} /></Caption>
   );
 });
 
@@ -73,19 +75,19 @@ const CandidateCard = memo(function CandidateCard({
           />
           <View style={s.shrink}>
             <View style={s.row}>
-              <ValueSm size={15}>{candidate.name}</ValueSm>
+              <ValueSm localize size={15}>{candidate.name}</ValueSm>
               <Chip label={candidate.title} material={candidate.material} />
             </View>
-            <Caption size={11}>{candidate.party}</Caption>
+            <Caption localize size={11}>{candidate.party}</Caption>
           </View>
         </View>
         <View style={s.alignEnd}>
           <Value size={17} ink={pollingPct >= 50 ? 'good' : 'primary'}>{pollingPct.toFixed(0)}%</Value>
-          <Label size={8}>POLLING</Label>
+          <Label localize size={8}>POLLING</Label>
         </View>
       </View>
 
-      <Caption size={11} style={s.mt6} numberOfLines={2}>
+      <Caption localize size={11} style={s.mt6} numberOfLines={2}>
         {candidate.platform}
       </Caption>
 
@@ -95,8 +97,8 @@ const CandidateCard = memo(function CandidateCard({
           <View style={s.row}>
             <Slot3D size={26} material={bill.material} icon={<Icon3D name={bill.glyph} size={14} material={bill.material} flat />} />
             <View style={s.shrink}>
-              <ValueSm size={12}>{bill.title}</ValueSm>
-              <Caption size={10}>{bill.desc}</Caption>
+              <ValueSm localize size={12}>{bill.title}</ValueSm>
+              <Caption localize size={10}>{bill.desc}</Caption>
             </View>
           </View>
         </Well>
@@ -104,7 +106,7 @@ const CandidateCard = memo(function CandidateCard({
 
       {/* Player Contributions */}
       <View style={[s.rowBetween, s.mt8]}>
-        <Caption size={11}>Your PAC Funding:</Caption>
+        <Caption localize size={11}>Your PAC Funding:</Caption>
         <ValueSm size={12} ink="money">{fmt(donations)}</ValueSm>
       </View>
 
@@ -155,25 +157,25 @@ const WaiverSection = memo(function WaiverSection() {
         <View style={s.row}>
           <Slot3D size={38} material="purple" icon={<Icon3D name="key" size={20} material="purple" />} />
           <View style={s.shrink}>
-            <T3D variant="heading" size={15}>Regulatory Waivers</T3D>
-            <Caption size={11}>PAC lobbying & institutional leverage</Caption>
+            <T3D localize variant="heading" size={15}>Regulatory Waivers</T3D>
+            <Caption localize size={11}>PAC lobbying & institutional leverage</Caption>
           </View>
         </View>
         <View style={s.alignEnd}>
           <Value size={15} ink="money">{Math.floor(politicalCapital).toLocaleString()}</Value>
-          <Label size={8}>POLITICAL CAP</Label>
+          <Label localize size={8}>POLITICAL CAP</Label>
         </View>
       </View>
 
       {inScandal ? (
         <View style={[s.mt10, { alignItems: 'center', padding: 8, backgroundColor: 'rgba(239,68,68,0.1)', borderRadius: 8 }]}>
-          <Label ink="bad">SCANDAL EXPOSÉ ACTIVE</Label>
+          <Label localize ink="bad">SCANDAL EXPOSÉ ACTIVE</Label>
           <ValueSm ink="bad">{fmtTime(scandalCooldownEnd - now)}</ValueSm>
         </View>
       ) : (
         <View style={s.mt10}>
           <View style={s.rowBetween}>
-            <Label size={9}>EXPOSURE METER</Label>
+            <Label localize size={9}>EXPOSURE METER</Label>
             <ValueSm size={11} ink={exposure > 80 ? 'bad' : exposure > 40 ? 'warn' : 'good'}>{exposure.toFixed(1)} / 100</ValueSm>
           </View>
           <Bar3D value={exposure / 100} height={10} style={s.mt4} material={exposure > 80 ? 'red' : exposure > 40 ? 'gold' : 'green'} />
@@ -203,12 +205,12 @@ const WaiverSection = memo(function WaiverSection() {
             <Well key={w.id} style={s.mt8} contentStyle={{ padding: 10 }}>
               <View style={s.rowBetween}>
                 <View style={s.shrink}>
-                  <ValueSm size={13}>{w.title}</ValueSm>
-                  <Caption size={10}>{w.desc}</Caption>
-                  <Label size={8} ink={w.faction === 'reform' ? 'good' : w.faction === 'establishment' ? 'primary' : 'muted'}>{w.faction.toUpperCase()} BLOC</Label>
+                  <ValueSm localize size={13}>{w.title}</ValueSm>
+                  <Caption localize size={10}>{w.desc}</Caption>
+                  <Label localize size={8} ink={w.faction === 'reform' ? 'good' : w.faction === 'establishment' ? 'primary' : 'muted'}><GameLocalizedMessage2 message={"{{v1}} BLOC"} values={{v1: (w.faction.toUpperCase())}} /></Label>
                 </View>
                 <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                  <Caption size={10} ink="bad">-{w.upkeepCap}/hr Cap</Caption>
+                  <Caption localize size={10} ink="bad"><GameLocalizedMessage2 message={"-{{v1}}/hr Cap"} values={{v1: (w.upkeepCap)}} /></Caption>
                   {!isOwned ? (
                     <Btn3D label={`Buy ${fmt(w.unlockCost)}`} material="gold" size="sm" disabled={wrongFaction} muted={wrongFaction} onPress={() => {
                       const ok = unlockWaiver(w.id);
@@ -300,13 +302,13 @@ export const PoliticsTab = memo(function PoliticsTab() {
           <View style={s.row}>
             <Slot3D size={38} material="blue" icon={<Icon3D name="shield" size={20} material="blue" />} />
             <View style={s.shrink}>
-              <T3D variant="heading" size={15}>General Election Cycle</T3D>
-              <Caption size={11}>Campaign bankrolling & legislative lobbying</Caption>
+              <T3D localize variant="heading" size={15}>General Election Cycle</T3D>
+              <Caption localize size={11}>Campaign bankrolling & legislative lobbying</Caption>
             </View>
           </View>
           <View style={s.alignEnd}>
             <ElectionCountdown endsAt={activeElection.endsAt} />
-            <Label size={8}>VOTE DEADLINE</Label>
+            <Label localize size={8}>VOTE DEADLINE</Label>
           </View>
         </View>
 
@@ -333,13 +335,11 @@ export const PoliticsTab = memo(function PoliticsTab() {
               icon={<Icon3D name="crown" size={16} material={lastElectionResult.backedByPlayer ? 'green' : 'slate'} flat />}
             />
             <View style={s.shrink}>
-              <ValueSm size={13}>
-                {lastElectionResult.winnerName} Won Last Election
-              </ValueSm>
-              <Caption size={11}>
+              <ValueSm localize size={13}><GameLocalizedMessage2 message={"{{v1}} Won Last Election"} values={{v1: (lastElectionResult.winnerName)}} /></ValueSm>
+              <Caption localize size={11}>
                 {lastElectionResult.backedByPlayer
-                  ? `Your PAC backed the winner. Enacted: "${lastElectionResult.billTitle}". (+5 Trust)`
-                  : `Enacted: "${lastElectionResult.billTitle}".`}
+                  ? <GameLocalizedMessage message={"Your PAC backed the winner. Enacted: \"{{v1}}\". (+5 Trust)"} values={{v1: (lastElectionResult.billTitle)}} />
+                  : <GameLocalizedMessage message={"Enacted: \"{{v1}}\"."} values={{v1: (lastElectionResult.billTitle)}} />}
               </Caption>
             </View>
           </View>
@@ -348,8 +348,8 @@ export const PoliticsTab = memo(function PoliticsTab() {
 
       {/* ── Candidate Cards ── */}
       <View style={s.sectionHeader}>
-        <T3D variant="heading" size={14}>Candidates on the Ballot</T3D>
-        <Caption size={11}>Donate to boost polling numbers before the cycle ends</Caption>
+        <T3D localize variant="heading" size={14}>Candidates on the Ballot</T3D>
+        <Caption localize size={11}>Donate to boost polling numbers before the cycle ends</Caption>
       </View>
 
       <CandidateCard
@@ -370,16 +370,16 @@ export const PoliticsTab = memo(function PoliticsTab() {
 
       {/* ── Active Legislation / Enacted Bills ── */}
       <View style={s.sectionHeader}>
-        <T3D variant="heading" size={14}>Active Federal Legislation ({enactedBills.length})</T3D>
-        <Caption size={11}>Statutory economic and operational executive buffs</Caption>
+        <T3D localize variant="heading" size={14}><GameLocalizedMessage2 message={"Active Federal Legislation ({{v1}})"} values={{v1: (enactedBills.length)}} /></T3D>
+        <Caption localize size={11}>Statutory economic and operational executive buffs</Caption>
       </View>
 
       {enactedBills.length === 0 ? (
         <Panel padding={16}>
           <View style={s.emptyBox}>
             <Slot3D size={44} material="slate" icon={<Icon3D name="contract" size={22} material="slate" />} />
-            <T3D variant="title" size={15}>No Active Legislation</T3D>
-            <Caption size={12} align="center">
+            <T3D localize variant="title" size={15}>No Active Legislation</T3D>
+            <Caption localize size={12} align="center">
               Bankroll winning candidates during election cycles to pass executive economic legislation.
             </Caption>
           </View>
@@ -394,8 +394,8 @@ export const PoliticsTab = memo(function PoliticsTab() {
                 <View style={s.row}>
                   <Slot3D size={40} material={def.material} icon={<Icon3D name={def.glyph} size={20} material={def.material} />} />
                   <View style={s.shrink}>
-                    <ValueSm size={14}>{def.title}</ValueSm>
-                    <Caption size={11}>{def.desc}</Caption>
+                    <ValueSm localize size={14}>{def.title}</ValueSm>
+                    <Caption localize size={11}>{def.desc}</Caption>
                   </View>
                 </View>
               </View>

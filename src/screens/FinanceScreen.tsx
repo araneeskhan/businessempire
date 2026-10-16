@@ -96,6 +96,10 @@ import {
   type InkRole,
   type GlyphName,
 } from "../components/ui3d";
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 
 
@@ -122,7 +126,7 @@ function Cell({
 }) {
   return (
     <Well style={s.flex1} contentStyle={hero ? s.cellHero : s.cell}>
-      <Value
+      <Value localize
         size={hero ? 18 : 14}
         ink={ink}
         numberOfLines={1}
@@ -130,7 +134,7 @@ function Cell({
       >
         {value}
       </Value>
-      <Label size={hero ? 10 : 9} align="center" numberOfLines={1}>
+      <Label localize size={hero ? 10 : 9} align="center" numberOfLines={1}>
         {label}
       </Label>
     </Well>
@@ -162,7 +166,7 @@ function Chip({
       ]}
     >
       {icon && <Icon3D name={icon} size={10} material={material} flat />}
-      <T3D variant="label" size={9} stroke={0}>
+      <T3D localize variant="label" size={9} stroke={0}>
         {label}
       </T3D>
     </Surface3D>
@@ -304,12 +308,10 @@ const MergerCard = memo(function MergerCard({
                 <Chip label="NEED CASH" material="orange" />
               )}
             </View>
-            <Caption size={12} ink={isEnt ? "good" : "soft"} numberOfLines={1}>
+            <Caption localize size={12} ink={isEnt ? "good" : "soft"} numberOfLines={1}>
               {isEnt
-                ? `Income doubled — ${fmtIPS(gain)} from this merge`
-                : `${count} / ${MERGE_THRESHOLD} owned · merging adds ${fmtIPS(
-                    gain
-                  )}`}
+                ? <GameLocalizedMessage message="Income doubled — {{v1}} from this merge" values={{v1: fmtIPS(gain)}} />
+                : <GameLocalizedMessage message="{{v1}} / {{v2}} owned · merging adds {{v3}}" values={{v1: String(count), v2: MERGE_THRESHOLD, v3: fmtIPS(gain)}} />}
             </Caption>
           </View>
         </View>
@@ -374,10 +376,10 @@ const MergerModal = memo(function MergerModal({
       headerTone={accentMat}
       maxWidth={420}
     >
-      <Caption size={12}>
+        <Caption localize size={12}>
         {selIsEnt
           ? "Fully merged enterprise"
-          : `${selectedItem.count} / 10 properties owned`}
+          : <GameLocalizedMessage message="{{v1}} / 10 properties owned" values={{v1: String(selectedItem.count)}} />}
       </Caption>
 
       <View style={s.tileRow}>
@@ -398,15 +400,15 @@ const MergerModal = memo(function MergerModal({
       >
         <Panel.Row first>
           <View style={s.rowBetween}>
-            <Caption size={12}>Income Multiplier</Caption>
-            <ValueSm size={13} ink={selIsEnt ? "good" : "muted"}>
+            <Caption localize size={12}>Income Multiplier</Caption>
+            <ValueSm localize size={13} ink={selIsEnt ? "good" : "muted"}>
               {selIsEnt ? "2× active" : "2× on merge"}
             </ValueSm>
           </View>
         </Panel.Row>
         <Panel.Row>
           <View style={s.rowBetween}>
-            <Caption size={12}>Merge Cost</Caption>
+            <Caption localize size={12}>Merge Cost</Caption>
             <ValueSm size={13} ink={selCanAfford ? "primary" : "bad"}>
               {fmt(selMergeCost)}
             </ValueSm>
@@ -414,7 +416,7 @@ const MergerModal = memo(function MergerModal({
         </Panel.Row>
         <Panel.Row>
           <View style={s.rowBetween}>
-            <Caption size={12}>
+            <Caption localize size={12}>
               {selIsEnt ? "Income added" : "Income it would add"}
             </Caption>
             <ValueSm size={13} ink="good">
@@ -425,7 +427,7 @@ const MergerModal = memo(function MergerModal({
         {!selIsEnt && (
           <Panel.Row>
             <View style={s.rowBetween}>
-              <Caption size={12}>Pays for itself in</Caption>
+              <Caption localize size={12}>Pays for itself in</Caption>
               <ValueSm size={13} ink="money">
                 {fmtTimeShort(selectedItem.payback)}
               </ValueSm>
@@ -434,8 +436,8 @@ const MergerModal = memo(function MergerModal({
         )}
         <Panel.Row>
           <View style={s.rowBetween}>
-            <Caption size={12}>Status</Caption>
-            <ValueSm
+            <Caption localize size={12}>Status</Caption>
+            <ValueSm localize
               size={13}
               ink={selIsEnt ? "money" : selCanAfford ? "good" : "warn"}
             >
@@ -443,7 +445,7 @@ const MergerModal = memo(function MergerModal({
                 ? "Enterprise"
                 : selCanAfford
                 ? "Ready to merge"
-                : `Short ${fmt(selMergeCost - money)}`}
+                : <GameLocalizedMessage message={"Short {{v1}}"} values={{v1: (fmt(selMergeCost - money))}} />}
             </ValueSm>
           </View>
         </Panel.Row>
@@ -461,7 +463,7 @@ const MergerModal = memo(function MergerModal({
       {selIsEnt ? (
         <Well contentStyle={s.calloutRow}>
           <Icon3D name="crown" size={17} material="gold" flat />
-          <ValueSm size={13} ink="money">
+          <ValueSm localize size={13} ink="money">
             Enterprise active — income is doubled
           </ValueSm>
         </Well>
@@ -578,12 +580,8 @@ const MergersTab = memo(function MergersTab() {
         title="Enterprise Mergers"
         titleIcon={<Icon3D name="crown" size={19} material="paper" flat />}
       >
-        <Caption size={12}>
-          Consolidate {MERGE_THRESHOLD} properties of one type into an
-          Enterprise for a permanent {ENTERPRISE_MULT}× income boost on that
-          line — forever.
-        </Caption>
-        <Caption size={11} ink="warn" style={s.mt8}>
+        <Caption localize size={12}><GameLocalizedMessage2 message={"Consolidate {{v1}} properties of one type into an Enterprise for a permanent {{v2}}× income boost on that line — forever."} values={{v1: (MERGE_THRESHOLD), v2: (ENTERPRISE_MULT)}} /></Caption>
+        <Caption localize size={11} ink="warn" style={s.mt8}>
           The merge price grows with the size of the line — merging early is
           cheaper.
         </Caption>
@@ -597,10 +595,10 @@ const MergersTab = memo(function MergersTab() {
               material="slate"
               icon={<Icon3D name="property" size={27} material="paper" />}
             />
-            <Value size={15} align="center">
+            <Value localize size={15} align="center">
               No Properties Yet
             </Value>
-            <Caption size={12} align="center">
+            <Caption localize size={12} align="center">
               Buy properties in the Real Estate tab to unlock merger
               opportunities
             </Caption>
@@ -713,9 +711,7 @@ function Countdown({
 function BoardTimer({ refreshAt }: { refreshAt: number }) {
   const now = useScreenNow(1000);
   return (
-    <Caption size={11}>
-      New offers in {fmtLeft(Math.max(0, refreshAt - now))}
-    </Caption>
+    <Caption localize size={11}><GameLocalizedMessage2 message={"New offers in {{v1}}"} values={{v1: (fmtLeft(Math.max(0, refreshAt - now)))}} /></Caption>
   );
 }
 
@@ -861,18 +857,16 @@ const ContractBriefingModal = memo(function ContractBriefingModal({
           }
         />
         <View style={s.shrink}>
-          <Value size={15} numberOfLines={1}>
+          <Value localize size={15} numberOfLines={1}>
             {item.title}
           </Value>
-          <Caption size={11} ink="soft">
-            {item.clientName} · {CONTRACT_TIERS[item.tier].label} Grade
-          </Caption>
+          <Caption localize size={11} ink="soft"><GameLocalizedMessage2 message={"{{v1}} · {{v2}} Grade"} values={{v1: (item.clientName), v2: (CONTRACT_TIERS[item.tier].label)}} translateValues={["v2"]} /></Caption>
         </View>
         <Chip label={termStr} material="slate" />
       </View>
 
       <Well style={s.mt8} contentStyle={s.p10}>
-        <Label size={10}>OPERATIONAL OBJECTIVE</Label>
+        <Label localize size={10}>OPERATIONAL OBJECTIVE</Label>
         <ValueSm size={14} ink="money" style={s.mt4}>
           {requirementLabel(item)}
         </ValueSm>
@@ -898,26 +892,23 @@ const ContractBriefingModal = memo(function ContractBriefingModal({
             />
             <View style={s.shrink}>
               <ValueSm size={13}>{clause.badge}</ValueSm>
-              <Caption size={10}>{clause.description}</Caption>
+              <Caption localize size={10}>{clause.description}</Caption>
             </View>
           </View>
         </Panel>
       )}
 
       <Well style={s.mt8} contentStyle={s.briefingBreakdown}>
-        <Label size={10}>COMPENSATION & ESCROW TERMS</Label>
+        <Label localize size={10}>COMPENSATION & ESCROW TERMS</Label>
         <View style={[s.rowBetween, s.mt4]}>
-          <Caption size={11}>Base Reward</Caption>
+          <Caption localize size={11}>Base Reward</Caption>
           <ValueSm size={12} ink="money">
             +{fmt(item.rewardCash)}
           </ValueSm>
         </View>
         {streakBonus > 0 && (
           <View style={[s.rowBetween, s.mt2]}>
-            <Caption size={11}>
-              Standing Bonus (+
-              {Math.round((streakMultiplier(streak) - 1) * 100)}%)
-            </Caption>
+            <Caption localize size={11}><GameLocalizedMessage2 message={"Standing Bonus (+{{v1}}%)"} values={{v1: (Math.round((streakMultiplier(streak) - 1) * 100))}} /></Caption>
             <ValueSm size={12} ink="good">
               +{fmt(streakBonus)}
             </ValueSm>
@@ -925,7 +916,7 @@ const ContractBriefingModal = memo(function ContractBriefingModal({
         )}
         {item.speedBonusCash && (
           <View style={[s.rowBetween, s.mt2]}>
-            <Caption size={11}>Express Bonus (+50% in first half)</Caption>
+            <Caption localize size={11}>Express Bonus (+50% in first half)</Caption>
             <ValueSm size={12} ink="warn">
               +{fmt(item.speedBonusCash)}
             </ValueSm>
@@ -933,7 +924,7 @@ const ContractBriefingModal = memo(function ContractBriefingModal({
         )}
         {item.upfrontCost > 0 && (
           <View style={[s.rowBetween, s.mt2]}>
-            <Caption size={11}>
+            <Caption localize size={11}>
               {clause?.id === "collateral_bond"
                 ? "Collateral Escrow (+35% yield)"
                 : "Advance Escrow"}
@@ -945,21 +936,16 @@ const ContractBriefingModal = memo(function ContractBriefingModal({
         )}
         {item.incomeBoost > 1 && (
           <View style={[s.rowBetween, s.mt2]}>
-            <Caption size={11}>Income Run-rate Multiplier</Caption>
-            <ValueSm size={12} ink="good">
-              +{Math.round((item.incomeBoost - 1) * 100)}% passive
-            </ValueSm>
+            <Caption localize size={11}>Income Run-rate Multiplier</Caption>
+            <ValueSm localize size={12} ink="good"><GameLocalizedMessage2 message={"+{{v1}}% passive"} values={{v1: (Math.round((item.incomeBoost - 1) * 100))}} /></ValueSm>
           </View>
         )}
         {faction && FACTION_RIVALS[faction.id] && (
           <View style={[s.rowBetween, s.mt2]}>
-            <Caption size={11} ink="bad">
+            <Caption localize size={11} ink="bad">
               Rivalry Penalty
             </Caption>
-            <ValueSm size={12} ink="bad">
-              Costs standing with{" "}
-              {FACTION_CATALOG[FACTION_RIVALS[faction.id]].name}
-            </ValueSm>
+            <ValueSm localize size={12} ink="bad"><GameLocalizedMessage2 message={"Costs standing with {{v1}}"} values={{v1: (FACTION_CATALOG[FACTION_RIVALS[faction.id]].name)}} translateValues={["v1"]} /></ValueSm>
           </View>
         )}
       </Well>
@@ -1047,7 +1033,7 @@ const ActiveContractCard = memo(function ActiveContractCard({
             }
           />
           <View style={s.shrink}>
-            <Value size={14} numberOfLines={1}>
+            <Value localize size={14} numberOfLines={1}>
               {ac.title}
             </Value>
             <Caption size={11} numberOfLines={1}>
@@ -1082,11 +1068,7 @@ const ActiveContractCard = memo(function ActiveContractCard({
         {isSpeedRushActive && !complete && (
           <Well style={s.mt8} contentStyle={s.speedRushRow}>
             <Icon3D name="clock" size={14} material="gold" flat />
-            <Caption size={11} ink="warn" containerStyle={s.shrink}>
-              Express Window: {Math.floor(speedRushSecLeft / 60)}m{" "}
-              {speedRushSecLeft % 60}s left (+{fmt(ac.speedBonusCash || 0)}{" "}
-              bonus)
-            </Caption>
+            <Caption localize size={11} ink="warn" containerStyle={s.shrink}><GameLocalizedMessage2 message={"Express Window: {{v1}}m {{v2}}s left (+{{v3}} bonus)"} values={{v1: (Math.floor(speedRushSecLeft / 60)), v2: (speedRushSecLeft % 60), v3: (fmt(ac.speedBonusCash || 0))}} /></Caption>
           </Well>
         )}
 
@@ -1172,7 +1154,7 @@ const ContractOfferCard = memo(function ContractOfferCard({
             }
           />
           <View style={s.shrink}>
-            <ValueSm size={13} numberOfLines={1}>
+            <ValueSm localize size={13} numberOfLines={1}>
               {offer.title}
             </ValueSm>
             <Caption size={11} numberOfLines={1}>
@@ -1344,10 +1326,10 @@ const ContractsTab = memo(function ContractsTab() {
             icon={<Icon3D name="contract" size={20} material="steel" />}
           />
           <View style={s.shrink}>
-            <Value size={14} numberOfLines={1}>
+            <Value localize size={14} numberOfLines={1}>
               Faction Reputation
             </Value>
-            <Caption size={11} numberOfLines={2}>
+            <Caption localize size={11} numberOfLines={2}>
               Complete jobs for factions to build reputation and unlock
               permanent perks.
             </Caption>
@@ -1380,7 +1362,7 @@ const ContractsTab = memo(function ContractsTab() {
                   }
                 />
                 <View style={s.shrink}>
-                  <Value size={13}>{faction.name}</Value>
+                  <Value localize size={13}>{faction.name}</Value>
                   <Caption size={10}>
                     {faction.perkDescription} ·{" "}
                     <ValueSm size={10} ink="good">
@@ -1451,10 +1433,10 @@ const ContractsTab = memo(function ContractsTab() {
               material="slate"
               icon={<Icon3D name="contract" size={27} material="paper" />}
             />
-            <Value size={14} align="center">
+            <Value localize size={14} align="center">
               No Signed Contracts
             </Value>
-            <Caption size={11} align="center">
+            <Caption localize size={11} align="center">
               Take a job from the board below. Every contract measures what you
               do AFTER signing — and boosts your income the whole time it runs.
             </Caption>
@@ -1479,7 +1461,7 @@ const ContractsTab = memo(function ContractsTab() {
         <View style={s.row}>
           <View style={s.shrink}>
             <BoardTimer refreshAt={boardRefreshAt} />
-            <Caption size={10}>
+            <Caption localize size={10}>
               Offers are priced against your current income
             </Caption>
           </View>
@@ -1501,7 +1483,7 @@ const ContractsTab = memo(function ContractsTab() {
       </Panel>
 
       {board.length === 0 && (
-        <Caption size={12} align="center" style={s.mt10}>
+        <Caption localize size={12} align="center" style={s.mt10}>
           No offers posted — the board rotates shortly.
         </Caption>
       )}
@@ -1575,7 +1557,7 @@ const ContractsTab = memo(function ContractsTab() {
                   icon={<Icon size={15} color="#FFFFFF" />}
                 />
                 <View style={s.shrink}>
-                  <ValueSm size={12} numberOfLines={1}>
+                  <ValueSm localize size={12} numberOfLines={1}>
                     {r.title}
                   </ValueSm>
                   <Caption size={10} numberOfLines={1}>
@@ -1638,13 +1620,11 @@ const ActiveVentureCard = memo(function ActiveVentureCard({ av }: { av: any }) {
           }
         />
         <View style={s.shrink}>
-          <Value size={14}>{def.name}</Value>
-          <Caption size={11}>
-            {def.sector} · Invested {fmt(av.amount)}
-          </Caption>
+          <Value localize size={14}>{def.name}</Value>
+          <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} · Invested {{v2}}"} values={{v1: (def.sector), v2: (fmt(av.amount))}} /></Caption>
         </View>
         <View style={s.alignEnd}>
-          <Caption size={11}>up to {fmt(maxPayout)}</Caption>
+          <Caption localize size={11}><GameLocalizedMessage2 message={"up to {{v1}}"} values={{v1: (fmt(maxPayout))}} /></Caption>
         </View>
       </View>
       <Bar3D
@@ -1733,7 +1713,7 @@ const VentureOpportunityCard = memo(function VentureOpportunityCard({
             {def.sector} · {durationStr} · {Math.round(def.successPct * 100)}%
             success
           </Caption>
-          <Caption size={11}>{def.description}</Caption>
+          <Caption localize size={11}>{def.description}</Caption>
         </View>
       </View>
 
@@ -1770,7 +1750,7 @@ const VentureOpportunityCard = memo(function VentureOpportunityCard({
               accessibilityRole="button"
               accessibilityLabel="Set minimum investment"
             >
-              <ValueSm size={11} ink="money">
+              <ValueSm localize size={11} ink="money">
                 MIN
               </ValueSm>
             </Pressable>
@@ -1780,7 +1760,7 @@ const VentureOpportunityCard = memo(function VentureOpportunityCard({
               accessibilityRole="button"
               accessibilityLabel="Set maximum investment"
             >
-              <ValueSm size={11} ink="money">
+              <ValueSm localize size={11} ink="money">
                 MAX
               </ValueSm>
             </Pressable>
@@ -1891,7 +1871,7 @@ function HeatBar({ heat }: { heat: number }) {
   return (
     <View>
       <View style={s.rowBetween}>
-        <Label>Heat</Label>
+        <Label localize>Heat</Label>
         <ValueSm
           size={13}
           ink={heat >= 70 ? (heat >= 90 ? "bad" : "warn") : "good"}
@@ -1946,7 +1926,7 @@ const OfficialCard = memo(function OfficialCard({
         />
         <View style={s.shrink}>
           <View style={s.titleRow}>
-            <Value size={14} numberOfLines={1} containerStyle={s.shrink}>
+            <Value localize size={14} numberOfLines={1} containerStyle={s.shrink}>
               {off.name}
             </Value>
             {bribed && <Chip label="Active" material="green" />}
@@ -1954,14 +1934,12 @@ const OfficialCard = memo(function OfficialCard({
               <Chip label="Can Bribe" material="blue" />
             )}
           </View>
-          <Caption size={11}>{off.title}</Caption>
+          <Caption localize size={11}>{off.title}</Caption>
           <ValueSm size={12} ink="good">
             {off.benefit}
           </ValueSm>
           {locked && (
-            <Caption size={11} style={s.mt4}>
-              Requires {off.minInfamy} infamy to approach
-            </Caption>
+            <Caption localize size={11} style={s.mt4}><GameLocalizedMessage2 message={"Requires {{v1}} infamy to approach"} values={{v1: (off.minInfamy)}} /></Caption>
           )}
         </View>
       </View>
@@ -2045,7 +2023,7 @@ const TerritoryCard = memo(function TerritoryCard({
         />
         <View style={s.shrink}>
           <View style={s.titleRow}>
-            <Value
+            <Value localize
               size={14}
               ink={owned ? "good" : "primary"}
               numberOfLines={1}
@@ -2056,7 +2034,7 @@ const TerritoryCard = memo(function TerritoryCard({
             {owned && <Chip label="Owned" material={material} />}
             {claimable && <Chip label="Can Claim" material="green" />}
           </View>
-          <Caption size={11}>{def.description}</Caption>
+          <Caption localize size={11}>{def.description}</Caption>
           <View style={s.titleRow}>
             <Chip label={`−${def.heatDecayBonus}/min heat`} material="green" />
             <Chip
@@ -2071,9 +2049,7 @@ const TerritoryCard = memo(function TerritoryCard({
       </View>
       {!owned && (
         <View style={s.rowBetween}>
-          <ValueSm size={12} ink={canAfford ? "primary" : "bad"}>
-            {influence.toFixed(0)}/{def.cost} influence
-          </ValueSm>
+          <ValueSm localize size={12} ink={canAfford ? "primary" : "bad"}><GameLocalizedMessage2 message={"{{v1}}/{{v2}} influence"} values={{v1: (influence.toFixed(0)), v2: (def.cost)}} /></ValueSm>
           <Btn3D
             label={
               !hasMinCred ? "Need Cred" : canAfford ? "Claim" : "Not Enough"
@@ -2088,9 +2064,7 @@ const TerritoryCard = memo(function TerritoryCard({
         </View>
       )}
       {!owned && !hasMinCred && (
-        <Caption size={11} ink="bad" style={s.mt4}>
-          Requires {def.minStreetCred} street cred
-        </Caption>
+        <Caption localize size={11} ink="bad" style={s.mt4}><GameLocalizedMessage2 message={"Requires {{v1}} street cred"} values={{v1: (def.minStreetCred)}} /></Caption>
       )}
     </Panel>
   );
@@ -2149,7 +2123,7 @@ const BlackMarketDealCard = memo(function BlackMarketDealCard({
               material={rarityMat}
             />
           </View>
-          <Caption size={11}>{deal.description}</Caption>
+          <Caption localize size={11}>{deal.description}</Caption>
           {deal.repCost > 0 && (
             <ValueSm size={11} ink="bad">
               −{deal.repCost} reputation
@@ -2248,12 +2222,9 @@ const DealsSubTab = memo(function DealsSubTab({
           />
         }
       >
-        <Caption size={12}>
-          Rotating offers, each buyable once.
-          {heatBonus
+        <Caption localize size={12}><GameLocalizedMessage2 message={"Rotating offers, each buyable once.{{v1}}"} values={{v1: (heatBonus
             ? " Your heat earned a 4th deal slot."
-            : " Reach 60 heat for a 4th deal slot."}
-        </Caption>
+            : " Reach 60 heat for a 4th deal slot.")}} translateValues={["v1"]} /></Caption>
         <Bar3D
           value={Math.max(0, 1 - dealRefreshIn / (DEAL_REFRESH_SEC * 1000))}
           material="purple"
@@ -2354,9 +2325,7 @@ const BlackMarketTab = memo(function BlackMarketTab() {
           title="Police Raid"
           titleIcon={<Icons.warning size={17} color="#FFFFFF" />}
         >
-          <Caption size={12}>
-            You lost {fmt(raidLossAmt)} and some inventory was seized.
-          </Caption>
+          <Caption localize size={12}><GameLocalizedMessage2 message={"You lost {{v1}} and some inventory was seized."} values={{v1: (fmt(raidLossAmt))}} /></Caption>
           <Btn3D
             label="Dismiss"
             material="slate"
@@ -2402,7 +2371,7 @@ const BlackMarketTab = memo(function BlackMarketTab() {
             <Icon3D name="money" size={17} material={glyphOn("gold")} flat />
           }
         >
-          <Caption size={12}>Go to Crime tab → Overview to launder it.</Caption>
+          <Caption localize size={12}>Go to Crime tab → Overview to launder it.</Caption>
         </Panel>
       )}
 
@@ -2425,7 +2394,7 @@ const BlackMarketTab = memo(function BlackMarketTab() {
         <>
           {heat >= 70 && (
             <Panel padding={10}>
-              <Caption size={12} ink="warn">
+              <Caption localize size={12} ink="warn">
                 {heat >= 90
                   ? "EXTREME RISK — Raid imminent! Move goods or cool down."
                   : "HIGH HEAT — Reduce heat by owning territories."}
@@ -2485,7 +2454,7 @@ const BlackMarketTab = memo(function BlackMarketTab() {
               <Icon3D name="user" size={17} material={glyphOn("purple")} flat />
             }
           >
-            <Caption size={12}>
+            <Caption localize size={12}>
               The right people on your payroll make problems disappear. One-time
               bribe — benefits apply permanently.
             </Caption>
@@ -2530,7 +2499,7 @@ const BlackMarketTab = memo(function BlackMarketTab() {
               />
             }
           >
-            <Caption size={12}>
+            <Caption localize size={12}>
               Claim turf to decay heat faster, generate Influence, and earn
               passive income. Cost is paid in Influence — earn it from owned
               territories.
@@ -2624,15 +2593,15 @@ const AuctionWaitingCard = memo(function AuctionWaitingCard({
           material="gold"
           icon={<Icon3D name="trophy" size={34} material={glyphOn("gold")} />}
         />
-        <T3D variant="title" size={17} align="center" style={s.mt10}>
+        <T3D localize variant="title" size={17} align="center" style={s.mt10}>
           {nextAuctionIn > 0
-            ? `Next auction in ${nextMins}m ${String(nextSecs).padStart(
+            ? <GameLocalizedMessage message={"Next auction in {{v1}}m {{v2}}s"} values={{v1: (nextMins), v2: (String(nextSecs).padStart(
                 2,
                 "0"
-              )}s`
+              ))}} />
             : "Auction House Ready"}
         </T3D>
-        <Caption size={12} align="center" style={s.mt4}>
+        <Caption localize size={12} align="center" style={s.mt4}>
           Rare assets, income generators, and power items up for bid every 10
           minutes.
         </Caption>
@@ -2755,7 +2724,7 @@ const LiveAuctionView = memo(function LiveAuctionView({
             }
             flat
           />
-          <ValueSm
+          <ValueSm localize
             size={13}
             ink={
               isLeading ? "good" : auction.bidLeader === "npc" ? "bad" : "soft"
@@ -2765,13 +2734,11 @@ const LiveAuctionView = memo(function LiveAuctionView({
             containerStyle={s.shrink}
           >
             {isLeading
-              ? `You're winning — ${fmt(auction.currentBid)}`
+              ? <GameLocalizedMessage message={"You're winning — {{v1}}"} values={{v1: (fmt(auction.currentBid))}} />
               : auction.bidLeader === "npc"
-              ? `Outbid — ${
-                  NPC_BIDDER_NAMES[
+              ? <GameLocalizedMessage message={"Outbid — {{v1}} at {{v2}}"} values={{v1: (NPC_BIDDER_NAMES[
                     auction.bidLog.length % NPC_BIDDER_NAMES.length
-                  ]
-                } at ${fmt(auction.currentBid)}`
+                  ]), v2: (fmt(auction.currentBid))}} />
               : "No bids yet. Be first!"}
           </ValueSm>
         </View>
@@ -2803,15 +2770,11 @@ const LiveAuctionView = memo(function LiveAuctionView({
                 material="slate"
               />
             </View>
-            <Caption size={12}>{auction.description}</Caption>
+            <Caption localize size={12}>{auction.description}</Caption>
             {isAsset && (
               <Well contentStyle={s.assetHighlight} style={s.mt8}>
-                <ValueSm size={12} ink="good">
-                  +{fmt(assetIPS)}/s for {assetHours}h
-                </ValueSm>
-                <ValueSm size={12} ink="money">
-                  Total: {fmt(assetIPS * 3600 * assetHours)}
-                </ValueSm>
+                <ValueSm localize size={12} ink="good"><GameLocalizedMessage2 message={"+{{v1}}/s for {{v2}}h"} values={{v1: (fmt(assetIPS)), v2: (assetHours)}} /></ValueSm>
+                <ValueSm localize size={12} ink="money"><GameLocalizedMessage2 message={"Total: {{v1}}"} values={{v1: (fmt(assetIPS * 3600 * assetHours))}} /></ValueSm>
               </Well>
             )}
           </View>
@@ -2829,19 +2792,19 @@ const LiveAuctionView = memo(function LiveAuctionView({
       <Panel padding={12}>
         <View style={s.rowBetween}>
           <View>
-            <Label>Current Bid</Label>
+            <Label localize>Current Bid</Label>
             <T3D variant="hero" size={22} ink={isLeading ? "good" : "primary"}>
               {fmt(auction.currentBid)}
             </T3D>
           </View>
           <View style={s.alignEnd}>
-            <Label size={9}>Min Raise</Label>
+            <Label localize size={9}>Min Raise</Label>
             <ValueSm size={13}>{fmt(minBid)}</ValueSm>
           </View>
         </View>
 
-        <Label style={s.mt10}>Quick Bid</Label>
-        <Caption size={10}>Payment settles at close. Keep the bid available.</Caption>
+        <Label localize style={s.mt10}>Quick Bid</Label>
+        <Caption localize size={10}>Payment settles at close. Keep the bid available.</Caption>
         <View style={s.actionRow}>
           {QUICK_BID_MULTS.map((mult, idx) => (
             <QuickBidBtn
@@ -3102,13 +3065,13 @@ const HistoryTab = memo(function HistoryTab() {
               material="slate"
               icon={<Icon3D name="ledger" size={27} material="paper" />}
             />
-            <Value size={15} align="center">
+            <Value localize size={15} align="center">
               No Transactions
             </Value>
-            <Caption size={12} align="center">
+            <Caption localize size={12} align="center">
               {filter === "all"
                 ? "Activity will appear here as you play."
-                : `No ${filter} transactions recorded yet.`}
+                : <GameLocalizedMessage message={"No {{v1}} transactions recorded yet."} values={{v1: (filter)}} />}
             </Caption>
           </View>
         </Panel>
@@ -3132,7 +3095,7 @@ const HistoryTab = memo(function HistoryTab() {
                     }
                   />
                   <View style={s.shrink}>
-                    <ValueSm size={13} numberOfLines={1}>
+                    <ValueSm localize size={13} numberOfLines={1}>
                       {tx.label}
                     </ValueSm>
                     <View style={s.titleRow}>
@@ -3188,23 +3151,19 @@ function LockedFeature({
           <T3D variant="title" size={20} align="center" style={s.mt10}>
             {featureName}
           </T3D>
-          <ValueSm size={13} ink="money" align="center">
-            Unlocks at Level {requiredLevel}
-          </ValueSm>
+          <ValueSm localize size={13} ink="money" align="center"><GameLocalizedMessage2 message={"Unlocks at Level {{v1}}"} values={{v1: (requiredLevel)}} /></ValueSm>
           <Caption size={13} align="center" style={s.mt8}>
             {teaser}
           </Caption>
 
           <Well style={s.mt10} contentStyle={s.lockedProgress}>
             <View style={s.rowBetween}>
-              <Label size={9}>Your Level</Label>
-              <ValueSm size={12} ink="money">
-                Lv {currentLevel} → {requiredLevel}
-              </ValueSm>
+              <Label localize size={9}>Your Level</Label>
+              <ValueSm localize size={12} ink="money"><GameLocalizedMessage2 message={"Lv {{v1}} → {{v2}}"} values={{v1: (currentLevel), v2: (requiredLevel)}} /></ValueSm>
             </View>
             <Bar3D value={pct} material="purple" height={14} style={s.mt8} />
-            <Caption size={11} style={s.mt8}>
-              {xpLeft > 0 ? `${xpLeft} XP needed` : "Enough XP — level up!"}
+            <Caption localize size={11} style={s.mt8}>
+              {xpLeft > 0 ? <GameLocalizedMessage message={"{{v1}} XP needed"} values={{v1: (xpLeft)}} /> : "Enough XP — level up!"}
             </Caption>
           </Well>
         </View>

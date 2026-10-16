@@ -56,7 +56,7 @@ function Row({ label, value, ink = 'primary', icon }: {
   return (
     <View style={s.row}>
       {icon && <Icon3D name={icon} size={15} material="steel" flat />}
-      <Caption size={13} containerStyle={s.shrink}>{label}</Caption>
+      <Caption localize size={13} containerStyle={s.shrink}>{label}</Caption>
       <ValueSm size={14} ink={ink} containerStyle={s.rowValue}>{value}</ValueSm>
     </View>
   );
@@ -70,8 +70,8 @@ function Callout({ icon, title, sub, material }: {
     <Well contentStyle={s.callout}>
       <Slot3D size={38} material={material} icon={<Icon3D name={icon} size={18} material="paper" flat />} />
       <View style={s.shrink}>
-        <ValueSm size={13}>{title}</ValueSm>
-        <Caption size={11}>{sub}</Caption>
+        <ValueSm localize size={13}>{title}</ValueSm>
+        <Caption localize size={11}>{sub}</Caption>
       </View>
     </Well>
   );
@@ -120,8 +120,8 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
           image={crime?.image}
           icon={<Icon3D name="crime" size={32} material="paper" flat />}
         />
-        <Value size={17} align="center">{crime?.name ?? 'Unknown Job'}</Value>
-        <Caption align="center">{result.outcome === 'success' && result.witnessed ? 'Job completed. Witnesses saw you.' : cfg.sub}</Caption>
+        <Value localize size={17} align="center">{crime?.name ?? 'Unknown Job'}</Value>
+        <Caption localize align="center">{result.outcome === 'success' && result.witnessed ? 'Job completed. Witnesses saw you.' : cfg.sub}</Caption>
       </View>
       {result.briefing && <Well contentStyle={s.well}>
         <Row label="Success odds at dispatch" value={`${Math.round(result.briefing.successRate * 100)}%`} />
@@ -129,19 +129,19 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
         <Row label="Energy spent" value={`${result.briefing.energySpent}`} />
         <Caption size={11}>{result.briefing.policeIntel > 0 ? 'Police familiarity reduced your odds. '
           : 'Police had no familiarity penalty. '}{result.briefing.wantedPenalty > 0 ? 'Your wanted level also reduced your odds.' : 'No wanted penalty applied.'}</Caption>
-        <Caption size={11}>An outcome is a chance roll, not a guarantee.</Caption>
+        <Caption localize size={11}>An outcome is a chance roll, not a guarantee.</Caption>
       </Well>}
 
       {result.outcome === 'success' && (
         <>
-          <Label>Earnings</Label>
+          <Label localize>Earnings</Label>
           <Well contentStyle={s.well}>
             <Row label="Total Payout" value={money(result.payout)} ink="money" icon="money" />
             {result.clean > 0 && <Row label="Clean Cash" value={money(result.clean)} ink="good" />}
             {result.dirty > 0 && <Row label="Dirty Money" value={money(result.dirty)} ink="warn" />}
           </Well>
 
-          <Label>Stats</Label>
+          <Label localize>Stats</Label>
           <Well contentStyle={s.well}>
             <Row label="XP Gained"      value={`+${result.xpGained}`}              ink="good" icon="sparkle" />
             <Row label="Heat Generated" value={`+${result.heatGained.toFixed(1)}`} ink="bad"  icon="warning" />
@@ -149,7 +149,7 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
 
           {result.witnessed && (
             <>
-              <Label>Witnesses</Label>
+              <Label localize>Witnesses</Label>
               <Callout
                 icon="user"
                 material="gold"
@@ -159,7 +159,7 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
             </>
           )}
 
-          <Label>Loot Grabbed</Label>
+          <Label localize>Loot Grabbed</Label>
           {result.loot.length > 0 ? (
             <Well contentStyle={s.well}>
               {result.loot.map(l => (
@@ -168,7 +168,7 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
             </Well>
           ) : (
             <Well contentStyle={s.emptyWell}>
-              <Caption align="center">No loot this time</Caption>
+              <Caption localize align="center">No loot this time</Caption>
             </Well>
           )}
         </>
@@ -176,7 +176,7 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
 
       {result.outcome === 'busted' && (
         <>
-          <Label>Penalties</Label>
+          <Label localize>Penalties</Label>
           <Well contentStyle={s.well}>
             <Row label="Fine Paid" value={`-${money(result.finePaid)}`} ink="bad" icon="money" />
             {result.dirtyLost > 0 && (
@@ -186,7 +186,7 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
             <Row label="Heat Generated" value={`+${result.heatGained.toFixed(1)}`} ink="bad"  icon="warning" />
           </Well>
 
-          <Label>Lockout</Label>
+          <Label localize>Lockout</Label>
           <Callout
             icon="clock"
             material="red"
@@ -205,7 +205,7 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
             onGranted={onDismiss}
           />
 
-          <Label>Stats</Label>
+          <Label localize>Stats</Label>
           <Well contentStyle={s.well}>
             <Row label="XP Gained" value={`+${result.xpGained}`} ink="good" icon="sparkle" />
           </Well>
@@ -214,14 +214,14 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
 
       {result.outcome === 'slipped' && (
         <>
-          <Label>Costs</Label>
+          <Label localize>Costs</Label>
           <Well contentStyle={s.well}>
             <Row label="Cover-up Expenses" value={`-${money(result.finePaid)}`}      ink="warn" icon="money" />
             <Row label="Reputation Damage" value={`-${result.repLost}`}               ink="warn" icon="trendingDown" />
             <Row label="Heat Generated"    value={`+${result.heatGained.toFixed(1)}`} ink="bad"  icon="warning" />
           </Well>
 
-          <Label>Stats</Label>
+          <Label localize>Stats</Label>
           <Well contentStyle={s.well}>
             <Row label="XP Gained" value={`+${result.xpGained}`} ink="good" icon="sparkle" />
           </Well>

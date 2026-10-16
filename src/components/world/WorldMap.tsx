@@ -21,6 +21,11 @@ import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useIsFocused } from '@react-navigation/native';
 import { cameraAtGesture, cameraAtWheel, cameraTransform, clamp, constrainCamera, frameCamera, minimapPoint, minimapViewport, needsCameraRebase, type WorldCamera } from '../../data/worldCamera';
 import { worldTerrain, WORLD_TERRAIN } from '../../data/worldTactics';
+import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+import { directionProps } from '../../i18n/layoutDirection';
+import { LocalizedMessage as GameLocalizedMessage2 } from "../../i18n/LocalizedText";
+
+
 export type { WorldCamera } from '../../data/worldCamera';
 interface Props {
   estates: WorldEstate[]; selected: string | null; jobs: WorldJob[];
@@ -291,7 +296,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
   const matchesVisible = filtered.filter(e => estateMatchesLayer(e, layer)
     && Math.abs(e.x - camera.x) <= size.width / (cell * 2) && Math.abs(e.y - camera.y) <= size.height / (cell * 2)).length;
   const selectedOutsideLayer = layer !== 'all' && filtered.some(e => e.player_code === selected && !e.mine && !estateMatchesLayer(e, layer));
-  return <View style={styles.root} onLayout={e => {
+  return <View {...directionProps('ltr', styles.root)} onLayout={e => {
     const { width: w, height: h } = e.nativeEvent.layout;
     setSize(previous => previous.width === w && previous.height === h ? previous : { width: w, height: h });
   }}>
@@ -351,8 +356,8 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
     </Animated.View>}
     </View>
     <View style={[styles.sector, { backgroundColor: palette.panel, borderColor: palette.line }]} pointerEvents="none">
-      <Label size={9}>SECTOR {String.fromCharCode(65 + Math.floor(camera.x / 16))}{Math.floor(camera.y / 16) + 1}</Label>
-      <Caption size={10}>{online ? `${counts[layer]} loaded / ${matchesVisible} in view` : 'Local empire'}</Caption>
+      <Label localize size={9}><GameLocalizedMessage2 message={"SECTOR {{v1}}{{v2}}"} values={{v1: (String.fromCharCode(65 + Math.floor(camera.x / 16))), v2: (Math.floor(camera.y / 16) + 1)}} /></Label>
+      <Caption localize size={10}>{online ? <GameLocalizedMessage message={"{{v1}} loaded / {{v2}} in view"} values={{v1: (counts[layer]), v2: (matchesVisible)}} /> : 'Local empire'}</Caption>
     </View>
     {!selected && !venueSelected && <View style={styles.minimap}>
       <Pressable onPress={e => {
@@ -384,11 +389,11 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
     {layer !== 'all' && !settingsOpen && !placesOpen && <View accessibilityLiveRegion="polite"
       style={[styles.layerNotice, !selected && !venueSelected ? { bottom: 42 } : { top: 114 },
         { width: Math.max(0, Math.min(300, size.width - 80)), backgroundColor: palette.panel, borderColor: palette.line }]}>
-      <Label size={10}>{layer === 'allies' ? 'ALLIED ESTATES' : 'RAID-ENABLED RIVALS'}</Label>
-      <Caption size={11}>{!counts[layer] ? `No ${layer === 'allies' ? 'allied' : 'contested'} estates loaded.`
-        : `${matchesVisible} in view / ${counts[layer]} loaded`}</Caption>
-      {!online && <Caption size={10}>Shared world unavailable in guest mode.</Caption>}
-      {selectedOutsideLayer && <Caption size={10}>Selected estate kept visible.</Caption>}
+      <Label localize size={10}>{layer === 'allies' ? 'ALLIED ESTATES' : 'RAID-ENABLED RIVALS'}</Label>
+      <Caption localize size={11}>{!counts[layer] ? <GameLocalizedMessage message={"No {{v1}} estates loaded."} values={{v1: (layer === 'allies' ? 'allied' : 'contested')}} />
+        : <GameLocalizedMessage message={"{{v1}} in view / {{v2}} loaded"} values={{v1: (matchesVisible), v2: (counts[layer])}} />}</Caption>
+      {!online && <Caption localize size={10}>Shared world unavailable in guest mode.</Caption>}
+      {selectedOutsideLayer && <Caption localize size={10}>Selected estate kept visible.</Caption>}
       {counts[layer] > 0 && <Btn3D label="Locate matches" size="sm" material={layer === 'allies' ? 'blue' : 'red'}
         icon={<LocateFixed size={14} color="#FFFFFF" />} onPress={frameDistrict} />}
     </View>}
@@ -406,7 +411,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
         material="steel" disabled={camera.zoom <= minimumZoom} onPress={() => zoomBy(-0.2)} />
     </View>
     {placesOpen && onVenueSelect && <View style={[styles.places, { backgroundColor: palette.panel, borderColor: palette.line }]}>
-      <View style={styles.panelHeading}><Label size={10}>DESTINATIONS</Label><IconBtn3D size={26} material="steel" accessibilityLabel="Close destinations"
+      <View style={styles.panelHeading}><Label localize size={10}>DESTINATIONS</Label><IconBtn3D size={26} material="steel" accessibilityLabel="Close destinations"
         icon={<X size={13} color="#FFFFFF" />} onPress={() => setPlacesOpen(false)} /></View>
       {landmark && landmarkPosition && <Btn3D label="Alliance landmark" size="sm" material="gold" fullWidth
         onPress={() => { jumpTo(landmarkPosition); onLandmarkSelect?.(); setPlacesOpen(false); }} />}
@@ -417,17 +422,17 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
       })}
     </View>}
     {settingsOpen && <View style={[styles.places, { maxHeight: Math.max(100, size.height - 24), backgroundColor: palette.panel, borderColor: palette.line }]}>
-      <View style={styles.panelHeading}><Label size={10}>MAP LAYERS</Label><IconBtn3D size={26} material="steel" accessibilityLabel="Close map settings"
+      <View style={styles.panelHeading}><Label localize size={10}>MAP LAYERS</Label><IconBtn3D size={26} material="steel" accessibilityLabel="Close map settings"
         icon={<X size={13} color="#FFFFFF" />} onPress={() => setSettingsOpen(false)} /></View>
       <ScrollView contentContainerStyle={{ gap: 5 }}>
         <MapToggle label="Tactical terrain" checked={showTerrain} ink={palette.ink} onChange={() => setShowTerrain(v => !v)} />
         <MapToggle label="Mission & venue routes" checked={showRoutes} ink={palette.ink} onChange={() => setShowRoutes(v => !v)} />
         {!!onVenueSelect && <MapToggle label="Venue markers" checked={showVenues} ink={palette.ink} onChange={() => setShowVenues(v => !v)} />}
         {showTerrain && <View style={styles.legend}>{Object.entries(TERRAIN_COLORS).map(([terrain, color]) => <View key={terrain} style={styles.legendRow}>
-          <View style={[styles.swatch, { backgroundColor: color }]} /><Caption size={10}>{WORLD_TERRAIN[terrain as keyof typeof TERRAIN_COLORS].name}</Caption>
+          <View style={[styles.swatch, { backgroundColor: color }]} /><Caption localize size={10}>{WORLD_TERRAIN[terrain as keyof typeof TERRAIN_COLORS].name}</Caption>
         </View>)}</View>}
         <View style={styles.legend}>{[['Your empire', '#2EAC85'], ['Allies & friends', '#448FD0'], ['Raid-enabled rivals', '#D46666']].map(([label, color]) =>
-          <View key={label} style={styles.legendRow}><View style={[styles.swatch, { backgroundColor: color }]} /><Caption size={10}>{label}</Caption></View>)}</View>
+          <View key={label} style={styles.legendRow}><View style={[styles.swatch, { backgroundColor: color }]} /><Caption localize size={10}>{label}</Caption></View>)}</View>
         <Btn3D label="Frame district" icon={<Maximize size={15} color="#FFFFFF" />} size="sm" material="blue" fullWidth
           onPress={() => { frameDistrict(); setSettingsOpen(false); }} />
       </ScrollView>

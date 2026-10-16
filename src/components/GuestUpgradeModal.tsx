@@ -1,19 +1,26 @@
 import { useRef, useState } from 'react';
-import {
-  View, Text, StyleSheet, Modal, Pressable, TextInput,
-  KeyboardAvoidingView, ScrollView, Animated,
-} from 'react-native';
-import { supabase }     from '../lib/supabase';
+import { View, Text, StyleSheet, Pressable, TextInput, KeyboardAvoidingView, ScrollView, Animated, type TextProps } from 'react-native';
+import { GameModal as Modal } from "./GameModal";
 import { useAuthStore } from '../store/authStore';
 import { useGameStore } from '../store/gameStore';
 import { getAvatar } from '../data/avatars';
-import { empireName, empireNameError, normalizeIdentityName, normalizePlayerBio, playerNameError, PLAYER_NAME_MAX, EMPIRE_NAME_MAX } from '../utils/playerName';
+import { empireName, empireNameError, normalizeIdentityName, playerNameError, PLAYER_NAME_MAX, EMPIRE_NAME_MAX } from '../utils/playerName';
 import { Icons }        from '../theme/icons';
 import { GameButton, InlineBanner, ToastPortal } from './ui';
 import { shakeDurations } from '../theme/motion';
 import { CheckEmailModal } from './CheckEmailModal';
 import { looksLikeEmail } from '../lib/authLink';
+import { authErrorMessage, registerPlayer, signInWithGoogle } from '../lib/authFlow';
 import { Btn3D } from './ui3d';
+import { localizedFont, translateLabel, useLanguage } from '../i18n';
+import { directionProps } from '../i18n/layoutDirection';
+
+function Copy({ children, style, ...rest }: TextProps) {
+  const language = useLanguage();
+  return <Text {...rest} style={[style, localizedFont(language.code), { writingDirection: 'auto' }]}>
+    {typeof children === 'string' ? translateLabel(children) : children}
+  </Text>;
+}
 
 interface Props {
   visible:   boolean;
@@ -21,6 +28,7 @@ interface Props {
 }
 
 export function GuestUpgradeModal({ visible, onClose }: Props) {
+  const language = useLanguage();
   const [username,  setUsername]  = useState('');
   const [empire, setEmpire] = useState(() => empireName(useGameStore.getState().empireNamee));
   const [email,     setEmail]     = useState('');
@@ -28,6 +36,7 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
   const [showPass,  setShowPass]  = useState(false);
   const [error,     setError]     = useState('');
   const [loading,   setLoading]   = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   /**
    * The address a confirmation mail was actually sent to, or ''.
    *
@@ -73,6 +82,7 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
   const handleSubmit = async () => {
     if (inFlight.current) return;
     setError('');
+    useAuthStore.getState().setAuthError('');
     const identityError = playerNameError(username) || empireNameError(empire);
     if (identityError) { setError(identityError); shake(); return; }
     if (!email.trim())    { setError('Enter your email.'); shake(); return; }
@@ -85,24 +95,11 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
     inFlight.current = true;
     setLoading(true);
     try {
-      const { data: taken, error: rpcErr } = await supabase.rpc('is_username_taken', { uname: normalizeIdentityName(username) });
-      if (rpcErr) {
-        console.error('is_username_taken RPC failed:', rpcErr);
-        setError(`Could not verify username: ${rpcErr.message}`);
-        shake();
-        return;
-      }
-      if (taken)  { setError('Username already taken. Choose another.'); shake(); return; }
-
-      const { data, error: err } = await supabase.auth.signUp({
-        email: email.trim(), password,
-        options: { data: {
-          username: normalizeIdentityName(username), empire_name: normalizeIdentityName(empire),
-          avatar_id: getAvatar(useGameStore.getState().avatarId).id,
-          player_bio: normalizePlayerBio(useGameStore.getState().playerBio),
-        } },
+      const data = await registerPlayer({
+        email, password, username, empire,
+        avatarId: getAvatar(useGameStore.getState().avatarId).id,
+        playerBio: useGameStore.getState().playerBio,
       });
-      if (err) { setError(err.message); shake(); return; }
       useGameStore.getState().setEmpireNamee(normalizeIdentityName(empire));
 
       if (data.session) {
@@ -112,8 +109,22 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
       } else {
         setConfirmSentTo(email.trim());
       }
-    } catch { setError('Something went wrong. Check your connection.'); shake(); }
+    } catch (err) { setError(authErrorMessage(err)); shake(); }
     finally { inFlight.current = false; setLoading(false); }
+  };
+
+  const handleGoogle = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setLoading(true);
+    setGoogleBusy(true);
+    setError('');
+    useAuthStore.getState().setAuthError('');
+    try {
+      const result = await signInWithGoogle();
+      if (result === 'success') { reset(); onClose(); }
+    } catch (err) { setError(authErrorMessage(err)); }
+    finally { inFlight.current = false; setLoading(false); setGoogleBusy(false); }
   };
 
   return (
@@ -121,11 +132,11 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
       {/* See the native-window rule in ui/Toast.tsx. */}
       <ToastPortal />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="height">
-        <View style={s.root}>
+        <View {...directionProps(language.rtl ? 'rtl' : 'ltr', s.root)}>
           
           <View style={s.card}>
             <View style={s.headerBar}>
-              <Text style={s.headerTitle}>LINK ACCOUNT</Text>
+              <Copy style={s.headerTitle}>LINK ACCOUNT</Copy>
             </View>
 
             <View style={s.header}>
@@ -134,8 +145,8 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
                   <Icons.user size={24} color="#7CB3E8" />
                 </View>
                 <View>
-                  <Text style={s.title}>Save to Cloud</Text>
-                  <Text style={s.subtitle}>Never lose your empire</Text>
+                  <Copy style={s.title}>Save to Cloud</Copy>
+                  <Copy style={s.subtitle}>Never lose your empire</Copy>
                 </View>
               </View>
               <Pressable onPress={handleClose} disabled={loading} hitSlop={10} style={s.closeIconWell}
@@ -147,6 +158,8 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
             <View style={s.accountActions}>
               <Btn3D label="Sign In" material="blue" fullWidth disabled={loading}
                 icon={<Icons.key size={16} color="#FFFFFF" />} onPress={handleSignIn} />
+              <Btn3D label={googleBusy ? 'Opening Google...' : 'Continue with Google'} material="paper" fullWidth disabled={loading}
+                icon={<Icons.google size={18} />} onPress={handleGoogle} />
             </View>
 
             <ScrollView style={s.scroll} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled"
@@ -162,13 +175,13 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
                   return (
                     <View key={label} style={s.benefitRow}>
                       <View style={s.benefitIconWell}><Ic size={14} color="#7CB3E8" /></View>
-                      <Text style={s.benefitText}>{label}</Text>
+                      <Copy style={s.benefitText}>{label}</Copy>
                     </View>
                   );
                 })}
               </View>
 
-              <Text style={s.sectionLabel}>PUBLIC PLAYER NAME</Text>
+              <Copy style={s.sectionLabel}>PUBLIC PLAYER NAME</Copy>
               <InputField
                 icon="user"
                 placeholder="Player name"
@@ -176,11 +189,11 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
                 onChange={setUsername}
                 maxLength={PLAYER_NAME_MAX}
               />
-              <Text style={s.sectionLabel}>EMPIRE NAME</Text>
+              <Copy style={s.sectionLabel}>EMPIRE NAME</Copy>
               <InputField icon="briefcase" placeholder="Empire name" value={empire} onChange={setEmpire}
                 maxLength={EMPIRE_NAME_MAX} />
 
-              <Text style={s.sectionLabel} >ACCOUNT DETAILS</Text>
+              <Copy style={s.sectionLabel}>ACCOUNT DETAILS</Copy>
               <InputField
                 icon="mail"
                 placeholder="Email address"
@@ -207,16 +220,16 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
 
                 <View style={loading ? { opacity: 0.5, pointerEvents: 'none' } : undefined}>
                   <GameButton
-                    label={loading ? "SAVING..." : "CREATE ACCOUNT"}
+                    label={loading ? "PLEASE WAIT..." : "CREATE ACCOUNT"}
                     onPress={handleSubmit}
                     color="green"
                   />
                 </View>
               </Animated.View>
 
-              <Text style={s.note}>
+              <Copy style={s.note}>
                 Your local progress will be synced to your new account automatically.
-              </Text>
+              </Copy>
             </ScrollView>
             <View style={s.guestFooter}>
               <Btn3D label="Continue as Guest" material="steel" fullWidth disabled={loading}
@@ -247,13 +260,15 @@ function InputField({
   secureTextEntry?: boolean; keyboardType?: any; autoComplete?: any; maxLength?: number; rightEl?: React.ReactNode;
 }) {
   const [focused, setFocused] = useState(false);
+  const language = useLanguage();
+  const literal = icon === 'key' || keyboardType === 'email-address';
   const IconComp = Icons[icon] as any;
   return (
     <View style={[inf.wrap, focused && inf.wrapFocused]}>
       <IconComp size={16} color={focused ? '#F59E0B' : '#94A3B8'} />
       <TextInput
-        style={inf.input}
-        placeholder={placeholder}
+        style={[inf.input, localizedFont(language.code), { writingDirection: literal ? 'ltr' : 'auto', textAlign: literal ? 'left' : language.rtl ? 'right' : 'left' }]}
+        placeholder={translateLabel(placeholder)}
         placeholderTextColor="#94A3B8"
         value={value}
         onChangeText={onChange}
@@ -263,7 +278,7 @@ function InputField({
         autoCorrect={false}
         autoComplete={autoComplete}
         maxLength={maxLength}
-        accessibilityLabel={placeholder}
+        accessibilityLabel={translateLabel(placeholder)}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
       />
@@ -295,7 +310,7 @@ const inf = StyleSheet.create({
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: 'rgba(45, 58, 92, 0.85)', justifyContent: 'center', alignItems: 'center', padding: 16 },
   scroll: { flexShrink: 1, minHeight: 0 },
-  accountActions: { paddingHorizontal: 16, paddingBottom: 12, flexShrink: 0 },
+  accountActions: { paddingHorizontal: 16, paddingBottom: 12, flexShrink: 0, gap: 8 },
   guestFooter: { padding: 16, flexShrink: 0 },
   
   card: {

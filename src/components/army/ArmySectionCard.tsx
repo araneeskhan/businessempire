@@ -22,20 +22,20 @@ export const ArmySectionCard = memo(function ArmySectionCard({ title, tag, descr
         {!!badge && badge > 0 && <Badge3D value={badge} style={s.badge} />}</View>
       <View style={s.body}>
         <View style={s.titleRow}>
-          <Value size={16} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} containerStyle={s.flex}>{title}</Value>
+          <Value localize size={16} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} containerStyle={s.flex}>{title}</Value>
           <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.tag}>
-            <T3D variant="label" size={8} stroke={0} numberOfLines={1}>{tag}</T3D>
+            <T3D localize variant="label" size={8} stroke={0} numberOfLines={1}>{tag}</T3D>
           </Surface3D>
         </View>
-        {nextUp ?? <Caption size={12} ink="primary" numberOfLines={3}>{description}</Caption>}
+        {nextUp ?? <Caption localize size={12} ink="primary" numberOfLines={3}>{description}</Caption>}
       </View>
       <View style={s.chevron}><ChevronRight size={18} color={resolveMaterial(cardMaterial).ink} /></View>
     </View>
     {!!stats.length && <Well style={s.statsWell} contentStyle={s.statsRow}>
       {stats.map((stat, i) => <React.Fragment key={stat.lbl}>
         {i > 0 && <Divider3D height={22} />}
-        <View style={s.stat}><ValueSm size={14} ink={stat.ink} numberOfLines={1} adjustsFontSizeToFit>{stat.val}</ValueSm>
-          <Label size={9} align="center" numberOfLines={1}>{stat.lbl}</Label></View>
+        <View style={s.stat}><ValueSm localize size={14} ink={stat.ink} numberOfLines={1} adjustsFontSizeToFit>{stat.val}</ValueSm>
+          <Label localize size={9} align="center" numberOfLines={1}>{stat.lbl}</Label></View>
       </React.Fragment>)}
     </Well>}
   </Btn3D>;

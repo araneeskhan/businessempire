@@ -12,17 +12,20 @@ function BannerSlot({ onFailed }: { onFailed: () => void }) {
   const Banner = api.LevelPlayBannerAdView;
   useEffect(() => {
     const view = ref.current;
-    return () => view?.destroy();
+    return () => { try { view?.destroy(); } catch { /* The native view may already be detached. */ } };
   }, []);
   return <Banner ref={ref} adUnitId={levelPlayConfig().banner} adSize={api.LevelPlayAdSize.BANNER}
     placementName={null} style={s.banner}
     onLayout={() => {
-      if (!loaded.current && ref.current) { loaded.current = true; ref.current.loadAd(); }
+      if (!loaded.current && ref.current) {
+        loaded.current = true;
+        try { ref.current.loadAd(); } catch { onFailed(); }
+      }
     }} listener={{ onAdLoaded: () => {}, onAdLoadFailed: onFailed, onAdDisplayFailed: onFailed }} />;
 }
 
-/** Shop-only inventory; unmounting destroys the banner and its refresh cycle. */
-export function MediatedAdBanner({ visible }: { visible: boolean }) {
+/** Unmounting destroys the native banner and its refresh cycle. */
+export function MediatedAdBanner({ visible, compact = false }: { visible: boolean; compact?: boolean }) {
   const [width, setWidth] = useState(0);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -44,8 +47,8 @@ export function MediatedAdBanner({ visible }: { visible: boolean }) {
   }, [eligible, config.appKey]);
   if (!visible || !foreground || Platform.OS !== 'android' || !config.banner || !loadAdsSdk()) return null;
   return <View onLayout={event => setWidth(event.nativeEvent.layout.width)} style={s.container}>
-    {eligible && !failed && <View style={s.slot}>
-      <Caption size={9}>ADVERTISEMENT</Caption>
+    {eligible && !failed && <View style={[s.slot, compact && s.compact]}>
+      <Caption localize size={9}>ADVERTISEMENT</Caption>
       {ready && <BannerSlot onFailed={() => setFailed(true)} />}
     </View>}
   </View>;
@@ -53,5 +56,6 @@ export function MediatedAdBanner({ visible }: { visible: boolean }) {
 const s = StyleSheet.create({
   container: { alignSelf: 'stretch' },
   slot: { minHeight: 80, paddingTop: 16, alignItems: 'center', gap: 6 },
+  compact: { minHeight: 76, paddingTop: 8 },
   banner: { width: 320, height: 50 },
 });

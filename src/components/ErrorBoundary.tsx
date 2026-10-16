@@ -33,6 +33,10 @@ import { Component, type ComponentType, type ErrorInfo, type ReactNode } from 'r
 import { View, Text, Pressable, ScrollView, StyleSheet, Clipboard } from 'react-native';
 import { captureException } from '../lib/sentry';
 import { SAVE_VERSION } from '../store/saveMigration';
+import { LocalizedText as GameLocalizedText } from "../i18n/LocalizedText";
+import { LocalizedText as GameLocalizedText2, LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
+
 
 /** Retries before we stop suggesting the problem is transient. */
 const PERSISTENT_AFTER = 2;
@@ -146,23 +150,23 @@ export class ErrorBoundary extends Component<Props, State> {
             <Text style={s.markGlyph}>!</Text>
           </View>
 
-          <Text style={s.title}>
+          <GameLocalizedText localize style={s.title}>
             {persistent ? 'That screen keeps failing' : 'Something broke'}
-          </Text>
+          </GameLocalizedText>
 
           <Text style={s.body}>
             {where} hit an error and stopped drawing.{' '}
-            <Text style={s.bodyStrong}>Your empire is safe.</Text> Nothing was
+            <GameLocalizedText localize style={s.bodyStrong}>Your empire is safe.</GameLocalizedText> Nothing was
             deleted and nothing was saved over — this screen never writes to your
             save file.
           </Text>
 
           {persistent ? (
-            <Text style={s.body}>
+            <GameLocalizedText localize style={s.body}>
               {isScreen
                 ? 'Switch to another tab to keep playing, and send the details below so it can be fixed.'
                 : 'Close the app fully and open it again. Your progress is on the device and will load as normal.'}
-            </Text>
+            </GameLocalizedText>
           ) : null}
 
           <ScrollView style={s.detailBox} contentContainerStyle={s.detailInner}>
@@ -171,18 +175,16 @@ export class ErrorBoundary extends Component<Props, State> {
             </Text>
             {showDetails && (
               <>
-                <Text style={s.versionTag}>
-                  Schema v{SAVE_VERSION} • Save v{storedVersion}
-                </Text>
+                <GameLocalizedText2 localize style={s.versionTag}><GameLocalizedMessage message={"Schema v{{v1}} • Save v{{v2}}"} values={{v1: (SAVE_VERSION), v2: (storedVersion)}} /></GameLocalizedText2>
                 {error.stack ? (
                   <>
-                    <Text style={s.stackHeader}>Error Stack:</Text>
+                    <GameLocalizedText localize style={s.stackHeader}>Error Stack:</GameLocalizedText>
                     <Text selectable style={s.detailStack}>{error.stack}</Text>
                   </>
                 ) : null}
                 {info?.componentStack ? (
                   <>
-                    <Text style={s.stackHeader}>Component Stack:</Text>
+                    <GameLocalizedText localize style={s.stackHeader}>Component Stack:</GameLocalizedText>
                     <Text selectable style={s.detailStack}>{info.componentStack}</Text>
                   </>
                 ) : null}
@@ -197,9 +199,9 @@ export class ErrorBoundary extends Component<Props, State> {
               accessibilityLabel={showDetails ? 'Hide error details' : 'Show error details'}
               style={({ pressed }) => [s.secondaryBtn, pressed && s.secondaryBtnPressed]}
             >
-              <Text style={s.secondaryBtnText}>
+              <GameLocalizedText localize style={s.secondaryBtnText}>
                 {showDetails ? 'Hide details' : 'Details'}
-              </Text>
+              </GameLocalizedText>
             </Pressable>
 
             {showDetails && (
@@ -209,7 +211,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 accessibilityLabel="Copy error details"
                 style={({ pressed }) => [s.secondaryBtn, pressed && s.secondaryBtnPressed]}
               >
-                <Text style={s.secondaryBtnText}>{copied ? 'Copied!' : 'Copy error'}</Text>
+                <GameLocalizedText localize style={s.secondaryBtnText}>{copied ? 'Copied!' : 'Copy error'}</GameLocalizedText>
               </Pressable>
             )}
           </View>
@@ -220,7 +222,7 @@ export class ErrorBoundary extends Component<Props, State> {
             accessibilityLabel="Try again"
             style={({ pressed }) => [s.btn, pressed && s.btnPressed]}
           >
-            <Text style={s.btnText}>Try again</Text>
+            <GameLocalizedText localize style={s.btnText}>Try again</GameLocalizedText>
           </Pressable>
 
           {attempts > 0 ? (

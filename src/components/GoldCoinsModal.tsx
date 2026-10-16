@@ -12,6 +12,8 @@ import { adsAvailable, adsAreSimulated, showRewardedAd } from '../lib/rewardedAd
 import { getAdPresentation } from '../lib/adPresentation';
 import { useAdPresentation } from '../hooks/useAdPresentation';
 import { Modal3D, Well, Btn3D, Icon3D, Bar3D, Value, BodyBold, Caption, Label } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 export function GoldCoinsModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const toast = useToast();
@@ -76,10 +78,10 @@ export function GoldCoinsModal({ visible, onClose }: { visible: boolean; onClose
       footer={<Btn3D label="Continue" material="blue" fullWidth disabled={watching} onPress={close} />}>
       <Well contentStyle={s.balance}>
         <Icon3D name="coins" size={48} material="gold" />
-        <View style={s.balanceText}><Label>AVAILABLE COINS</Label>
+        <View style={s.balanceText}><Label localize>AVAILABLE COINS</Label>
           <Value size={28} ink="money" numberOfLines={1} adjustsFontSizeToFit>{String(coins)}</Value></View>
       </Well>
-      <Label>DAILY REWARDS</Label>
+      <Label localize>DAILY REWARDS</Label>
       <Btn3D label={freeReady ? `Claim ${DAILY_FREE_COINS} free coins` : 'Daily coins collected'}
         sublabel={freeReady ? 'No video required' : `Resets in ${hours}h ${minutes}m`}
         material="green" fullWidth disabled={!freeReady} onPress={claimFree}
@@ -91,11 +93,11 @@ export function GoldCoinsModal({ visible, onClose }: { visible: boolean; onClose
         onPress={() => { void watch(); }}
         icon={watching ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Icon3D name="play" size={18} material="paper" />} />
       <View style={s.meter}>
-        <Caption size={11}>{left} of {DAILY_AD_CAP} videos left</Caption>
-        <Caption size={11}>Reset {hours}h {minutes}m</Caption>
+        <Caption localize size={11}><GameLocalizedMessage message={"{{v1}} of {{v2}} videos left"} values={{v1: (left), v2: (DAILY_AD_CAP)}} /></Caption>
+        <Caption localize size={11}><GameLocalizedMessage message={"Reset {{v1}}h {{v2}}m"} values={{v1: (hours), v2: (minutes)}} /></Caption>
       </View>
       <Bar3D value={(DAILY_AD_CAP - left) / DAILY_AD_CAP} material="gold" height={8} animate={false} />
-      <Label>PERMANENT UNLOCKS</Label>
+      <Label localize>PERMANENT UNLOCKS</Label>
       {COIN_SINKS.map(sink => {
         const unlocked = owned.includes(sink.id);
         const progress = unlockProgress(coins, sink.cost);
@@ -103,15 +105,13 @@ export function GoldCoinsModal({ visible, onClose }: { visible: boolean; onClose
           <View key={sink.id} style={s.offer}>
             <View style={s.balance}>
               <Icon3D name={unlocked ? 'star' : 'brain'} size={36} material={unlocked ? 'green' : 'indigo'} />
-              <View style={s.balanceText}><BodyBold>{sink.name}</BodyBold><Caption size={11}>{sink.pitch}</Caption></View>
+              <View style={s.balanceText}><BodyBold localize>{sink.name}</BodyBold><Caption localize size={11}>{sink.pitch}</Caption></View>
             </View>
             {!unlocked && <><Bar3D value={Math.min(1, coins / sink.cost)} material="indigo" height={8} animate={false} />
-              <Caption size={11}>{Math.min(coins, sink.cost)} / {sink.cost} coins</Caption></>}
+              <Caption localize size={11}><GameLocalizedMessage message={"{{v1}} / {{v2}} coins"} values={{v1: (Math.min(coins, sink.cost)), v2: (sink.cost)}} /></Caption></>}
             <CoinUnlockAction id={sink.id} />
-            {!unlocked && !progress.affordable && <Caption size={11}>
-              {progress.freeDaysToGo} free claims, or {progress.adsToGo} completed videos (daily cap applies).
-            </Caption>}
-            {sink.id === 'analyst' && <Caption size={11}>On-device recommendations. Purchases always use the normal game prices.</Caption>}
+            {!unlocked && !progress.affordable && <Caption localize size={11}><GameLocalizedMessage message={"{{v1}} free claims, or {{v2}} completed videos (daily cap applies)."} values={{v1: (progress.freeDaysToGo), v2: (progress.adsToGo)}} /></Caption>}
+            {sink.id === 'analyst' && <Caption localize size={11}>On-device recommendations. Purchases always use the normal game prices.</Caption>}
           </View>
         );
       })}

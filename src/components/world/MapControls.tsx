@@ -4,6 +4,8 @@ import { Building2, Check, Shield, Square, Swords } from 'lucide-react-native';
 import { IconBtn3D, Surface3D } from '../ui3d';
 import type { MaterialName } from '../../theme/skin';
 import type { WorldMapLayer } from '../../data/worldMap';
+import { LocalizedText as GameLocalizedText } from "../../i18n/LocalizedText";
+
 
 const LAYERS = [
   { key: 'all', label: 'Estates', Icon: Building2, color: '#2EAC85', material: 'teal' },
@@ -19,7 +21,7 @@ export const MapLayers = memo(function MapLayers({ active, counts, dark, onChang
       const selected = active === key;
       const content = <><View style={styles.countRow}><Icon size={13} color={selected ? '#FFFFFF' : color} />
         <Text style={[styles.count, { color: selected ? '#FFFFFF' : dark ? '#F1F5F7' : '#24333D' }]}>{counts[key]}</Text></View>
-        <Text numberOfLines={1} style={[styles.label, { color: selected ? '#FFFFFF' : dark ? '#D5E7E9' : '#435B65' }]}>{label}</Text></>;
+        <GameLocalizedText localize numberOfLines={1} style={[styles.label, { color: selected ? '#FFFFFF' : dark ? '#D5E7E9' : '#435B65' }]}>{label}</GameLocalizedText></>;
       return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={`${label}, ${counts[key]} loaded`}
         accessibilityState={{ selected }} aria-selected={selected} onPress={() => onChange(key)} style={styles.tab}>
         {selected ? <Surface3D material={material} radius={5} depth={2} grow={false} contentStyle={styles.tabContent}>{content}</Surface3D>
@@ -39,7 +41,7 @@ export function MapTool({ label, icon, material, onPress, active, disabled = fal
       style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
       <IconBtn3D icon={icon} material={material} size={42} disabled={disabled} dot={active || undefined} />
     </Pressable>
-    {hovered && <View testID="map-tool-tooltip" pointerEvents="none" style={styles.tooltip}><Text style={styles.tooltipText}>{label}</Text></View>}
+    {hovered && <View testID="map-tool-tooltip" pointerEvents="none" style={styles.tooltip}><GameLocalizedText localize style={styles.tooltipText}>{label}</GameLocalizedText></View>}
   </View>;
 }
 
@@ -47,7 +49,7 @@ export function MapToggle({ label, checked, onChange, ink }: { label: string; ch
   return <Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked }} aria-checked={checked} onPress={onChange} style={styles.toggle}>
     <View style={[styles.checkbox, { borderColor: checked ? '#2EAC85' : '#78929B', backgroundColor: checked ? '#2EAC85' : 'transparent' }]}>
       {checked ? <Check size={14} color="#FFFFFF" /> : <Square size={12} color="transparent" />}
-    </View><Text style={[styles.toggleLabel, { color: ink }]}>{label}</Text>
+    </View><GameLocalizedText localize style={[styles.toggleLabel, { color: ink }]}>{label}</GameLocalizedText>
   </Pressable>;
 }
 

@@ -5,6 +5,8 @@ import { sinkById, type CoinSinkId } from '../data/goldCoins';
 import { haptics } from '../theme/haptics';
 import { useToast } from './ui/Toast';
 import { Btn3D, Caption } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 export function CoinUnlockAction({ id, onNeedCoins }: { id: CoinSinkId; onNeedCoins?: () => void }) {
   const coins = useGameStore(s => s.goldCoins);
@@ -12,7 +14,7 @@ export function CoinUnlockAction({ id, onNeedCoins }: { id: CoinSinkId; onNeedCo
   const [confirming, setConfirming] = useState(false);
   const toast = useToast();
   const sink = sinkById(id);
-  if (owned) return <Caption ink="good">Permanently unlocked</Caption>;
+  if (owned) return <Caption localize ink="good">Permanently unlocked</Caption>;
   if (!confirming) return (
     <Btn3D label={coins >= sink.cost ? `Unlock for ${sink.cost} coins` : onNeedCoins ? 'Get gold coins' : `${sink.cost - coins} more coins needed`}
       sublabel="One-time unlock" material={coins >= sink.cost ? 'gold' : 'indigo'} fullWidth
@@ -29,7 +31,7 @@ export function CoinUnlockAction({ id, onNeedCoins }: { id: CoinSinkId; onNeedCo
   };
   return (
     <View style={s.confirm}>
-      <Caption>Spend {sink.cost} gold coins to unlock {sink.name} permanently?</Caption>
+      <Caption localize><GameLocalizedMessage message={"Spend {{v1}} gold coins to unlock {{v2}} permanently?"} values={{v1: (sink.cost), v2: (sink.name)}} translateValues={["v2"]} /></Caption>
       <View style={s.actions}>
         <Btn3D label="Cancel" material="slate" style={s.flex} onPress={() => setConfirming(false)} />
         <Btn3D label={`Unlock - ${sink.cost}`} material="gold" style={s.flex} onPress={confirm} />

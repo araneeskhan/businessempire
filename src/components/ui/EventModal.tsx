@@ -10,9 +10,8 @@
  * All modals share the same backdrop opacity (0.72) and animation timing.
  */
 import React, { useEffect, useRef } from 'react';
-import {
-  Modal, View, Text, StyleSheet, Animated, Pressable,
-} from 'react-native';
+import { View, Text, StyleSheet, Animated, Pressable } from 'react-native';
+import { GameModal as Modal } from "../GameModal";
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   bg, border, text, typography, radius, space, surface, semantic,

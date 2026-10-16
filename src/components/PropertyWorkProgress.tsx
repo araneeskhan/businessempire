@@ -5,6 +5,10 @@ import { useScreenNow } from '../context/ClockContext';
 import { purchaseStage, refurbishmentStage, propertyUpgradeStage, type PropertyPurchaseJob, type PropertyRefurbishmentJob, type PropertyUpgradeJob } from '../data/propertyWork';
 import { fmt } from '../theme/tokens';
 import { Well, Bar3D, Caption, Label, ValueSm, useInk } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 export const PropertyWorkProgress = memo(function PropertyWorkProgress({ propertyId }: { propertyId: string }) {
   const purchase = useGameStore(s => s.pendingPropertyPurchases[propertyId]);
@@ -29,26 +33,26 @@ function Progress({ job, purchase, upgrade }: { job: PropertyPurchaseJob | Prope
     <View style={styles.row}>
       <ActivityIndicator size="small" color={ink.primary} />
       <View style={styles.stage}>
-        <Label size={9}>{purchase ? 'PROPERTY CLOSING' : upgrade ? 'PROPERTY IMPROVEMENTS' : 'REFURBISHMENT'}</Label>
+        <Label localize size={9}>{purchase ? 'PROPERTY CLOSING' : upgrade ? 'PROPERTY IMPROVEMENTS' : 'REFURBISHMENT'}</Label>
         <ValueSm size={12} numberOfLines={2}>
           {seconds === 0 ? 'Finalizing property work...' : purchase ? purchaseStage(progress) : upgrade ? propertyUpgradeStage(progress) : refurbishmentStage(progress)}
         </ValueSm>
       </View>
       <View style={styles.timer}>
-        <ValueSm size={17} ink="money">{seconds}s</ValueSm>
-        <Caption size={9}>remaining</Caption>
+        <ValueSm localize size={17} ink="money"><GameLocalizedMessage2 message={"{{v1}}s"} values={{v1: (seconds)}} /></ValueSm>
+        <Caption localize size={9}>remaining</Caption>
       </View>
     </View>
     <Bar3D value={progress} material={purchase ? 'blue' : upgrade ? 'gold' : 'teal'} height={10} style={styles.bar} animate={false} />
     <View style={styles.row}>
       <View style={styles.note}>
-        <Caption size={10}>
-          {order ? `${order.quantity} ${order.quantity === 1 ? 'unit' : 'units'} pending handover` : upgrade ? 'Upgrade applies after commissioning' : 'Condition restored after final inspection'}
+        <Caption localize size={10}>
+          {order ? <GameLocalizedMessage message={"{{v1}} {{v2}} pending handover"} values={{v1: (order.quantity), v2: (order.quantity === 1 ? 'unit' : 'units')}} /> : upgrade ? 'Upgrade applies after commissioning' : 'Condition restored after final inspection'}
         </Caption>
       </View>
-      <Caption size={10}>{fmt(job.cost)} paid</Caption>
+      <Caption localize size={10}><GameLocalizedMessage2 message={"{{v1}} paid"} values={{v1: (fmt(job.cost))}} /></Caption>
     </View>
-    <Caption size={10} style={styles.hint}>
+    <Caption localize size={10} style={styles.hint}>
       {order ? order.firstOfType ? 'Income starts only after ownership is confirmed.' : 'Existing units keep earning. New units earn after closing.'
         : upgrade ? 'Existing income continues. Additional yield starts on completion.' : 'Current yield continues while repairs are underway.'}
     </Caption>

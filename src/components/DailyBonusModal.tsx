@@ -16,6 +16,10 @@ import {
   T3D, Caption, Label, resolveMaterial,
   type GlyphName, type MaterialName,
 } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 interface Props {
   visible: boolean;
@@ -122,8 +126,8 @@ function DayCard({ day, glyph, cash, state, accent, wide = false, floatY }: DayC
         {/* The band is its own material, so its label inks against the band
             rather than against the light card below it. */}
         <SurfaceProvider material={bandMat}>
-          <T3D variant="label" size={9} align="center" numberOfLines={1}>
-            {wide ? `DAY ${day} · GRAND PRIZE` : `DAY ${day}`}
+          <T3D localize variant="label" size={9} align="center" numberOfLines={1}>
+            {wide ? <GameLocalizedMessage message={"DAY {{v1}} · GRAND PRIZE"} values={{v1: (day)}} /> : <GameLocalizedMessage message={"DAY {{v1}}"} values={{v1: (day)}} />}
           </T3D>
         </SurfaceProvider>
       </View>
@@ -269,21 +273,21 @@ export function DailyBonusModal({ visible, onClose }: Props) {
           for the same reason: it's the question the player opened this for. */}
       {claimed ? (
         <Well contentStyle={s.statusWell}>
-          <Label>You Collected</Label>
+          <Label localize>You Collected</Label>
           <T3D variant="hero" size={28} ink="money" numberOfLines={1} adjustsFontSizeToFit>{formatMoney(claimedAmount)}</T3D>
-          <Caption ink="good">+{100 * claimedStreak} XP</Caption>
-          <Caption align="center">Next reward: Day {(claimedStreak % CYCLE) + 1}</Caption>
+          <Caption localize ink="good"><GameLocalizedMessage message={"+{{v1}} XP"} values={{v1: (100 * claimedStreak)}} /></Caption>
+          <Caption localize align="center"><GameLocalizedMessage2 message={"Next reward: Day {{v1}}"} values={{v1: ((claimedStreak % CYCLE) + 1)}} /></Caption>
         </Well>
       ) : (
         <Well contentStyle={s.statusRow}>
           <View style={s.statusLeft}>
-            <Label numberOfLines={1}>{isReady ? 'Ready to collect' : 'Next reward'}</Label>
+            <Label localize numberOfLines={1}>{isReady ? 'Ready to collect' : 'Next reward'}</Label>
             <T3D variant="hero" size={26} ink="money" numberOfLines={1} adjustsFontSizeToFit>
               {formatMoney(todayReward.cash)}
             </T3D>
           </View>
           <View style={s.statusRight}>
-            <Caption ink="good">+{100 * nextStreak} XP</Caption>
+            <Caption localize ink="good"><GameLocalizedMessage message={"+{{v1}} XP"} values={{v1: (100 * nextStreak)}} /></Caption>
             {cycleMult > 1 && (
               <Chip3D
                 icon={<Icon3D name="sparkle" size={11} material="gold" />}
@@ -294,8 +298,8 @@ export function DailyBonusModal({ visible, onClose }: Props) {
                 height={22}
               />
             )}
-            <Caption size={12} align="right">
-              {isReady ? `Day ${nextDay} unlocked` : `Opens in ${rewardCountdown(nextClaimMs)}`}
+            <Caption localize size={12} align="right">
+              {isReady ? <GameLocalizedMessage message={"Day {{v1}} unlocked"} values={{v1: (nextDay)}} /> : <GameLocalizedMessage message={"Opens in {{v1}}"} values={{v1: (rewardCountdown(nextClaimMs))}} />}
             </Caption>
           </View>
         </Well>

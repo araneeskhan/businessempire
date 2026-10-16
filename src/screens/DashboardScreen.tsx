@@ -8,7 +8,8 @@ import React, { useState, useCallback, useMemo, useRef, memo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useNavigation } from "@react-navigation/native";
 import { useScreenNow } from "../context/ClockContext";
-import { View, StyleSheet, ScrollView, Pressable, Modal, useWindowDimensions } from "react-native";
+import { View, StyleSheet, ScrollView, Pressable, useWindowDimensions } from "react-native";
+import { GameModal as Modal } from "../components/GameModal";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Globe, Menu } from "lucide-react-native";
 import {
@@ -48,7 +49,7 @@ import { DailySpinModal } from "../components/DailySpinModal";
 import SettingsScreen from "./SettingsScreen";
 import { ToastPortal, useToast } from "../components/ui/Toast";
 import { MarketEventBanner } from "../components/MarketEventBanner";
-import { EmpireCity } from "../components/city";
+import { CityChronicleBrief, LivingCityPreview } from './LivingCityScreen';
 import { ExecutiveBoardCard } from "../components/executives/ExecutiveBoardCard";
 import { NemesisCard } from "../components/NemesisCard";
 import { SeasonCard } from "../components/SeasonCard";
@@ -96,6 +97,11 @@ import { goalProgressState } from "../store/goalSelector";
 import { CYCLE_GLYPH } from "./HQScreen";
 import { AUCTION_GLYPH } from "./FinanceScreen";
 import { empireName } from "../utils/playerName";
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { translateLabel, useLanguage } from '../i18n';
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 // ─── helpers (logic unchanged) ────────────────────────────────────────────────
 
@@ -256,7 +262,7 @@ const HeroPanel = memo(function HeroPanel({
         {/* ⚠️ A `Label` names the thing above it — `soft` (the default)
             underperforms `primary` on a light well by nearly 2:1 in measured
             contrast. Same fix as every other bare `<Label>` on this screen. */}
-        <Label ink="primary" containerStyle={s.shrink} numberOfLines={1}>
+        <Label localize ink="primary" containerStyle={s.shrink} numberOfLines={1}>
           Cash on hand
         </Label>
         {/*
@@ -303,9 +309,9 @@ const HeroPanel = memo(function HeroPanel({
       </View>
 
       <View style={s.heroMetrics}>
-        <View style={s.shrink}><Label size={10}>INCOME / SECOND</Label><ValueSm size={18} ink={numIps >= 0 ? 'good' : 'bad'} numberOfLines={1} adjustsFontSizeToFit>{fmt(numIps)}</ValueSm></View>
+        <View style={s.shrink}><Label localize size={10}>INCOME / SECOND</Label><ValueSm size={18} ink={numIps >= 0 ? 'good' : 'bad'} numberOfLines={1} adjustsFontSizeToFit>{fmt(numIps)}</ValueSm></View>
         <Divider3D height={32} />
-        <View style={s.shrink}><Label size={10}>NET WORTH</Label><ValueSm size={18} numberOfLines={1} adjustsFontSizeToFit>{fmt(numNw)}</ValueSm></View>
+        <View style={s.shrink}><Label localize size={10}>NET WORTH</Label><ValueSm size={18} numberOfLines={1} adjustsFontSizeToFit>{fmt(numNw)}</ValueSm></View>
       </View>
       <View style={s.allocation}>
         <View style={s.allocationBar} accessible={false}>
@@ -325,10 +331,10 @@ const HeroPanel = memo(function HeroPanel({
       </View>
 
       <View style={s.msRow}>
-        <Caption size={11}>
+        <Caption localize size={11}>
           {nextMs === null ? "Milestones" : "Next milestone"}
         </Caption>
-        <ValueSm size={12} ink="money">
+        <ValueSm localize size={12} ink="money">
           {nextMs === null ? "All cleared" : fmt(nextMs)}
         </ValueSm>
       </View>
@@ -339,9 +345,9 @@ const HeroPanel = memo(function HeroPanel({
         height={8}
         style={s.flex1}
       />
-      <Caption size={10} ink="primary">{nextMs === null ? 'Complete' : `${Math.round(msPct * 100)}%`}</Caption>
+      <Caption localize size={10} ink="primary">{nextMs === null ? 'Complete' : `${Math.round(msPct * 100)}%`}</Caption>
       </View>
-      {msEta && <Caption size={10} containerStyle={s.milestoneEta}>About {msEta} at current income</Caption>}
+      {msEta && <Caption size={10} containerStyle={s.milestoneEta}><GameLocalizedMessage message="About {{v1}} at current income" values={{ v1: msEta }} /></Caption>}
     </Panel>
   );
 });
@@ -381,10 +387,10 @@ function AuctionPanel() {
       titleIcon={<Icon3D name={AUCTION_GLYPH[auction.type]} size={20} material={glyphOn(tone)} flat />}>
       <View style={s.auctionRow}>
         <View style={s.shrink}>
-          <ValueSm size={13} ink={npcLeading ? (urgent ? "bad" : "warn") : "good"}>
+          <ValueSm localize size={13} ink={npcLeading ? (urgent ? "bad" : "warn") : "good"}>
             {npcLeading ? "NPC outbidding you" : "You're winning"}
           </ValueSm>
-          <Caption size={11}>{fmtTime(remaining)} remaining</Caption>
+          <Caption size={11}><GameLocalizedMessage message="{{v1}} remaining" values={{ v1: fmtTime(remaining) }} /></Caption>
         </View>
         {npcLeading && <Btn3D label="BID +5%" sublabel={fmt(nextBid)} material="gold" size="sm"
           glow={urgent} haptic="none" onPress={() => {
@@ -417,8 +423,8 @@ function EconomyPhaseCell() {
     <Well style={s.flex1} contentStyle={s.statusCell}>
       <Icon3D name={CYCLE_GLYPH[def.id]} size={20} material={materialForColor(def.color, "blue")} />
       <View style={s.shrink}>
-        <Label size={9} ink="primary">Economy</Label>
-        <ValueSm size={12} numberOfLines={1}>{def.label}</ValueSm>
+        <Label localize size={9} ink="primary">Economy</Label>
+        <ValueSm localize size={12} numberOfLines={1}>{def.label}</ValueSm>
       </View>
       <Caption size={10}>{fmtTime(Math.max(0, endsAt - now))}</Caption>
     </Well>
@@ -452,6 +458,7 @@ function ActiveOperationsPanels() {
 }
 
 export default function DashboardScreen() {
+  useLanguage();
   /**
    * ── selectors ──────────────────────────────────────────────────────────────
    *
@@ -589,11 +596,11 @@ export default function DashboardScreen() {
             {/* Identity */}
             <View style={s.hudIdentity}>
               <Value size={17} numberOfLines={1}>
-                {empireName(empireNamee)}
+                {empireNamee.trim() ? empireName(empireNamee) : translateLabel('My Empire')}
               </Value>
               <View style={s.hudRankRow}>
                 <Icon3D name={titleGlyph} size={12} material="gold" flat />
-                <Caption size={11} numberOfLines={1} containerStyle={s.shrink}>
+                <Caption localize size={11} numberOfLines={1} containerStyle={s.shrink}>
                   {title}
                 </Caption>
               </View>
@@ -652,14 +659,14 @@ export default function DashboardScreen() {
 
           {/* XP */}
           <View style={s.xpRow}>
-          <Label size={10} ink="primary">LEVEL {level}</Label>
+          <Label localize size={10} ink="primary"><GameLocalizedMessage message={"Level {{v1}}"} values={{v1: (level)}} /></Label>
           <Bar3D
             value={xpPct(xp)}
             material="gold"
             height={8}
             style={s.xpBar}
           />
-          <Caption size={10}>{xpIntoLevel(xp)} / {xpLevelSpan(level)} XP</Caption>
+          <Caption localize size={10}><GameLocalizedMessage2 message={"{{v1}} / {{v2}} XP"} values={{v1: (xpIntoLevel(xp)), v2: (xpLevelSpan(level))}} /></Caption>
           </View>
       </View>
 
@@ -691,6 +698,7 @@ export default function DashboardScreen() {
         <SurgeAlert />
 
         {dashboardSection === 'today' && <>
+          <CityChronicleBrief onOpen={() => goTab('Empire', 'city')} />
           <DashboardRewards onSpin={() => setSpinModalOpen(true)} />
           <View style={s.columns}>
             <View style={s.column}>
@@ -713,7 +721,7 @@ export default function DashboardScreen() {
 
         {dashboardSection === 'empire' && <>
           <DashboardHeading title="Your empire" icon="property" material="gold" />
-          <EmpireCity title="Skyline" />
+          <LivingCityPreview onOpen={() => goTab('Empire', 'city')} />
 
         {/* ══ KPI GRID ══════════════════════════════════════════════════════ */}
         <View style={s.kpiGrid}>
@@ -748,14 +756,12 @@ export default function DashboardScreen() {
           <Well style={s.flex1} contentStyle={s.statusCell}>
             <Icon3D name="globe" size={20} material="slate" />
             <View style={s.shrink}>
-              <Label size={9} ink="primary">
+              <Label localize size={9} ink="primary">
                 Regions
               </Label>
-              <ValueSm size={12} numberOfLines={1}>
-                {unlockedRegions.length} unlocked
-              </ValueSm>
+              <ValueSm localize size={12} numberOfLines={1}><GameLocalizedMessage message={"{{v1}} unlocked"} values={{v1: (unlockedRegions.length)}} /></ValueSm>
             </View>
-            <Caption size={10}>{hiredAdvisors.length} adv</Caption>
+            <Caption size={10}><GameLocalizedMessage message="{{v1}} advisors" values={{ v1: hiredAdvisors.length }} /></Caption>
           </Well>
         </View>
 
@@ -813,8 +819,8 @@ export default function DashboardScreen() {
                 material="blue"
                 icon={<Icon3D name="property" size={30} material="paper" />}
               />
-              <Title align="center">Build Your Empire</Title>
-              <Caption align="center">
+              <Title localize align="center">Build Your Empire</Title>
+              <Caption localize align="center">
                 Your first property starts a new income stream.
               </Caption>
               <Btn3D label="Find your first property" material="blue" onPress={() => goTab('Empire', 'properties')} />
@@ -920,7 +926,7 @@ function DashboardHeading({ title, icon, material }: {
 }) {
   return <View style={s.sectionHeading}>
     <Icon3D name={icon} size={20} material={material} flat />
-    <ValueSm size={18} containerStyle={s.shrink}>{title}</ValueSm>
+    <ValueSm localize size={18} containerStyle={s.shrink}>{title}</ValueSm>
   </View>;
 }
 
@@ -933,11 +939,12 @@ function AllocPill({
   pct: number;
   color: string;
 }) {
+  useLanguage();
   return (
     <View style={s.allocPill}>
       <View style={[s.allocDot, { backgroundColor: color }]} />
       <Caption size={11} ink="soft">
-        {label} {pct}%
+        <GameLocalizedMessage message="{{v1}} {{v2}}%" values={{ v1: translateLabel(label), v2: pct }} />
       </Caption>
     </View>
   );
@@ -971,7 +978,7 @@ function StatCell({
       <Value size={17} ink={ink} numberOfLines={1} adjustsFontSizeToFit>
         {value}
       </Value>
-      <Label
+      <Label localize
         size={9}
         ink="primary"
         align="center"
@@ -1011,8 +1018,8 @@ function VerifiedArmyStatusPanel({ userId }: { userId: string }) {
   return <Panel padding={12}>
     <View style={s.streakRow}>
       <Slot3D size={44} material="orange" icon={<Icon3D name="army" size={22} material="paper" />} />
-      <View style={s.shrink}><Value size={15}>Army Power {fmt(account.power, { noPrefix: true })}</Value>
-        <Caption size={11}>{subtitle}</Caption><Label size={9}>Server verified</Label></View>
+      <View style={s.shrink}><Value size={15}><GameLocalizedMessage message="Army Power {{v1}}" values={{ v1: fmt(account.power, { noPrefix: true }) }} /></Value>
+        <Caption localize size={11}>{subtitle}</Caption><Label localize size={9}>Server verified</Label></View>
       <Btn3D label={incoming ? 'DEFENSE' : unread ? `${unread} NEW` : 'COMMAND'} material={incoming ? 'red' : unread ? 'green' : 'blue'} size="sm"
         onPress={() => openArmy(unread && !incoming ? 'reports' : 'forces', wounded && !incoming && !unread ? 'medical' : 'command')} />
     </View>
@@ -1058,9 +1065,9 @@ function LocalArmyStatusPanel() {
         />
         <View style={s.shrink}>
           <Value size={15}>
-            Army Power {fmt(armyPower(), { noPrefix: true })}
+            <GameLocalizedMessage message="Army Power {{v1}}" values={{ v1: fmt(armyPower(), { noPrefix: true }) }} />
           </Value>
-          <Caption size={11}>{subtitle}</Caption>
+          <Caption localize size={11}>{subtitle}</Caption>
         </View>
         <Btn3D
           label={unread > 0 ? `${unread} NEW` : "COMMAND"}
@@ -1104,14 +1111,14 @@ const ActiveGoalsCard = React.memo(function ActiveGoalsCard({
         return (
           <Panel.Row key={goal.id} first={i === 0}>
             <View style={s.goalTop}>
-              <ValueSm size={14} containerStyle={s.shrink}>
+              <ValueSm localize size={14} containerStyle={s.shrink}>
                 {goal.title}
               </ValueSm>
               <ValueSm size={13} ink="money">
                 {fmt(goal.rewardCash)}
               </ValueSm>
             </View>
-            <Caption size={11} style={s.goalDesc}>
+            <Caption localize size={11} style={s.goalDesc}>
               {goal.description}
             </Caption>
             <Bar3D
@@ -1165,10 +1172,10 @@ function AlertPanel({
           icon={<Icon3D name={icon} size={19} material={glyphOn(material)} />}
         />
         <View style={s.shrink}>
-          <ValueSm size={14} numberOfLines={1}>
+          <ValueSm localize size={14} numberOfLines={1}>
             {title}
           </ValueSm>
-          <Caption size={11}>{body}</Caption>
+          <Caption localize size={11}>{body}</Caption>
         </View>
       </View>
     </Panel>
@@ -1198,10 +1205,10 @@ function TaskPanel({
       <View style={s.taskRow}>
         <Slot3D size={40} material={iconMaterial} icon={icon} />
         <View style={s.shrink}>
-          <Label size={9} ink="primary">
+          <Label localize size={9} ink="primary">
             {label}
           </Label>
-          <ValueSm size={14} numberOfLines={1}>
+          <ValueSm localize size={14} numberOfLines={1}>
             {name}
           </ValueSm>
         </View>

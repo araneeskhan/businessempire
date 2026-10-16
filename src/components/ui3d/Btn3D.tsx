@@ -28,6 +28,7 @@ import {
 import { haptics } from '../../theme/haptics';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useSkinTheme } from '../../theme/skinTheme';
+import { translateLabel, useLanguage } from '../../i18n';
 
 export type Btn3DSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
@@ -111,6 +112,7 @@ function Btn3DBase({
   accessibilityLabel,
   nestsInteractive = false,
 }: Btn3DProps) {
+  useLanguage();
   const spec = SIZE_SPEC[size];
   const inactive = disabled || muted;
   const theme = useSkinTheme();
@@ -153,7 +155,7 @@ function Btn3DBase({
       disabled={disabled}
       accessibilityRole={nestsInteractive ? undefined : 'button'}
       accessibilityState={{ disabled }}
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={(accessibilityLabel ?? label) ? translateLabel((accessibilityLabel ?? label)!) : undefined}
       style={[
         fullWidth ? s.stretch : s.shrink,
         style,
@@ -180,11 +182,11 @@ function Btn3DBase({
           (label !== undefined && (
             // Colours come from the surface Surface3D publishes — no hex here.
             <View style={s.labels}>
-              <T3D variant={spec.variant} stroke={inactive ? 0 : undefined} shadow={inactive ? false : undefined} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} containerStyle={s.labelLine} style={[s.labelText, labelStyle]}>
+              <T3D localize variant={spec.variant} stroke={inactive ? 0 : undefined} shadow={inactive ? false : undefined} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} containerStyle={s.labelLine} style={[s.labelText, labelStyle]}>
                 {label}
               </T3D>
               {!!sublabel && (
-                <T3D variant="caption" size={spec.subSize} stroke={0} shadow={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} containerStyle={s.labelLine} style={[s.labelText, s.sublabel]}>
+                <T3D localize variant="caption" size={spec.subSize} stroke={0} shadow={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} containerStyle={s.labelLine} style={[s.labelText, s.sublabel]}>
                   {sublabel}
                 </T3D>
               )}

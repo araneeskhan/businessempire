@@ -31,6 +31,8 @@ import { useAdBoost } from '../hooks/useAdBoost';
 import { TURBO_MULT, TURBO_GRANT_MS, TURBO_MAX_MS } from '../data/adBoosts';
 import { Surface3D, Btn3D, Bar3D, Icon3D, T3D, Value, Caption, Label } from './ui3d';
 import { glyphOn } from '../theme/skin';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 const clock = (ms: number) => {
   const t = Math.max(0, Math.ceil(ms / 1000));
@@ -96,10 +98,10 @@ function TurboBoostCardImpl() {
           <T3D variant="bodyBold" size={14} numberOfLines={1}>
             {TURBO_MULT}× {active ? 'INCOME RUNNING' : 'TURBO BOOST'}
           </T3D>
-          <Caption size={10} numberOfLines={2}>
+          <Caption localize size={10} numberOfLines={2}>
             {active
               ? 'Properties, fleet and businesses are all paying double.'
-              : `Doubles everything you earn for ${mins} minutes.`}
+              : <GameLocalizedMessage message={"Doubles everything you earn for {{v1}} minutes."} values={{v1: (mins)}} />}
           </Caption>
         </View>
 
@@ -142,7 +144,7 @@ function TurboTimer({ until, onExpire }: { until: number; onExpire: () => void }
   return (
     <View style={s.timer}>
       <Value size={19} ink="primary" numberOfLines={1}>{clock(left)}</Value>
-      <Label size={8} ink="soft">LEFT</Label>
+      <Label localize size={8} ink="soft">LEFT</Label>
       <Bar3D
         value={left / TURBO_MAX_MS}
         material="orange"

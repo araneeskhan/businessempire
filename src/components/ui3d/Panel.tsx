@@ -108,7 +108,7 @@ function PanelBase({
           <SurfaceProvider material={header}>
             {titleIcon}
             {!!title && (
-              <T3D variant="title" size={16} numberOfLines={2} containerStyle={s.titleFlex} style={s.titleText}>
+              <T3D localize variant="title" size={16} numberOfLines={2} containerStyle={s.titleFlex} style={s.titleText}>
                 {title}
               </T3D>
             )}

@@ -12,6 +12,7 @@ import { formatMoney } from '../utils/formatMoney';
 import { haptics } from '../theme/haptics';
 import { playSfx } from '../lib/audio';
 import { Modal3D, Well, Btn3D, Icon3D, T3D, Caption, Label, BodyBold } from './ui3d';
+import { AdRescueButton } from './AdRescueButton';
 
 interface Props { visible: boolean; onClose: () => void }
 
@@ -35,6 +36,7 @@ function describeReward(reward: SpinRewardDef): string {
 
 export function DailySpinModal({ visible, onClose }: Props) {
   const lastSpin = useGameStore(s => s.lastDailySpinAt);
+  const tickets = useGameStore(s => s.rewardedSpinTickets);
   const streak = useGameStore(s => s.dailyStreak);
   const now = useNow(1000, visible);
   const reduced = useReducedMotion();
@@ -47,6 +49,7 @@ export function DailySpinModal({ visible, onClose }: Props) {
   const locked = useRef(false);
   const rotation = useRef(new Animated.Value(0)).current;
   const ready = now - lastSpin >= DAILY_COOLDOWN_MS;
+  const canSpin = ready || tickets > 0;
   const close = () => { if (!locked.current) onClose(); };
 
   useEffect(() => {
@@ -60,6 +63,8 @@ export function DailySpinModal({ visible, onClose }: Props) {
     const reward = useGameStore.getState().spinDailyWheel();
     if (!reward) { locked.current = false; return; }
     setSpinning(true);
+    setResult(null);
+    rotation.setValue(0);
     haptics.tap();
     const index = SPIN_REWARDS.findIndex(item => item.id === reward.id);
     Animated.timing(rotation, {
@@ -83,9 +88,9 @@ export function DailySpinModal({ visible, onClose }: Props) {
       headerTone="purple" maxWidth={400} scrollable
       footer={result
         ? <Btn3D label="Continue" material="blue" fullWidth onPress={close} />
-        : <Btn3D label={spinning ? 'Spinning...' : ready ? 'Free spin' : 'Close'}
-          material={ready ? 'green' : 'slate'} fullWidth disabled={spinning}
-          onPress={ready ? spin : close} icon={ready ? <Icon3D name="play" size={16} material="paper" /> : undefined} />}
+        : <Btn3D label={spinning ? 'Spinning...' : ready ? 'Free spin' : tickets > 0 ? 'Use extra spin' : 'Close'}
+          material={canSpin ? 'green' : 'slate'} fullWidth disabled={spinning}
+          onPress={canSpin ? spin : close} icon={canSpin ? <Icon3D name="play" size={16} material="paper" /> : undefined} />}
     >
       <View style={[s.wheel, { width: diameter }]}>
         <View style={[s.pointer, { left: diameter / 2 - 10 }]} />
@@ -112,18 +117,22 @@ export function DailySpinModal({ visible, onClose }: Props) {
         </Animated.View>
       </View>
       <Well contentStyle={s.result}>
-        <Label>{result ? 'REWARD ADDED' : spinning ? 'CHOOSING YOUR REWARD' : ready ? 'READY TO SPIN' : 'NEXT FREE SPIN'}</Label>
+        <Label localize>{result ? 'REWARD ADDED' : spinning ? 'CHOOSING YOUR REWARD' : ready ? 'READY TO SPIN' : 'NEXT FREE SPIN'}</Label>
         {result
-          ? <><T3D variant="value" size={22} ink="money" align="center" numberOfLines={2}>{describeReward(result)}</T3D><Caption>{result.label}</Caption></>
-          : <Caption align="center">{spinning ? 'Good luck!' : ready ? 'Cash, XP, income surges and prestige tokens' : rewardCountdown(lastSpin + DAILY_COOLDOWN_MS - now)}</Caption>}
+          ? <><T3D localize variant="value" size={22} ink="money" align="center" numberOfLines={2}>{describeReward(result)}</T3D><Caption localize>{result.label}</Caption></>
+          : <Caption localize align="center">{spinning ? 'Good luck!' : ready ? 'Cash, XP, income surges and prestige tokens' : rewardCountdown(lastSpin + DAILY_COOLDOWN_MS - now)}</Caption>}
       </Well>
+      {!spinning && !ready && tickets === 0 && <AdRescueButton boost="extraSpin" label="Extra daily spin"
+        sublabel="Same prize pool and odds" material="gold" size="sm" onGranted={() => setResult(null)} />}
+      {!spinning && !!result && tickets > 0 && <Btn3D label="Use extra spin" material="gold" fullWidth onPress={spin} />}
+      {!ready && tickets > 0 && <Caption localize align="center">Extra spin ready. Your free-spin timer is unchanged.</Caption>}
       <Btn3D label={showOdds ? 'Hide prize pool' : 'Prize pool & odds'} material="slate" size="sm"
         fullWidth disabled={spinning} onPress={() => setShowOdds(value => !value)}
         icon={<Icons.info size={14} color="#FFFFFF" />} />
       {showOdds && SPIN_REWARDS.map(reward => (
         <View key={reward.id} style={s.odds}>
-          <View style={s.details}><BodyBold size={12}>{reward.label}</BodyBold>
-            <Caption size={11}>{describeReward(scaledSpinReward(reward, streak))}</Caption></View>
+          <View style={s.details}><BodyBold localize size={12}>{reward.label}</BodyBold>
+            <Caption localize size={11}>{describeReward(scaledSpinReward(reward, streak))}</Caption></View>
           <Label>{Math.round(reward.weight / TOTAL_WEIGHT * 100)}%</Label>
         </View>
       ))}

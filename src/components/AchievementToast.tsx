@@ -76,14 +76,14 @@ export function AchievementToast() {
           />
 
           <View style={styles.info}>
-            <Label size={9}>ACHIEVEMENT UNLOCKED</Label>
-            <Value size={16} numberOfLines={1}>{achievement.name}</Value>
-            <Caption size={12} numberOfLines={1}>{achievement.description}</Caption>
+            <Label localize size={9}>ACHIEVEMENT UNLOCKED</Label>
+            <Value localize size={16} numberOfLines={1}>{achievement.name}</Value>
+            <Caption localize size={12} numberOfLines={1}>{achievement.description}</Caption>
           </View>
 
           {achievement.reward > 0 && (
             <View style={styles.rewardWrap}>
-              <Label size={9}>BONUS</Label>
+              <Label localize size={9}>BONUS</Label>
               {/* `money` ink, not a hard-coded green: on the light gold face
                   `T3D` resolves it to a shade that actually reads, where
                   `#16A34A` on `#F1F5F9` was tuned for a dark panel. */}

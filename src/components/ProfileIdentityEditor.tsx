@@ -44,14 +44,14 @@ export function ProfileIdentityEditor({
           <View style={styles.preview}>
             <AvatarEmblem avatar={avatar.id} size={72} material={avatar.material} />
             <View style={styles.details}>
-              <Label size={10}>YOUR EMPIRE</Label>
+              <Label localize size={10}>YOUR EMPIRE</Label>
               <Value size={18} numberOfLines={2}>{empireName(name)}</Value>
               {!!bio.trim() && <Caption size={12} numberOfLines={2}>{bio.trim()}</Caption>}
             </View>
           </View>
           <View style={styles.field}>
             <View style={styles.fieldHeading}>
-              <Label size={11}>Empire name</Label>
+              <Label localize size={11}>Empire name</Label>
               <Caption size={10}>{Array.from(name).length}/{EMPIRE_NAME_MAX}</Caption>
             </View>
             <Well contentStyle={styles.inputWell}>
@@ -60,11 +60,11 @@ export function ProfileIdentityEditor({
                 accessibilityLabel="Empire name" placeholder="Name your empire"
                 maxLength={EMPIRE_NAME_MAX} autoCorrect={false} autoCapitalize="words" returnKeyType="done" />
             </Well>
-            {!!nameError && <Caption size={11} ink="bad" accessibilityLiveRegion="polite">{nameError}</Caption>}
+            {!!nameError && <Caption localize size={11} ink="bad" accessibilityLiveRegion="polite">{nameError}</Caption>}
           </View>
           <View style={styles.field}>
             <View style={styles.fieldHeading}>
-              <Label size={11}>Player bio</Label>
+              <Label localize size={11}>Player bio</Label>
               <Caption size={10}>{Array.from(bio).length}/{PLAYER_BIO_MAX}</Caption>
             </View>
             <Well contentStyle={[styles.inputWell, styles.bioWell]}>
@@ -75,7 +75,7 @@ export function ProfileIdentityEditor({
           <AvatarPicker selected={avatarId} onSelect={onChangeAvatar} />
         </ScrollView>
         <View style={[styles.footer, { paddingBottom: Math.max(12, insets.bottom) }]}>
-          {!!saveStatus && <Caption size={11} ink="warn" style={styles.saveStatus} accessibilityLiveRegion="polite">{saveStatus}</Caption>}
+          {!!saveStatus && <Caption localize size={11} ink="warn" style={styles.saveStatus} accessibilityLiveRegion="polite">{saveStatus}</Caption>}
           <View style={styles.footerActions}>
             <Btn3D label="Cancel" icon={<X size={16} color="#FFFFFF" />} material="slate" size="md"
               style={styles.action} onPress={close} />

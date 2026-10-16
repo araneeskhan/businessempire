@@ -15,6 +15,7 @@ import {
 import { haptics } from '../../theme/haptics';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useSkinTheme } from '../../theme/skinTheme';
+import { translateLabel, useLanguage } from '../../i18n';
 
 export interface IconBtn3DProps {
   icon: React.ReactNode;
@@ -54,6 +55,7 @@ export function IconBtn3D({
   style,
   testID,
 }: IconBtn3DProps) {
+  useLanguage();
   const theme = useSkinTheme();
   const m = resolveMaterial(disabled ? (theme.name === 'light' ? materials.dimLight : materials.dim) : material);
   const reduced = useReducedMotion();
@@ -130,7 +132,7 @@ export function IconBtn3D({
       unstable_pressDelay={PRESS_DELAY_MS}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={accessibilityLabel ? translateLabel(accessibilityLabel) : undefined}
       accessibilityState={{ disabled }}
       style={[s.wrap, style]}
     >

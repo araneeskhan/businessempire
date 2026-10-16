@@ -253,7 +253,7 @@ function ToastEntry({ item, onDismiss }: { item: ToastItem; onDismiss: () => voi
         </View>
 
         <View style={s.textBlock}>
-          <Value size={12} numberOfLines={2}>{item.title}</Value>
+          <Value localize size={12} numberOfLines={2}>{item.title}</Value>
           {/* Caption is stroke-0 by design (sub-pixel at this size, relies on
               the drop shadow instead) — but the shadow only turns on when
               strokeW > 0, so it silently got neither. On a neutral steel panel

@@ -40,6 +40,8 @@ import { useGameStore } from '../store/gameStore';
 import { haptics } from '../theme/haptics';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useRegisterCoachmark, type CoachmarkKey } from '../context/CoachmarkContext';
+import { translateLabel, useLanguage } from '../i18n';
+import { directionProps } from '../i18n/layoutDirection';
 
 /** Tabs the new-player tour spotlights — maps a route name to its coachmark key. */
 const TAB_COACHMARK: Partial<Record<string, CoachmarkKey>> = {
@@ -105,6 +107,7 @@ const TAB_UNLOCK_LEVEL: Record<string, number> = {};
 const FALLBACK: TabSpec = TABS.Dashboard;
 
 export function TabBar3D({ state, navigation }: BottomTabBarProps) {
+  const language = useLanguage();
   const insets = useSafeAreaInsets();
   const badges = useTabBadges();
   const xp = useGameStore(s => s.xp);
@@ -120,12 +123,13 @@ export function TabBar3D({ state, navigation }: BottomTabBarProps) {
 
   useEffect(() => {
     if (!barWidth) return;
-    const target = ((state.index + 0.5) / count) * barWidth - INDICATOR_WIDTH / 2;
+    const visualIndex = language.rtl ? count - 1 - state.index : state.index;
+    const target = ((visualIndex + 0.5) / count) * barWidth - INDICATOR_WIDTH / 2;
     // Same SETTLE as the icon lift, so the wash arrives WITH the icon instead
     // of overshooting past it and swinging back.
     indicatorX.value = reduced ? target : withSpring(target, SETTLE);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.index, barWidth, count, reduced]);
+  }, [state.index, barWidth, count, reduced, language.rtl]);
 
   const handleTabPress = useCallback((routeKey: string, routeName: string, isFocused: boolean) => {
     const event = navigation.emit({
@@ -178,7 +182,7 @@ export function TabBar3D({ state, navigation }: BottomTabBarProps) {
 function TabIndicator({ x, color }: { x: SharedValue<number>; color: string }) {
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
-    <Animated.View pointerEvents="none" style={[s.indicator, { backgroundColor: color }, style]} />
+    <Animated.View testID="active-tab-indicator" pointerEvents="none" style={[s.indicator, { backgroundColor: color }, style]} />
   );
 }
 
@@ -195,7 +199,7 @@ const BarSurface = React.memo(function BarSurface({ indicatorX, activeColor }: {
         cast.md,
       ]}
     >
-      <View style={s.barFace}>
+      <View {...directionProps('ltr', s.barFace)}>
         <LinearGradient
           colors={m.face}
           start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
@@ -223,6 +227,7 @@ const TabItem = React.memo(function TabItem({
   routeName: string;
   onSelect: (key: string, name: string, focused: boolean) => void;
 }) {
+  useLanguage();
   const reduced = useReducedMotion();
   const bar = resolveMaterial(useSkinTheme().bar);
 
@@ -273,7 +278,7 @@ const TabItem = React.memo(function TabItem({
       style={s.item}
       accessibilityRole="tab"
       accessibilityState={{ selected: focused }}
-      accessibilityLabel={locked ? `${spec.label}, locked` : spec.label}
+      accessibilityLabel={locked ? `${translateLabel(spec.label)}, ${translateLabel('Locked')}` : translateLabel(spec.label)}
     >
       <Animated.View style={[s.itemInner, pressStyle]}>
         {/* Fixed-height wrapper: the icon lifts and scales INSIDE it, so the
@@ -305,6 +310,7 @@ const TabItem = React.memo(function TabItem({
               react-native-web it is inert, so the label still ellipsises in a
               browser. Android is the shipping target. */}
           <T3D
+            localize
             variant="label"
             size={9.5}
             ink={focused && !locked ? 'primary' : 'soft'}
@@ -339,11 +345,12 @@ const s = StyleSheet.create({
   },
   barFace: {
     flex: 1,
+    // The rail uses physical X coordinates; only the tab row mirrors in RTL.
     borderRadius: R.panelLg - 1.5,
     overflow: 'hidden',
   },
   barRim: { borderRadius: R.panelLg - 1.5, borderTopWidth: 1 },
-  indicator: { position: 'absolute', bottom: 0, width: INDICATOR_WIDTH, height: 3, borderRadius: 2 },
+  indicator: { position: 'absolute', left: 0, bottom: 0, width: INDICATOR_WIDTH, height: 3, borderRadius: 2 },
 
   row: {
     ...StyleSheet.absoluteFillObject,

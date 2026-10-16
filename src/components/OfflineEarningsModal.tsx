@@ -10,6 +10,8 @@ import { useAdPresentation } from '../hooks/useAdPresentation';
 import { getAdPresentation } from '../lib/adPresentation';
 import { MAX_OFFLINE_SECONDS, OFFLINE_EFFICIENCY } from '../data/rewardTiming';
 import { Modal3D, Well, Btn3D, Icon3D, T3D, Value, Caption, Label } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 function formatDuration(seconds: number): string {
   const hours = Math.floor(seconds / 3600);
@@ -60,15 +62,15 @@ export function OfflineEarningsModal({ enabled = true }: { enabled?: boolean }) 
         <Animated.View style={{ transform: [{ translateY: float }] }}>
           <Icon3D name="coins" size={56} material="gold" />
         </Animated.View>
-        <Label>YOUR EMPIRE KEPT WORKING</Label>
+        <Label localize>YOUR EMPIRE KEPT WORKING</Label>
         <T3D variant="hero" size={30} ink="money" numberOfLines={1} adjustsFontSizeToFit>
           {fmt(earnings)}
         </T3D>
-        <Caption align="center">{doubled ? 'Doubled and added to your balance' : 'Already added to your balance'}</Caption>
+        <Caption localize align="center">{doubled ? 'Doubled and added to your balance' : 'Already added to your balance'}</Caption>
       </View>
       <Well contentStyle={s.stats}>
-        <View style={s.stat}><Label size={9}>TIME AWAY</Label><Value size={14}>{formatDuration(seconds ?? 0)}</Value></View>
-        <View style={s.stat}><Label size={9}>PASSIVE RATE</Label><Value size={14} ink="good">{OFFLINE_EFFICIENCY * 100}%</Value></View>
+        <View style={s.stat}><Label localize size={9}>TIME AWAY</Label><Value size={14}>{formatDuration(seconds ?? 0)}</Value></View>
+        <View style={s.stat}><Label localize size={9}>PASSIVE RATE</Label><Value size={14} ink="good">{OFFLINE_EFFICIENCY * 100}%</Value></View>
       </Well>
       <AdRescueButton boost="offlineDouble" material="gold"
         label={doubled ? 'Bonus received' : 'Double return income'}
@@ -77,7 +79,7 @@ export function OfflineEarningsModal({ enabled = true }: { enabled?: boolean }) 
         successTitle="Return income doubled" successSubtitle="The extra income is in your balance."
         onGranted={() => setDoubled(true)}
       />
-      <Caption size={11} align="center">Offline income covers up to {MAX_OFFLINE_SECONDS / 60} minutes per return.</Caption>
+      <Caption localize size={11} align="center"><GameLocalizedMessage message={"Offline income covers up to {{v1}} minutes per return."} values={{v1: (MAX_OFFLINE_SECONDS / 60)}} /></Caption>
     </Modal3D>
   );
 }

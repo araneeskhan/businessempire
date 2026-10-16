@@ -4,8 +4,12 @@ import { track } from '../../lib/analytics';
 import {
   AD_BOOSTS, boostById, canUse, recordUse, usesRemaining, extendBoost,
   levelUpCash, RESEARCH_RUSH_MS, TAX_EXTENSION_MS, OFFLINE_DOUBLE_MULT,
-  type BoostId, type BoostUseState,
+  fuelDeliveryQuote, WORKSHOP_RUSH_MS,
+  type BoostId, type BoostUseState, type BoostContext,
 } from '../../data/adBoosts';
+import { INDUSTRY_FACILITIES } from '../../data/industry';
+import { FLEET_CATALOG } from '../../data/transportation';
+import { operatingFleetCount } from '../../data/transportOperations';
 import type { GameState } from '../types';
 
 /**
@@ -54,7 +58,7 @@ export interface AdBoostSlice {
    * Applies one earned video. Returns false when the cap says no.
    * The single writer for every boost in the game.
    */
-  grantBoost: (id: BoostId) => boolean;
+  grantBoost: (id: BoostId, context?: BoostContext) => boolean;
   boostUsesLeft: (id: BoostId) => number;
   canUseBoost: (id: BoostId) => boolean;
 
@@ -77,8 +81,9 @@ export const createAdBoostSlice: StateCreator<GameState, [], [], AdBoostSlice> =
   boostUsesLeft: id => usesRemaining(usesOf(get()), id, Date.now()),
   canUseBoost:   id => canUse(usesOf(get()), id, Date.now()),
 
-  grantBoost: id => {
+  grantBoost: (id, context) => {
     if (id === 'taxExtension') get().tickTaxOffice();
+    if (id === 'fuelDelivery') get().tickTransport();
     const state = get();
     const now = Date.now();
     if (!canUse(usesOf(state), id, now)) return false;
@@ -88,6 +93,42 @@ export const createAdBoostSlice: StateCreator<GameState, [], [], AdBoostSlice> =
     // boost cannot legitimately reach — arrears, the vault, permanent
     // multipliers — is simply absent from this switch.
     switch (id) {
+      case 'fuelDelivery': {
+        const room = Math.floor(state.fuelCapacity - state.fuelReserve);
+        const units = FLEET_CATALOG.reduce((total, fleet) => total + operatingFleetCount(state, fleet.id), 0);
+        if (!Number.isFinite(room) || room <= 0 || state.fuelReserve > state.fuelCapacity * 0.2
+          || units <= 0) return false;
+        const quoted = context?.fuelGallons ?? fuelDeliveryQuote(units, room);
+        if (!Number.isSafeInteger(quoted) || quoted <= 0) return false;
+        set({ fuelReserve: state.fuelReserve + Math.min(room, quoted, fuelDeliveryQuote(units, room)) });
+        break;
+      }
+      case 'factoryRush': {
+        const id = context?.facilityId;
+        const facility = id ? state.facilities[id] : undefined;
+        if (!id || !facility || !facility.active || facility.level <= 0 || facility.rushBatchReady
+          || !INDUSTRY_FACILITIES.some(def => def.id === id)) return false;
+        // Queue work rather than mint output: the regular production tick still
+        // consumes inputs, checks capacity and applies the selected output route.
+        set({ facilities: { ...state.facilities, [id]: { ...facility, rushBatchReady: true } } });
+        break;
+      }
+      case 'extraSpin':
+        if (state.isDailySpinReady() || state.rewardedSpinTickets > 0) return false;
+        set({ rewardedSpinTickets: 1 });
+        break;
+      case 'workshopRush': {
+        if (!context?.fleetId || !context.jobId || state.workshopRushCreditMs > 0
+          || !FLEET_CATALOG.some(fleet => fleet.id === context.fleetId)) return false;
+        const job = state.fleetUpgradeJobs[context.fleetId];
+        if (job?.id === context.jobId && job.adRushed) return false;
+        const saved = job?.id === context.jobId && job.completesAt > now
+          ? Math.min(WORKSHOP_RUSH_MS, Math.max(0, job.completesAt - Math.max(now + 1_000, job.startedAt + 15_000))) : 0;
+        set({ workshopRushCreditMs: WORKSHOP_RUSH_MS - saved,
+          ...(saved > 0 && job ? { fleetUpgradeJobs: { ...state.fleetUpgradeJobs,
+            [context.fleetId]: { ...job, completesAt: job.completesAt - saved, adRushed: true } } } : {}) });
+        break;
+      }
       case 'turbo':
         set({ turboBoostUntil: extendBoost(state.turboBoostUntil ?? 0, now, 'turbo') });
         break;

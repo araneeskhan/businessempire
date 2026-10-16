@@ -17,6 +17,7 @@
  *   />
  */
 import React from 'react';
+import { translateLabel, useLanguage } from '../../i18n';
 import { View, Switch, StyleSheet, Pressable, type ViewStyle } from 'react-native';
 import { haptics } from '../../theme/haptics';
 import { Icons, type IconName } from '../../theme/icons';
@@ -55,6 +56,7 @@ export function SettingsRow({
   label, subtitle, labelColor, disabled,
   rightSlot, onPress, style, isFirst, icon, iconColor,
 }: SettingsRowProps) {
+  const language = useLanguage();
 
   const isPressable = !!(onPress || rightSlot?.type === 'chevron');
 
@@ -85,12 +87,13 @@ export function SettingsRow({
       )}
 
       <View style={s.labelCol}>
-        <Body size={15} color={labelColor} numberOfLines={1}>{label}</Body>
-        {!!subtitle && <Caption size={12} numberOfLines={2}>{subtitle}</Caption>}
+        <Body localize size={15} color={labelColor} numberOfLines={2}>{label}</Body>
+        {!!subtitle && <Caption localize size={12}>{subtitle}</Caption>}
       </View>
 
       {rightSlot?.type === 'switch' && (
         <Switch
+          accessibilityLabel={translateLabel(label)}
           value={rightSlot.value}
           onValueChange={handleToggle}
           disabled={disabled}
@@ -103,7 +106,7 @@ export function SettingsRow({
         <ValueSm size={13} ink="soft" numberOfLines={1}>{rightSlot.text}</ValueSm>
       )}
       {rightSlot?.type === 'chevron' && (
-        <Icons.chevronRight size={20} color={inkOnDark.muted} />
+        <View style={language.rtl ? { transform: [{ scaleX: -1 }] } : undefined}><Icons.chevronRight size={20} color={inkOnDark.muted} /></View>
       )}
     </View>
   );
@@ -114,7 +117,7 @@ export function SettingsRow({
         onPress={handlePress}
         disabled={disabled}
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={translateLabel(label)}
         style={({ pressed }) => (pressed ? s.pressed : undefined)}
       >
         {inner}

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, View, ScrollView } from 'react-native';
+import { Pressable, StyleSheet, View, ScrollView } from 'react-native';
+import { GameModal as Modal } from "./GameModal";
 import { useAuthStore } from '../store/authStore';
 import { Screen3D, Btn3D, IconBtn3D, Icon3D, Value, Caption, Label } from './ui3d';
 import { Icons } from '../theme/icons';
@@ -28,25 +29,25 @@ export function DashboardDrawer({ visible, onClose, onEvents, onOperations, onCo
         <Screen3D edges={['top', 'bottom']}>
           <View style={styles.header}>
             <View style={styles.title}>
-              <Value size={20}>Explore</Value>
-              <Caption size={11}>{user ? 'Your empire, connected' : 'Guest empire'}</Caption>
+              <Value localize size={20}>Explore</Value>
+              <Caption localize size={11}>{user ? 'Your empire, connected' : 'Guest empire'}</Caption>
             </View>
             <IconBtn3D icon={<Icons.close size={17} color="#FFFFFF" />} material="steel" size={34} accessibilityLabel="Close menu" onPress={onClose} />
           </View>
           <ScrollView contentContainerStyle={styles.items} style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-            <Label size={10}>PLAY</Label>
+            <Label localize size={10}>PLAY</Label>
             <Btn3D label="Regional Command" sublabel="Territory, supply lines & rival organizations" icon={<Flag size={17} color="#FFFFFF" />} material="red" fullWidth onPress={() => go(onControl)} />
             <Btn3D label="World" sublabel="Islands, match days, venues & estates" icon={<Map size={17} color="#FFFFFF" />} material="teal" fullWidth onPress={() => go(onWorld)} />
             <Btn3D label="Events" sublabel={hasEvent ? 'Decision pending' : 'No pending decisions'} icon={<CalendarDays size={17} color="#FFFFFF" />} material="blue" fullWidth onPress={() => go(onEvents)} />
             <Btn3D label="Empire Operations" sublabel="Tenants, freight & negotiations" icon={<UsersRound size={17} color="#FFFFFF" />} material="green" fullWidth onPress={() => go(onOperations)} />
-            <Label size={10}>COMMUNITY</Label>
+            <Label localize size={10}>COMMUNITY</Label>
             <Btn3D label="Players, friends & chats" icon={<UsersRound size={17} color="#FFFFFF" />} material="teal" fullWidth onPress={() => go(onCommunity)} />
             <Btn3D label="Leaderboard" icon={<Icon3D name="trophy" size={17} flat />} material="gold" fullWidth onPress={() => go(onLeaderboard)} />
-            <Label size={10} style={styles.group}>ACCOUNT</Label>
+            <Label localize size={10} style={styles.group}>ACCOUNT</Label>
             <Btn3D label="Profile" icon={<Icon3D name="user" size={17} flat />} material="blue" fullWidth onPress={() => go(onProfile)} />
             <Btn3D label="Settings" icon={<Icon3D name="gear" size={17} flat />} material="steel" fullWidth onPress={() => go(onSettings)} />
           </ScrollView>
-          {!user && <Caption size={11} style={styles.foot}>Sign in from Profile to add friends and message players.</Caption>}
+          {!user && <Caption localize size={11} style={styles.foot}>Sign in from Profile to add friends and message players.</Caption>}
         </Screen3D>
         </View>
         <Pressable style={styles.backdrop} accessibilityRole="button" accessibilityLabel="Close menu" onPress={onClose} />

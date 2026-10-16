@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, type ViewStyle, type StyleProp } from 'react-native';
 import { CanvasBackdrop } from '../ui3d/CanvasBackdrop';
 import { useSkinTheme } from '../../theme/skinTheme';
+import { SurfaceProvider } from '../ui3d/SurfaceContext';
 
 interface GameBackgroundProps {
   children: React.ReactNode;
@@ -19,11 +20,12 @@ interface GameBackgroundProps {
  * screen converts — migrated screens sit inside TabNavigator's <Screen3D>.
  */
 export function GameBackground({ children, style, vignette = true }: GameBackgroundProps) {
-  const { canvas } = useSkinTheme();
+  const theme = useSkinTheme();
+  const { canvas } = theme;
   return (
     <View style={[styles.container, { backgroundColor: canvas.gradient[1] }, style]}>
       <CanvasBackdrop canvas={canvas} vignette={vignette} />
-      {children}
+      <SurfaceProvider material={theme.panel}>{children}</SurfaceProvider>
     </View>
   );
 }

@@ -81,7 +81,27 @@ export type BoostId =
   | 'offlineDouble'
   | 'researchRush'
   | 'heroShard'
-  | 'taxExtension';
+  | 'taxExtension'
+  | 'fuelDelivery'
+  | 'factoryRush'
+  | 'extraSpin'
+  | 'workshopRush';
+
+export interface BoostContext {
+  facilityId?: string;
+  fleetId?: string;
+  jobId?: string;
+  fuelGallons?: number;
+}
+
+export const FUEL_DELIVERY_GALLONS = 5_000;
+export const MAX_FUEL_DELIVERY_GALLONS = 50_000;
+export function fuelDeliveryQuote(operatingUnits: number, freeSpace: number): number {
+  if (!Number.isFinite(operatingUnits) || operatingUnits <= 0 || !Number.isFinite(freeSpace)) return 0;
+  return Math.max(0, Math.floor(Math.min(freeSpace, MAX_FUEL_DELIVERY_GALLONS,
+    Math.max(FUEL_DELIVERY_GALLONS, operatingUnits * 120))));
+}
+export const WORKSHOP_RUSH_MS = 30_000;
 
 interface BoostBase {
   id: BoostId;
@@ -97,6 +117,7 @@ interface BoostBase {
    * `goldCoins.ts` for why the day is local and the season's week is UTC.
    */
   dailyCap: number;
+  cooldownMs?: number;
 }
 
 /** A boost that runs on a clock. Both bounds are required by the type. */
@@ -276,6 +297,14 @@ export function unlocksAtLevel(level: number): LevelUnlock[] {
 // ─── The boosts ───────────────────────────────────────────────────────────────
 
 export const AD_BOOSTS: readonly AdBoost[] = [
+  { id: 'fuelDelivery', kind: 'instant', format: 'rewarded', dailyCap: 3, cooldownMs: 5 * 60_000,
+    label: 'Emergency fuel delivery', blurb: 'Scales with your fleet, up to 50,000 gallons.', where: 'Transport / Fuel' },
+  { id: 'factoryRush', kind: 'instant', format: 'rewarded', dailyCap: 3, cooldownMs: 5 * 60_000,
+    label: 'Accelerate one batch', blurb: 'One extra production cycle. Normal inputs and storage required.', where: 'Industry / Factories' },
+  { id: 'extraSpin', kind: 'instant', format: 'rewarded', dailyCap: 1,
+    label: 'Extra daily spin', blurb: 'One extra spin with the same prize pool and odds.', where: 'Daily Spin' },
+  { id: 'workshopRush', kind: 'instant', format: 'rewarded', dailyCap: 2, cooldownMs: 5 * 60_000,
+    label: 'Express refit', blurb: 'Remove 30 seconds from a refit. Unused time is saved for the next one.', where: 'Transport / Fleet workshop' },
   {
     id: 'turbo', kind: 'timed', format: 'rewarded',
     label: '2× Turbo Boost',
@@ -391,6 +420,7 @@ export interface BoostUseState {
   used: Partial<Record<BoostId, number>>;
   /** Any timestamp from the local day `used` was written on. 0 = never. */
   dayStamp: number;
+  lastUsedAt?: Partial<Record<BoostId, number>>;
 }
 
 export function isSameLocalDay(a: number, b: number): boolean {
@@ -408,7 +438,13 @@ export function usesRemaining(s: BoostUseState, id: BoostId, now: number): numbe
 }
 
 export function canUse(s: BoostUseState, id: BoostId, now: number): boolean {
-  return usesRemaining(s, id, now) > 0;
+  return usesRemaining(s, id, now) > 0 && boostCooldownRemaining(s, id, now) === 0;
+}
+
+export function boostCooldownRemaining(s: BoostUseState, id: BoostId, now: number): number {
+  const last = s?.lastUsedAt?.[id];
+  return typeof last === 'number' && Number.isFinite(last) && last > 0
+    ? Math.max(0, Math.min(boostById(id).cooldownMs ?? 0, last + (boostById(id).cooldownMs ?? 0) - now)) : 0;
 }
 
 /**
@@ -422,7 +458,8 @@ export function recordUse(s: BoostUseState, id: BoostId, now: number): BoostUseS
   const fresh = !s || s.dayStamp === 0 || !isSameLocalDay(s.dayStamp, now);
   const used = fresh ? {} : { ...(s.used ?? {}) };
   used[id] = (used[id] ?? 0) + 1;
-  return { used, dayStamp: now };
+  return { used, dayStamp: now,
+    ...(s?.lastUsedAt || boostById(id).cooldownMs ? { lastUsedAt: { ...s?.lastUsedAt, ...(boostById(id).cooldownMs ? { [id]: now } : {}) } } : {}) };
 }
 
 // ─── Timed-boost maths ────────────────────────────────────────────────────────

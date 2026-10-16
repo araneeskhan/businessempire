@@ -7,6 +7,8 @@ import { isLeaseActive, leaseIncomeMultiplier, propertyOccupiedUnits } from '../
 import { useScreenNow } from '../context/ClockContext';
 import { Caption, Label, ValueSm, Bar3D } from './ui3d';
 import { fmt } from '../theme/tokens';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 export const OperatingMetrics = memo(function OperatingMetrics() {
   const owned = useGameStore(s => s.ownedProperties), districts = useGameStore(s => s.livingDistricts), leases = useGameStore(s => s.tenantLeases);
@@ -24,12 +26,12 @@ export const OperatingMetrics = memo(function OperatingMetrics() {
     occupied += propertyOccupiedUnits(property, lease, now, local?.occupancy);
   }
   const concentration = baseline > 0 ? largest / baseline : 0;
-  return <View style={{ gap: 10, paddingVertical: 12 }}><Label>Operating exposure</Label>
-    <ValueSm>{fmt(baseline * 3600)} / hr property operating baseline</ValueSm>
-    <Caption>{units ? Math.round(occupied / units * 100) : 0}% occupied / {activeLeases} active lease portfolios</Caption>
-    <Caption ink={concentration > 0.65 ? 'warn' : 'primary'}>{largestName || 'No property exposure'} / {Math.round(concentration * 100)}% of property operating income</Caption>
+  return <View style={{ gap: 10, paddingVertical: 12 }}><Label localize>Operating exposure</Label>
+    <ValueSm localize><GameLocalizedMessage message={"{{v1}} / hr property operating baseline"} values={{v1: (fmt(baseline * 3600))}} /></ValueSm>
+    <Caption localize><GameLocalizedMessage message={"{{v1}}% occupied / {{v2}} active lease portfolios"} values={{v1: (units ? Math.round(occupied / units * 100) : 0), v2: (activeLeases)}} /></Caption>
+    <Caption localize ink={concentration > 0.65 ? 'warn' : 'primary'}><GameLocalizedMessage message={"{{v1}} / {{v2}}% of property operating income"} values={{v1: (largestName || 'No property exposure'), v2: (Math.round(concentration * 100))}} /></Caption>
     <Bar3D value={concentration} material={concentration > 0.65 ? 'gold' : 'teal'} height={5} />
-    <Caption>Outstanding liabilities {fmt(legalDebt + (arrears ?? 0) + loans.reduce((sum, loan) => sum + loan.totalDue, 0))}</Caption>
-    <Caption>Operating baseline excludes empire-wide and temporary modifiers.</Caption>
+    <Caption localize><GameLocalizedMessage message={"Outstanding liabilities {{v1}}"} values={{v1: (fmt(legalDebt + (arrears ?? 0) + loans.reduce((sum, loan) => sum + loan.totalDue, 0)))}} /></Caption>
+    <Caption localize>Operating baseline excludes empire-wide and temporary modifiers.</Caption>
   </View>;
 });

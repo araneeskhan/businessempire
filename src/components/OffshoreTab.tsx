@@ -21,11 +21,13 @@ import {
   T3D, Value, ValueSm, Caption, Label,
   type MaterialName,
 } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
   return (
     <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.chip}>
-      <T3D variant="label" size={9} stroke={0}>{label}</T3D>
+      <T3D localize variant="label" size={9} stroke={0}>{label}</T3D>
     </Surface3D>
   );
 }
@@ -145,12 +147,12 @@ const HavenCard = memo(function HavenCard({
         </View>
         {/* Treaty Clock */}
         <View style={s.alignEnd}>
-          <Caption size={9}>{isExposed ? 'TREATY EXPOSED' : 'TREATY ACTIVE'}</Caption>
+          <Caption localize size={9}>{isExposed ? 'TREATY EXPOSED' : 'TREATY ACTIVE'}</Caption>
           <ValueSm size={11} ink={isExposed ? 'bad' : 'good'}>{fmtTime(timeRemaining)}</ValueSm>
         </View>
       </View>
 
-      <Caption size={11} style={s.mt6} numberOfLines={2}>
+      <Caption localize size={11} style={s.mt6} numberOfLines={2}>
         {def.desc}
       </Caption>
 
@@ -159,8 +161,8 @@ const HavenCard = memo(function HavenCard({
         <View style={s.row}>
           <Slot3D size={26} material={def.material} icon={<Icon3D name="shield" size={14} material={def.material} flat />} />
           <View style={s.shrink}>
-            <ValueSm size={12}>{def.perkTitle}</ValueSm>
-            <Caption size={10}>{def.perkDesc}</Caption>
+            <ValueSm localize size={12}>{def.perkTitle}</ValueSm>
+            <Caption localize size={10}>{def.perkDesc}</Caption>
           </View>
         </View>
       </Well>
@@ -169,19 +171,19 @@ const HavenCard = memo(function HavenCard({
         /* Unincorporated state */
         <View style={s.mt10}>
           <View style={s.rowBetween}>
-            <Caption size={11}>Incorporation Fee:</Caption>
+            <Caption localize size={11}>Incorporation Fee:</Caption>
             <ValueSm size={12} ink="money">{fmt(def.licenseFee)}</ValueSm>
           </View>
           <View style={[s.rowBetween, s.mt2]}>
-            <Caption size={11}>Hourly Legal Retainer:</Caption>
-            <ValueSm size={12}>{fmt(def.hourlyRetainer)}/hr</ValueSm>
+            <Caption localize size={11}>Hourly Legal Retainer:</Caption>
+            <ValueSm localize size={12}><GameLocalizedMessage message={"{{v1}}/hr"} values={{v1: (fmt(def.hourlyRetainer))}} /></ValueSm>
           </View>
           <View style={[s.rowBetween, s.mt2]}>
-            <Caption size={11}>Max Revenue Routing:</Caption>
+            <Caption localize size={11}>Max Revenue Routing:</Caption>
             <ValueSm size={12}>{(def.maxRoutingPct * 100).toFixed(0)}%</ValueSm>
           </View>
           <View style={[s.rowBetween, s.mt2]}>
-            <Caption size={11}>Offshore Vault Ceiling:</Caption>
+            <Caption localize size={11}>Offshore Vault Ceiling:</Caption>
             <ValueSm size={12}>{fmt(def.vaultCap)}</ValueSm>
           </View>
 
@@ -203,15 +205,15 @@ const HavenCard = memo(function HavenCard({
         <View style={s.mt10}>
           {/* Retainer & Routing Header */}
           <View style={s.rowBetween}>
-            <Caption size={11}>Hourly Legal Retainer:</Caption>
-            <ValueSm size={12} ink="bad">-{fmt(def.hourlyRetainer)}/hr</ValueSm>
+            <Caption localize size={11}>Hourly Legal Retainer:</Caption>
+            <ValueSm localize size={12} ink="bad"><GameLocalizedMessage message={"-{{v1}}/hr"} values={{v1: (fmt(def.hourlyRetainer))}} /></ValueSm>
           </View>
 
           {/* Revenue Routing Selector */}
           <View style={s.mt8}>
             <View style={s.rowBetween}>
-              <Caption size={11}>Revenue Routed Offshore:</Caption>
-              <ValueSm size={12} ink="good">{(currentRouting * 100).toFixed(0)}% (${fmt(hourlyShielded)}/hr)</ValueSm>
+              <Caption localize size={11}>Revenue Routed Offshore:</Caption>
+              <ValueSm localize size={12} ink="good"><GameLocalizedMessage message={"{{v1}}% (${{v2}}/hr)"} values={{v1: ((currentRouting * 100).toFixed(0)), v2: (fmt(hourlyShielded))}} /></ValueSm>
             </View>
 
             <View style={s.routingButtonsRow}>
@@ -238,14 +240,14 @@ const HavenCard = memo(function HavenCard({
           {/* Vault Management */}
           <View style={s.mt10}>
             <View style={s.rowBetween}>
-              <Caption size={11}>Offshore Vault Holding:</Caption>
+              <Caption localize size={11}>Offshore Vault Holding:</Caption>
               <ValueSm size={12} ink="money">{fmt(vaultBalance)} / {fmt(def.vaultCap)}</ValueSm>
             </View>
             <Bar3D value={vaultPct} material={def.material} style={s.mt4} />
 
             <View style={[s.rowBetween, s.mt4]}>
-              <Caption size={10}>Hourly Compound Yield (+{(def.hourlyVaultYieldPct * 100).toFixed(2)}%/hr):</Caption>
-              <ValueSm size={11} ink="good">+{fmt(hourlyYield)}/hr</ValueSm>
+              <Caption localize size={10}><GameLocalizedMessage message={"Hourly Compound Yield (+{{v1}}%/hr):"} values={{v1: ((def.hourlyVaultYieldPct * 100).toFixed(2))}} /></Caption>
+              <ValueSm localize size={11} ink="good"><GameLocalizedMessage message={"+{{v1}}/hr"} values={{v1: (fmt(hourlyYield))}} /></ValueSm>
             </View>
 
             {/* Wire Transfer Well */}
@@ -297,9 +299,7 @@ const HavenCard = memo(function HavenCard({
                 />
               </View>
               {wireMode === 'withdraw' && (
-                <Caption size={9} align="right" ink={currentFeePct === 0 ? 'good' : 'muted'}>
-                  Repatriation Fee: {(currentFeePct * 100).toFixed(0)}%
-                </Caption>
+                <Caption localize size={9} align="right" ink={currentFeePct === 0 ? 'good' : 'muted'}><GameLocalizedMessage message={"Repatriation Fee: {{v1}}%"} values={{v1: ((currentFeePct * 100).toFixed(0))}} /></Caption>
               )}
             </Well>
           </View>
@@ -475,17 +475,17 @@ export const OffshoreTab = memo(function OffshoreTab() {
             <View style={s.row}>
               <Slot3D size={38} material="red" icon={<Icon3D name="warning" size={20} material="red" />} />
               <View style={s.shrink}>
-                <T3D variant="heading" size={15}>🚨 FinCEN / Interpol Inquest</T3D>
-                <Caption size={11}>Aggressive offshore transfers flagged by international fiduciaries</Caption>
+                <T3D localize variant="heading" size={15}>🚨 FinCEN / Interpol Inquest</T3D>
+                <Caption localize size={11}>Aggressive offshore transfers flagged by international fiduciaries</Caption>
               </View>
             </View>
             <View style={s.alignEnd}>
               <InterpolCountdown endsAt={interpolInvestigationEndsAt} />
-              <Label size={8}>INQUEST LOCK</Label>
+              <Label localize size={8}>INQUEST LOCK</Label>
             </View>
           </View>
 
-          <Caption size={11} style={s.mt8}>
+          <Caption localize size={11} style={s.mt8}>
             Cross-border wires and routing reallocations are frozen. Retain international defense counsel to obtain an emergency sovereign injunction or wait out the statutory investigation.
           </Caption>
 
@@ -511,8 +511,8 @@ export const OffshoreTab = memo(function OffshoreTab() {
             <View style={s.row}>
               <Slot3D size={38} material="green" icon={<Icon3D name="money" size={20} material="green" />} />
               <View style={s.shrink}>
-                <T3D variant="heading" size={15}>Repatriation Window Active</T3D>
-                <Caption size={11}>Macroeconomic recovery phase has slashed domestic offshore transfer fees to 5%.</Caption>
+                <T3D localize variant="heading" size={15}>Repatriation Window Active</T3D>
+                <Caption localize size={11}>Macroeconomic recovery phase has slashed domestic offshore transfer fees to 5%.</Caption>
               </View>
             </View>
           </View>
@@ -525,8 +525,8 @@ export const OffshoreTab = memo(function OffshoreTab() {
           <View style={s.row}>
             <Slot3D size={42} material="blue" icon={<Icon3D name="globe" size={22} material="blue" />} />
             <View style={s.shrink}>
-              <T3D variant="heading" size={15}>Sovereign Tax Havens</T3D>
-              <Caption size={11}>Offshore shell networks & cross-border asset shields</Caption>
+              <T3D localize variant="heading" size={15}>Sovereign Tax Havens</T3D>
+              <Caption localize size={11}>Offshore shell networks & cross-border asset shields</Caption>
             </View>
           </View>
         </View>
@@ -535,29 +535,27 @@ export const OffshoreTab = memo(function OffshoreTab() {
         <View style={s.tileRow}>
           <Well style={s.flex1} contentStyle={s.cell}>
             <Value size={15} ink="good" numberOfLines={1} adjustsFontSizeToFit>{fmt(totalOffshoreVault)}</Value>
-            <Label size={9} align="center">Total In Havens</Label>
+            <Label localize size={9} align="center">Total In Havens</Label>
           </Well>
           <Well style={s.flex1} contentStyle={s.cell}>
-            <Value size={15} ink="money" numberOfLines={1} adjustsFontSizeToFit>-{fmt(taxShield.totalShieldedPerHour)}/hr</Value>
-            <Label size={9} align="center">Tax Shielded</Label>
+            <Value localize size={15} ink="money" numberOfLines={1} adjustsFontSizeToFit><GameLocalizedMessage message={"-{{v1}}/hr"} values={{v1: (fmt(taxShield.totalShieldedPerHour))}} /></Value>
+            <Label localize size={9} align="center">Tax Shielded</Label>
           </Well>
           <Well style={s.flex1} contentStyle={s.cell}>
-            <Value
+            <Value localize
               size={15}
               ink={totalHourlyYield >= totalHourlyRetainers ? 'good' : 'warn'}
               numberOfLines={1}
               adjustsFontSizeToFit
-            >
-              {totalHourlyYield >= totalHourlyRetainers ? '+' : ''}{fmt(totalHourlyYield - totalHourlyRetainers)}/hr
-            </Value>
-            <Label size={9} align="center">Net Vault Flow</Label>
+            ><GameLocalizedMessage message={"{{v1}}{{v2}}/hr"} values={{v1: (totalHourlyYield >= totalHourlyRetainers ? '+' : ''), v2: (fmt(totalHourlyYield - totalHourlyRetainers))}} translateValues={["v1"]} /></Value>
+            <Label localize size={9} align="center">Net Vault Flow</Label>
           </Well>
         </View>
 
         {/* Global Suspicion Meter */}
         <View style={s.mt10}>
           <View style={s.rowBetween}>
-            <Caption size={11}>Global FinCEN Suspicion:</Caption>
+            <Caption localize size={11}>Global FinCEN Suspicion:</Caption>
             <View style={s.row}>
               <Chip label={suspicionStatus} material={suspicionColor} />
               <ValueSm size={12} ink={globalSuspicion >= 80 ? 'bad' : 'primary'}>
@@ -587,8 +585,8 @@ export const OffshoreTab = memo(function OffshoreTab() {
 
       {/* ── Jurisdictions List ── */}
       <View style={s.sectionHeader}>
-        <T3D variant="heading" size={14}>International Financial Havens ({OFFSHORE_HAVENS_LIST.length})</T3D>
-        <Caption size={11}>Incorporate offshore shells to compress tax brackets and safeguard liquid wealth</Caption>
+        <T3D localize variant="heading" size={14}><GameLocalizedMessage message={"International Financial Havens ({{v1}})"} values={{v1: (OFFSHORE_HAVENS_LIST.length)}} /></T3D>
+        <Caption localize size={11}>Incorporate offshore shells to compress tax brackets and safeguard liquid wealth</Caption>
       </View>
 
       {OFFSHORE_HAVENS_LIST.map(def => {

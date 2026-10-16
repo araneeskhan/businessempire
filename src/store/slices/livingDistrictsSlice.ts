@@ -3,11 +3,12 @@ import { PROPERTY_CATALOG, getPropertyBaseGrossPerSecond } from '../../data/prop
 import {
   LIVING_DISTRICTS, DISTRICT_PROJECTS, DISTRICT_METRICS, DISTRICT_INCIDENTS, advanceDistrict,
   clampMetric, districtForProperty, districtOwnedCount, districtPressure, newDistrictState,
-  type DistrictId, type DistrictProjectId, type DistrictReport, type DistrictResponse, type DistrictState,
+  type DistrictId, type DistrictMetric, type DistrictProjectId, type DistrictReport, type DistrictResponse, type DistrictState,
 } from '../../data/livingDistricts';
 import type { GameState } from '../types';
 import { controlBenefits } from '../../data/controlNetwork';
 import { WORLD_VENUES } from '../../data/worldVenues';
+import { cityPlanTargets } from '../../data/cityLife';
 
 export interface LivingDistrictsSlice {
   livingDistricts: Partial<Record<DistrictId, DistrictState>>;
@@ -101,6 +102,8 @@ export const createLivingDistrictsSlice: StateCreator<GameState, [], [], LivingD
       if (!districtOwnedCount(state.ownedProperties, district.id)) continue;
       const current = next[district.id] ?? newDistrictState();
       const target = districtPressure(state.ownedProperties, district.id, state.activeAdCampaigns, now, state.reputation);
+      for (const [metric, points] of Object.entries(cityPlanTargets(state.cityLife, district.id)))
+        target[metric as DistrictMetric] = clampMetric(target[metric as DistrictMetric] + points!);
       const venue = WORLD_VENUES.find(v => v.district === district.id);
       if (venue) target[venue.metric] = clampMetric(target[venue.metric] + (state.worldVenues[venue.id]?.level ?? 0) * 3);
       if (district.id === 'financial_hub') target.demand = clampMetric(target.demand + controlBenefits(state.controlSites, now).demand);

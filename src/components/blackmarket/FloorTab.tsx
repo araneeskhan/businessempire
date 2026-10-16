@@ -61,6 +61,10 @@ import {
   resolveMaterial, materialForColor, glyphOn,
   type MaterialName,
 } from '../ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../../i18n/LocalizedText";
+
+
 
 /**
  * ⚠️ The minutes digit is derived, never hard-coded to `0`.
@@ -89,7 +93,7 @@ function LotClock({ lot }: { lot: AuctionLot }) {
   return (
     <>
       <View style={s.rowBetween}>
-        <Label size={9}>{closing ? 'GOING ONCE' : 'TIME LEFT'}</Label>
+        <Label localize size={9}>{closing ? 'GOING ONCE' : 'TIME LEFT'}</Label>
         <Value size={20} ink={closing ? 'bad' : 'warn'}>{clock(left)}</Value>
       </View>
       <Bar3D
@@ -99,9 +103,7 @@ function LotClock({ lot }: { lot: AuctionLot }) {
         style={s.mt4}
       />
       {lot.extensions > 0 && (
-        <Caption size={10} ink="warn" style={s.mt4}>
-          Extended ×{lot.extensions} — a late bid buys the room more time.
-        </Caption>
+        <Caption localize size={10} ink="warn" style={s.mt4}><GameLocalizedMessage2 message={"Extended ×{{v1}} — a late bid buys the room more time."} values={{v1: (lot.extensions)}} /></Caption>
       )}
     </>
   );
@@ -166,8 +168,8 @@ function ResultCard({ r, onDismiss }: { r: FloorResult; onDismiss: () => void })
       <View style={s.rowBetween}>
         <Body size={13} numberOfLines={1} containerStyle={s.shrink}>{line}</Body>
         {r.won && (
-          <ValueSm size={13} ink={savedPct >= 0 ? 'good' : 'bad'}>
-            {savedPct >= 0 ? `${savedPct}% under` : `${-savedPct}% over`}
+          <ValueSm localize size={13} ink={savedPct >= 0 ? 'good' : 'bad'}>
+            {savedPct >= 0 ? <GameLocalizedMessage message={"{{v1}}% under"} values={{v1: (savedPct)}} /> : <GameLocalizedMessage message={"{{v1}}% over"} values={{v1: (-savedPct)}} />}
           </ValueSm>
         )}
       </View>
@@ -223,7 +225,7 @@ function LiveLot({ lot }: { lot: AuctionLot }) {
             <BodyBold size={13} ink="money">
               {lot.qty.toLocaleString()} {lot.unit}
             </BodyBold>
-            <Caption size={11}>Street value ≈ {fmt(lot.fairValue)}</Caption>
+            <Caption localize size={11}><GameLocalizedMessage2 message={"Street value ≈ {{v1}}"} values={{v1: (fmt(lot.fairValue))}} /></Caption>
           </View>
         </View>
 
@@ -234,7 +236,7 @@ function LiveLot({ lot }: { lot: AuctionLot }) {
 
       <Panel padding={12}>
         <View style={s.rowBetween}>
-          <Label size={9}>STANDING BID</Label>
+          <Label localize size={9}>STANDING BID</Label>
           <Chip3D
             value={leads ? 'You lead' : (lot.leaderName || 'No bids')}
             tone={leads ? 'green' : lot.leaderName ? 'red' : 'slate'}
@@ -250,10 +252,10 @@ function LiveLot({ lot }: { lot: AuctionLot }) {
           dark, and the only alternative teacher is losing money for a few
           minutes and never learning why.
         */}
-        <ValueSm size={14} ink={marginPct > 0 ? 'good' : 'bad'} style={s.mt4}>
+        <ValueSm localize size={14} ink={marginPct > 0 ? 'good' : 'bad'} style={s.mt4}>
           {marginPct > 0
-            ? `${marginPct}% under street value`
-            : `${-marginPct}% OVER street value`}
+            ? <GameLocalizedMessage message={"{{v1}}% under street value"} values={{v1: (marginPct)}} />
+            : <GameLocalizedMessage message={"{{v1}}% OVER street value"} values={{v1: (-marginPct)}} />}
         </ValueSm>
         {/* The bar fills toward STREET VALUE, not toward "done" — a full bar
             here means you are paying retail for smuggled goods. */}
@@ -268,10 +270,10 @@ function LiveLot({ lot }: { lot: AuctionLot }) {
         {escrow > 0 && (
           <Well contentStyle={s.wellPad} style={s.mt10}>
             <View style={s.rowBetween}>
-              <Caption size={11}>Held against your bid</Caption>
+              <Caption localize size={11}>Held against your bid</Caption>
               <ValueSm size={12} ink="warn">{fmt(escrow)}</ValueSm>
             </View>
-            <Caption size={10} style={s.mt4}>
+            <Caption localize size={10} style={s.mt4}>
               Returned in full the moment you are outbid or the lot closes.
             </Caption>
           </Well>
@@ -301,7 +303,7 @@ function LiveLot({ lot }: { lot: AuctionLot }) {
           })}
         </View>
         {raises.some(r => r.amount > lot.fairValue) && (
-          <Caption size={10} ink="warn" style={s.mt4}>
+          <Caption localize size={10} ink="warn" style={s.mt4}>
             Orange raises cost more than the goods are worth on the street.
           </Caption>
         )}
@@ -314,7 +316,7 @@ function LiveLot({ lot }: { lot: AuctionLot }) {
         headerTone="purple"
       >
         {live.length === 0 ? (
-          <Body size={13} ink="good">Everyone has folded. The lot is yours at the hammer.</Body>
+          <Body localize size={13} ink="good">Everyone has folded. The lot is yours at the hammer.</Body>
         ) : (
           <View style={s.chipWrap}>
             {live.map(r => (
@@ -330,9 +332,7 @@ function LiveLot({ lot }: { lot: AuctionLot }) {
           </View>
         )}
         {lot.rivals.some(r => r.folded) && (
-          <Caption size={10} style={s.mt4}>
-            Folded: {lot.rivals.filter(r => r.folded).map(r => r.name).join(', ')}
-          </Caption>
+          <Caption localize size={10} style={s.mt4}><GameLocalizedMessage2 message={"Folded: {{v1}}"} values={{v1: (lot.rivals.filter(r => r.folded).map(r => r.name).join(', '))}} /></Caption>
         )}
 
         {lot.log.length > 0 && (
@@ -360,7 +360,7 @@ function FloorIdle({ cooldownUntil, hasGoods }: { cooldownUntil: number; hasGood
         headerTone="slate"
         titleIcon={<Icon3D name="locked" size={17} material="paper" flat />}
       >
-        <Body size={13}>
+        <Body localize size={13}>
           The floor only shows goods your reputation covers. Build Street Cred by
           selling on the Stash desk and the room will start offering you more.
         </Body>
@@ -376,10 +376,10 @@ function FloorIdle({ cooldownUntil, hasGoods }: { cooldownUntil: number; hasGood
       titleIcon={<Icon3D name="coins" size={17} material="paper" flat />}
     >
       <View style={s.rowBetween}>
-        <Body size={13}>Next lot walks in</Body>
+        <Body localize size={13}>Next lot walks in</Body>
         <Value size={20} ink="warn">{clock(left)}</Value>
       </View>
-      <Caption size={11} style={s.mt4}>
+      <Caption localize size={11} style={s.mt4}>
         Every lot opens at about a third of what the goods are worth. What you
         win it for is your cost — the rest is the margin you resell into.
       </Caption>

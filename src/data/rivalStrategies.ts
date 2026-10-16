@@ -2,6 +2,7 @@ import { RIVAL_CATALOG } from './rivals';
 import { districtForProperty, LIVING_DISTRICTS, type DistrictId } from './livingDistricts';
 import { operationsFee, type TenantLease, type OperationsReport } from './empireOperations';
 import type { OwnedProperty } from './properties';
+import type { CityPlanId } from './cityLife';
 
 export type RivalMove = 'tenants' | 'contracts' | 'expansion';
 export type RivalResponse = 'service' | 'specialize' | 'price' | 'negotiate' | 'deliver';
@@ -23,24 +24,25 @@ export const RIVAL_OUTCOMES: Record<RivalResponse, { minutes: number; pressure: 
   negotiate: { minutes: 30, pressure: 1, occupancy: 0, demand: 0, reputation: 0, condition: 0, label: 'Shared-access agreement / 30m protection' },
   deliver: { minutes: 40, pressure: 5, occupancy: 0, demand: 0, reputation: 4, condition: 0, label: 'Reputation +4 / pressure -5 / 40m protection' },
 };
-export interface RivalPortfolio { ownedProperties: Record<string, OwnedProperty>; tenantLeases: Record<string, TenantLease>; contracts: number; }
+export interface RivalPortfolio { ownedProperties: Record<string, OwnedProperty>; tenantLeases: Record<string, TenantLease>; contracts: number; cityPlan?: CityPlanId | null; }
 export function rivalResponseQuote(plan: RivalPlan, response: RivalResponse, portfolio: RivalPortfolio, now: number) {
   const properties = Object.values(portfolio.ownedProperties).filter(p => p.count > 0 && districtForProperty(p.id) === plan.district);
   const leases = Object.entries(portfolio.tenantLeases).filter(([id, l]) => properties.some(p => p.id === id) && l.signedAt <= now && l.expiresAt > now);
   let reason: string | null = !properties.length ? 'No acquired properties remain in this district' : null;
   if (response === 'service' && (plan.kind === 'contracts' || !properties.every(p => (p.condition ?? 100) >= 70 && p.carePolicy && p.carePolicy !== 'reactive'))) reason = plan.kind === 'contracts' ? 'Supplier bids require delivery evidence or negotiation' : 'All district properties need 70% condition and preventive or full-service care';
-  if (response === 'specialize' && (plan.kind === 'contracts' || !leases.some(([, l]) => l.specialization && l.specialization !== 'standard'))) reason = 'Requires an active specialized lease in this district';
+  if (response === 'specialize' && (plan.kind === 'contracts' || !portfolio.cityPlan && !leases.some(([, l]) => l.specialization && l.specialization !== 'standard'))) reason = 'Requires a completed masterplan or an active specialized lease in this district';
   if (response === 'price' && (plan.kind !== 'tenants' || !leases.some(([, l]) => l.rent > 0.8))) reason = 'Requires a tenant campaign and an active lease above minimum rent';
   if (response === 'deliver' && (plan.kind !== 'contracts' || portfolio.contracts <= plan.contractsAtStart)) reason = 'Complete a supply contract after this rival bid opened';
   return { cost: response === 'negotiate' ? plan.budget : response === 'service' ? Math.ceil(plan.budget * 0.6) : 0,
     reason, leaseIds: leases.filter(([, l]) => l.rent > 0.8).map(([id]) => id),
     districtLeaseIds: leases.map(([id]) => id), propertyIds: properties.map(p => p.id), outcome: RIVAL_OUTCOMES[response] };
 }
-export function makeRivalPlan(sequence: number, district: DistrictId, income: number, contracts: number, now: number, previousResponse?: RivalResponse): RivalPlan {
+export function makeRivalPlan(sequence: number, district: DistrictId, income: number, contracts: number, now: number, previousResponse?: RivalResponse, cityPlan?: CityPlanId | null): RivalPlan {
   const rival = RIVAL_CATALOG[sequence % RIVAL_CATALOG.length];
   const kind: RivalMove = previousResponse === 'specialize' || previousResponse === 'service' ? 'contracts'
     : previousResponse === 'deliver' || previousResponse === 'price' ? 'expansion'
-      : rival.personality === 'aggressive' ? 'expansion' : rival.personality === 'opportunist' ? 'contracts' : 'tenants';
+      : cityPlan === 'logistics' || cityPlan === 'innovation' ? 'contracts' : cityPlan === 'culture' || cityPlan === 'shadow' ? 'expansion'
+        : cityPlan === 'community' ? 'tenants' : rival.personality === 'aggressive' ? 'expansion' : rival.personality === 'opportunist' ? 'contracts' : 'tenants';
   return { id: sequence + 1, rivalId: rival.id, district, kind, openedAt: now, deadlineAt: now + 8 * 60_000, contractsAtStart: contracts, budget: operationsFee(income, 25) };
 }
 export function normalizeRivalStrategy(raw: unknown): RivalStrategyState {

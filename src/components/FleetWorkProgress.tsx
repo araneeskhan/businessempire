@@ -6,6 +6,9 @@ import { FLEET_CATALOG } from '../data/transportation';
 import { fleetUpgradeLabel, fleetUpgradeStage, type FleetUpgradeJob } from '../data/fleetWork';
 import { fmt, fmtTime } from '../theme/tokens';
 import { Bar3D, Caption, Label, ValueSm, Well, useInk } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { AdRescueButton } from './AdRescueButton';
+
 
 export const FleetWorkProgress = memo(function FleetWorkProgress({ fleetId }: { fleetId: string }) {
   const job = useGameStore(s => s.fleetUpgradeJobs[fleetId]);
@@ -16,6 +19,7 @@ export const FleetWorkProgress = memo(function FleetWorkProgress({ fleetId }: { 
 function Progress({ job }: { job: FleetUpgradeJob }) {
   const now = useScreenNow();
   const ink = useInk();
+  const credit = useGameStore(s => s.workshopRushCreditMs);
   const fleet = FLEET_CATALOG.find(entry => entry.id === job.fleetId);
   if (!fleet) return null;
   const duration = Math.max(1, job.completesAt - job.startedAt);
@@ -26,8 +30,8 @@ function Progress({ job }: { job: FleetUpgradeJob }) {
     <View style={styles.row}>
       <ActivityIndicator size="small" color={ink.primary} />
       <View style={styles.details}>
-        <Label size={10}>FLEET WORKSHOP</Label>
-        <ValueSm size={12} numberOfLines={2}>{remaining > 0 ? fleetUpgradeStage(fleet.category, progress) : 'Finalising refit...'}</ValueSm>
+        <Label localize size={10}>FLEET WORKSHOP</Label>
+        <ValueSm localize size={12} numberOfLines={2}>{remaining > 0 ? fleetUpgradeStage(fleet.category, progress) : 'Finalising refit...'}</ValueSm>
       </View>
       <View style={styles.timer}>
         <ValueSm size={15} ink="money" numberOfLines={1} adjustsFontSizeToFit>{fmtTime(remaining)}</ValueSm>
@@ -35,22 +39,29 @@ function Progress({ job }: { job: FleetUpgradeJob }) {
     </View>
     <Bar3D value={progress} material="gold" height={10} animate={false} style={styles.bar} />
     <View style={styles.footer}>
-      <Caption size={10} style={styles.details}>{fleetUpgradeLabel(job)}</Caption>
-      <Caption size={10}>{fmt(job.cost)} paid</Caption>
+      <Caption localize size={10} style={styles.details}>{fleetUpgradeLabel(job)}</Caption>
+      <Caption localize size={10}><GameLocalizedMessage message={"{{v1}} paid"} values={{v1: (fmt(job.cost))}} /></Caption>
     </View>
-    <Caption size={10} style={styles.note}>Current income continues. Extra yield pending sign-off.</Caption>
+    <Caption localize size={10} style={styles.note}>Current income continues. Extra yield pending sign-off.</Caption>
+    {remaining > 60_000 && !job.adRushed && credit === 0 && <AdRescueButton boost="workshopRush"
+      context={{ fleetId: job.fleetId, jobId: job.id }} label="Express refit" size="sm" material="teal"
+      sublabel="Save 30 seconds. Unused time carries to your next refit." />}
+    {job.adRushed && <Caption localize size={10}>Express refit applied</Caption>}
+    {credit > 0 && <Caption localize size={10}>Workshop credit saved for your next refit</Caption>}
   </View>;
 }
 
 export const FleetWorkshopResult = memo(function FleetWorkshopResult() {
   const report = useGameStore(s => s.fleetUpgradeReports[0]);
-  if (!report) return null;
+  const credit = useGameStore(s => s.workshopRushCreditMs);
+  if (!report) return credit > 0 ? <Well contentStyle={styles.result}><Caption localize>Workshop credit saved for your next refit</Caption></Well> : null;
   const fleet = FLEET_CATALOG.find(entry => entry.id === report.fleetId);
   return <Well contentStyle={styles.result}>
     <View style={styles.details}>
-      <Label size={10}>LATEST WORKSHOP HANDOVER</Label>
+      <Label localize size={10}>LATEST WORKSHOP HANDOVER</Label>
       <ValueSm size={13} ink="good">{fleet?.name ?? 'Fleet'}: {fleetUpgradeLabel(report)}</ValueSm>
-      <Caption size={11}>Upgrade active</Caption>
+      <Caption localize size={11}>Upgrade active</Caption>
+      {credit > 0 && <Caption localize size={10}>Workshop credit saved for your next refit</Caption>}
     </View>
   </Well>;
 });

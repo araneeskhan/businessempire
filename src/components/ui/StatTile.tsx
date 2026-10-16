@@ -20,7 +20,7 @@ export function StatTile({ icon, value, label, color, progress, style }: StatTil
     <Well style={style} contentStyle={s.tile}>
       {Ic && <Ic size={20} color={color ?? inkOnDark.soft} />}
       <Value size={17} color={color} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
-      <Label size={9} align="center" numberOfLines={1}>{label}</Label>
+      <Label localize size={9} align="center" numberOfLines={2}>{label}</Label>
       {progress && progress.max > 0 && (
         <Bar3D
           value={progress.value / progress.max}

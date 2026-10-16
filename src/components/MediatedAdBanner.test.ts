@@ -75,3 +75,23 @@ it('destroys a banner in the background and recreates it on return', async () =>
   await act(async () => mockAppStateListener?.('active'));
   expect(banner()).toBeDefined();
 });
+it('reuses the existing ad view on ordinary rerenders instead of manually refreshing it', async () => {
+  await render(true); await layout(340);
+  await act(async () => banner().props.onLayout());
+  await act(async () => renderer!.update(React.createElement(MediatedAdBanner, { visible: true, compact: true })));
+  expect(mockInitialize).toHaveBeenCalledTimes(1);
+  expect(mockLoad).toHaveBeenCalledTimes(1);
+  expect(mockDestroy).not.toHaveBeenCalled();
+});
+it('contains native load errors and destroys the failed view', async () => {
+  await render(true); await layout(340);
+  mockLoad.mockImplementationOnce(() => { throw new Error('native view detached'); });
+  await act(async () => banner().props.onLayout());
+  expect(banner()).toBeUndefined(); expect(mockDestroy).toHaveBeenCalledTimes(1);
+});
+it('does not let a native destroy error interrupt closing the banner', async () => {
+  await render(true); await layout(340);
+  mockDestroy.mockImplementationOnce(() => { throw new Error('already destroyed'); });
+  await act(async () => renderer!.update(React.createElement(MediatedAdBanner, { visible: false })));
+  expect(renderer!.toJSON()).toBeNull();
+});

@@ -12,6 +12,7 @@ export interface FacilityState {
   active: boolean;
   route: OutputRoute;
   progressMs?: number;
+  rushBatchReady?: boolean;
 }
 
 export interface IndustrySlice {
@@ -244,8 +245,10 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
 
       let progressMs = (fac.progressMs || 0) + Math.min(deltaMs, 30 * 60_000);
       let batches = 0;
+      let rushBatchReady = fac.rushBatchReady === true;
       
-      while (progressMs >= def.tickDurationMs && batches++ < 180) {
+      while ((progressMs >= def.tickDurationMs || rushBatchReady) && batches++ < 180) {
+        const accelerated = progressMs < def.tickDurationMs;
         const inputNeeded = def.inputQtyPerTick * fac.level;
         const outputProduced = def.outputQtyPerTick * fac.level;
         const inputAvailable = updatedStock[def.inputMaterial] || 0;
@@ -255,7 +258,7 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
           const storesOutput = fac.route !== 'export' && !(fac.route === 'military' && def.outputGood === 'munitions');
           if (storesOutput && totalItems + outputProduced - inputNeeded > capacity) {
             // Warehouse full, cap progress
-            progressMs = def.tickDurationMs;
+            progressMs = Math.min(progressMs, def.tickDurationMs);
             break;
           } else {
             // Mega project perks
@@ -283,17 +286,18 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
               totalItems += effectiveOutput;
             }
             
-            progressMs -= def.tickDurationMs;
+            if (accelerated) rushBatchReady = false;
+            else progressMs -= def.tickDurationMs;
           }
         } else {
           // Missing inputs, cap progress
-          progressMs = def.tickDurationMs;
+          progressMs = Math.min(progressMs, def.tickDurationMs);
           break;
         }
       }
 
-      if (fac.progressMs !== progressMs) {
-        updatedFacilities[id] = { ...fac, progressMs };
+      if (fac.progressMs !== progressMs || (fac.rushBatchReady === true) !== rushBatchReady) {
+        updatedFacilities[id] = { ...fac, progressMs, ...(fac.rushBatchReady !== undefined ? { rushBatchReady } : {}) };
         madeChanges = true;
       }
     }

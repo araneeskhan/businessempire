@@ -35,7 +35,7 @@ export const createRivalStrategySlice: StateCreator<GameState, [], [], RivalStra
     if (!eligible.length || r.nextAt > now) return;
     if (!r.nextAt) { set({ rivalStrategy: { ...r, nextAt: now + 120_000 } }); return; }
     const district = eligible[r.sequence % eligible.length].id;
-    const planNext = makeRivalPlan(r.sequence, district, s.incomePerSecond().toNumber(), s.engagementCareer.contracts, now, r.agreements?.[district]?.response);
+    const planNext = makeRivalPlan(r.sequence, district, s.incomePerSecond().toNumber(), s.engagementCareer.contracts, now, r.agreements?.[district]?.response, s.cityLife.districts[district]?.plan);
     set({ rivalStrategy: { ...r, sequence: planNext.id, plan: planNext } });
   },
   respondRivalStrategy: (planId, response) => {
@@ -44,7 +44,7 @@ export const createRivalStrategySlice: StateCreator<GameState, [], [], RivalStra
     get().tickRivalStrategies(); get().tick();
     const s = get(), r = s.rivalStrategy, plan = r.plan, now = Date.now();
     if (!plan || plan.id !== planId || plan.deadlineAt <= now) return fail('This rival move is no longer open');
-    const quote = rivalResponseQuote(plan, response, { ownedProperties: s.ownedProperties, tenantLeases: s.tenantLeases, contracts: s.engagementCareer.contracts }, now);
+    const quote = rivalResponseQuote(plan, response, { ownedProperties: s.ownedProperties, tenantLeases: s.tenantLeases, contracts: s.engagementCareer.contracts, cityPlan: s.cityLife.districts[plan.district]?.plan }, now);
     if (quote.reason) return fail(quote.reason);
     if (s.money.lt(quote.cost)) return fail('Not enough business cash for this response');
     const leases = { ...s.tenantLeases };

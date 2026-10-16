@@ -47,6 +47,9 @@ import { useAuthStore }          from './src/store/authStore';
 import { supabase }              from './src/lib/supabase';
 import { surface, semantic, border as tokenBorder, fontFamily } from './src/theme/tokens';
 import { hydrateSkinTheme, useSkinThemeName } from './src/theme/skinTheme';
+import { hydrateLanguage, useLanguageState } from './src/i18n';
+import { languageInfo } from './src/i18n/languages';
+import { directionProps } from './src/i18n/layoutDirection';
 import { initSentry, SentryWrap, addBreadcrumb } from './src/lib/sentry';
 import { ErrorBoundary, installGlobalErrorHandlers } from './src/components/ErrorBoundary';
 import { initAnalytics, trackAppOpen, track }    from './src/lib/analytics';
@@ -92,6 +95,7 @@ trackAppOpen();
 // Restore the saved skin theme (dark/light). Fire-and-forget — components
 // re-render via useSyncExternalStore once it resolves.
 hydrateSkinTheme();
+void hydrateLanguage();
 
 // Required for OAuth web sessions to complete properly
 WebBrowser.maybeCompleteAuthSession();
@@ -272,6 +276,8 @@ function App() {
   const passwordResetMode   = useAuthStore(s => s.passwordResetMode);
   const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null);
   const skinName = useSkinThemeName();
+  const language = useLanguageState();
+  const rtl = languageInfo(language.code).rtl;
 
   useEffect(() => {
     // Restore onboarding flag + existing Supabase session
@@ -289,6 +295,7 @@ function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       // The bootstrap above restores guest identity before exposing an empty session.
       if (_event === 'INITIAL_SESSION' && !session) return;
+      if (_event === 'PASSWORD_RECOVERY') useAuthStore.getState().setPasswordResetMode(true);
       setSession(session);
     });
 
@@ -297,7 +304,7 @@ function App() {
     const linkSub = Linking.addEventListener('url', handleUrl);
 
     // Handle the URL that launched the app (cold start from a link)
-    Linking.getInitialURL().then(url => { if (url) handleAuthDeepLink(url); });
+    Linking.getInitialURL().then(url => { if (url) void handleAuthDeepLink(url); }).catch(() => {});
 
     return () => {
       subscription.unsubscribe();
@@ -333,7 +340,7 @@ function App() {
     session: !loading,
     save:    onboardingDone !== null,
   };
-  const gatesOpen = gates.fonts && gates.session && gates.save;
+  const gatesOpen = gates.fonts && gates.session && gates.save && language.ready;
 
   /**
    * ⚠️ A FLOOR ON HOW BRIEFLY THE LOADING SCREEN MAY APPEAR.
@@ -397,7 +404,7 @@ function App() {
           including the two a new install sees first — there was no StatusBar
           element at all and the bar kept whatever the OS last set. */}
       <StatusBar style={statusStyle} backgroundColor="transparent" translucent />
-      <View style={styles.root}>
+      <View {...directionProps(rtl ? 'rtl' : 'ltr', styles.root)}>
         {!appReady ? (
           <LoadingScreen gates={gates} />
         ) : !onboardingDone ? (
@@ -409,6 +416,7 @@ function App() {
           <ClockProvider>
           <ToastProvider>
             <NavigationContainer
+              direction={rtl ? 'rtl' : 'ltr'}
               onStateChange={state => {
                 const route = state?.routes[state.index];
                 if (route) addBreadcrumb(`Tab: ${route.name}`);

@@ -22,6 +22,7 @@ import {
 import { PropertiesContent }     from './PropertiesScreen';
 import { TransportationContent } from './TransportationScreen';
 import { IndustryContent }       from './IndustryScreen';
+import { LivingCityContent } from './LivingCityScreen';
 import { MegaProjectsContent }   from './MegaProjectsScreen';
 import { CollectiblesContent }   from './CollectiblesScreen';
 import {
@@ -33,9 +34,12 @@ import {
   AuctionContent,
   HistoryContent,
 } from './FinanceScreen';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type EmpireSection =
+  | 'city'
   | 'properties'
   | 'transport'
   | 'industry'
@@ -54,7 +58,7 @@ const SECTOR_GROUPS: { label: string; sub: string; ids: EmpireSection[] }[] = [
   {
     label: 'Core Business',
     sub: 'Real assets that generate passive income',
-    ids: ['properties', 'transport', 'industry', 'megaprojects'],
+    ids: ['city', 'properties', 'transport', 'industry', 'megaprojects'],
   },
   {
     label: 'Prestige & Luxury',
@@ -106,6 +110,7 @@ interface SectorDef {
  * line costs a whole card of visible hub.
  */
 const SECTORS: SectorDef[] = [
+  { id: 'city', icon: 'empire', title: 'Living City', badge: 'Districts', desc: 'Shape districts, meet contacts and connect your supply.', material: 'teal' },
   {
     id: 'properties', icon: 'property', title: 'Real Estate', badge: 'Properties',
     desc: 'Buy apartments, offices and malls. Hire managers.',
@@ -169,6 +174,7 @@ const SECTORS: SectorDef[] = [
 ];
 
 const SECTION_LABELS: Record<EmpireSection, string> = {
+  city: 'Living City',
   properties:   'Real Estate',
   transport:    'Transportation',
   industry:     'Heavy Industry',
@@ -187,6 +193,7 @@ type Stat = { val: string; ink: InkRole; lbl: string };
 
 /** Which `NotifFocus` values name a sector on THIS screen. See useFocusSection. */
 const EMPIRE_FOCUS = new Set<string>([
+  'city',
   'properties', 'transport', 'industry', 'megaprojects', 'collectibles', 'blackmarket', 'stocks',
   'contracts', 'ventures', 'mergers', 'auction',
 ]);
@@ -201,6 +208,7 @@ const EmpireHubView = React.memo(function EmpireHubView({
   const incomePerSecond       = useGameStore(s => s.incomePerSecond);
   const transportIncomePerSec = useGameStore(s => s.transportIncomePerSec);
   const ownedProperties       = useGameStore(s => s.ownedProperties);
+  const cityLife              = useGameStore(s => s.cityLife);
   const ownedFleets           = useGameStore(s => s.ownedFleets) ?? {};
   const heat                  = useGameStore(s => s.heat);
   const totalContrabandProfit = useGameStore(s => s.totalContrabandProfit);
@@ -250,6 +258,10 @@ const EmpireHubView = React.memo(function EmpireHubView({
 
   // ── Per-sector live stats ──
   const sectionStats: Record<EmpireSection, Stat[]> = {
+    city: [
+      { val: String(Object.values(cityLife.districts).filter(d => d?.plan).length), ink: 'good', lbl: 'Masterplans' },
+      { val: `${cityLife.campaign.chapter}/9`, ink: 'primary', lbl: 'Chronicle' },
+    ],
     properties: [
       { val: `${fmt(propIPS)}/s`, ink: 'good',    lbl: 'Base net' },
       { val: String(totalProps),  ink: 'primary', lbl: 'Props'  },
@@ -322,24 +334,24 @@ const EmpireHubView = React.memo(function EmpireHubView({
         <Panel padding={14} elevation="lg">
           <View style={s.heroLabelRow}>
             <Slot3D size={30} material="gold" icon={<Icons.money size={15} color="#FFFFFF" />} />
-            <Label>Total Empire Income</Label>
+            <Label localize>Total Empire Income</Label>
           </View>
 
           <View style={s.heroValueRow}>
             <T3D variant="hero" size={32} ink="money" numberOfLines={1} adjustsFontSizeToFit>
               {fmt(totalIPS)}
             </T3D>
-            <T3D variant="value" size={15} ink="money">/sec</T3D>
+            <T3D localize variant="value" size={15} ink="money">/sec</T3D>
           </View>
 
           <View style={s.heroSplit}>
             <Well style={s.flex1} contentStyle={s.heroCell}>
-              <Value size={15} ink="primary" numberOfLines={1} adjustsFontSizeToFit>{fmt(propIPS)}/s</Value>
-              <Label size={9}>Property base net</Label>
+              <Value localize size={15} ink="primary" numberOfLines={1} adjustsFontSizeToFit><GameLocalizedMessage message={"{{v1}}/s"} values={{v1: (fmt(propIPS))}} /></Value>
+              <Label localize size={9}>Property base net</Label>
             </Well>
             <Well style={s.flex1} contentStyle={s.heroCell}>
-              <Value size={15} ink="primary" numberOfLines={1} adjustsFontSizeToFit>{fmt(transIPS)}/s</Value>
-              <Label size={9}>Transport</Label>
+              <Value localize size={15} ink="primary" numberOfLines={1} adjustsFontSizeToFit><GameLocalizedMessage message={"{{v1}}/s"} values={{v1: (fmt(transIPS))}} /></Value>
+              <Label localize size={9}>Transport</Label>
             </Well>
           </View>
         </Panel>
@@ -348,8 +360,8 @@ const EmpireHubView = React.memo(function EmpireHubView({
         {SECTOR_GROUPS.map(group => (
           <View key={group.label} style={s.group}>
             <View style={s.groupHead}>
-              <T3D variant="heading" size={15}>{group.label}</T3D>
-              <Caption size={12}>{group.sub}</Caption>
+              <T3D localize variant="heading" size={15}>{group.label}</T3D>
+              <Caption localize size={12}>{group.sub}</Caption>
             </View>
 
             <View style={s.sectorList}>
@@ -392,6 +404,7 @@ export default function EmpireScreen() {
       <SafeAreaView style={s.safe} edges={['top']}>
         <Header3D title={SECTION_LABELS[active]} onBack={() => setActive(null)} />
         <View style={s.flex1}>
+          {active === 'city' && <LivingCityContent onOpen={setActive} />}
           {active === 'properties'   && <PropertiesContent />}
           {active === 'transport'    && <TransportationContent />}
           {active === 'industry'     && <IndustryContent />}
@@ -429,10 +442,10 @@ const SectorCard = React.memo(function SectorCard({ def, stats, onPress }: { def
 
         <View style={s.cardBody}>
           <View style={s.cardTitleRow}>
-            <Value size={16} numberOfLines={1} containerStyle={s.shrink}>{def.title}</Value>
+            <Value localize size={16} numberOfLines={2} containerStyle={s.shrink}>{def.title}</Value>
             <Badge material={def.material} label={def.badge} />
           </View>
-          <Caption size={12} ink="primary" numberOfLines={2}>{def.desc}</Caption>
+          <Caption localize size={12} ink="primary" numberOfLines={2}>{def.desc}</Caption>
         </View>
 
         <IconBtn3D
@@ -450,7 +463,7 @@ const SectorCard = React.memo(function SectorCard({ def, stats, onPress }: { def
               {i > 0 && <Divider3D height={22} />}
               <View style={s.stat}>
                 <ValueSm size={14} ink={st.ink} numberOfLines={1} adjustsFontSizeToFit>{st.val}</ValueSm>
-                <Label size={9} align="center" numberOfLines={1}>{st.lbl}</Label>
+                <Label localize size={9} align="center" numberOfLines={1}>{st.lbl}</Label>
               </View>
             </React.Fragment>
           ))}
@@ -472,7 +485,7 @@ function Badge({ material, label }: { material: MaterialName; label: string }) {
       grow={false}
       contentStyle={s.badgeContent}
     >
-      <T3D variant="label" size={8} stroke={0} numberOfLines={1}>{label}</T3D>
+      <T3D localize variant="label" size={8} stroke={0} numberOfLines={1}>{label}</T3D>
     </Surface3D>
   );
 }

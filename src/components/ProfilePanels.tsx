@@ -13,6 +13,10 @@ import { fmt, fmtIPS } from '../theme/tokens';
 import { OperatingMetrics } from './OperatingMetrics';
 import { Panel, Well, Btn3D, Icon3D, Bar3D, Value, ValueSm, Caption, Label } from './ui3d';
 import { useToast } from './ui';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 export const ProfileFinancialOverview = memo(function ProfileFinancialOverview() {
   const netWorth = useGameStore(s => s.netWorth());
@@ -20,7 +24,7 @@ export const ProfileFinancialOverview = memo(function ProfileFinancialOverview()
   const streak = useGameStore(s => s.dailyStreak);
   const pending = useGameStore(s => Object.values(s.pendingPropertyPurchases).reduce((sum, job) => sum + job.quantity, 0));
   return <View style={styles.overview}>
-    <View style={styles.heading}><Icon3D name="money" size={17} material="gold" flat /><Value size={15}>Financial Overview</Value></View>
+    <View style={styles.heading}><Icon3D name="money" size={17} material="gold" flat /><Value localize size={15}>Financial Overview</Value></View>
     <View style={styles.grid}>
       <Stat value={fmt(netWorth)} label="Net worth" />
       <Stat value={fmtIPS(ips)} label="Net income / sec" />
@@ -28,13 +32,13 @@ export const ProfileFinancialOverview = memo(function ProfileFinancialOverview()
       <EmpireAge />
     </View>
     <OperatingMetrics />
-    {pending > 0 && <Caption size={11} ink="soft">{pending} {pending === 1 ? 'property unit' : 'property units'} awaiting handover. Not yet earning.</Caption>}
+    {pending > 0 && <Caption localize size={11} ink="soft"><GameLocalizedMessage2 message={"{{v1}} {{v2}} awaiting handover. Not yet earning."} values={{v1: (pending), v2: (pending === 1 ? 'property unit' : 'property units')}} translateValues={["v2"]} /></Caption>}
   </View>;
 });
 
 function Stat({ value, label }: { value: string; label: string }) {
   return <Well style={styles.stat} contentStyle={styles.statContent}>
-    <Value size={18} numberOfLines={1} adjustsFontSizeToFit>{value}</Value><Label size={10} numberOfLines={2}>{label}</Label>
+    <Value size={18} numberOfLines={1} adjustsFontSizeToFit>{value}</Value><Label localize size={10} numberOfLines={2}>{label}</Label>
   </Well>;
 }
 function EmpireAge() {
@@ -56,20 +60,20 @@ export const EventCareerPanel = memo(function EventCareerPanel({ onOpen }: { onO
   const career = useGameStore(s => s.eventCareer);
   const recent = useGameStore(s => s.eventReports[0]);
   return <View style={styles.overview}>
-    <View style={styles.heading}><Icon3D name="contract" material="teal" size={18} flat /><Value size={15}>Decision Record</Value></View>
-    <View style={styles.between}><Caption size={12}>Empire decisions resolved</Caption><ValueSm size={14} ink="good">{career.resolved}</ValueSm></View>
+    <View style={styles.heading}><Icon3D name="contract" material="teal" size={18} flat /><Value localize size={15}>Decision Record</Value></View>
+    <View style={styles.between}><Caption localize size={12}>Empire decisions resolved</Caption><ValueSm size={14} ink="good">{career.resolved}</ValueSm></View>
     <View style={styles.grid}>
       {EVENT_KINDS.map(kind => {
         const meta = EVENT_TYPES[kind]; const count = career.byType[kind]; const earned = count >= 5;
         return <Well key={kind} style={styles.badge} contentStyle={styles.badgeContent}>
           <View style={styles.heading}><Icon3D name={meta.glyph} material={meta.material} size={20} flat />
-            <View style={styles.flex}><ValueSm size={12} ink={earned ? 'money' : 'primary'}>{meta.badge}</ValueSm>
-              <Caption size={10}>{earned ? `${count} decisions · earned` : `${count}/5 ${meta.label.toLowerCase()} decisions`}</Caption></View></View>
+            <View style={styles.flex}><ValueSm localize size={12} ink={earned ? 'money' : 'primary'}>{meta.badge}</ValueSm>
+              <Caption localize size={10}>{earned ? <GameLocalizedMessage message={"{{v1}} decisions · earned"} values={{v1: (count)}} /> : <GameLocalizedMessage translateValues={["v2"]} message={"{{v1}}/5 {{v2}} decisions"} values={{v1: (count), v2: (meta.label.toLowerCase())}} />}</Caption></View></View>
           <Bar3D value={Math.min(1, count / 5)} material={earned ? 'gold' : meta.material} height={8} />
         </Well>;
       })}
     </View>
-    {recent && <Caption size={11}>Latest: {recent.title} · {recent.choice}</Caption>}
+    {recent && <Caption localize size={11}><GameLocalizedMessage2 message={"Latest: {{v1}} · {{v2}}"} values={{v1: (recent.title), v2: (recent.choice)}} /></Caption>}
     <Btn3D label="Open Events" material="teal" size="sm" fullWidth onPress={onOpen} />
   </View>;
 });
@@ -93,8 +97,8 @@ export const ProfileConnectionPanel = memo(function ProfileConnectionPanel() {
   return <Panel title="Player Account" titleIcon={<Icon3D name="user" material="paper" size={18} flat />}
     headerTone="blue" padding={14} bodyStyle={styles.accountBody}>
     <View style={styles.between}>
-      <Label size={10}>ACCOUNT STATUS</Label>
-      <ValueSm size={12} ink={user ? 'good' : 'muted'}>{user ? 'Signed in' : 'Local guest'}</ValueSm>
+      <Label localize size={10}>ACCOUNT STATUS</Label>
+      <ValueSm localize size={12} ink={user ? 'good' : 'muted'}>{user ? 'Signed in' : 'Local guest'}</ValueSm>
     </View>
     {user ? <>
       <View style={styles.grid}>
@@ -104,9 +108,9 @@ export const ProfileConnectionPanel = memo(function ProfileConnectionPanel() {
         <AccountField label="Joined" value={joinedLabel} />
       </View>
       <View style={styles.accountField}>
-        <Label size={10}>LOGIN EMAIL / PRIVATE</Label>
+        <Label localize size={10}>LOGIN EMAIL / PRIVATE</Label>
         <ValueSm size={14} selectable>{user.email || 'Provider-managed account'}</ValueSm>
-        {!!user.email && <Caption size={11} ink={emailConfirmed ? 'good' : 'warn'}>
+        {!!user.email && <Caption localize size={11} ink={emailConfirmed ? 'good' : 'warn'}>
           {emailConfirmed ? 'Email confirmed' : 'Email confirmation pending'}
         </Caption>}
       </View>
@@ -124,14 +128,14 @@ export const ProfileConnectionPanel = memo(function ProfileConnectionPanel() {
         }} />}
     </> : <>
       <AccountField label="Empire name" value={empireName(empire)} />
-      <Caption size={12}>Local progress is saved on this device. No public player ID is assigned.</Caption>
+      <Caption localize size={12}>Local progress is saved on this device. No public player ID is assigned.</Caption>
     </>}
   </Panel>;
 });
 
 function AccountField({ label, value }: { label: string; value: string }) {
   return <View style={styles.accountGridField}>
-    <Label size={10}>{label}</Label>
+    <Label localize size={10}>{label}</Label>
     <ValueSm size={14} numberOfLines={2} selectable>{value}</ValueSm>
   </View>;
 }
@@ -149,12 +153,12 @@ const ProfileCloudStatus = memo(function ProfileCloudStatus({ userId }: { userId
     <View style={styles.heading}>
       <Icon3D name="shield" material={conflict || status === 'error' ? 'orange' : 'green'} size={22} flat />
       <View style={styles.flex}>
-        <Label size={10}>CLOUD BACKUP</Label>
-        <ValueSm size={13} ink={conflict || status === 'error' ? 'warn' : 'primary'} accessibilityLiveRegion="polite">{label}</ValueSm>
+        <Label localize size={10}>CLOUD BACKUP</Label>
+        <ValueSm localize size={13} ink={conflict || status === 'error' ? 'warn' : 'primary'} accessibilityLiveRegion="polite">{label}</ValueSm>
       </View>
     </View>
-    {!!savedDate && <Caption size={11}>Last backup: {savedDate.toLocaleString('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</Caption>}
-    {(conflict || status === 'error') && <Caption size={11}>Your device progress is kept.</Caption>}
+    {!!savedDate && <Caption localize size={11}><GameLocalizedMessage2 message={"Last backup: {{v1}}"} values={{v1: (savedDate.toLocaleString('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}} /></Caption>}
+    {(conflict || status === 'error') && <Caption localize size={11}>Your device progress is kept.</Caption>}
   </Well>;
 });
 

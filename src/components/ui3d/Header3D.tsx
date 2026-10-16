@@ -15,6 +15,7 @@ import { SurfaceProvider } from './SurfaceContext';
 import { T3D } from './T3D';
 import { Icons } from '../../theme/icons';
 import { useSkinTheme } from '../../theme/skinTheme';
+import { useLanguage } from '../../i18n';
 
 export interface Header3DProps {
   title: string;
@@ -29,6 +30,7 @@ export interface Header3DProps {
 
 export function Header3D({ title, eyebrow, onBack, actions, style }: Header3DProps) {
   const theme = useSkinTheme();
+  const language = useLanguage();
 
   return (
     // The header floats on the canvas; `panel` is the nearest material whose
@@ -37,7 +39,7 @@ export function Header3D({ title, eyebrow, onBack, actions, style }: Header3DPro
       <View style={[s.row, style]}>
         {onBack && (
           <IconBtn3D
-            icon={<Icons.chevronLeft size={20} color="#FFFFFF" />}
+            icon={<View style={language.rtl ? { transform: [{ scaleX: -1 }] } : undefined}><Icons.chevronLeft size={20} color="#FFFFFF" /></View>}
             material="steel"
             size={40}
             accessibilityLabel="Back"
@@ -46,8 +48,8 @@ export function Header3D({ title, eyebrow, onBack, actions, style }: Header3DPro
         )}
 
         <View style={s.titles}>
-          {!!eyebrow && !onBack && <T3D variant="label" ink="soft" size={10}>{eyebrow}</T3D>}
-          <T3D variant="display" size={onBack ? 21 : 25} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+          {!!eyebrow && !onBack && <T3D localize variant="label" ink="soft" size={10}>{eyebrow}</T3D>}
+          <T3D localize variant="display" size={onBack ? 21 : 25} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>
             {title}
           </T3D>
         </View>

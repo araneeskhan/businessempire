@@ -11,10 +11,8 @@
  *   animation: duration.slow (400 ms)
  */
 import React, { useEffect, useRef } from 'react';
-import {
-  Modal, View, Text, Pressable, StyleSheet, Animated,
-  ScrollView, PanResponder, ViewStyle, Dimensions
-} from 'react-native';
+import { View, Text, Pressable, StyleSheet, Animated, ScrollView, PanResponder, ViewStyle, Dimensions } from 'react-native';
+import { GameModal as Modal } from "../GameModal";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icons } from '../../theme/icons';
 import { ToastPortal } from './Toast';

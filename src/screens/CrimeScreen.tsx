@@ -51,6 +51,12 @@ import {
   Icon3D, T3D, Value, ValueSm, Caption, Label,
   useInk, type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage3 } from "../i18n/LocalizedText";
+
+
+
 
 const CRIME_MATERIAL: MaterialName = 'purple';
 const INFAMY_MATERIAL: MaterialName = 'pink';
@@ -240,7 +246,7 @@ function Cell({ value, label, ink = 'primary' }: { value: string; label: string;
   return (
     <Well style={s.flex1} contentStyle={s.cell}>
       <ValueSm size={14} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</ValueSm>
-      <Label size={9} align="center" numberOfLines={1}>{label}</Label>
+      <Label localize size={9} align="center" numberOfLines={1}>{label}</Label>
     </Well>
   );
 }
@@ -249,7 +255,7 @@ function Cell({ value, label, ink = 'primary' }: { value: string; label: string;
 function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
   return (
     <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.chip}>
-      <T3D variant="label" size={9} stroke={0}>{label}</T3D>
+      <T3D localize variant="label" size={9} stroke={0}>{label}</T3D>
     </Surface3D>
   );
 }
@@ -366,11 +372,11 @@ function StatTile({ stat, value }: { stat: TrainStat; value: number }) {
           icon={<Icon3D name={STAT_GLYPH[stat]} size={20} material={material} />}
         />
         <View style={s.shrink}>
-          <Label size={8} ink={theme.ink} style={s.statTileEyebrow}>{theme.title}</Label>
+          <Label localize size={8} ink={theme.ink} style={s.statTileEyebrow}>{theme.title}</Label>
           <View style={s.statTileLvlRow}>
             <Value size={18} ink="primary" style={s.statTileVal}>{value}</Value>
             <View style={s.statLvlBadge}>
-              <T3D variant="label" size={7} ink="primary" stroke={0}>PTS</T3D>
+              <T3D localize variant="label" size={7} ink="primary" stroke={0}>PTS</T3D>
             </View>
           </View>
         </View>
@@ -379,8 +385,8 @@ function StatTile({ stat, value }: { stat: TrainStat; value: number }) {
       {/* Progress to Next Perk */}
       <View style={s.statTileProgressWrap}>
         <View style={s.rowBetween}>
-          <Caption size={9} ink="muted" style={s.statProgressLabel}>Perk Progress</Caption>
-          <Caption size={9} ink={target ? 'primary' : 'good'} style={{ fontWeight: '700' }}>
+          <Caption localize size={9} ink="muted" style={s.statProgressLabel}>Perk Progress</Caption>
+          <Caption localize size={9} ink={target ? 'primary' : 'good'} style={{ fontWeight: '700' }}>
             {target ? `${value}/${target}` : 'MAX'}
           </Caption>
         </View>
@@ -390,8 +396,8 @@ function StatTile({ stat, value }: { stat: TrainStat; value: number }) {
       {/* Bottom Perk Milestone Chip */}
       <View style={[s.statMilestoneChip, { backgroundColor: theme.chipBg }]}>
         <Icon3D name="star" size={10} material={material} flat />
-        <Caption size={9} ink={target ? 'primary' : 'good'} numberOfLines={1} style={s.statMilestoneText}>
-          {target ? `Next perk at ${target}` : 'All perks unlocked'}
+        <Caption localize size={9} ink={target ? 'primary' : 'good'} numberOfLines={1} style={s.statMilestoneText}>
+          {target ? <GameLocalizedMessage message={"Next perk at {{v1}}"} values={{v1: (target)}} /> : 'All perks unlocked'}
         </Caption>
       </View>
     </View>
@@ -402,7 +408,7 @@ function StatTile({ stat, value }: { stat: TrainStat; value: number }) {
 function StatCol({ label, value, ink = 'primary' }: { label: string; value: string; ink?: InkRole }) {
   return (
     <View style={s.statCol}>
-      <Label size={9}>{label}</Label>
+      <Label localize size={9}>{label}</Label>
       <ValueSm size={13} ink={ink}>{value}</ValueSm>
     </View>
   );
@@ -424,7 +430,7 @@ function EnergyRow({ crimeEnergy, crimeMaxEnergy }: { crimeEnergy: number; crime
       <View style={s.shrink}>
         <View style={s.rowBetween}>
           <View style={s.energyTitleRow}>
-            <Label size={9} ink="primary" style={s.energyLabel}>ENERGY RESERVE</Label>
+            <Label localize size={9} ink="primary" style={s.energyLabel}>ENERGY RESERVE</Label>
             {isFull && <Chip label="FULL" material="gold" />}
           </View>
           <View style={s.energyValueRow}>
@@ -476,14 +482,14 @@ const BustCard = memo(function BustCard({
       titleIcon={<Icon3D name="locked" size={19} material="red" flat />} elevation="lg">
       <View style={s.rowBetween}>
         <View style={s.shrink}>
-          <ValueSm size={15} ink="bad">{SEVERITY_LABEL[tier]}</ValueSm>
-          {!!bustedCrimeDef && <Caption size={12}>Arrested for: {bustedCrimeDef.name}</Caption>}
+          <ValueSm localize size={15} ink="bad">{SEVERITY_LABEL[tier]}</ValueSm>
+          {!!bustedCrimeDef && <Caption localize size={12}><GameLocalizedMessage3 message={"Arrested for: {{v1}}"} values={{v1: (bustedCrimeDef.name)}} translateValues={["v1"]} /></Caption>}
         </View>
         <Well contentStyle={s.timerWell}>
           <T3D variant="value" size={16} ink={remaining < 60_000 ? 'bad' : 'primary'}>
             {remMins}:{String(remSecs).padStart(2, '0')}
           </T3D>
-          <Label size={8}>LEFT</Label>
+          <Label localize size={8}>LEFT</Label>
         </Well>
       </View>
 
@@ -510,7 +516,7 @@ const BustCard = memo(function BustCard({
           onPress={onLawyer}
         />
       </View>
-      <Caption size={11} align="center" style={s.mt8}>Or wait it out — timer expires automatically</Caption>
+      <Caption localize size={11} align="center" style={s.mt8}>Or wait it out — timer expires automatically</Caption>
     </Panel>
   );
 });
@@ -567,12 +573,10 @@ const WitnessBanner = memo(function WitnessBanner({ crimeStats }: { crimeStats: 
   return (
     <Panel padding={12} headerTone="gold" title={`${witnessCount} Witness${witnessCount > 1 ? 'es' : ''} Spotted`}
       titleIcon={<Icon3D name="eye" size={19} material="gold" flat />}>
-      <Caption size={12}>
+      <Caption localize size={12}>
         Pay off (guaranteed) · Intimidate (risky, needs STR 8) · Ignore (no cost beyond a small wanted bump)
       </Caption>
-      <Caption size={11} ink="warn" style={s.mt4}>
-        Window closes in {Math.ceil(Math.max(0, witnessWindow - now) / 60000)}m
-      </Caption>
+      <Caption localize size={11} ink="warn" style={s.mt4}><GameLocalizedMessage3 message={"Window closes in {{v1}}m"} values={{v1: (Math.ceil(Math.max(0, witnessWindow - now) / 60000))}} /></Caption>
       <View style={s.actionRow}>
         <Btn3D label="Pay" sublabel={freeWitnessPayReady ? 'FREE' : fmt(witnessPayCost)} material="blue" size="sm" style={s.flex1}
           onPress={() => {
@@ -624,16 +628,16 @@ const TrainingInProgressPanel = memo(function TrainingInProgressPanel({ activeTr
 
   return (
     <>
-      <T3D variant="heading" size={15} style={s.sectionHead}>Training In Progress</T3D>
+      <T3D localize variant="heading" size={15} style={s.sectionHead}>Training In Progress</T3D>
       <Panel padding={12} headerTone={isReady ? 'green' : CRIME_MATERIAL}>
         <View style={s.row}>
           <Slot3D size={44} material={isReady ? 'green' : CRIME_MATERIAL}
             icon={<Icon3D name={course ? STAT_GLYPH[course.stat] : 'dumbbell'} size={21}
               material={isReady ? 'green' : CRIME_MATERIAL} />} />
           <View style={s.shrink}>
-            <ValueSm size={14}>{course?.name}</ValueSm>
-            <Caption size={12} ink={isReady ? 'good' : 'muted'}>
-              {rem > 0 ? `${fmtCountdown(rem)} remaining` : 'Complete'}
+            <ValueSm localize size={14}>{course?.name}</ValueSm>
+            <Caption localize size={12} ink={isReady ? 'good' : 'muted'}>
+              {rem > 0 ? <GameLocalizedMessage message={"{{v1}} remaining"} values={{v1: (fmtCountdown(rem))}} /> : 'Complete'}
             </Caption>
           </View>
         </View>
@@ -663,19 +667,19 @@ const CrimeNextMove = memo(function CrimeNextMove({ onNavigate }: { onNavigate: 
   const nextUnlock = jobs.filter(job => job.plan.levelLocked).sort((a, b) => a.crime.minPlayerLevel - b.crime.minPlayerLevel)[0];
   return <Panel padding={12} radius={8} headerTone={best && best.plan.expectedNet >= 0 ? 'teal' : 'gold'}>
     <View style={s.rowBetween}>
-      <Label size={9}>FIELD DESK</Label>
-      <Caption size={11}>{ready.length} jobs ready</Caption>
+      <Label localize size={9}>FIELD DESK</Label>
+      <Caption localize size={11}><GameLocalizedMessage3 message={"{{v1}} jobs ready"} values={{v1: (ready.length)}} /></Caption>
     </View>
-    <ValueSm size={16} style={s.mt4}>{best ? best.plan.expectedNet >= 0 ? best.crime.name : 'Police pressure is costly'
+    <ValueSm localize size={16} style={s.mt4}>{best ? best.plan.expectedNet >= 0 ? best.crime.name : 'Police pressure is costly'
       : recovering ? 'Recovering energy' : jobs.every(job => job.plan.levelLocked) && nextUnlock
-        ? `First job at level ${nextUnlock.crime.minPlayerLevel}` : needsCapacity ? 'Expand your energy tank' : 'Build your skills'}</ValueSm>
-    <Caption size={12} style={s.mt4}>{best ? best.plan.expectedNet >= 0
-      ? `${Math.round(best.plan.successRate * 100)}% success / ${best.crime.energyCost} energy / ${fmt(best.plan.expectedNet)} expected net`
+        ? <GameLocalizedMessage2 message={"First job at level {{v1}}"} values={{v1: (nextUnlock.crime.minPlayerLevel)}} /> : needsCapacity ? 'Expand your energy tank' : 'Build your skills'}</ValueSm>
+    <Caption localize size={12} style={s.mt4}>{best ? best.plan.expectedNet >= 0
+      ? <GameLocalizedMessage message={"{{v1}}% success / {{v2}} energy / {{v3}} expected net"} values={{v1: (Math.round(best.plan.successRate * 100)), v2: (best.crime.energyCost), v3: (fmt(best.plan.expectedNet))}} />
       : 'Ready jobs currently risk more in fines than their expected earnings.'
-      : recovering ? `${recovering.crime.name} ready in ~${Math.ceil(recovering.plan.energyWaitMs / 60_000)}m`
+      : recovering ? <GameLocalizedMessage translateValues={["v1"]} message={"{{v1}} ready in ~{{v2}}m"} values={{v1: (recovering.crime.name), v2: (Math.ceil(recovering.plan.energyWaitMs / 60_000))}} />
       : jobs.every(job => job.plan.levelLocked) && nextUnlock
-        ? `${nextUnlock.crime.name} unlocks at level ${nextUnlock.crime.minPlayerLevel}. Your empire is currently level ${getPlayerLevel(context.xp)}.`
-        : needsCapacity ? `${needsCapacity.crime.name} needs ${needsCapacity.crime.energyCost} capacity. Your tank holds ${context.crimeMaxEnergy}.`
+        ? <GameLocalizedMessage translateValues={["v1"]} message={"{{v1}} unlocks at level {{v2}}. Your empire is currently level {{v3}}."} values={{v1: (nextUnlock.crime.name), v2: (nextUnlock.crime.minPlayerLevel), v3: (getPlayerLevel(context.xp))}} />
+        : needsCapacity ? <GameLocalizedMessage translateValues={["v1"]} message={"{{v1}} needs {{v2}} capacity. Your tank holds {{v3}}."} values={{v1: (needsCapacity.crime.name), v2: (needsCapacity.crime.energyCost), v3: (context.crimeMaxEnergy)}} />
           : 'Training opens up more jobs and improves your odds.'}</Caption>
     <View style={[s.actionRow, { flexWrap: 'wrap' }]}>
       <Btn3D label="Review jobs" material="teal" size="sm" style={s.flex1} onPress={() => onNavigate('crimes')}
@@ -763,7 +767,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
 
       {heat > 10 && (
         <Panel padding={12} headerTone="red" title="Go Dark" titleIcon={<Icons.stealth size={18} color="#FFFFFF" />}>
-          <Caption size={12}>Vanish for a while: −30 heat, −1 wanted level.</Caption>
+          <Caption localize size={12}>Vanish for a while: −30 heat, −1 wanted level.</Caption>
           <GoDarkButton heat={heat} />
           {/* Going dark costs cash and takes 30 heat off; this takes ALL of it
               and costs none. Both are shortcuts past a number that decays on
@@ -787,7 +791,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
             `Bar3D` already draws an outlined centre label — that is the slot
             for the exact figure, and it puts the number on the thing it
             describes instead of at the far end of a line of prose. */}
-        <Caption size={12}>Refills on its own — a full tank takes about an hour</Caption>
+        <Caption localize size={12}>Refills on its own — a full tank takes about an hour</Caption>
         <Bar3D
           value={crimeEnergy / crimeMaxEnergy}
           material="gold"
@@ -805,7 +809,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
           successTitle="Energy restored"
           successSubtitle="Full tank. Go and use it."
         />}
-        {crimeEnergy >= crimeMaxEnergy && <Caption size={11} ink="good" style={s.mt8}>Tank full</Caption>}
+        {crimeEnergy >= crimeMaxEnergy && <Caption localize size={11} ink="good" style={s.mt8}>Tank full</Caption>}
         {!capacityUpgrade.capped ? <Btn3D label={`Capacity ${crimeMaxEnergy} to ${capacityUpgrade.next}`}
           sublabel={fmt(capacityUpgrade.cost)} material="blue" size="md" fullWidth muted={!canExpand} style={s.mt10}
           accessibilityLabel="Upgrade crime energy capacity"
@@ -813,10 +817,10 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
             const ok = useGameStore.getState().upgradeMaxEnergy();
             toast.show({ variant: ok ? 'success' : 'error', title: ok ? 'Energy capacity expanded' : 'Not enough cash',
               subtitle: ok ? `Maximum energy is now ${capacityUpgrade.next}` : `Need ${fmt(capacityUpgrade.cost)}` });
-          }} /> : <Caption size={11} ink="good" style={s.mt8}>Maximum capacity: {MAX_CRIME_ENERGY} energy</Caption>}
+          }} /> : <Caption localize size={11} ink="good" style={s.mt8}><GameLocalizedMessage3 message={"Maximum capacity: {{v1}} energy"} values={{v1: (MAX_CRIME_ENERGY)}} /></Caption>}
       </Panel>
 
-      <T3D variant="heading" size={15} style={s.sectionHead}>Operative Stats</T3D>
+      <T3D localize variant="heading" size={15} style={s.sectionHead}>Operative Stats</T3D>
       <View style={s.tileGrid}>
         {(['strength', 'iq', 'agility', 'charisma'] as const).map(st => (
           <StatTile key={st} stat={st} value={crimeStats[st]} />
@@ -824,7 +828,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
       </View>
 
       <View style={s.sectionRow}>
-        <T3D variant="heading" size={15}>Operative Perks</T3D>
+        <T3D localize variant="heading" size={15}>Operative Perks</T3D>
         <Chip
           label={`${STAT_MILESTONES.filter(m => crimeStats[m.stat] >= m.threshold).length} / ${STAT_MILESTONES.length} UNLOCKED`}
           material={STAT_MILESTONES.some(m => crimeStats[m.stat] >= m.threshold) ? 'gold' : 'slate'}
@@ -871,17 +875,17 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
                 />
                 <View style={s.shrink}>
                   <View style={s.perkTitleRow}>
-                    <ValueSm size={14} ink={unlocked ? 'primary' : 'muted'}>
+                    <ValueSm localize size={14} ink={unlocked ? 'primary' : 'muted'}>
                       {m.label}
                     </ValueSm>
                     {unlocked && (
                       <View style={[s.activePerkBadge, isDark && { backgroundColor: 'rgba(34, 197, 94, 0.20)', borderColor: '#22C55E' }]}>
                         <Icon3D name="star" size={9} material="gold" flat />
-                        <T3D variant="label" size={7} ink="good" stroke={0}>ACTIVE</T3D>
+                        <T3D localize variant="label" size={7} ink="good" stroke={0}>ACTIVE</T3D>
                       </View>
                     )}
                   </View>
-                  <Caption size={11} ink={unlocked ? 'primary' : 'muted'} style={s.mt2}>
+                  <Caption localize size={11} ink={unlocked ? 'primary' : 'muted'} style={s.mt2}>
                     {m.desc}
                   </Caption>
                 </View>
@@ -891,9 +895,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
                 ) : (
                   <View style={s.perkReqBox}>
                     <Chip label={`${m.stat.slice(0, 3).toUpperCase()} ${m.threshold}`} material="dim" />
-                    <Caption size={9} ink="muted" align="center" style={s.mt2}>
-                      Need +{ptsLeft}
-                    </Caption>
+                    <Caption localize size={9} ink="muted" align="center" style={s.mt2}><GameLocalizedMessage3 message={"Need +{{v1}}"} values={{v1: (ptsLeft)}} /></Caption>
                   </View>
                 )}
               </View>
@@ -912,7 +914,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
 
       {dirtyMoney > 0 && (
         <>
-          <T3D variant="heading" size={15} style={s.sectionHead}>Dirty Money</T3D>
+          <T3D localize variant="heading" size={15} style={s.sectionHead}>Dirty Money</T3D>
           <Panel padding={12} headerTone="red" title="Dirty Money"
             titleIcon={<Icon3D name="money" size={19} material="red" flat />}>
             <View style={s.rowBetween}>
@@ -935,7 +937,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
 
       {bribedOfficials.length > 0 && (
         <>
-          <T3D variant="heading" size={15} style={s.sectionHead}>On Payroll</T3D>
+          <T3D localize variant="heading" size={15} style={s.sectionHead}>On Payroll</T3D>
           <Panel flush>
             {bribedOfficials.map((id, idx) => {
               const off = CORRUPT_OFFICIALS.find(o => o.id === id);
@@ -952,8 +954,8 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
                       icon={<Icon3D name="legal" size={19} material="green" />}
                     />
                     <View style={s.shrink}>
-                      <ValueSm size={13}>{off.name}</ValueSm>
-                      <Caption size={11} ink="good">{off.benefit}</Caption>
+                      <ValueSm localize size={13}>{off.name}</ValueSm>
+                      <Caption localize size={11} ink="good">{off.benefit}</Caption>
                     </View>
                     <Chip label="ACTIVE" material="green" />
                   </View>
@@ -967,9 +969,9 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
       {crimeTimeline.length > 0 && (
         <>
           <View style={s.sectionRow}>
-            <T3D variant="heading" size={15} containerStyle={s.shrink}>Recent Ops</T3D>
+            <T3D localize variant="heading" size={15} containerStyle={s.shrink}>Recent Ops</T3D>
             <Pressable onPress={onDrawer} hitSlop={8} accessibilityRole="button" accessibilityLabel="See all crime history">
-              <Caption size={11} ink="primary">See all →</Caption>
+              <Caption localize size={11} ink="primary">See all →</Caption>
             </Pressable>
           </View>
           <Panel flush>
@@ -982,13 +984,13 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
                     <Slot3D size={36} material={entry.success ? 'green' : 'red'}
                       icon={entry.success ? <Icons.success size={16} color="#FFFFFF" /> : <Icons.error size={16} color="#FFFFFF" />} />
                     <View style={s.shrink}>
-                      <ValueSm size={13} numberOfLines={1}>{def?.name ?? entry.crimeId}</ValueSm>
+                      <ValueSm localize size={13} numberOfLines={1}>{def?.name ?? entry.crimeId}</ValueSm>
                       <View style={s.titleRow}>
                         {!!def && <Chip label={TIER_LABEL[def.tier]} material={material} />}
-                        <Caption size={10}>{fmtCountdown(Date.now() - entry.t)} ago</Caption>
+                        <Caption localize size={10}><GameLocalizedMessage3 message={"{{v1}} ago"} values={{v1: (fmtCountdown(Date.now() - entry.t))}} /></Caption>
                       </View>
                     </View>
-                    <ValueSm size={13} ink={entry.success ? 'good' : 'bad'}>
+                    <ValueSm localize size={13} ink={entry.success ? 'good' : 'bad'}>
                       {entry.success ? `+${fmt(entry.payout)}` : entry.failCost ? `-${fmt(entry.failCost)}` : 'FAILED'}
                     </ValueSm>
                   </View>
@@ -1001,7 +1003,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
 
       {deployedCrew.length > 0 && (
         <>
-          <T3D variant="heading" size={15} style={s.sectionHead}>Auto-Running</T3D>
+          <T3D localize variant="heading" size={15} style={s.sectionHead}>Auto-Running</T3D>
           <Panel flush>
             {deployedCrew.map(({ id, member, crimeDef }, i) => (
               <DeployedCrewRow key={id} id={id} member={member} crimeDef={crimeDef} first={i === 0} />
@@ -1095,8 +1097,8 @@ const CrimesTab = memo(function CrimesTab({ onNavigate }: { onNavigate: (tab: Su
     <View style={s.stickyHeader}>
       <View style={s.rowBetween}>
         <View>
-          <Label size={9}>JOB BOARD</Label>
-          <ValueSm size={14}>{available.length} ready / {CRIME_CATALOG.length} jobs</ValueSm>
+          <Label localize size={9}>JOB BOARD</Label>
+          <ValueSm localize size={14}><GameLocalizedMessage3 message={"{{v1}} ready / {{v2}} jobs"} values={{v1: (available.length), v2: (CRIME_CATALOG.length)}} /></ValueSm>
         </View>
         <View style={s.titleRow}>
           <Icon3D name="bolt" size={16} material="gold" flat />
@@ -1110,16 +1112,16 @@ const CrimesTab = memo(function CrimesTab({ onNavigate }: { onNavigate: (tab: Su
     </View>
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
       {tierFilter === 'best' && available.length > 0 && <View style={s.boardNote}>
-        <Caption size={11}>Ranked by expected net per energy, including failure costs.</Caption>
-        {available[0].plan.expectedNet < 0 && <Caption size={11} ink="warn">
+        <Caption localize size={11}>Ranked by expected net per energy, including failure costs.</Caption>
+        {available[0].plan.expectedNet < 0 && <Caption localize size={11} ink="warn">
           Every ready job has a negative net estimate. Train or lower police attention before running.
         </Caption>}
       </View>}
       {filtered.length === 0 && <Panel padding={14} radius={8}>
-        <ValueSm size={15}>{emptyTitle}</ValueSm>
-        <Caption size={12} style={s.mt8}>{inCustody
+        <ValueSm localize size={15}>{emptyTitle}</ValueSm>
+        <Caption localize size={12} style={s.mt8}>{inCustody
           ? 'You are in custody. Jobs reopen when you are released.'
-          : allLevelLocked ? `${plans[0].crime.name} unlocks at level ${plans[0].crime.minPlayerLevel}. Current empire level: ${getPlayerLevel(context.xp)}.`
+          : allLevelLocked ? <GameLocalizedMessage translateValues={["v1"]} message={"{{v1}} unlocks at level {{v2}}. Current empire level: {{v3}}."} values={{v1: (plans[0].crime.name), v2: (plans[0].crime.minPlayerLevel), v3: (getPlayerLevel(context.xp))}} />
             : needsTraining ? 'Your unlocked jobs need stronger operative skills.' : 'No jobs are ready at your current energy and capacity.'}</Caption>
         <Btn3D label={inCustody ? 'Custody' : allLevelLocked ? 'Next unlocks' : needsTraining ? 'Training' : 'Recovery'}
           material="blue" size="md" fullWidth style={s.mt10}
@@ -1197,14 +1199,14 @@ const ActiveTrainingPanel = memo(function ActiveTrainingPanel({ activeTraining }
         <Slot3D size={44} material={isReady ? 'green' : material}
           icon={<Icon3D name={glyph as any} size={22} material={isReady ? 'green' : material} />} />
         <View style={s.shrink}>
-          <Label size={9} ink={isReady ? 'good' : 'muted'}>{isReady ? 'TRAINING COMPLETE' : 'IN TRAINING…'}</Label>
-          <ValueSm size={14}>{course?.name}</ValueSm>
+          <Label localize size={9} ink={isReady ? 'good' : 'muted'}>{isReady ? 'TRAINING COMPLETE' : 'IN TRAINING…'}</Label>
+          <ValueSm localize size={14}>{course?.name}</ValueSm>
           <Caption size={11} ink="primary">+{course?.statGain} {course?.stat} · {fmtDur(course?.durationMin ?? 0)}</Caption>
         </View>
         {!isReady && (
           <View style={s.alignEnd}>
             <T3D variant="value" size={17} ink="primary">{fmtCountdown(rem)}</T3D>
-            <Label size={8}>LEFT</Label>
+            <Label localize size={8}>LEFT</Label>
           </View>
         )}
       </View>
@@ -1229,7 +1231,7 @@ const ConsumableRow = memo(function ConsumableRow({ item, first }: any) {
         <Slot3D size={38} material="blue" icon={<Icons.energy size={17} color="#FFFFFF" />} />
         <View style={s.shrink}>
           <ValueSm size={13}>{item.name}</ValueSm>
-          <Caption size={11} ink="primary">{item.description}</Caption>
+          <Caption localize size={11} ink="primary">{item.description}</Caption>
         </View>
         <Btn3D label={item.cost === 0 ? 'FREE' : `${fmt(item.cost)}`} material="blue" size="sm" muted={!canAfford}
           onPress={() => {
@@ -1259,7 +1261,7 @@ const TrainingTab = memo(function TrainingTab() {
 
       {activeTraining && <ActiveTrainingPanel activeTraining={activeTraining} />}
 
-      <T3D variant="heading" size={15} style={s.sectionHead}>Energy & Consumables</T3D>
+      <T3D localize variant="heading" size={15} style={s.sectionHead}>Energy & Consumables</T3D>
       <EnergyRow crimeEnergy={crimeEnergy} crimeMaxEnergy={crimeMaxEnergy} />
       <Panel flush style={s.mt10}>
         {CONSUMABLES.map((item, idx) => (
@@ -1272,7 +1274,7 @@ const TrainingTab = memo(function TrainingTab() {
         const courses = TRAINING_CATALOG.filter(c => c.stat === stat);
         return (
           <React.Fragment key={stat}>
-            <T3D variant="heading" size={15} style={s.sectionHead}>{stat.toUpperCase()} Courses</T3D>
+            <T3D localize variant="heading" size={15} style={s.sectionHead}><GameLocalizedMessage3 message={"{{v1}} Courses"} values={{v1: (stat.toUpperCase())}} /></T3D>
             <Panel flush>
               {courses.map((course, idx) => (
                 <CourseRow
@@ -1317,7 +1319,7 @@ const GearCard = memo(function GearCard({ gear, isOwned, crimeStats }: any) {
             <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{gear.name}</Value>
             <Chip label={gear.tier} material={material} />
           </View>
-          <Caption size={11} ink="primary">{gear.desc}</Caption>
+          <Caption localize size={11} ink="primary">{gear.desc}</Caption>
           <Caption size={11}>
             Current {gear.stat}: {crimeStats[gear.stat]}{!isOwned ? `  →  ${crimeStats[gear.stat] + gear.bonus}` : ''}
           </Caption>
@@ -1367,7 +1369,7 @@ const ShopTab = memo(function ShopTab() {
         <Cell value={String(owned.length)} label="Gear Owned" ink="good" />
       </View>
 
-      <T3D variant="heading" size={15} style={s.sectionHead}>Street Gear — Permanent Stat Upgrades</T3D>
+      <T3D localize variant="heading" size={15} style={s.sectionHead}>Street Gear — Permanent Stat Upgrades</T3D>
       <Tabs3D
         tabs={(['all', 'basic', 'enhanced', 'elite'] as const).map(t => ({ key: t, label: t === 'all' ? 'All' : t.charAt(0).toUpperCase() + t.slice(1) }))}
         active={gearFilter}
@@ -1381,8 +1383,8 @@ const ShopTab = memo(function ShopTab() {
         return <GearCard key={gear.id} gear={gear} isOwned={isOwned} crimeStats={crimeStats} />;
       })}
 
-      <T3D variant="heading" size={15} style={s.sectionHead}>Infamy Perks</T3D>
-      <Caption size={12}>Spend infamy points on permanent criminal bonuses. Infamy is earned by committing crimes.</Caption>
+      <T3D localize variant="heading" size={15} style={s.sectionHead}>Infamy Perks</T3D>
+      <Caption localize size={12}>Spend infamy points on permanent criminal bonuses. Infamy is earned by committing crimes.</Caption>
 
       {INFAMY_PERKS.map(perk => {
         const isUnlocked = perks.includes(perk.id);
@@ -1399,8 +1401,8 @@ const ShopTab = memo(function ShopTab() {
                   material={isUnlocked ? material : 'slate'} />} />
               <View style={s.shrink}>
                 <ValueSm size={14}>{perk.name}</ValueSm>
-                <Caption size={11} ink={isUnlocked ? 'primary' : 'muted'}>{perk.desc}</Caption>
-                {!isUnlocked && <Caption size={11} ink={canUnlock ? 'primary' : 'muted'}>{perk.cost} infamy required</Caption>}
+                <Caption localize size={11} ink={isUnlocked ? 'primary' : 'muted'}>{perk.desc}</Caption>
+                {!isUnlocked && <Caption localize size={11} ink={canUnlock ? 'primary' : 'muted'}><GameLocalizedMessage3 message={"{{v1}} infamy required"} values={{v1: (perk.cost)}} /></Caption>}
               </View>
               {isUnlocked ? (
                 <Chip label="ACTIVE" material={material} />
@@ -1449,7 +1451,7 @@ function CrimePicker({ crewId, onSelect, onClose }: { crewId: string; onSelect: 
 
   return (
     <Modal3D visible onClose={onClose} title={`Assign ${cm?.name ?? 'Crew'}`} headerTone={CRIME_MATERIAL} scrollable maxWidth={460}>
-      <Caption size={12}>Crew jobs use no energy. Skills and level requirements still apply.</Caption>
+      <Caption localize size={12}>Crew jobs use no energy. Skills and level requirements still apply.</Caption>
 
       {!!currentCrimeId && (
         <Btn3D label="Unassign" sublabel="Remove from auto-run" material="red" size="lg" block fullWidth
@@ -1464,7 +1466,7 @@ function CrimePicker({ crewId, onSelect, onClose }: { crewId: string; onSelect: 
           <View key={tier}>
             <View style={s.titleRow}>
               <Chip label={TIER_LABEL[tier]} material={material} />
-              <Caption size={11}>{TIER_INTERVAL_LABEL[tier]}</Caption>
+              <Caption localize size={11}>{TIER_INTERVAL_LABEL[tier]}</Caption>
             </View>
             {crimes.map(crime => {
               const isAssigned = currentCrimeId === crime.id;
@@ -1487,14 +1489,14 @@ function CrimePicker({ crewId, onSelect, onClose }: { crewId: string; onSelect: 
                       icon={<Icon3D name={CRIME_STAT_GLYPH[crime.primaryStat]} size={17} material={material} />} />
                     <View style={s.shrink}>
                       <View style={s.titleRow}>
-                        <ValueSm size={13} ink={isAssigned ? 'good' : 'primary'}>{crime.name}</ValueSm>
+                        <ValueSm localize size={13} ink={isAssigned ? 'good' : 'primary'}>{crime.name}</ValueSm>
                         {isSpecial && <Chip label="BONUS" material="gold" />}
                       </View>
                       <Caption size={11}>
-                        <Caption size={11} ink={rateInk}>{Math.round(rate * 100)}% success</Caption>
+                        <Caption localize size={11} ink={rateInk}><GameLocalizedMessage3 message={"{{v1}}% success"} values={{v1: (Math.round(rate * 100))}} /></Caption>
                         {'  /  '}{fmt(plan.payoutMin)}–{fmt(plan.payoutMax)}
                       </Caption>
-                      {!!plan.blockedReason && <Caption size={11} ink="warn">{plan.blockedReason}</Caption>}
+                      {!!plan.blockedReason && <Caption localize size={11} ink="warn">{plan.blockedReason}</Caption>}
                     </View>
                     {isAssigned && <AssignedTick />}
                   </Well>
@@ -1552,7 +1554,7 @@ const HiredCrewCard = memo(function HiredCrewCard({
           icon={<Icon3D name={ROLE_GLYPH[member.role]} size={21} material={roleMaterial} />} />
         <View style={s.shrink}>
           <View style={s.titleRow}>
-            <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{member.name}</Value>
+            <Value localize size={14} numberOfLines={1} containerStyle={s.shrink}>{member.name}</Value>
             <Chip label={member.role} material={roleMaterial} />
           </View>
           {isDeployed && crimeDef ? (
@@ -1561,7 +1563,7 @@ const HiredCrewCard = memo(function HiredCrewCard({
               <CrewCountdown crewId={member.id} intervalMs={intervalMs} />
             </View>
           ) : (
-            <Caption size={11} ink={reserved ? 'good' : 'muted'}>{reserved ? 'Deployed on a planned operation' : 'Idle — not assigned'}</Caption>
+            <Caption localize size={11} ink={reserved ? 'good' : 'muted'}>{reserved ? 'Deployed on a planned operation' : 'Idle — not assigned'}</Caption>
           )}
         </View>
       </View>
@@ -1603,10 +1605,10 @@ const AvailableCrewCard = memo(function AvailableCrewCard({
           icon={<Icon3D name={ROLE_GLYPH[member.role]} size={21} material={roleMaterial} />} />
         <View style={s.shrink}>
           <View style={s.titleRow}>
-            <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{member.name}</Value>
+            <Value localize size={14} numberOfLines={1} containerStyle={s.shrink}>{member.name}</Value>
             <Chip label={member.role} material={roleMaterial} />
           </View>
-          <Caption size={11}>{member.description}</Caption>
+          <Caption localize size={11}>{member.description}</Caption>
         </View>
       </View>
 
@@ -1668,13 +1670,13 @@ const CrewTab = memo(function CrewTab() {
 
         {hiredCrew.length > 0 && deployedCount === 0 && (
           <Panel padding={12} headerTone="blue" title="Assign crew to auto-crimes" titleIcon={<Icons.info size={18} color="#FFFFFF" />}>
-            <Caption size={12}>Deployed crew run jobs on their own — even while the app is closed. Tap Assign on any crew member.</Caption>
+            <Caption localize size={12}>Deployed crew run jobs on their own — even while the app is closed. Tap Assign on any crew member.</Caption>
           </Panel>
         )}
 
         {hiredMembers.length > 0 && (
           <>
-            <T3D variant="heading" size={15} style={s.sectionHead}>Your Crew</T3D>
+            <T3D localize variant="heading" size={15} style={s.sectionHead}>Your Crew</T3D>
             {hiredMembers.map(member => (
               <HiredCrewCard
                 key={member.id}
@@ -1692,7 +1694,7 @@ const CrewTab = memo(function CrewTab() {
 
         {availableMembers.length > 0 && (
           <>
-            <T3D variant="heading" size={15} style={s.sectionHead}>Available For Hire</T3D>
+            <T3D localize variant="heading" size={15} style={s.sectionHead}>Available For Hire</T3D>
             {availableMembers.map(member => (
               <AvailableCrewCard key={member.id} member={member} />
             ))}
@@ -1739,7 +1741,7 @@ const LootTab = memo(function LootTab() {
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-      <Caption size={12}>
+      <Caption localize size={12}>
         Fencing pays ~70% of value. Haggling can beat that — or spook the buyer. Combine pairs to craft rarer items.
       </Caption>
 
@@ -1758,11 +1760,11 @@ const LootTab = memo(function LootTab() {
                 icon={<Icon3D name={ITEM_RARITY_GLYPH[def.rarity] ?? 'coins'} size={21} material={material} />} />
               <View style={s.shrink}>
                 <View style={s.titleRow}>
-                  <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{def.name}</Value>
+                  <Value localize size={14} numberOfLines={1} containerStyle={s.shrink}>{def.name}</Value>
                   <Chip label={def.rarity} material={material} />
                 </View>
-                <Caption size={11}>{def.description}</Caption>
-                <Caption size={11} ink="money">Fence value: {fmt(fencePrice)} each</Caption>
+                <Caption localize size={11}>{def.description}</Caption>
+                <Caption localize size={11} ink="money"><GameLocalizedMessage3 message={"Fence value: {{v1}} each"} values={{v1: (fmt(fencePrice))}} /></Caption>
               </View>
             </View>
 
@@ -1829,8 +1831,8 @@ function CrimeHistoryModal({ visible, onClose }: { visible: boolean; onClose: ()
           {/* An ABSENCE is not a disabled control — the same call the empty hero
               roster and the avatar picker's unpicked slots make. */}
           <Slot3D size={54} material="slate" icon={<Icon3D name="clock" size={27} material="slate" />} />
-          <Value size={14} align="center">No Operations Yet</Value>
-          <Caption size={12} align="center">Your crime history will appear here.</Caption>
+          <Value localize size={14} align="center">No Operations Yet</Value>
+          <Caption localize size={12} align="center">Your crime history will appear here.</Caption>
         </View>
       ) : (
         <>
@@ -1862,13 +1864,13 @@ function CrimeHistoryModal({ visible, onClose }: { visible: boolean; onClose: ()
                     <Slot3D size={36} material={entry.success ? 'green' : 'red'}
                       icon={entry.success ? <Icons.success size={16} color="#FFFFFF" /> : <Icons.error size={16} color="#FFFFFF" />} />
                     <View style={s.shrink}>
-                      <ValueSm size={13} numberOfLines={1}>{def?.name ?? entry.crimeId}</ValueSm>
+                      <ValueSm localize size={13} numberOfLines={1}>{def?.name ?? entry.crimeId}</ValueSm>
                       <View style={s.titleRow}>
                         {!!def && <Chip label={TIER_LABEL[def.tier]} material={material} />}
                         <Caption size={10}>{fmtAgo(entry.t)}</Caption>
                       </View>
                     </View>
-                    <ValueSm size={13} ink={entry.success ? 'good' : 'bad'}>
+                    <ValueSm localize size={13} ink={entry.success ? 'good' : 'bad'}>
                       {entry.success ? `+${fmt(entry.payout)}` : entry.failCost ? `-${fmt(entry.failCost)}` : 'FAILED'}
                     </ValueSm>
                   </View>
@@ -1903,8 +1905,8 @@ function OfflineCrimeReportModal({ report, onDismiss }: { report: OfflineCrimeRe
       titleIcon={<Icon3D name="clock" size={19} material={CRIME_MATERIAL} flat />} scrollable dismissible={false}
       footer={<Btn3D label="Continue" material={CRIME_MATERIAL} size="md" fullWidth haptic="success" onPress={onDismiss} />}
     >
-      <Caption size={12} align="center">Your crew worked for {timeAway}</Caption>
-      <Caption size={11} align="center">Earnings already credited to your empire.</Caption>
+      <Caption localize size={12} align="center"><GameLocalizedMessage3 message={"Your crew worked for {{v1}}"} values={{v1: (timeAway)}} /></Caption>
+      <Caption localize size={11} align="center">Earnings already credited to your empire.</Caption>
 
       {report.runs.map((run, i) => {
         const member = CREW_CATALOG.find(c => c.id === run.crewId);
@@ -1917,10 +1919,7 @@ function OfflineCrimeReportModal({ report, onDismiss }: { report: OfflineCrimeRe
               icon={<Icon3D name={ROLE_GLYPH[member.role]} size={17} material={ROLE_MATERIAL[member.role]} />} />
             <View style={s.shrink}>
               <ValueSm size={13}>{member.name} — {crimeDef.name}</ValueSm>
-              <Caption size={11}>
-                {run.successes} success{run.successes !== 1 ? 'es' : ''}
-                {failCount > 0 ? ` · ${failCount} fail${failCount !== 1 ? 's' : ''}` : ''}
-              </Caption>
+              <Caption localize size={11}><GameLocalizedMessage3 message="Successes: {{count}} / Failures: {{failures}}" values={{count: run.successes, failures: failCount}} /></Caption>
             </View>
             <ValueSm size={13} ink="money">+{fmt(run.payout)}</ValueSm>
           </Well>
@@ -1947,7 +1946,7 @@ function HeroCard({ onDrawer }: { onDrawer: () => void }) {
     <Panel padding={12} radius={8} elevation="sm">
       <View style={s.row}>
         <View style={s.shrink}>
-          <Label size={9}>Career earnings</Label>
+          <Label localize size={9}>Career earnings</Label>
           <View style={s.heroValueRow}>
             <T3D variant="hero" size={24} ink="money" stroke={0}>{fmt(totalCrimeEarnings)}</T3D>
           </View>
@@ -1964,7 +1963,7 @@ function HeroCard({ onDrawer }: { onDrawer: () => void }) {
             */}
             {wantedLevel > 0 && (
               <View style={s.wantedRow}>
-                <Label size={9} ink="bad">WANTED</Label>
+                <Label localize size={9} ink="bad">WANTED</Label>
                 {[0, 1, 2, 3, 4].map(i => (
                   <Icon3D key={i} name="star" size={11}
                     material={i < Math.ceil(wantedLevel) ? 'red' : 'slate'} flat />

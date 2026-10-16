@@ -15,8 +15,8 @@ export function ChronicleTab() {
       <View style={s.empty}>
         <Icon3D name="globe" size={48} material="dim" />
         <View style={{ height: 16 }} />
-        <T3D variant="heading" size={16} ink="muted">No History</T3D>
-        <Caption ink="muted" align="center" style={{ marginTop: 8 }}>
+        <T3D localize variant="heading" size={16} ink="muted">No History</T3D>
+        <Caption localize ink="muted" align="center" style={{ marginTop: 8 }}>
           Major milestones will be recorded here.
         </Caption>
       </View>
@@ -29,7 +29,7 @@ export function ChronicleTab() {
         <View style={s.header}>
           <Icon3D name="globe" size={20} material="paper" flat />
           <View style={{ width: 8 }} />
-          <T3D variant="heading" size={16}>THE CHRONICLE</T3D>
+          <T3D localize variant="heading" size={16}>THE CHRONICLE</T3D>
         </View>
 
         <View style={s.timeline}>

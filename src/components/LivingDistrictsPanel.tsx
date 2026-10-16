@@ -12,6 +12,8 @@ import { fmt } from '../theme/tokens';
 import { useToast } from './ui';
 import { ControlNetworkBrief } from './ControlNetwork';
 import { Panel, Btn3D, Tabs3D, Bar3D, T3D, ValueSm, Caption, Label, Divider3D } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 const METRIC_LABEL: Record<DistrictMetric, string> = {
   demand: 'Demand', occupancy: 'Occupancy', morale: 'Workforce morale', reputation: 'Local reputation',
@@ -70,11 +72,11 @@ export const LivingDistrictsPanel = memo(function LivingDistrictsPanel() {
           <View style={styles.titleRow}>
             <View style={styles.flex}>
               <T3D variant="heading" size={16}>{active.name}</T3D>
-              <Caption size={11}>{active.subtitle} · {districtOwnedCount(owned, active.id)} assets</Caption>
+              <Caption localize size={11}><GameLocalizedMessage message={"{{v1}} · {{v2}} assets"} values={{v1: (active.subtitle), v2: (districtOwnedCount(owned, active.id))}} /></Caption>
             </View>
             <View style={styles.yield}>
               <ValueSm size={15} ink={mult >= 1 ? 'good' : 'bad'}>{Math.round(mult * 100)}%</ValueSm>
-              <Label size={9}>YIELD</Label>
+              <Label localize size={9}>YIELD</Label>
             </View>
           </View>
 
@@ -83,7 +85,7 @@ export const LivingDistrictsPanel = memo(function LivingDistrictsPanel() {
             return (
               <View key={metric} style={styles.metric}>
                 <View style={styles.metricHead}>
-                  <Label size={10}>{METRIC_LABEL[metric]}</Label>
+                  <Label localize size={10}>{METRIC_LABEL[metric]}</Label>
                   <ValueSm size={12} ink={value < 45 ? 'bad' : value >= 75 ? 'good' : 'primary'}>{Math.round(value)}%</ValueSm>
                 </View>
                 <Bar3D value={value / 100} material={value < 45 ? 'red' : value >= 75 ? 'green' : 'blue'} height={10} animate={false} />
@@ -91,15 +93,13 @@ export const LivingDistrictsPanel = memo(function LivingDistrictsPanel() {
             );
           })}
 
-          <Caption size={11} style={styles.note}>
+          <Caption localize size={11} style={styles.note}>
             Condition and care shape morale and trust. Ads lift demand; refurbishment recovers occupancy. Local conditions change with the market.
           </Caption>
           {incident && (
             <View style={styles.incident}>
-              <T3D variant="heading" size={14}>{DISTRICT_INCIDENTS[incident.metric].title}</T3D>
-              <Caption size={11} style={styles.note}>
-                {DISTRICT_INCIDENTS[incident.metric].detail} · {Math.ceil((incident.expiresAt - now) / 60_000)}m left
-              </Caption>
+              <T3D localize variant="heading" size={14}>{DISTRICT_INCIDENTS[incident.metric].title}</T3D>
+              <Caption localize size={11} style={styles.note}><GameLocalizedMessage translateValues={["v1"]} message={"{{v1}} · {{v2}}m left"} values={{v1: (DISTRICT_INCIDENTS[incident.metric].detail), v2: (Math.ceil((incident.expiresAt - now) / 60_000))}} /></Caption>
               <View style={styles.incidentActions}>
                 <Btn3D
                   label="Fund response"
@@ -128,14 +128,12 @@ export const LivingDistrictsPanel = memo(function LivingDistrictsPanel() {
             </View>
           )}
           <Divider3D height={16} />
-          <T3D variant="heading" size={14}>Interventions</T3D>
+          <T3D localize variant="heading" size={14}>Interventions</T3D>
           {project && (
-            <Caption size={11} ink="good" style={styles.note}>
-              {project.name} underway · {Math.ceil(remaining / 60)}m remaining
-            </Caption>
+            <Caption localize size={11} ink="good" style={styles.note}><GameLocalizedMessage message={"{{v1}} underway · {{v2}}m remaining"} values={{v1: (project.name), v2: (Math.ceil(remaining / 60))}} /></Caption>
           )}
           {!project && cooldown > 0 && (
-            <Caption size={11} style={styles.note}>Operations reset in {Math.ceil(cooldown / 60)}m</Caption>
+            <Caption localize size={11} style={styles.note}><GameLocalizedMessage message={"Operations reset in {{v1}}m"} values={{v1: (Math.ceil(cooldown / 60))}} /></Caption>
           )}
           {DISTRICT_PROJECTS.map(option => {
             const cost = districtProjectCost({ ownedProperties: owned }, active.id, option.id);
@@ -161,18 +159,18 @@ export const LivingDistrictsPanel = memo(function LivingDistrictsPanel() {
                     : { variant: 'error', title: 'Project could not start' });
                 }}
               />
-              <Caption size={10} style={styles.actionDetail}>{option.detail}</Caption>
+              <Caption localize size={10} style={styles.actionDetail}>{option.detail}</Caption>
               </View>
             );
           })}
           {reports.some(r => r.districtId === active.id) && (
             <View style={styles.reports}>
               <Divider3D height={14} />
-              <T3D variant="heading" size={14}>Recent reports</T3D>
+              <T3D localize variant="heading" size={14}>Recent reports</T3D>
               {reports.filter(r => r.districtId === active.id).slice(0, 3).map(report => (
                 <View key={report.id} style={styles.report}>
-                  <ValueSm size={11}>{report.title}</ValueSm>
-                  <Caption size={10}>{report.detail}</Caption>
+                  <ValueSm localize size={11}>{report.title}</ValueSm>
+                  <Caption localize size={10}>{report.detail}</Caption>
                 </View>
               ))}
             </View>

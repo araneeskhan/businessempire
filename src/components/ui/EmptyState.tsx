@@ -30,8 +30,8 @@ export function EmptyState({
           ? <ActivityIndicator size="large" color="#FFFFFF" />
           : <Slot3D size={64} material={material} icon={<Ic size={30} color="#FFFFFF" />} />}
 
-        <Title align="center">{title}</Title>
-        {!!caption && <Caption align="center">{caption}</Caption>}
+        <Title localize align="center">{title}</Title>
+        {!!caption && <Caption localize align="center">{caption}</Caption>}
 
         {action && (
           <Btn3D label={action.label} material="blue" size="md" onPress={action.onPress} style={s.cta} />

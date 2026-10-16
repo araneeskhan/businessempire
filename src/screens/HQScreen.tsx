@@ -14,6 +14,7 @@ import {
 import { useFocusSection } from '../lib/navFocus';
 import { ActionCue } from '../components/ActionCue';
 import { AdRescueButton } from '../components/AdRescueButton';
+import { useBannerPlacement } from '../hooks/useBannerPlacement';
 import { RESEARCH_RUSH_MS } from '../data/adBoosts';
 import { ResearchDef, type EconomicPhase } from '../data/research';
 import { researchBenefits, researchMultiplier, researchProjectQuote } from '../data/researchProgress';
@@ -27,6 +28,10 @@ import {
 } from '../components/ui3d';
 import { Icons, type IconName } from '../theme/icons';
 import { fmt, fmtMult } from '../theme/tokens';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 type Tab = 'command' | 'economy' | 'advisors' | 'research' | 'upgrades' | 'legacy';
 
@@ -117,8 +122,8 @@ function fmtDuration(ms: number) {
 function Cell({ value, label, ink = 'primary' }: { value: string; label: string; ink?: InkRole }) {
   return (
     <Well style={s.flex1} contentStyle={s.cell}>
-      <Value size={15} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
-      <Label size={9} align="center" numberOfLines={1}>{label}</Label>
+      <Value localize size={15} ink={ink} numberOfLines={2} adjustsFontSizeToFit>{value}</Value>
+      <Label localize size={9} align="center" numberOfLines={2}>{label}</Label>
     </Well>
   );
 }
@@ -127,7 +132,7 @@ function Cell({ value, label, ink = 'primary' }: { value: string; label: string;
 function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
   return (
     <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.chip}>
-      <T3D variant="label" size={9} stroke={0}>{label}</T3D>
+      <T3D localize variant="label" size={9} stroke={0}>{label}</T3D>
     </Surface3D>
   );
 }
@@ -156,9 +161,9 @@ function StatPod({
     <Surface3D material={material} radius={12} depth={3} stroke={1.5} style={s.flex1} contentStyle={s.podBox}>
       <View style={s.podHead}>
         <Icon3D name={glyph} size={13} material={glyphOn(material)} flat />
-        <T3D variant="label" size={8} stroke={0} numberOfLines={1} containerStyle={s.shrink}>{label}</T3D>
+        <T3D localize variant="label" size={8} stroke={0} numberOfLines={2} containerStyle={s.shrink}>{label}</T3D>
       </View>
-      <ValueSm size={15} numberOfLines={1} adjustsFontSizeToFit>{value}</ValueSm>
+      <ValueSm localize size={15} numberOfLines={2} adjustsFontSizeToFit>{value}</ValueSm>
     </Surface3D>
   );
 }
@@ -173,8 +178,8 @@ function Notice({
       <View style={s.row}>
         <Slot3D size={38} material={material} icon={<Ic size={18} color="#FFFFFF" />} />
         <View style={s.shrink}>
-          <ValueSm size={13} numberOfLines={2}>{title}</ValueSm>
-          {!!subtitle && <Caption size={11} numberOfLines={2}>{subtitle}</Caption>}
+          <ValueSm localize size={13} numberOfLines={2}>{title}</ValueSm>
+          {!!subtitle && <Caption localize size={11} numberOfLines={2}>{subtitle}</Caption>}
         </View>
       </View>
     </Panel>
@@ -184,8 +189,8 @@ function Notice({
 function SectionTitle({ title, action }: { title: string; action?: string }) {
   return (
     <View style={s.sectionRow}>
-      <T3D variant="heading" size={15} containerStyle={s.shrink} numberOfLines={1}>{title}</T3D>
-      {!!action && <Caption size={11}>{action}</Caption>}
+      <T3D localize variant="heading" size={15} containerStyle={s.shrink} numberOfLines={2}>{title}</T3D>
+      {!!action && <Caption localize size={11}>{action}</Caption>}
     </View>
   );
 }
@@ -221,8 +226,8 @@ const HQHero = memo(function HQHero() {
       </Panel>
       {activeDecision && (
         <Panel padding={12} title="Decision pending" headerTone="orange" style={{ marginTop: 10 }}>
-          <Value size={14}>{activeDecision.title}</Value>
-          <Caption size={11} numberOfLines={2} style={{ marginTop: 4, marginBottom: 10 }}>
+          <Value localize size={14}>{activeDecision.title}</Value>
+          <Caption localize size={11} numberOfLines={2} style={{ marginTop: 4, marginBottom: 10 }}>
             {activeDecision.situation}
           </Caption>
           <Btn3D label="Review decision" size="sm" material="orange" fullWidth
@@ -290,7 +295,7 @@ const AdvisorCard = memo(function AdvisorCard({
     >
       <View style={s.eyebrowRow}>
         <Label size={8} ink="muted" numberOfLines={1} containerStyle={s.shrink}>{meta.department}</Label>
-        <Caption size={11} numberOfLines={1}>{advisor.title}</Caption>
+        <Caption localize size={11} numberOfLines={1}>{advisor.title}</Caption>
       </View>
 
       <Well contentStyle={s.insetBox}>
@@ -303,16 +308,16 @@ const AdvisorCard = memo(function AdvisorCard({
         <View style={s.insetSplit}>
           <View style={s.insetRow}>
             <Icon3D name="clock" size={12} material="red" flat />
-            <Label size={8} ink="bad">Salary</Label>
+            <Label localize size={8} ink="bad">Salary</Label>
           </View>
-          <ValueSm size={12} ink="bad">{fmt(advisor.monthlySalary)} / min</ValueSm>
+          <ValueSm localize size={12} ink="bad"><GameLocalizedMessage2 message={"{{v1}} / min"} values={{v1: (fmt(advisor.monthlySalary))}} /></ValueSm>
         </View>
       </Well>
 
       {hired ? (
         <Well contentStyle={s.statusRow}>
           <Icon3D name="crown" size={14} material="gold" flat />
-          <T3D variant="label" size={9} ink="good" stroke={0}>On the board · buffs active</T3D>
+          <T3D localize variant="label" size={9} ink="good" stroke={0}>On the board · buffs active</T3D>
         </Well>
       ) : (
         <Btn3D
@@ -385,8 +390,8 @@ const AdvisorsTab = memo(function AdvisorsTab() {
             <Surface3D material="gold" radius={10} depth={3} stroke={1.5} contentStyle={s.bannerBox}>
               <Icon3D name="crown" size={20} material={glyphOn('gold')} />
               <View style={s.shrink}>
-                <ValueSm size={12}>FULL C-SUITE ASSEMBLED</ValueSm>
-                <Caption size={10}>Every seat is filled — the board is running at maximum synergy.</Caption>
+                <ValueSm localize size={12}>FULL C-SUITE ASSEMBLED</ValueSm>
+                <Caption localize size={10}>Every seat is filled — the board is running at maximum synergy.</Caption>
               </View>
             </Surface3D>
           )}
@@ -441,7 +446,7 @@ function BoostCountdown({ node }: { node: any }) {
   return (
     <View>
       <Bar3D value={boostPct} material="green" height={12} />
-      <Caption size={10} ink="good" style={s.mt4}>Full effect / {fmtDuration(remaining)} remaining</Caption>
+      <Caption localize size={10} ink="good" style={s.mt4}><GameLocalizedMessage2 message={"Full effect / {{v1}} remaining"} values={{v1: (fmtDuration(remaining))}} /></Caption>
     </View>
   );
 }
@@ -515,12 +520,12 @@ const ResearchNodeCard = memo(function ResearchNodeCard({
         </>
       }
     >
-      <Value size={16} numberOfLines={2}>{node.name}</Value>
+      <Value localize size={16} numberOfLines={2}>{node.name}</Value>
 
       <Well contentStyle={s.insetBox}>
         <View style={s.insetRow}>
           <Icon3D name="sparkle" size={13} material="green" flat />
-          <ValueSm size={12} ink="good" containerStyle={s.shrink} numberOfLines={2}>
+          <ValueSm localize size={12} ink="good" containerStyle={s.shrink} numberOfLines={2}>
             {node.description}
           </ValueSm>
         </View>
@@ -531,16 +536,16 @@ const ResearchNodeCard = memo(function ResearchNodeCard({
           </View>
           <View style={s.insetRow}>
             <Icon3D name="bolt" size={12} material="orange" flat />
-            <Caption size={10} ink="warn">{fmtDuration(BOOST_DURATION_MS[node.tier])} boost</Caption>
+            <Caption localize size={10} ink="warn"><GameLocalizedMessage2 message={"{{v1}} boost"} values={{v1: (fmtDuration(BOOST_DURATION_MS[node.tier]))}} /></Caption>
           </View>
         </View>
       </Well>
-      {completedResearch.includes(node.id) && <Caption size={11} ink="good">Permanent: {researchBenefits(node)}</Caption>}
+      {completedResearch.includes(node.id) && <Caption localize size={11} ink="good"><GameLocalizedMessage2 message={"Permanent: {{v1}}"} values={{v1: (researchBenefits(node))}} /></Caption>}
 
       {/* Prerequisites */}
       {!boosted && !expired && !isRunning && node.requires.length > 0 && (
         <View style={s.reqRow}>
-          <Caption size={10}>Requires:</Caption>
+          <Caption localize size={10}>Requires:</Caption>
           {node.requires.map(req => {
             const r = RESEARCH_CATALOG.find(x => x.id === req);
             const isMet = completedResearch.includes(req);
@@ -668,13 +673,11 @@ const ResearchTab = memo(function ResearchTab() {
               <Chip label={`TIER ${def.tier}`} material={TIER_MATERIAL[def.tier]} />
             </View>
 
-            <Value size={17} numberOfLines={2}>{def.name}</Value>
+            <Value localize size={17} numberOfLines={2}>{def.name}</Value>
             <Bar3D value={pct} material={material} height={16} />
 
             {isComplete ? (
-              <Caption size={11} align="center" ink="good">
-                Applying on the next tick — boost lasts {fmtDuration(BOOST_DURATION_MS[def.tier] ?? 0)}
-              </Caption>
+              <Caption localize size={11} align="center" ink="good"><GameLocalizedMessage2 message={"Applying on the next tick — boost lasts {{v1}}"} values={{v1: (fmtDuration(BOOST_DURATION_MS[def.tier] ?? 0))}} /></Caption>
             ) : (
               <>
               {/* Buys back up to 30 minutes of a wait that ends on its own.
@@ -732,7 +735,7 @@ const ResearchTab = memo(function ResearchTab() {
                 titleIcon={<Icon3D name={def.glyph} size={20} material={glyphOn('green')} />}
                 titleRight={<Chip label={fmtDuration(remaining)} material={barMat} />}
               >
-                <Caption size={11} numberOfLines={2}>{def.description}</Caption>
+                <Caption localize size={11} numberOfLines={2}>{def.description}</Caption>
                 <Bar3D value={pct} material={barMat} height={12} />
               </Panel>
             );
@@ -873,9 +876,9 @@ const ReputationPanel = memo(function ReputationPanel() {
           reputation >= 70 ? <Icons.trophy size={22} color="#FFFFFF" /> : reputation >= 40 ? <Icons.star size={22} color="#FFFFFF" /> : <Icons.warning size={22} color="#FFFFFF" />
         } />
         <View style={s.shrink}>
-          <Label>Corporate Reputation</Label>
+          <Label localize>Corporate Reputation</Label>
           <T3D variant="hero" size={22} ink={repInk}>{Math.round(reputation)}<T3D variant="caption" size={13} stroke={0}> /100</T3D></T3D>
-          <Caption size={12} ink={repInk}>{repLabel} · {fmtMult(0.5 + reputation / 100)} income mult</Caption>
+          <Caption localize size={12} ink={repInk}><GameLocalizedMessage2 message={"{{v1}} · {{v2}} income mult"} values={{v1: (repLabel), v2: (fmtMult(0.5 + reputation / 100))}} /></Caption>
         </View>
       </View>
       <Bar3D value={reputation / 100} material={repMaterial} height={16} style={s.mt10} />
@@ -917,11 +920,11 @@ const PhasePanel = memo(function PhasePanel({
     >
       <View style={s.row}>
         <View style={s.shrink}>
-          <Label size={9}>Current phase</Label>
-          <Caption size={12} numberOfLines={2}>{phaseDef.description}</Caption>
+          <Label localize size={9}>Current phase</Label>
+          <Caption localize size={12} numberOfLines={2}>{phaseDef.description}</Caption>
         </View>
         <View style={s.alignEnd}>
-          <Label size={9}>Mult</Label>
+          <Label localize size={9}>Mult</Label>
           <Value size={18} ink={phaseDef.incomeMult >= 1 ? 'good' : 'bad'}>
             {phaseDef.incomeMult >= 1 ? '+' : ''}{Math.round((phaseDef.incomeMult - 1) * 100)}%
           </Value>
@@ -938,28 +941,28 @@ const PhasePanel = memo(function PhasePanel({
 
       <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
         <Well style={s.flex1} contentStyle={{ alignItems: 'center', paddingVertical: 4 }}>
-          <Label size={8}>Fed Rate</Label>
+          <Label localize size={8}>Fed Rate</Label>
           <ValueSm size={11} ink="primary">{(phaseDef.fedRate * 100).toFixed(1)}%</ValueSm>
         </Well>
         <Well style={s.flex1} contentStyle={{ alignItems: 'center', paddingVertical: 4 }}>
-          <Label size={8}>Property Mkdn</Label>
-          <ValueSm size={11} ink={phaseDef.propertyDiscount > 0 ? 'good' : 'muted'}>
+          <Label localize size={8}>Property Mkdn</Label>
+          <ValueSm localize size={11} ink={phaseDef.propertyDiscount > 0 ? 'good' : 'muted'}>
             {phaseDef.propertyDiscount > 0 ? `-${Math.round(phaseDef.propertyDiscount * 100)}%` : 'Standard'}
           </ValueSm>
         </Well>
         <Well style={s.flex1} contentStyle={{ alignItems: 'center', paddingVertical: 4 }}>
-          <Label size={8}>Safe Haven</Label>
-          <ValueSm size={11} ink={phaseDef.safeHavenBonus > 1 ? 'good' : 'muted'}>
-            {phaseDef.safeHavenBonus > 1 ? `${phaseDef.safeHavenBonus.toFixed(1)}× Gold` : '1.0×'}
+          <Label localize size={8}>Safe Haven</Label>
+          <ValueSm localize size={11} ink={phaseDef.safeHavenBonus > 1 ? 'good' : 'muted'}>
+            {phaseDef.safeHavenBonus > 1 ? <GameLocalizedMessage message={"{{v1}}× Gold"} values={{v1: (phaseDef.safeHavenBonus.toFixed(1))}} /> : '1.0×'}
           </ValueSm>
         </Well>
       </View>
 
       <View style={s.nextRow}>
-        <Caption size={11}>Next:</Caption>
+        <Caption localize size={11}>Next:</Caption>
         <Icon3D name={CYCLE_GLYPH[nextPhaseDef.id]} size={13}
           material={materialForColor(nextPhaseDef.color, 'blue')} flat />
-        <Caption size={11}>{nextPhaseDef.label}</Caption>
+        <Caption localize size={11}>{nextPhaseDef.label}</Caption>
       </View>
     </Panel>
   );
@@ -1007,9 +1010,7 @@ const ForeclosureDealCard = memo(function ForeclosureDealCard({
             <BodyBold size={13}>{deal.propertyName}</BodyBold>
             <Chip label={`-${Math.round(deal.discountPct * 100)}% OFF`} material="gold" />
           </View>
-          <Caption size={11} style={s.mt4}>
-            Mkt: {fmt(deal.originalCost)} · Deal: {fmt(deal.discountedCost)}
-          </Caption>
+          <Caption localize size={11} style={s.mt4}><GameLocalizedMessage2 message={"Mkt: {{v1}} · Deal: {{v2}}"} values={{v1: (fmt(deal.originalCost)), v2: (fmt(deal.discountedCost))}} /></Caption>
         </View>
         <Btn3D
           material={deal.claimed ? 'slate' : canAfford ? 'gold' : 'dim'}
@@ -1137,7 +1138,7 @@ const EconomyTab = memo(function EconomyTab() {
         <ResearchMultiplierRow completedResearch={completedResearch} activeBoosts={activeBoosts} />
         <Panel.Row>
           <View style={s.rowBetween}>
-            <Label>Income / sec</Label>
+            <Label localize>Income / sec</Label>
             <Value size={18} ink="money">{fmt(ips)}</Value>
           </View>
         </Panel.Row>
@@ -1258,24 +1259,20 @@ const UpgradeCard = memo(function UpgradeCard({
         <Label size={8} ink="muted" numberOfLines={1} containerStyle={s.shrink}>
           {UPGRADE_CATEGORY[u.id] ?? 'ENTERPRISE TECH'}
         </Label>
-        <Caption size={11}>Step {i + 1} of {GLOBAL_UPGRADES.length}</Caption>
+        <Caption localize size={11}><GameLocalizedMessage2 message={"Step {{v1}} of {{v2}}"} values={{v1: (i + 1), v2: (GLOBAL_UPGRADES.length)}} /></Caption>
       </View>
 
       <Well contentStyle={s.insetBox}>
         <View style={s.insetRow}>
           <Icon3D name="sparkle" size={13} material="green" flat />
-          <ValueSm size={12} ink="good" containerStyle={s.shrink} numberOfLines={2}>
-            {fmtMult(u.multiplier)} to all income, permanently
-          </ValueSm>
+          <ValueSm localize size={12} ink="good" containerStyle={s.shrink} numberOfLines={2}><GameLocalizedMessage2 message={"{{v1}} to all income, permanently"} values={{v1: (fmtMult(u.multiplier))}} /></ValueSm>
         </View>
       </Well>
 
       {done ? (
         <Well contentStyle={s.statusRow}>
           <Icon3D name="star" size={14} material="gold" flat />
-          <T3D variant="label" size={9} ink="good" stroke={0}>
-            Active permanently · {fmtMult(u.multiplier)} to all assets
-          </T3D>
+          <T3D localize variant="label" size={9} ink="good" stroke={0}><GameLocalizedMessage2 message={"Active permanently · {{v1}} to all assets"} values={{v1: (fmtMult(u.multiplier))}} /></T3D>
         </Well>
       ) : (
         <Btn3D
@@ -1434,15 +1431,15 @@ const LegacyTab = memo(function LegacyTab() {
                     <Label size={8} ink="muted" numberOfLines={1} containerStyle={s.shrink}>
                       {PRESTIGE_CATEGORY[node.id] ?? 'LEGACY BUFF'}
                     </Label>
-                    <Caption size={11}>Tier {node.tier}</Caption>
+                    <Caption localize size={11}><GameLocalizedMessage message={"Tier {{v1}}"} values={{v1: (node.tier)}} /></Caption>
                   </View>
 
-                  <Value size={16} numberOfLines={2}>{node.description}</Value>
+                  <Value localize size={16} numberOfLines={2}>{node.description}</Value>
 
                   {/* Prerequisites */}
                   {locked && node.requires.length > 0 && (
                     <View style={s.reqRow}>
-                      <Caption size={10}>Requires:</Caption>
+                      <Caption localize size={10}>Requires:</Caption>
                       {node.requires.map(req => {
                         const r = PRESTIGE_UPGRADES.find(x => x.id === req);
                         const isMet = purchased.includes(req);
@@ -1540,6 +1537,8 @@ const HQTabsBar = memo(function HQTabsBar({
 
 export default function HQScreen() {
   const [activeTab, setActiveTab] = useState<Tab>('economy');
+  useBannerPlacement(activeTab === 'economy' ? 'hqEconomy' : activeTab === 'advisors' ? 'hqAdvisors'
+    : activeTab === 'research' ? 'hqResearch' : activeTab === 'legacy' ? 'hqLegacy' : null);
   const activeResearch = useGameStore(st => st.activeResearch);
   const auditActive = useGameStore(st => st.auditActive);
   const hiredAdvisors = useGameStore(st => st.hiredAdvisors);

@@ -45,22 +45,22 @@ export default function LegalDocumentScreen({ doc, onBack }: Props) {
 
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <Well contentStyle={s.updatedWell}>
-          <Label size={10}>Last updated</Label>
+          <Label localize size={10}>Last updated</Label>
           <Body size={13}>{LEGAL_LAST_UPDATED}</Body>
         </Well>
 
         <Panel padding={14}>
           {content.intro.map((p, i) => (
-            <Body key={i} size={13} style={i > 0 ? s.mt10 : undefined}>{p}</Body>
+            <Body localize key={i} size={13} style={i > 0 ? s.mt10 : undefined}>{p}</Body>
           ))}
         </Panel>
 
         {content.sections.map((section, i) => (
           <Panel key={section.heading} padding={14} style={s.section}>
-            <Heading size={15}>{section.heading}</Heading>
+            <Heading localize size={15}>{section.heading}</Heading>
 
             {section.body.map((p, pi) => (
-              <Body key={pi} size={13} style={s.mt8}>{p}</Body>
+              <Body localize key={pi} size={13} style={s.mt8}>{p}</Body>
             ))}
 
             {section.bullets && (
@@ -68,7 +68,7 @@ export default function LegalDocumentScreen({ doc, onBack }: Props) {
                 {section.bullets.map((b, bi) => (
                   <View key={bi} style={s.bulletRow}>
                     <T3D variant="body" size={13} ink="soft" style={s.bulletDot}>{'•'}</T3D>
-                    <Body size={13} containerStyle={s.bulletText}>{b}</Body>
+                    <Body localize size={13} containerStyle={s.bulletText}>{b}</Body>
                   </View>
                 ))}
               </View>
@@ -76,7 +76,7 @@ export default function LegalDocumentScreen({ doc, onBack }: Props) {
           </Panel>
         ))}
 
-        <Caption size={11} align="center" style={s.footNote}>
+        <Caption localize size={11} align="center" style={s.footNote}>
           This document is provided for transparency about how Business Empire works
           and is not a substitute for independent legal advice.
         </Caption>

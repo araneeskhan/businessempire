@@ -53,6 +53,8 @@ interface AuthState {
   guestSignInOpen:   boolean;
   loading:           boolean;
   passwordResetMode: boolean;
+  authError:         string;
+  setAuthError:      (message: string) => void;
   setSession:           (session: Session | null) => void;
   setGuest:             () => void;
   /** Opens authentication without changing guest identity or local progress. */
@@ -89,6 +91,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   guestSignInOpen:   false,
   loading:           true,
   passwordResetMode: false,
+  authError:         '',
+  setAuthError:      (authError) => set(state => ({ authError,
+    guestSignInOpen: authError && !state.session ? true : state.guestSignInOpen,
+  })),
 
   setSession: (session) => set(state => {
     // Signing IN genuinely ends guest mode. A NULL session must not: this same
@@ -103,6 +109,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       loading:           false,
       isGuest:           session ? false : state.isGuest,
       guestSignInOpen:   session ? false : state.guestSignInOpen,
+      authError:         session ? '' : state.authError,
       /**
        * ⚠️ A SESSION DOES NOT CLEAR RESET MODE.
        *
@@ -121,7 +128,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   setGuest: () => {
     AsyncStorage.setItem(GUEST_KEY, 'true').catch(() => {});
-    set({ isGuest: true, loading: false, session: null, user: null, guestSignInOpen: false });
+    set({ isGuest: true, loading: false, session: null, user: null, guestSignInOpen: false, authError: '' });
   },
 
   openGuestSignIn: () => set(state => state.isGuest && !state.session
@@ -169,7 +176,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     // the ordering deleteAccount and eraseLocalData already use.
     await clearLocalData();
     await supabase.auth.signOut();
-    set({ session: null, user: null, isGuest: false, guestSignInOpen: false, loading: false, passwordResetMode: false });
+    set({ session: null, user: null, isGuest: false, guestSignInOpen: false, loading: false, passwordResetMode: false, authError: '' });
     return true;
   },
 
@@ -201,7 +208,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     await supabase.auth.signOut().catch(() => {});
 
     // 5. Update auth store — App.tsx will react and route to AuthScreen.
-    set({ session: null, user: null, isGuest: false, guestSignInOpen: false, loading: false, passwordResetMode: false });
+    set({ session: null, user: null, isGuest: false, guestSignInOpen: false, loading: false, passwordResetMode: false, authError: '' });
   },
 
   eraseLocalData: async () => {
@@ -209,7 +216,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     await clearLocalData();
     // Sign out any lingering session (should be none in guest mode, but be safe).
     await supabase.auth.signOut().catch(() => {});
-    set({ session: null, user: null, isGuest: false, guestSignInOpen: false, loading: false, passwordResetMode: false });
+    set({ session: null, user: null, isGuest: false, guestSignInOpen: false, loading: false, passwordResetMode: false, authError: '' });
   },
 }));
 

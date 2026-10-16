@@ -14,6 +14,8 @@ import { currentPlayerName } from '../store/playerProfileStore';
 import { fetchLeaderboard, fetchMyRank, getCachedLeaderboard, type LeaderboardRow } from '../hooks/useCloudSync';
 import { resolveAvatarId } from '../data/avatars';
 import { haptics } from '../theme/haptics';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 type TabKey = 'net_worth' | 'total_earned' | 'prestige';
 
@@ -206,7 +208,7 @@ export function LeaderboardModal({ visible, onClose, onOpenComms, onContact }: {
           material="gold"
           style={s.tabsWrap}
         />
-        <Caption size={10} style={s.sourceLabel}>
+        <Caption localize size={10} style={s.sourceLabel}>
           {cloudBoard.length > 0
             ? 'Community rankings · player-reported progress'
             : error ? 'Offline rivals · simulated standings' : 'Loading community rankings'}
@@ -226,7 +228,7 @@ export function LeaderboardModal({ visible, onClose, onOpenComms, onContact }: {
                 <View style={s.nameBadgeRow}>
                   <ValueSm size={15} numberOfLines={1}>{playerEntry.username}</ValueSm>
                   <View style={s.youBadge}>
-                    <Caption size={10} ink="money">YOU</Caption>
+                    <Caption localize size={10} ink="money">YOU</Caption>
                   </View>
                 </View>
                 <Caption size={11} numberOfLines={1}>
@@ -234,7 +236,7 @@ export function LeaderboardModal({ visible, onClose, onOpenComms, onContact }: {
                 </Caption>
               </View>
               <View style={s.alignEnd}>
-                <Label size={9}>
+                <Label localize size={9}>
                   {tab === 'net_worth' ? 'Net Worth' : tab === 'total_earned' ? 'Total Cash' : 'Prestige'}
                 </Label>
                 <ValueSm size={15} ink="good">
@@ -254,7 +256,7 @@ export function LeaderboardModal({ visible, onClose, onOpenComms, onContact }: {
           <Well style={s.infoWell}>
             <View style={s.itemRow}>
               <Icons.warning size={16} color="#F59E0B" />
-              <Caption size={11} style={s.infoText}>
+              <Caption localize size={11} style={s.infoText}>
                 Showing cached/simulated rankings. Tap refresh to retry connection.
               </Caption>
             </View>
@@ -265,7 +267,7 @@ export function LeaderboardModal({ visible, onClose, onOpenComms, onContact }: {
         {loading && !refreshing && entries.length === 0 ? (
           <View style={s.loadingContainer}>
             <ActivityIndicator size="large" color="#E5C158" />
-            <Caption size={12} style={s.loadingText}>Fetching global rankings…</Caption>
+            <Caption localize size={12} style={s.loadingText}>Fetching global rankings…</Caption>
           </View>
         ) : (
           <ScrollView
@@ -319,7 +321,7 @@ export function LeaderboardModal({ visible, onClose, onOpenComms, onContact }: {
                           </ValueSm>
                           {isPlayer && (
                             <View style={s.youMiniBadge}>
-                              <Caption size={9} ink="money">YOU</Caption>
+                              <Caption localize size={9} ink="money">YOU</Caption>
                             </View>
                           )}
                         </View>
@@ -339,9 +341,7 @@ export function LeaderboardModal({ visible, onClose, onOpenComms, onContact }: {
                             : `${entry.prestige_count} Runs`}
                         </ValueSm>
                         {tab === 'prestige' && (
-                          <Caption size={10} ink="muted">
-                            {fmt(entry.net_worth)} NW
-                          </Caption>
+                          <Caption localize size={10} ink="muted"><GameLocalizedMessage message={"{{v1}} NW"} values={{v1: (fmt(entry.net_worth))}} /></Caption>
                         )}
                       </View>
                       {!isPlayer && onContact && !error && cloudBoard.length > 0 && (

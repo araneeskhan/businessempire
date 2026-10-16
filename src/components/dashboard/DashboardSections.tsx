@@ -4,6 +4,7 @@ import { Icon3D, Slot3D, T3D, Surface3D, materials, resolveMaterial, type GlyphN
 import { SurfaceProvider } from '../ui3d/SurfaceContext';
 import { useSkinTheme } from '../../theme/skinTheme';
 import { haptics } from '../../theme/haptics';
+import { translateLabel, useLanguage } from '../../i18n';
 
 export type DashboardSection = 'today' | 'empire' | 'markets';
 const SECTIONS: { key: DashboardSection; label: string; glyph: GlyphName; material: MaterialName }[] = [
@@ -15,6 +16,7 @@ const SECTIONS: { key: DashboardSection; label: string; glyph: GlyphName; materi
 export const DashboardSections = memo(function DashboardSections({ active, onChange }: {
   active: DashboardSection; onChange: (section: DashboardSection) => void;
 }) {
+  useLanguage();
   const theme = useSkinTheme();
   const panel = resolveMaterial(theme.panel);
   return <View accessibilityRole="tablist" accessibilityLabel="Dashboard sections"
@@ -29,12 +31,12 @@ export const DashboardSections = memo(function DashboardSections({ active, onCha
               icon={<Icon3D name={section.glyph} size={15} material="paper" flat />} />
               : <Icon3D name={section.glyph} size={21} material={section.material} flat />}
           </View>
-          <T3D variant="buttonSm" size={13} ink="primary"
+          <T3D localize variant="buttonSm" size={13} ink="primary"
             stroke={0} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
             {section.label}
           </T3D>
         </View>;
-        return <Pressable key={section.key} accessibilityRole="tab" accessibilityLabel={section.label}
+        return <Pressable key={section.key} accessibilityRole="tab" accessibilityLabel={translateLabel(section.label)}
           accessibilityState={{ selected }} style={s.tab}
           onPress={() => { if (!selected) { haptics.tap(); onChange(section.key); } }}>
           {({ pressed }) => <View style={[s.face, pressed && !selected && s.pressed]}>

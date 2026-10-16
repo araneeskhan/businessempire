@@ -11,6 +11,9 @@ import {
 import { fleetCostDiscount, fleetUpgradeDurationMs, fleetUpgradeLabel } from '../data/fleetWork';
 import { maxAffordableFuel, operatingFleetCount, routeCampaignQuote, routeRetentionFloor, routeIsOperational, type RouteCampaignStrategy } from '../data/transportOperations';
 import { FleetWorkProgress, FleetWorkshopResult } from '../components/FleetWorkProgress';
+import { AdRescueButton } from '../components/AdRescueButton';
+import { fuelDeliveryQuote } from '../data/adBoosts';
+import { useBannerPlacement } from '../hooks/useBannerPlacement';
 import type { OperationDef } from '../data/operations';
 import { fmt, fmtTime } from '../theme/tokens';
 import { Icons } from '../theme/icons';
@@ -28,6 +31,8 @@ import {
   type MaterialName, type InkRole,
 } from '../components/ui3d';
 import { useScreenNow } from '../context/ClockContext';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const TRANSPORT_ACCENT: MaterialName = 'teal';
@@ -90,8 +95,8 @@ function Cell({ value, label, ink = 'primary', icon }: { value: string; label: s
   return (
     <Well style={s.flex1} contentStyle={s.cell}>
       {icon && <View style={{marginBottom: 4}}>{icon}</View>}
-      <Value size={15} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
-      <Label size={9} align="center" numberOfLines={1}>{label}</Label>
+      <Value localize size={15} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
+      <Label localize size={9} align="center" numberOfLines={1}>{label}</Label>
     </Well>
   );
 }
@@ -100,7 +105,7 @@ function Cell({ value, label, ink = 'primary', icon }: { value: string; label: s
 function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
   return (
     <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.chip}>
-      <T3D variant="label" size={9} stroke={0}>{label}</T3D>
+      <T3D localize variant="label" size={9} stroke={0}>{label}</T3D>
     </Surface3D>
   );
 }
@@ -127,7 +132,7 @@ function EtaChip({ label }: { label: string }) {
   return (
     <View style={s.etaRow}>
       <Icon3D name="clock" size={13} material={INK_MATERIAL.warn} flat />
-      <Caption size={11} ink="warn">{label}</Caption>
+      <Caption localize size={11} ink="warn">{label}</Caption>
     </View>
   );
 }
@@ -137,7 +142,7 @@ function LockChip({ label }: { label: string }) {
   return (
     <View style={s.etaRow}>
       <Icon3D name="locked" size={13} material={glyphOn(surface)} flat />
-      <Caption size={11}>{label}</Caption>
+      <Caption localize size={11}>{label}</Caption>
     </View>
   );
 }
@@ -155,12 +160,8 @@ function DemandEventBanner({ activeDemandEvent }: { activeDemandEvent: any }) {
     <Panel padding={12} headerTone={tone}
       title={`${demandDef.name} ×${demandDef.mult}`}
       titleIcon={<Icon3D name="trending" size={17} material={glyphOn(tone)} flat />}>
-      <Caption size={12}>
-        {demandDef.description} Affects: {demandDef.category === 'all' ? 'all fleets' : demandDef.category}
-      </Caption>
-      <Caption size={11} ink="warn" style={s.mt4}>
-        Ends in {fmtDuration(activeDemandEvent.expiresAt - now)}
-      </Caption>
+      <Caption localize size={12}><GameLocalizedMessage message={"{{v1}} Affects: {{v2}}"} values={{v1: (demandDef.description), v2: (demandDef.category === 'all' ? 'all fleets' : demandDef.category)}} translateValues={["v1"]} /></Caption>
+      <Caption localize size={11} ink="warn" style={s.mt4}><GameLocalizedMessage message={"Ends in {{v1}}"} values={{v1: (fmtDuration(activeDemandEvent.expiresAt - now))}} /></Caption>
     </Panel>
   );
 }
@@ -258,7 +259,7 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
       <Panel padding={16} headerTone="gold" style={{ marginBottom: 12 }}>
         <View style={s.rowBetween}>
           <View style={s.shrink}>
-            <Label size={11}>LIFETIME LOGISTICS REVENUE</Label>
+            <Label localize size={11}>LIFETIME LOGISTICS REVENUE</Label>
             <T3D variant="hero" size={28} ink="money" numberOfLines={1} adjustsFontSizeToFit>{fmt(totalTransportEarned ?? 0)}</T3D>
           </View>
           <Slot3D size={48} material="gold" icon={<Icon3D name="trophy" size={24} material={glyphOn('gold')} />} />
@@ -267,14 +268,14 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
           <Well style={{ marginTop: 12, paddingVertical: 10, paddingHorizontal: 12, flexDirection: 'row', gap: 12 }}>
             {weeklyCost > 0 && (
               <View style={{ flex: 1 }}>
-                <Label size={9}>Driver Payroll</Label>
-                <ValueSm size={12} ink="bad">-{fmt(weeklyCost)}/min</ValueSm>
+                <Label localize size={9}>Driver Payroll</Label>
+                <ValueSm localize size={12} ink="bad"><GameLocalizedMessage message={"-{{v1}}/min"} values={{v1: (fmt(weeklyCost))}} /></ValueSm>
               </View>
             )}
             {totalFleetMaintPerHour > 0 && (
               <View style={{ flex: 1 }}>
-                <Label size={9}>Maintenance</Label>
-                <ValueSm size={12} ink="bad">-{fmt(totalFleetMaintPerHour)}/hr</ValueSm>
+                <Label localize size={9}>Maintenance</Label>
+                <ValueSm localize size={12} ink="bad"><GameLocalizedMessage message={"-{{v1}}/hr"} values={{v1: (fmt(totalFleetMaintPerHour))}} /></ValueSm>
               </View>
             )}
           </Well>
@@ -282,30 +283,26 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
       </Panel>
 
       
-      <T3D variant="heading" size={15} style={s.sectionHead}>Global Fuel Market</T3D>
+      <T3D localize variant="heading" size={15} style={s.sectionHead}>Global Fuel Market</T3D>
       <Panel padding={12} style={{ marginBottom: 16 }}>
         <View style={s.rowBetween}>
-          <Label>Current Price</Label>
-          <ValueSm size={15} ink="money">${currentFuelPrice.toFixed(2)} / Gal</ValueSm>
+          <Label localize>Current Price</Label>
+          <ValueSm localize size={15} ink="money"><GameLocalizedMessage message={"${{v1}} / Gal"} values={{v1: (currentFuelPrice.toFixed(2))}} /></ValueSm>
         </View>
-        <Caption size={11} style={{ marginBottom: 12 }}>Prices fluctuate randomly. Time your purchases to save money!</Caption>
+        <Caption localize size={11} style={{ marginBottom: 12 }}>Prices fluctuate randomly. Time your purchases to save money!</Caption>
         
         <Well style={{ marginBottom: 16, paddingVertical: 12, paddingHorizontal: 12 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Icon3D name="truck" size={16} material="gold" flat />
-              <Label size={11}>Fuel Reserve</Label>
+              <Label localize size={11}>Fuel Reserve</Label>
             </View>
-            <ValueSm size={13} ink={fuelReserve > 0 ? "good" : "bad"} numberOfLines={1} adjustsFontSizeToFit>
-              {Math.floor(fuelReserve).toLocaleString()} / {fuelCapacity.toLocaleString()} Gal
-            </ValueSm>
+            <ValueSm localize size={13} ink={fuelReserve > 0 ? "good" : "bad"} numberOfLines={1} adjustsFontSizeToFit><GameLocalizedMessage message={"{{v1}} / {{v2}} Gal"} values={{v1: (Math.floor(fuelReserve).toLocaleString()), v2: (fuelCapacity.toLocaleString())}} /></ValueSm>
           </View>
           <Bar3D value={fuelCapacity > 0 ? fuelReserve / fuelCapacity : 0} material={fuelReserve < fuelCapacity * 0.2 ? 'red' : 'green'} height={10} style={{ marginVertical: 10 }} />
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Label size={10}>Consumption</Label>
-            <ValueSm size={12} ink={fuelReserve > 0 ? "warn" : "bad"}>
-              -{fuelReserve > 0 ? operatingUnits : 0} Gal/sec
-            </ValueSm>
+            <Label localize size={10}>Consumption</Label>
+            <ValueSm localize size={12} ink={fuelReserve > 0 ? "warn" : "bad"}><GameLocalizedMessage message={"-{{v1}} Gal/sec"} values={{v1: (fuelReserve > 0 ? operatingUnits : 0)}} /></ValueSm>
           </View>
         </Well>
         {fuelRoom > 0 ? (
@@ -317,7 +314,7 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
               material="purple" size="sm" style={s.flex1} haptic="none"
               onPress={() => purchaseFuel(fuel50)} />}
           </View>
-        ) : <Caption size={11} ink="good">Storage is full. Your fleet is ready to operate.</Caption>}
+        ) : <Caption localize size={11} ink="good">Storage is full. Your fleet is ready to operate.</Caption>}
         <Btn3D label="Buy max" sublabel={fuelMax > 0 ? `${fmtGallons(fuelMax)} / ${fmt(Math.ceil(fuelMax * currentFuelPrice))}` : fuelRoom <= 0 ? 'Storage full' : 'Not enough cash'}
           material="teal" size="sm" fullWidth style={s.mt8} haptic="none"
           disabled={fuelMax <= 0} onPress={() => purchaseFuel('max')} />
@@ -328,9 +325,14 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
               toast.show({ variant: 'success', title: 'Fuel storage doubled', subtitle: `${fmtGallons(fuelCapacity * 2)} capacity` });
             } else toast.show({ variant: 'error', title: 'Cannot expand storage', subtitle: `Need ${fmt(fuelCapacity)}` });
           }} />
+        {operatingUnits > 0 && <AdRescueButton boost="fuelDelivery" label="Emergency fuel delivery"
+          context={{ fuelGallons: fuelDeliveryQuote(operatingUnits, fuelRoom) }}
+          sublabel={`Up to ${fuelDeliveryQuote(operatingUnits, fuelRoom).toLocaleString()} gallons`} material="teal" size="sm"
+          canRun={fuelRoom > 0 && fuelReserve <= fuelCapacity * 0.2}
+          blockedLabel="Available below 20% fuel" />}
       </Panel>
 
-        <T3D variant="heading" size={15} style={s.sectionHead}>Fleet Breakdown</T3D>
+        <T3D localize variant="heading" size={15} style={s.sectionHead}>Fleet Breakdown</T3D>
       <View style={s.tileGrid}>
           {(['road', 'rail', 'sea', 'air'] as FleetCategory[]).map(cat => {
             const iconMap = { road: 'truck', rail: 'train', sea: 'ship', air: 'plane' } as const;
@@ -343,13 +345,13 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
 
       {smugRoutes.length > 0 && (
         <>
-          <T3D variant="heading" size={15} ink="bad" style={s.sectionHead}>Smuggling Active</T3D>
+          <T3D localize variant="heading" size={15} ink="bad" style={s.sectionHead}>Smuggling Active</T3D>
           {smugRoutes.map(rid => {
             const def = ROUTE_CATALOG.find(r => r.id === rid);
             if (!def) return null;
             return (
               <Panel key={rid} padding={12} headerTone="red" title={def.name} titleIcon={<Icons.heat size={17} color="#FFFFFF" />}>
-                <Caption size={12}>+{fmt(def.smugDirtyPerSec)}/s dirty money — raises heat while active</Caption>
+                <Caption localize size={12}><GameLocalizedMessage message={"+{{v1}}/s dirty money — raises heat while active"} values={{v1: (fmt(def.smugDirtyPerSec))}} /></Caption>
               </Panel>
             );
           })}
@@ -358,7 +360,7 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
 
       {drivers.length > 0 && (
         <>
-          <T3D variant="heading" size={15} style={s.sectionHead}>Drivers on Duty</T3D>
+          <T3D localize variant="heading" size={15} style={s.sectionHead}>Drivers on Duty</T3D>
           <Panel flush>
             {drivers.map((did, i) => {
               const d = TRANSPORT_DRIVERS.find(x => x.id === did);
@@ -369,8 +371,8 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
                   <View style={s.row}>
                     <Slot3D size={38} material={material} icon={<Icon3D name={d.glyph} size={18} material={glyphOn(material)} flat />} />
                     <View style={s.shrink}>
-                      <ValueSm size={14}>{d.name}</ValueSm>
-                      <Caption size={11}>+{Math.round((d.incomeMult - 1) * 100)}% {d.specialty} income</Caption>
+                      <ValueSm localize size={14}>{d.name}</ValueSm>
+                      <Caption localize size={11}><GameLocalizedMessage message={"+{{v1}}% {{v2}} income"} values={{v1: (Math.round((d.incomeMult - 1) * 100)), v2: (d.specialty)}} /></Caption>
                     </View>
                   </View>
                 </Panel.Row>
@@ -384,8 +386,8 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
         <Panel padding={22}>
           <View style={s.emptyBox}>
             <Slot3D size={64} material={TRANSPORT_ACCENT} icon={<Icons.truck size={30} color="#FFFFFF" />} />
-            <T3D variant="title" size={18} align="center">No Fleet Yet</T3D>
-            <Caption size={13} align="center">Head to the Fleet tab to buy your first vehicle and start earning logistics income.</Caption>
+            <T3D localize variant="title" size={18} align="center">No Fleet Yet</T3D>
+            <Caption localize size={13} align="center">Head to the Fleet tab to buy your first vehicle and start earning logistics income.</Caption>
           </View>
         </Panel>
       )}
@@ -452,7 +454,7 @@ function CategoryFilterBar({
               grow={false}
               contentStyle={s.filterPill}
             >
-              <T3D variant="buttonSm" size={12}>{label}</T3D>
+              <T3D localize variant="buttonSm" size={12}>{label}</T3D>
               {count > 0 && <Chip label={String(count)} material={isActive ? 'gold' : 'slate'} />}
             </Surface3D>
           </Pressable>
@@ -550,22 +552,22 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
       </View>
 
       <Well contentStyle={s.incomeWell}>
-        <Label size={9}>Income / s</Label>
+        <Label localize size={9}>Income / s</Label>
         <T3D variant="hero" size={24} ink="good" numberOfLines={1} adjustsFontSizeToFit>
           {isOwned ? fmt(totalInc) : fmt(incPerUnit)}
         </T3D>
-        {isOwned && subMult > 1 && <Caption size={11}>×{subMult.toFixed(2)} from upgrades</Caption>}
+        {isOwned && subMult > 1 && <Caption localize size={11}><GameLocalizedMessage message={"×{{v1}} from upgrades"} values={{v1: (subMult.toFixed(2))}} /></Caption>}
       </Well>
 
       {isOwned && hourlyMaint > 0 && (
         <Well contentStyle={s.statsRow}>
           <View style={s.statCol}>
-            <Label size={9}>Maintenance / hr</Label>
-            <Value size={15} ink="bad">-{fmt(hourlyMaint)}/hr</Value>
+            <Label localize size={9}>Maintenance / hr</Label>
+            <Value localize size={15} ink="bad"><GameLocalizedMessage message={"-{{v1}}/hr"} values={{v1: (fmt(hourlyMaint))}} /></Value>
           </View>
           <Divider3D />
           <View style={s.statCol}>
-            <Label size={9}>Operating Rate</Label>
+            <Label localize size={9}>Operating Rate</Label>
             <ValueSm size={14} ink="warn">{Math.round(maintRate * 100)}%</ValueSm>
           </View>
         </Well>
@@ -574,16 +576,14 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
       {isOwned && (
         <View>
           <View style={s.rowBetween}>
-            <Label>Fleet Level</Label>
+            <Label localize>Fleet Level</Label>
             <ValueSm size={12} ink={level >= fleet.maxLevel ? 'money' : 'primary'}>
               {UPG_LEVEL_NAMES[level]} {level}/{fleet.maxLevel}
             </ValueSm>
           </View>
           <Bar3D value={levelPct} material={material} height={16} style={s.mt8} />
           {level < fleet.maxLevel && (
-            <Caption size={11} style={s.mt4}>
-              Next: {UPG_LEVEL_NAMES[level + 1]} — ×{fleet.upgradeMultipliers[level + 1]} income
-            </Caption>
+            <Caption localize size={11} style={s.mt4}><GameLocalizedMessage message={"Next: {{v1}} — ×{{v2}} income"} values={{v1: (UPG_LEVEL_NAMES[level + 1]), v2: (fleet.upgradeMultipliers[level + 1])}} /></Caption>
           )}
         </View>
       )}
@@ -625,7 +625,7 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
       {subs.length > 0 && (
         <>
           <View style={s.sectionRow}>
-            <T3D variant="heading" size={14} containerStyle={s.shrink}>Fleet Upgrades</T3D>
+            <T3D localize variant="heading" size={14} containerStyle={s.shrink}>Fleet Upgrades</T3D>
             <Chip label={`${purchased.length}/${subs.length}`} material={material} />
             {purchased.length >= subs.length && <Chip label="Maxed" material="gold" />}
           </View>
@@ -633,7 +633,7 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
           {!isOwned ? (
             <Well contentStyle={s.lockWell}>
               <Icon3D name="locked" size={14} material="slate" flat />
-              <Caption size={12} align="center" containerStyle={s.shrink}>
+              <Caption localize size={12} align="center" containerStyle={s.shrink}>
                 Acquire this fleet to unlock upgrades
               </Caption>
             </Well>
@@ -657,9 +657,9 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
                   <Slot3D size={38} material={material}
                     icon={<Icon3D name={(sub.glyph || 'wrench') as any} size={18} material="paper" flat />} />
                   <View style={s.shrink}>
-                    <ValueSm size={13} ink={isActive ? 'good' : 'primary'}>{sub.name}</ValueSm>
-                    <Caption size={11} numberOfLines={2}>{sub.description}</Caption>
-                    <ValueSm size={11} ink="good">+{pct}% income{isActive ? '' : ` · ${fmtDuration(installDuration)}`}</ValueSm>
+                    <ValueSm localize size={13} ink={isActive ? 'good' : 'primary'}>{sub.name}</ValueSm>
+                    <Caption localize size={11} numberOfLines={2}>{sub.description}</Caption>
+                    <ValueSm localize size={11} ink="good"><GameLocalizedMessage message={"+{{v1}}% income{{v2}}"} values={{v1: (pct), v2: (isActive ? '' : ` · ${fmtDuration(installDuration)}`)}} /></ValueSm>
                   </View>
                   <Btn3D
                     // "✓ / Owned" printed the same fact twice, and the tick was
@@ -772,35 +772,35 @@ const FleetCard = memo(function FleetCard({
             }
           />
           <View style={s.shrink}>
-            <Value size={15} numberOfLines={1}>{fleet.name}</Value>
-            <Caption size={11} numberOfLines={2}>{fleet.description}</Caption>
+            <Value localize size={15} numberOfLines={1}>{fleet.name}</Value>
+            <Caption localize size={11} numberOfLines={2}>{fleet.description}</Caption>
           </View>
         </View>
 
         <Well style={s.mt10} contentStyle={s.statsRow}>
           <View style={s.statCol}>
-            <Label size={9}>{isOwned ? 'Total Income/s' : 'Per Unit/s'}</Label>
+            <Label localize size={9}>{isOwned ? 'Total Income/s' : 'Per Unit/s'}</Label>
             <ValueSm size={13} ink={isOwned ? 'good' : 'muted'}>{isOwned ? fmt(actualInc) : fmt(incPerUnit)}</ValueSm>
-            {isOwned && owned > 1 && <Caption size={9}>×{owned} · {fmt(actualInc / owned)}/ea</Caption>}
+            {isOwned && owned > 1 && <Caption localize size={9}><GameLocalizedMessage message={"×{{v1}} · {{v2}}/ea"} values={{v1: (owned), v2: (fmt(actualInc / owned))}} /></Caption>}
           </View>
           <Divider3D />
           {isOwned && hourlyMaint > 0 && (
             <>
               <View style={s.statCol}>
-                <Label size={9}>Maint / hr</Label>
-                <ValueSm size={13} ink="bad">-{fmt(hourlyMaint)}/hr</ValueSm>
+                <Label localize size={9}>Maint / hr</Label>
+                <ValueSm localize size={13} ink="bad"><GameLocalizedMessage message={"-{{v1}}/hr"} values={{v1: (fmt(hourlyMaint))}} /></ValueSm>
               </View>
           <Divider3D />
             </>
           )}
           <View style={s.statCol}>
-            <Label size={9}>Next Unit</Label>
+            <Label localize size={9}>Next Unit</Label>
               <ValueSm size={13} ink={canAfford ? 'money' : 'muted'}>{fmt(buyCost)}</ValueSm>
             </View>
           <Divider3D />
             <View style={s.statCol}>
-              <Label size={9}>Fuel / sec</Label>
-              <ValueSm size={13} ink="warn">-{isOwned ? owned : 1} Gal</ValueSm>
+              <Label localize size={9}>Fuel / sec</Label>
+              <ValueSm localize size={13} ink="warn"><GameLocalizedMessage message={"-{{v1}} Gal"} values={{v1: (isOwned ? owned : 1)}} /></ValueSm>
             </View>
         </Well>
 
@@ -818,9 +818,9 @@ const FleetCard = memo(function FleetCard({
               material={purchasedCount === subsCount ? 'gold' : material}
             />
             {purchasedCount === subsCount ? (
-              <Caption size={11} ink="good">Maxed</Caption>
+              <Caption localize size={11} ink="good">Maxed</Caption>
             ) : (
-              <Caption size={11} ink="muted">Tap card to view all upgrades</Caption>
+              <Caption localize size={11} ink="muted">Tap card to view all upgrades</Caption>
             )}
           </View>
         )}
@@ -828,8 +828,8 @@ const FleetCard = memo(function FleetCard({
         {isSeized && (
           <View style={s.mt10}>
             <Well contentStyle={{ backgroundColor: 'rgba(255, 0, 0, 0.1)', borderColor: 'rgba(255, 0, 0, 0.3)', borderWidth: 1, padding: 8, borderRadius: 4 }}>
-              <ValueSm size={14} ink="bad" style={{ textAlign: 'center' }}>🚨 FLEET SEIZED BY AUTHORITIES 🚨</ValueSm>
-              <Caption size={11} style={{ textAlign: 'center', marginTop: 4 }}>Smuggling bust! This fleet's routes are shut down.</Caption>
+              <ValueSm localize size={14} ink="bad" style={{ textAlign: 'center' }}>🚨 FLEET SEIZED BY AUTHORITIES 🚨</ValueSm>
+              <Caption localize size={11} style={{ textAlign: 'center', marginTop: 4 }}>Smuggling bust! This fleet's routes are shut down.</Caption>
             </Well>
             <Btn3D
               label="Bribe & Replace"
@@ -959,7 +959,7 @@ const FleetTab = memo(function FleetTab() {
         {anyRegionLocked && (
           <Well contentStyle={s.noticeWell}>
             <Icon3D name="globe" size={16} material="blue" flat />
-            <Caption size={11} containerStyle={s.shrink}>
+            <Caption localize size={11} containerStyle={s.shrink}>
               Unlock additional regions in the Regions tab to expand your fleet catalog.
             </Caption>
           </Well>
@@ -1059,8 +1059,8 @@ const RouteCard = memo(function RouteCard({
       <View style={s.row}>
         <Slot3D size={44} material={isActive ? catMat : 'dim'} icon={<Icon3D name={(route.glyph || 'pin') as any} size={21} material="paper" flat />} />
         <View style={s.shrink}>
-          <Value size={15} numberOfLines={1}>{route.name}</Value>
-          <Caption size={11} numberOfLines={2}>{route.description}</Caption>
+          <Value localize size={15} numberOfLines={1}>{route.name}</Value>
+          <Caption localize size={11} numberOfLines={2}>{route.description}</Caption>
         </View>
         {isActive && <Chip label="Live" material={catMat} />}
       </View>
@@ -1068,30 +1068,30 @@ const RouteCard = memo(function RouteCard({
       <Well style={s.mt10} contentStyle={s.statsRow}>
         {route.flatIncomeBonus > 0 && (
           <View style={s.statCol}>
-            <Label size={9}>Flat Income</Label>
-            <ValueSm size={13} ink="good">+{fmt(route.flatIncomeBonus)}/s</ValueSm>
+            <Label localize size={9}>Flat Income</Label>
+            <ValueSm localize size={13} ink="good"><GameLocalizedMessage message={"+{{v1}}/s"} values={{v1: (fmt(route.flatIncomeBonus))}} /></ValueSm>
           </View>
         )}
         {route.fleetMult > 1 && (
           <View style={s.statCol}>
-            <Label size={9}>{route.fleetCategory} Mult</Label>
+            <Label localize size={9}><GameLocalizedMessage message={"{{v1}} Mult"} values={{v1: (route.fleetCategory)}} /></Label>
             <ValueSm size={13} ink="good">×{route.fleetMult}</ValueSm>
           </View>
         )}
         {route.smuggling && (
           <View style={s.statCol}>
-            <Label size={9}>Dirty/sec</Label>
+            <Label localize size={9}>Dirty/sec</Label>
             <ValueSm size={13} ink="bad">+{fmt(route.smugDirtyPerSec)}</ValueSm>
           </View>
         )}
         <View style={s.statCol}>
-          <Label size={9}>Cost</Label>
+          <Label localize size={9}>Cost</Label>
           <ValueSm size={13} ink={canAct ? 'money' : 'muted'}>{fmt(route.activationCost)}</ValueSm>
         </View>
       </Well>
 
       {route.smuggling && (
-        <Caption size={11} ink="bad" style={s.mt8}>
+        <Caption localize size={11} ink="bad" style={s.mt8}>
           Smuggling route — generates dirty money and raises heat while enabled
         </Caption>
       )}
@@ -1099,19 +1099,19 @@ const RouteCard = memo(function RouteCard({
       {isActive && (
         <View style={s.mt10}>
           <View style={s.rowBetween}>
-            <Label size={11}>Market Share</Label>
+            <Label localize size={11}>Market Share</Label>
             <ValueSm size={12} ink={share < 75 ? 'bad' : 'good'}>{share}%</ValueSm>
           </View>
           <Bar3D value={share / 100} material={share < 75 ? 'red' : 'green'} height={12} style={s.mt8} />
-          <Caption size={10} style={s.mt8}>Service retention floor {retention}%</Caption>
-          {protectedRoute ? <Caption size={11} ink="good">{campaign?.strategy === 'contract' ? 'Exclusive contract' : 'Promotion'} / {Math.ceil((protectedUntil - now) / 60_000)}m protected</Caption>
+          <Caption localize size={10} style={s.mt8}><GameLocalizedMessage message={"Service retention floor {{v1}}%"} values={{v1: (retention)}} /></Caption>
+          {protectedRoute ? <Caption localize size={11} ink="good"><GameLocalizedMessage message={"{{v1}} / {{v2}}m protected"} values={{v1: (campaign?.strategy === 'contract' ? 'Exclusive contract' : 'Promotion'), v2: (Math.ceil((protectedUntil - now) / 60_000))}} translateValues={["v1"]} /></Caption>
             : <View style={{ gap: 6, marginTop: 8 }}>{(['promotion', 'contract'] as const).map(strategy => {
               const quote = routeCampaignQuote(route, strategy);
               return <Btn3D key={strategy} label={strategy === 'promotion' ? 'Launch promotion' : 'Secure exclusive contract'}
                 sublabel={`${fmt(quote.cost)} / ${quote.durationMs / 60_000}m protection`} material={strategy === 'promotion' ? 'gold' : 'teal'} size="sm"
                 disabled={!operational || money.lt(quote.cost)} onPress={() => setCampaignChoice(strategy)} />;
             })}</View>}
-          {!operational && <Caption size={10} ink="warn">Fuel and an available fleet are required.</Caption>}
+          {!operational && <Caption localize size={10} ink="warn">Fuel and an available fleet are required.</Caption>}
         </View>
       )}
 
@@ -1203,17 +1203,17 @@ const RoutesTab = memo(function RoutesTab() {
 
       {anyRouteRegionLocked && (
         <Panel padding={12} headerTone="blue" title="Some routes require unlocked regions" titleIcon={<Icons.globe size={17} color="#FFFFFF" />}>
-          <Caption size={12}>Unlock regions in the Regions tab to access these routes.</Caption>
+          <Caption localize size={12}>Unlock regions in the Regions tab to access these routes.</Caption>
         </Panel>
       )}
 
       <Panel padding={12} headerTone="purple" title="Network Effect" titleIcon={<Icons.route size={17} color="#FFFFFF" />}>
         <View style={s.rowBetween}>
-          <Caption size={12}>Each active route adds +10% to all fleet income</Caption>
+          <Caption localize size={12}>Each active route adds +10% to all fleet income</Caption>
           <T3D variant="value" size={20} ink="money">×{networkMult % 1 === 0 ? networkMult.toFixed(0) : networkMult.toFixed(1)}</T3D>
         </View>
         <Bar3D value={routes.length / Math.max(1, ROUTE_CATALOG.length)} material="purple" height={14} style={s.mt8} />
-        <Caption size={11} style={s.mt8}>{ROUTE_CATALOG.length - routes.length} routes still available.</Caption>
+        <Caption localize size={11} style={s.mt8}><GameLocalizedMessage message={"{{v1}} routes still available."} values={{v1: (ROUTE_CATALOG.length - routes.length)}} /></Caption>
       </Panel>
 
       <ConfirmDialog
@@ -1281,31 +1281,31 @@ const DriverCard = memo(function DriverCard({
         <Slot3D size={44} material={isHired ? material : 'dim'} icon={<Icon3D name={(driver.glyph || 'user') as any} size={21} material="paper" flat />} />
         <View style={s.shrink}>
           <View style={s.titleRow}>
-            <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{driver.name}</Value>
+            <Value localize size={15} numberOfLines={1} containerStyle={s.shrink}>{driver.name}</Value>
             {isHired && <Chip label="Hired" material={material} />}
           </View>
-          <Caption size={11}>{driver.role}</Caption>
+          <Caption localize size={11}>{driver.role}</Caption>
         </View>
       </View>
 
       <Well style={s.mt10} contentStyle={s.statsRow}>
         <View style={s.statCol}>
-          <Label size={9}>Income Mult</Label>
+          <Label localize size={9}>Income Mult</Label>
           <ValueSm size={13} ink="good">×{driver.incomeMult}</ValueSm>
         </View>
           <Divider3D />
         <View style={s.statCol}>
-          <Label size={9}>Specialty</Label>
-          <ValueSm size={13}>{driver.specialty}</ValueSm>
+          <Label localize size={9}>Specialty</Label>
+          <ValueSm localize size={13}>{driver.specialty}</ValueSm>
         </View>
           <Divider3D />
         <View style={s.statCol}>
-          <Label size={9}>Pay / minute</Label>
+          <Label localize size={9}>Pay / minute</Label>
           <ValueSm size={13} ink="bad">{fmt(driver.weeklySalary)}</ValueSm>
         </View>
       </Well>
 
-      <Caption size={12} style={s.mt8}>{driver.description}</Caption>
+      <Caption localize size={12} style={s.mt8}>{driver.description}</Caption>
 
       {!isHired ? (
         <Btn3D
@@ -1369,7 +1369,7 @@ const DriversTab = memo(function DriversTab() {
         onCancel={() => setConfirmFire(null)}
       />
 
-      <Body ink="soft">Payroll interval: 60s.</Body>
+      <Body localize ink="soft">Payroll interval: 60s.</Body>
 
       {TRANSPORT_DRIVERS.map(driver => (
         <DriverCard
@@ -1407,26 +1407,26 @@ const TransportUpgradeCard = memo(function TransportUpgradeCard({
         <Slot3D size={44} material={isPurchased ? material : 'dim'} icon={<Icon3D name={(upg.glyph || 'wrench') as any} size={21} material="paper" flat />} />
         <View style={s.shrink}>
           <View style={s.titleRow}>
-            <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{upg.name}</Value>
+            <Value localize size={15} numberOfLines={1} containerStyle={s.shrink}>{upg.name}</Value>
             {isPurchased && <Chip label="Active" material={material} />}
           </View>
-          <Caption size={11} numberOfLines={2}>{upg.description}</Caption>
+          <Caption localize size={11} numberOfLines={2}>{upg.description}</Caption>
         </View>
       </View>
 
       <Well style={s.mt10} contentStyle={s.statsRow}>
         <View style={s.statCol}>
-          <Label size={9}>Multiplier</Label>
+          <Label localize size={9}>Multiplier</Label>
           <ValueSm size={13} ink="good">×{upg.value}</ValueSm>
         </View>
           <Divider3D />
         <View style={s.statCol}>
-          <Label size={9}>Affects</Label>
-          <ValueSm size={13}>{EFFECT_LABEL[upg.effect]}</ValueSm>
+          <Label localize size={9}>Affects</Label>
+          <ValueSm localize size={13}>{EFFECT_LABEL[upg.effect]}</ValueSm>
         </View>
           <Divider3D />
         <View style={s.statCol}>
-          <Label size={9}>Cost</Label>
+          <Label localize size={9}>Cost</Label>
           <ValueSm size={13} ink={isPurchased ? 'muted' : canAfford ? 'money' : 'muted'}>
             {isPurchased ? 'Owned' : fmt(upg.cost)}
           </ValueSm>
@@ -1464,7 +1464,7 @@ const UpgradesTab = memo(function UpgradesTab() {
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-      <Body ink="soft">One-time global upgrades that permanently boost your entire transport network.</Body>
+      <Body localize ink="soft">One-time global upgrades that permanently boost your entire transport network.</Body>
 
       {TRANSPORT_UPGRADES.map(upg => (
         <TransportUpgradeCard
@@ -1494,8 +1494,8 @@ const HeroBar = memo(function HeroBar() {
         <View style={s.heroRow}>
           <Slot3D size={40} material={TRANSPORT_ACCENT} icon={<Icons.plane size={19} color="#FFFFFF" />} />
           <View style={s.shrink}>
-            <Label size={9}>Global Logistics</Label>
-            <T3D variant="hero" size={20} ink="good" numberOfLines={1} adjustsFontSizeToFit>{fmt(ips)}/sec</T3D>
+            <Label localize size={9}>Global Logistics</Label>
+            <T3D localize variant="hero" size={20} ink="good" numberOfLines={1} adjustsFontSizeToFit><GameLocalizedMessage message={"{{v1}}/sec"} values={{v1: (fmt(ips))}} /></T3D>
           </View>
         </View>
       </Panel>
@@ -1515,11 +1515,11 @@ function OpCountdown({ def, completesAt, payout }: { def: OperationDef; complete
       <Icon3D name={(def.glyph || 'pin') as any} size={18} material="paper" flat />
       <View style={s.shrink}>
         <View style={s.rowBetween}>
-          <ValueSm size={13}>{def.name}</ValueSm>
+          <ValueSm localize size={13}>{def.name}</ValueSm>
           <ValueSm size={13} ink="money">{fmtDuration(remaining)}</ValueSm>
         </View>
         <Bar3D value={pct} material="purple" height={12} style={s.mt4} />
-        <Caption size={10} style={s.mt4}>Potential: +{fmt(payout)} · Risk: {Math.round(def.riskPct * 100)}%</Caption>
+        <Caption localize size={10} style={s.mt4}><GameLocalizedMessage message={"Potential: +{{v1}} · Risk: {{v2}}%"} values={{v1: (fmt(payout)), v2: (Math.round(def.riskPct * 100))}} /></Caption>
       </View>
     </View>
   );
@@ -1549,8 +1549,8 @@ const RegionCard = memo(function RegionCard({
             <Value size={15} ink={unlocked ? 'good' : 'primary'} numberOfLines={1} containerStyle={s.shrink}>{region.name}</Value>
             {unlocked && <Chip label="Active" material={material} />}
           </View>
-          <Caption size={11}>{region.description}</Caption>
-          <ValueSm size={11} ink={unlocked ? 'good' : 'soft'}>{region.perks}</ValueSm>
+          <Caption localize size={11}>{region.description}</Caption>
+          <ValueSm localize size={11} ink={unlocked ? 'good' : 'soft'}>{region.perks}</ValueSm>
         </View>
         {!unlocked && (
           <Btn3D
@@ -1592,11 +1592,11 @@ const SpecialOpCard = memo(function SpecialOpCard({
             <ValueSm size={14} numberOfLines={1} containerStyle={s.shrink}>{op.name}</ValueSm>
             <Chip label={op.category} material="slate" />
           </View>
-          <Caption size={11}>{op.description}</Caption>
+          <Caption localize size={11}>{op.description}</Caption>
           <View style={s.opStatsRow}>
             <ValueSm size={11} ink="good">+{fmt(netGain)}</ValueSm>
             <ValueSm size={11} ink="warn">{fmtDuration(op.durationSec * 1000)}</ValueSm>
-            <ValueSm size={11} ink="bad">{Math.round(op.riskPct * 100)}% risk</ValueSm>
+            <ValueSm localize size={11} ink="bad"><GameLocalizedMessage message={"{{v1}}% risk"} values={{v1: (Math.round(op.riskPct * 100))}} /></ValueSm>
           </View>
         </View>
         {isActive ? (
@@ -1650,7 +1650,7 @@ const RegionsTab = memo(function RegionsTab() {
 
       {/* ── Global expansion ── */}
       <View style={s.sectionRow}>
-        <T3D variant="heading" size={15} containerStyle={s.shrink}>Global Expansion</T3D>
+        <T3D localize variant="heading" size={15} containerStyle={s.shrink}>Global Expansion</T3D>
         <Caption size={11}>{unlockedRegions.length}/{REGION_CATALOG.length}</Caption>
       </View>
 
@@ -1672,7 +1672,7 @@ const RegionsTab = memo(function RegionsTab() {
       {activeOps.length > 0 && (
         <>
           <View style={s.sectionRow}>
-            <T3D variant="heading" size={15} containerStyle={s.shrink}>Running Operations</T3D>
+            <T3D localize variant="heading" size={15} containerStyle={s.shrink}>Running Operations</T3D>
             <Caption size={11}>{activeOps.length}/3</Caption>
           </View>
           <Panel padding={12} headerTone="purple">
@@ -1687,7 +1687,7 @@ const RegionsTab = memo(function RegionsTab() {
       )}
 
       {/* ── Special operations ── */}
-      <T3D variant="heading" size={15} style={s.sectionHead}>Special Operations</T3D>
+      <T3D localize variant="heading" size={15} style={s.sectionHead}>Special Operations</T3D>
       {OPERATION_CATALOG.map((op: any) => {
         const isActive  = activeOps.some((a: any) => a.id === op.id);
         const slotsFull = activeOps.length >= 3;
@@ -1711,6 +1711,7 @@ const RegionsTab = memo(function RegionsTab() {
 // ═══════════════════════════════════════════════════════════════════════════════
 function TransportTabs() {
   const [activeTab, setActiveTab] = useState<SubTab>('overview');
+  useBannerPlacement(activeTab === 'overview' ? 'transportOverview' : activeTab === 'regions' ? 'transportRegions' : null);
   return (
     <View style={s.flex1}>
       <HeroBar />
@@ -1761,13 +1762,13 @@ const HubsTab = memo(function HubsTab() {
         return (
           <Panel key={hub.id} padding={12} headerTone="gold" title={hub.name}
             titleIcon={<Icon3D name="factory" size={17} material={glyphOn('gold')} flat />}>
-            <Caption size={12}>{hub.description}</Caption>
+            <Caption localize size={12}>{hub.description}</Caption>
             <View style={[s.rowBetween, s.mt8]}>
-              <Label>Global Transport Bonus</Label>
+              <Label localize>Global Transport Bonus</Label>
               <ValueSm size={14} ink="good">+{Math.round(hub.globalIncomeMult * 100)}%</ValueSm>
             </View>
             <View style={s.mt10}>
-              <Label size={10} style={{ marginBottom: 4 }}>Required Networks</Label>
+              <Label localize size={10} style={{ marginBottom: 4 }}>Required Networks</Label>
               <View style={s.pillsRow}>
                 {hub.requiredFleets.map(fid => {
                   const hasIt = ownedFleets[fid] && ownedFleets[fid].count > 0;

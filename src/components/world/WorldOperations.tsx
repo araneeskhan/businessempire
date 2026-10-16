@@ -9,14 +9,18 @@ import { blockSocialPlayer } from '../../lib/comms';
 import { worldRequestId } from '../../lib/world';
 import { WorldQuantity } from './WorldWarRoom';
 import { WorldFormationPresets } from './WorldFormationPresets';
-import { OBJECTIVE_RULES, objectivePower, objectiveFormationIssue } from '../../data/worldObjectives';
+import { OBJECTIVE_RULES, OBJECTIVE_TITLES, objectivePower, objectiveFormationIssue } from '../../data/worldObjectives';
 import { AllianceProjectPanel } from './AllianceProjectPanel';
 import { Tabs3D, Panel, Value, ValueSm, Caption, Label, Btn3D, IconBtn3D, useInk } from '../ui3d';
 import { useToast, ConfirmDialog } from '../ui';
 import { useScreenNow } from '../../context/ClockContext';
 import { reserveIssue } from '../../data/worldTactics';
+import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+import { t, useLanguage, localizedFont } from '../../i18n';
+
 
 export function WorldOperations({ account, refreshWorld }: { account: WorldAccount; refreshWorld: () => Promise<void> }) {
+  const language = useLanguage();
   const userId = useAuthStore(s => s.user?.id), focused = useIsFocused();
   const [data, setData] = useState<AllianceSnapshot | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const [tab, setTab] = useState('objectives'), [name, setName] = useState(''), [code, setCode] = useState(''), [message, setMessage] = useState('');
@@ -55,7 +59,7 @@ export function WorldOperations({ account, refreshWorld }: { account: WorldAccou
     } catch (e) { if (ticket === live.current) toast.show({ variant: 'warning', title: 'Action not confirmed', subtitle: e instanceof Error ? e.message : 'Retry shortly' }); return false; }
     finally { if (ticket === live.current) { sending.current = false; setBusy(false); } }
   };
-  const inputStyle = [s.input, { color: ink.primary, borderColor: ink.muted }];
+  const inputStyle = [s.input, localizedFont(language.code), { color: ink.primary, borderColor: ink.muted }];
   const blockPlayer = async (playerCode: string) => {
     if (sending.current || !userId) return;
     const ticket = live.current; sending.current = true; setBusy(true);
@@ -70,33 +74,33 @@ export function WorldOperations({ account, refreshWorld }: { account: WorldAccou
   const power = selected ? objectivePower(selected.kind, army, account) : 0;
   const supplyCost = Math.max(5, Math.ceil(worldArmyCount(army) * (1 - account.logistics_level * 0.05)));
   return <><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-    <View style={s.row}><Value size={18} style={s.flex}>Joint operations</Value><IconBtn3D icon={<RefreshCw size={16} color="#FFFFFF" />} accessibilityLabel="Refresh joint operations" size={34} onPress={() => { unavailable.current = false; void refresh(); }} /></View>
+    <View style={s.row}><Value localize size={18} style={s.flex}>Joint operations</Value><IconBtn3D icon={<RefreshCw size={16} color="#FFFFFF" />} accessibilityLabel="Refresh joint operations" size={34} onPress={() => { unavailable.current = false; void refresh(); }} /></View>
     <Tabs3D scrollable tabs={[{ key: 'objectives', label: 'Objectives' }, { key: 'alliance', label: 'Alliance' }, { key: 'projects', label: 'Legacy' }, { key: 'chat', label: 'Chat' }]} active={tab} onChange={setTab} />
     {tab === 'projects' && <AllianceProjectPanel account={account} role={data?.alliance?.role} refreshWorld={refreshWorld} onObjectives={() => setTab('objectives')} />}
     {!!error && <Caption ink="warn">{error}{unavailable.current ? ' Apply supabase/world_operations.sql after the updated world.sql.' : ''}</Caption>}
-    {!data && !error && <Caption>Connecting to the operations desk...</Caption>}
+    {!data && !error && <Caption localize>Connecting to the operations desk...</Caption>}
     {tab === 'objectives' && data?.objectives.map(o => <Panel key={o.id} padding={12}>
-      <View style={s.row}><Flag size={17} color={ink.good} /><ValueSm style={s.flex}>{o.title}</ValueSm></View>
-      <Caption>{o.kind === 'recon' ? 'Operative support' : 'Formation power'} {o.required_power} / Team reward pool {o.reward} military credits</Caption>
-      <Caption>{Math.max(0, Math.ceil((Date.parse(o.ends_at) - now) / 1000))}s to resolution / {data.alliance ? 'Alliance reinforcements pool their power' : 'Independent operation'}</Caption>
-      <Caption ink={o.support_power >= o.required_power ? 'good' : 'warn'}>Committed support {o.support_power} / {o.required_power}</Caption>
-      <Caption>{OBJECTIVE_RULES[o.kind].description}</Caption>
-      <Caption>{OBJECTIVE_RULES[o.kind].victoryLoss}% casualties if secured; {OBJECTIVE_RULES[o.kind].defeatLoss}% if unsuccessful / Return 30s after resolution</Caption>
+      <View style={s.row}><Flag size={17} color={ink.good} /><ValueSm localize style={s.flex}>{OBJECTIVE_TITLES[o.kind]}</ValueSm></View>
+      <Caption localize><GameLocalizedMessage message={"{{v1}} {{v2}} / Team reward pool {{v3}} military credits"} values={{v1: (o.kind === 'recon' ? 'Operative support' : 'Formation power'), v2: (o.required_power), v3: (o.reward)}} translateValues={["v1"]} /></Caption>
+      <Caption localize><GameLocalizedMessage message={"{{v1}}s to resolution / {{v2}}"} values={{v1: (Math.max(0, Math.ceil((Date.parse(o.ends_at) - now) / 1000))), v2: (data.alliance ? 'Alliance reinforcements pool their power' : 'Independent operation')}} translateValues={["v2"]} /></Caption>
+      <Caption localize ink={o.support_power >= o.required_power ? 'good' : 'warn'}><GameLocalizedMessage message={"Committed support {{v1}} / {{v2}}"} values={{v1: (o.support_power), v2: (o.required_power)}} /></Caption>
+      <Caption localize>{OBJECTIVE_RULES[o.kind].description}</Caption>
+      <Caption localize><GameLocalizedMessage message={"{{v1}}% casualties if secured; {{v2}}% if unsuccessful / Return 30s after resolution"} values={{v1: (OBJECTIVE_RULES[o.kind].victoryLoss), v2: (OBJECTIVE_RULES[o.kind].defeatLoss)}} /></Caption>
       <Btn3D label={o.enlisted ? 'Formation committed' : 'Prepare formation'} material="teal" size="sm" disabled={busy || o.enlisted || Date.parse(o.ends_at) < now + 60_000} onPress={() => { setSelected(o); setArmy(emptyWorldArmy()); }} />
       {selected?.id === o.id && !o.enlisted && <View style={s.section}>
-        {OBJECTIVE_RULES[o.kind].units.map(unit => <View key={unit} style={s.row}><Caption style={s.flex}>{WORLD_UNIT_RULES[unit].name}</Caption><WorldQuantity label={WORLD_UNIT_RULES[unit].name} value={army[unit]} max={Math.min(250 - worldArmyCount(army) + army[unit], account.troops[unit])} onChange={n => setArmy(a => ({ ...a, [unit]: n }))} /></View>)}
+        {OBJECTIVE_RULES[o.kind].units.map(unit => <View key={unit} style={s.row}><Caption localize style={s.flex}>{WORLD_UNIT_RULES[unit].name}</Caption><WorldQuantity label={WORLD_UNIT_RULES[unit].name} value={army[unit]} max={Math.min(250 - worldArmyCount(army) + army[unit], account.troops[unit])} onChange={n => setArmy(a => ({ ...a, [unit]: n }))} /></View>)}
         {o.kind !== 'recon' && o.kind !== 'sabotage' && <WorldFormationPresets owner={account.player_code} army={army} available={account.troops} onLoad={setArmy} />}
-        <Caption>Contribution {power} / Supplies {supplyCost} / {worldArmyCount(army)} troops</Caption>
-        {!!objectiveFormationIssue(o.kind, army) && <Caption ink="warn">{objectiveFormationIssue(o.kind, army)}</Caption>}
-        {!!reserveIssue(account, army) && <Caption ink="warn">{reserveIssue(account, army)}</Caption>}
+        <Caption localize><GameLocalizedMessage message={"Contribution {{v1}} / Supplies {{v2}} / {{v3}} troops"} values={{v1: (power), v2: (supplyCost), v3: (worldArmyCount(army))}} /></Caption>
+        {!!objectiveFormationIssue(o.kind, army) && <Caption localize ink="warn">{objectiveFormationIssue(o.kind, army)}</Caption>}
+        {!!reserveIssue(account, army) && <Caption localize ink="warn">{reserveIssue(account, army)}</Caption>}
         <Btn3D label="Commit reinforcements" material="gold" size="sm" disabled={busy || !!reserveIssue(account, army) || !!objectiveFormationIssue(o.kind, army) || account.supplies < supplyCost} onPress={() => { void command('objective', { id: o.id, army }, 'Formation committed').then(ok => { if (ok) setSelected(null); }); }} />
       </View>}
     </Panel>)}
     {tab === 'alliance' && data && <View style={s.section}>
       <View style={s.row}><UsersRound size={18} color={ink.good} /><ValueSm>{data.alliance?.name ?? 'Independent command'}</ValueSm></View>
       {data.alliance ? <>
-        <Caption>{data.members.length}/12 members / Your role: {data.alliance.role}</Caption>
-        {data.version >= 2 && <Caption>Shared objectives pool committed troops. Alliance members cannot raid or spy on each other. Supply transfers use your real military reserve.</Caption>}
+        <Caption localize><GameLocalizedMessage message={"{{v1}}/12 members / Your role: {{v2}}"} values={{v1: (data.members.length), v2: (data.alliance.role)}} /></Caption>
+        {data.version >= 2 && <Caption localize>Shared objectives pool committed troops. Alliance members cannot raid or spy on each other. Supply transfers use your real military reserve.</Caption>}
         {data.members.map(member => <View key={member.code} style={s.section}><ValueSm>{member.name}</ValueSm><Caption>{member.code} / {member.role}</Caption>
           {data.version >= 2 && member.code !== account.player_code && <Btn3D label="Send 25 supplies" size="sm" material="teal" disabled={busy || account.supplies < 25}
             sublabel="10-minute sender cooldown / No credit reward" onPress={() => setConfirmation({ action: 'supply', payload: { code: member.code, count: 25 },
@@ -107,23 +111,23 @@ export function WorldOperations({ account, refreshWorld }: { account: WorldAccou
             <Btn3D label="Transfer command" size="sm" material="gold" disabled={busy} onPress={() => setConfirmation({ action: 'role', payload: { code: member.code, role: 'leader' }, title: `Transfer command to ${member.name}?`, description: 'You will become a regular member and lose leadership permissions.', success: 'Leadership transferred' })} />
           </View>}
         </View>)}
-        {data.alliance.role !== 'member' && <><TextInput style={inputStyle} value={code} onChangeText={setCode} placeholder="Friend player ID" placeholderTextColor={ink.muted} maxLength={32} autoCapitalize="characters" accessibilityLabel="Friend player ID" />
+        {data.alliance.role !== 'member' && <><TextInput style={inputStyle} value={code} onChangeText={setCode} placeholder={t('Friend player ID')} placeholderTextColor={ink.muted} maxLength={32} autoCapitalize="characters" accessibilityLabel={t('Friend player ID')} />
           <Btn3D label="Invite friend" material="teal" size="sm" disabled={busy || !code.trim()} onPress={() => { void command('invite', { code }, 'Invitation sent').then(ok => { if (ok) setCode(''); }); }} /></>}
         <Btn3D label="Leave alliance" material="steel" size="sm" disabled={busy} onPress={() => setConfirmation({ action: 'leave', payload: {}, title: 'Leave this alliance?', description: 'Committed reinforcements must return first. Transfer leadership if other members remain. Landmark contributions are not refunded; the landmark is removed if the alliance dissolves.', success: 'Alliance left' })} />
       </> : <>
         {data.invites.map(invite => <Btn3D key={invite.id} label={`Join ${invite.name}`} material="teal" disabled={busy} onPress={() => { void command('join', { id: invite.id }, 'Alliance joined'); }} />)}
-        <TextInput style={inputStyle} value={name} onChangeText={setName} placeholder="Alliance name" placeholderTextColor={ink.muted} maxLength={32} accessibilityLabel="Alliance name" />
+        <TextInput style={inputStyle} value={name} onChangeText={setName} placeholder={t('Alliance name')} placeholderTextColor={ink.muted} maxLength={32} accessibilityLabel={t('Alliance name')} />
         <Btn3D label="Create alliance / 500 credits" size="sm" material="teal" disabled={busy || name.trim().length < 3 || account.credits < 500} onPress={() => { void command('create', { name }, 'Alliance charter signed'); }} />
       </>}
     </View>}
     {tab === 'chat' && data && <View style={s.section}>
-      {!data.alliance ? <Caption>Alliance membership is required for this conversation.</Caption> : <>
-        {!data.messages.length && <Caption>No messages yet.</Caption>}
+      {!data.alliance ? <Caption localize>Alliance membership is required for this conversation.</Caption> : <>
+        {!data.messages.length && <Caption localize>No messages yet.</Caption>}
         {data.messages.map(m => <View key={m.id} style={s.section}><Label>{m.sender ?? 'Former member'} / {new Date(m.created_at).toLocaleTimeString()}</Label><Caption>{m.body}</Caption>
           {m.sender_code && m.sender_code !== account.player_code && <View style={s.row}><Btn3D label="Report abuse" size="sm" material="steel" disabled={busy} onPress={() => { void command('report', { message_id: m.id, reason: 'abuse' }, 'Report submitted'); }} />
             <Btn3D label="Block" size="sm" material="steel" disabled={busy} onPress={() => { void blockPlayer(m.sender_code!); }} /></View>}
         </View>)}
-        <TextInput style={inputStyle} value={message} onChangeText={setMessage} placeholder="Message your alliance" placeholderTextColor={ink.muted} maxLength={500} multiline accessibilityLabel="Alliance message" />
+        <TextInput style={inputStyle} value={message} onChangeText={setMessage} placeholder={t('Message your alliance')} placeholderTextColor={ink.muted} maxLength={500} multiline accessibilityLabel={t('Alliance message')} />
         <Btn3D label="Send" icon={<Send size={15} color="#FFFFFF" />} material="teal" size="sm" disabled={busy || !message.trim()} onPress={() => { void command('message', { body: message }, 'Message sent').then(ok => { if (ok) setMessage(''); }); }} />
       </>}
     </View>}

@@ -49,13 +49,13 @@ const COPY: Record<CheckEmailKind, {
     heading: 'Almost there',
     body:    'We sent a confirmation link to',
     // The mechanism, stated plainly — see the header note above.
-    note:    'Open that link on this phone and you will be signed in automatically. Your empire stays exactly where it is — nothing is reset and nothing is lost.',
+    note:    'Open the newest link on the device and app or browser where you signed up. Your local empire stays on this device while you confirm. If the link fails, return to Sign In to resend it.',
   },
   reset: {
     title:   'RESET LINK SENT',
     heading: 'Check your inbox',
     body:    'We sent a password reset link to',
-    note:    'Open that link on this phone and the app will jump straight to a "set a new password" form. The link expires after an hour, and your old password keeps working until you use it.',
+    note:    'Open the newest link on the device and app or browser where you requested it to set a new password. If it has expired, request another. Your old password keeps working until you change it.',
   },
 };
 
@@ -84,8 +84,8 @@ export function CheckEmailModal({
       <View style={s.body}>
         <Slot3D size={72} material="green" icon={<Icon3D name="mail" size={34} material="paper" />} />
 
-        <Value size={20} align="center">{c.heading}</Value>
-        <Caption size={12} align="center">{c.body}</Caption>
+        <Value localize size={20} align="center">{c.heading}</Value>
+        <Caption localize size={12} align="center">{c.body}</Caption>
 
         {/* The address gets its own recess: it is the one thing on this dialog
             the player has to actually READ rather than skim. */}
@@ -93,9 +93,9 @@ export function CheckEmailModal({
           <Body size={13} align="center" numberOfLines={2}>{email}</Body>
         </Well>
 
-        <Caption size={12} align="center">{c.note}</Caption>
+        <Caption localize size={12} align="center">{c.note}</Caption>
 
-        <Caption size={11} align="center" ink="muted">
+        <Caption localize size={11} align="center" ink="muted">
           Nothing in your inbox after a minute or two? Check the spam folder — the
           address above is where it went.
         </Caption>

@@ -1,5 +1,6 @@
 import React, { memo } from 'react';
-import { View, StyleSheet, Modal, ScrollView, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { GameModal as Modal } from "./GameModal";
 import { useGameStore } from '../store/gameStore';
 import {
   BOARDROOM_CATALOG, DIVIDEND_POLICIES, type DividendPolicy, type BoardroomDef,
@@ -12,6 +13,8 @@ import {
 import { useToast } from '../components/ui';
 import { fmt } from '../theme/tokens';
 import { fireMoment } from '../utils/fireMoment';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
   return (
@@ -70,7 +73,7 @@ export const BoardroomModal = memo(function BoardroomModal({ stockId, onClose }:
                     icon={<Icon3D name={def.glyph} size={24} material={isChairman ? 'gold' : def.material} />} />
                   <View style={s.shrink}>
                     <ValueSm size={16}>{def.stockId}</ValueSm>
-                    <Caption size={11} ink={isChairman ? 'good' : 'primary'}>
+                    <Caption localize size={11} ink={isChairman ? 'good' : 'primary'}>
                       {isChairman ? '● Majority Controller (Chairman)' : '○ Public Shareholder'}
                     </Caption>
                   </View>
@@ -84,8 +87,8 @@ export const BoardroomModal = memo(function BoardroomModal({ stockId, onClose }:
               {/* Progress to 51% Takeover */}
               <View style={s.mt10}>
                 <View style={s.rowBetween}>
-                  <Label size={9}>VOTING EQUITY FLOAT</Label>
-                  <ValueSm size={11}>{held.toLocaleString()} / {def.totalShares.toLocaleString()} shares</ValueSm>
+                  <Label localize size={9}>VOTING EQUITY FLOAT</Label>
+                  <ValueSm localize size={11}><GameLocalizedMessage message={"{{v1}} / {{v2}} shares"} values={{v1: (held.toLocaleString()), v2: (def.totalShares.toLocaleString())}} /></ValueSm>
                 </View>
                 <Bar3D
                   value={Math.min(1, ownershipPct / 100)}
@@ -99,16 +102,14 @@ export const BoardroomModal = memo(function BoardroomModal({ stockId, onClose }:
               {/* Takeover Action or Chairman Dashboard */}
               {!isChairman ? (
                 <Well style={s.takeoverWell} contentStyle={s.takeoverContent}>
-                  <T3D variant="title" size={14}>Hostile Takeover Bid</T3D>
-                  <Caption size={11} style={s.mt2}>
-                    Control requires {effectiveReqShares.toLocaleString()} shares after clout and concession support.
-                  </Caption>
+                  <T3D localize variant="title" size={14}>Hostile Takeover Bid</T3D>
+                  <Caption localize size={11} style={s.mt2}><GameLocalizedMessage message={"Control requires {{v1}} shares after clout and concession support."} values={{v1: (effectiveReqShares.toLocaleString())}} /></Caption>
                   <View style={[s.rowBetween, s.mt6]}>
-                    <Label size={9}>Shares Needed:</Label>
-                    <ValueSm size={12}>{sharesNeeded.toLocaleString()} shares</ValueSm>
+                    <Label localize size={9}>Shares Needed:</Label>
+                    <ValueSm localize size={12}><GameLocalizedMessage message={"{{v1}} shares"} values={{v1: (sharesNeeded.toLocaleString())}} /></ValueSm>
                   </View>
                   <View style={s.rowBetween}>
-                    <Label size={9}>Est. Acquisition Capital:</Label>
+                    <Label localize size={9}>Est. Acquisition Capital:</Label>
                     <ValueSm size={12} ink="money">{fmt(estCostTo51)}</ValueSm>
                   </View>
 
@@ -129,15 +130,13 @@ export const BoardroomModal = memo(function BoardroomModal({ stockId, onClose }:
                       }}
                     />
                   ) : (
-                    <Caption size={10} ink="warn" align="center" style={s.mt8}>
-                      Buy {sharesNeeded.toLocaleString()} more shares in the stock market to initiate a board takeover.
-                    </Caption>
+                    <Caption localize size={10} ink="warn" align="center" style={s.mt8}><GameLocalizedMessage message={"Buy {{v1}} more shares in the stock market to initiate a board takeover."} values={{v1: (sharesNeeded.toLocaleString())}} /></Caption>
                   )}
                 </Well>
               ) : (
                 <>
                   {/* Active Corporate Perk */}
-                  <T3D variant="heading" size={13} style={s.sectionTitle}>Exclusive Chairman Perk</T3D>
+                  <T3D localize variant="heading" size={13} style={s.sectionTitle}>Exclusive Chairman Perk</T3D>
                   <Well style={s.perkWell} contentStyle={s.perkContent}>
                     <View style={s.row}>
                       <Slot3D size={38} material="gold" icon={<Icon3D name="star" size={18} material="gold" />} />
@@ -150,7 +149,7 @@ export const BoardroomModal = memo(function BoardroomModal({ stockId, onClose }:
                   </Well>
 
                   {/* Dividend Policy Selector */}
-                  <T3D variant="heading" size={13} style={s.sectionTitle}>Boardroom Dividend Mandate</T3D>
+                  <T3D localize variant="heading" size={13} style={s.sectionTitle}>Boardroom Dividend Mandate</T3D>
                   <View style={s.policyContainer}>
                     <Tabs3D
                       tabs={[
@@ -168,12 +167,10 @@ export const BoardroomModal = memo(function BoardroomModal({ stockId, onClose }:
                       }}
                     />
                     <View style={s.policyDetails}>
-                      <ValueSm size={12}>{DIVIDEND_POLICIES[currentPolicy].label}</ValueSm>
-                      <ValueSm size={12} ink="money">
-                        {fmt(held * currPrice * DIVIDEND_POLICIES[currentPolicy].ratePerHour)}/hr
-                      </ValueSm>
+                      <ValueSm localize size={12}>{DIVIDEND_POLICIES[currentPolicy].label}</ValueSm>
+                      <ValueSm localize size={12} ink="money"><GameLocalizedMessage message={"{{v1}}/hr"} values={{v1: (fmt(held * currPrice * DIVIDEND_POLICIES[currentPolicy].ratePerHour))}} /></ValueSm>
                     </View>
-                    <Caption size={11}>{DIVIDEND_POLICIES[currentPolicy].desc}</Caption>
+                    <Caption localize size={11}>{DIVIDEND_POLICIES[currentPolicy].desc}</Caption>
                   </View>
 
                   <Btn3D

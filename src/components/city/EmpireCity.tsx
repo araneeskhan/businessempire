@@ -46,6 +46,8 @@ import {
   type CityLot, type CityPlan,
 } from './cityLayout';
 import { Building, paletteFor, mix } from './buildings';
+import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Time of day
@@ -300,7 +302,7 @@ function CoinPop({ pop, onDone }: { pop: Pop; onDone: (id: number) => void }) {
   return (
     <Animated.View pointerEvents="none" style={[s.pop, { left: pop.xPct, top: pop.yPct }, style]}>
       <View style={s.popPill}>
-        <ValueSm size={12} ink="money">{pop.label}</ValueSm>
+        <ValueSm localize size={12} ink="money">{pop.label}</ValueSm>
       </View>
     </Animated.View>
   );
@@ -403,12 +405,12 @@ export const EmpireCity = React.memo(function EmpireCity({ onPressProperty, titl
     <Panel title={title} flush>
       {scene}
       <View style={s.footer}>
-        <Caption size={11}>
+        <Caption localize size={11}>
           {plan.totalOwned === 0
             ? 'Empty lot — buy your first property'
-            : `${plan.totalOwned.toLocaleString()} propert${plan.totalOwned === 1 ? 'y' : 'ies'} · ${plan.distinctTiers} district${plan.distinctTiers === 1 ? '' : 's'}`}
+            : <GameLocalizedMessage message="Properties: {{count}} / Districts: {{districts}}" values={{count: plan.totalOwned.toLocaleString(), districts: plan.distinctTiers}} />}
         </Caption>
-        <Caption size={11}>{night > 0.55 ? 'Night' : night > 0.3 ? 'Dusk' : 'Day'}</Caption>
+        <Caption localize size={11}>{night > 0.55 ? 'Night' : night > 0.3 ? 'Dusk' : 'Day'}</Caption>
       </View>
     </Panel>
   );

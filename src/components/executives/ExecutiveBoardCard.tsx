@@ -6,6 +6,8 @@ import { ExecutivePortrait } from '../ui3d/ExecutivePortrait';
 import { Panel, Well, T3D, ValueSm, Caption, Label, Btn3D, Bar3D } from '../ui3d';
 import { useToast } from '../ui/Toast';
 import { fmt } from '../../theme/tokens';
+import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+
 
 export const ExecutiveBoardCard = memo(function ExecutiveBoardCard() {
   const hiredExecs = useGameStore(s => s.hiredExecs) || {};
@@ -18,15 +20,15 @@ export const ExecutiveBoardCard = memo(function ExecutiveBoardCard() {
     <Panel padding={14} headerTone="blue">
       <View style={s.rowBetween}>
         <View style={s.shrink}>
-          <T3D variant="heading" size={15}>The C-Suite</T3D>
-          <Caption size={11}>Recruit named executives to the board.</Caption>
+          <T3D localize variant="heading" size={15}>The C-Suite</T3D>
+          <Caption localize size={11}>Recruit named executives to the board.</Caption>
         </View>
       </View>
 
       {diag && (
         <Well style={s.mt8} contentStyle={s.diagWell}>
-          <Label size={10} ink="bad">BOARDROOM DISPUTE</Label>
-          <Caption size={11} style={s.mt4}>{diag.desc}</Caption>
+          <Label localize size={10} ink="bad">BOARDROOM DISPUTE</Label>
+          <Caption localize size={11} style={s.mt4}>{diag.desc}</Caption>
           <View style={[s.rowBetween, s.mt8]}>
             <Btn3D
               label={diag.optionA}
@@ -55,13 +57,13 @@ export const ExecutiveBoardCard = memo(function ExecutiveBoardCard() {
               <Well key={exec.id} radius={14} style={s.card} contentStyle={s.cardContent}>
                 <ExecutivePortrait portrait={exec.portrait} size={50} material={exec.material} />
                 <View style={s.cardInfo}>
-                  <ValueSm size={12} numberOfLines={1}>{exec.name}</ValueSm>
-                  <Caption size={10} numberOfLines={1}>{exec.title}</Caption>
+                  <ValueSm localize size={12} numberOfLines={1}>{exec.name}</ValueSm>
+                  <Caption localize size={10} numberOfLines={1}>{exec.title}</Caption>
                 </View>
                 
                 {hired ? (
                   <View style={s.actionWrap}>
-                    <Label size={9}>LOYALTY: {hired.loyalty}%</Label>
+                    <Label localize size={9}><GameLocalizedMessage message={"LOYALTY: {{v1}}%"} values={{v1: (hired.loyalty)}} /></Label>
                     <Bar3D
                       value={hired.loyalty / 100}
                       material={hired.loyalty < 30 ? 'red' : 'blue'}
@@ -80,7 +82,7 @@ export const ExecutiveBoardCard = memo(function ExecutiveBoardCard() {
                   </View>
                 ) : (
                   <View style={s.actionWrap}>
-                    <Label size={9}>SALARY</Label>
+                    <Label localize size={9}>SALARY</Label>
                     <ValueSm size={11} ink="money">{fmt(exec.baseSalary)}</ValueSm>
                     <Btn3D
                       label="Recruit"

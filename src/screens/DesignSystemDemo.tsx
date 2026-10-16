@@ -34,6 +34,10 @@ import {
   ScreenHeader,
 } from '../components/ui';
 import { GameButton } from '../components/ui/GameButton';
+import { LocalizedText as GameLocalizedText } from "../i18n/LocalizedText";
+import { LocalizedText as GameLocalizedText2, LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
+
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -104,8 +108,8 @@ function DemoContent() {
 
       {/* Hero */}
       <View style={ds.hero}>
-        <Text style={ds.heroTitle}>Design System v3.1</Text>
-        <Text style={ds.heroSub}>Business Empire · interaction kit</Text>
+        <GameLocalizedText localize style={ds.heroTitle}>Design System v3.1</GameLocalizedText>
+        <GameLocalizedText localize style={ds.heroSub}>Business Empire · interaction kit</GameLocalizedText>
       </View>
 
       {/* ── 1. TOAST ── */}
@@ -189,9 +193,7 @@ function DemoContent() {
             onPress={() => { setConfirmResult(null); setConfirmOpen(true); }} />
         </Row>
         {confirmResult && (
-          <Text style={[typography.caption, { color: semantic.positive, marginTop: space.xs }]}>
-            ConfirmDialog result: {confirmResult}
-          </Text>
+          <GameLocalizedText2 localize style={[typography.caption, { color: semantic.positive, marginTop: space.xs }]}><GameLocalizedMessage message={"ConfirmDialog result: {{v1}}"} values={{v1: (confirmResult)}} /></GameLocalizedText2>
         )}
       </Section>
 
@@ -311,14 +313,14 @@ function DemoContent() {
       <Section title="10 · Card">
         <Row wrap>
           <Card style={{ flex: 1 }}>
-            <Text style={typography.body}>Default</Text>
+            <GameLocalizedText localize style={typography.body}>Default</GameLocalizedText>
           </Card>
           <Card elevated style={{ flex: 1 }}>
-            <Text style={typography.body}>Elevated</Text>
+            <GameLocalizedText localize style={typography.body}>Elevated</GameLocalizedText>
           </Card>
         </Row>
         <Card accent={accent.crime.main} onPress={() => {}}>
-          <Text style={typography.body}>Accent top + pressable</Text>
+          <GameLocalizedText localize style={typography.body}>Accent top + pressable</GameLocalizedText>
         </Card>
       </Section>
 
@@ -371,7 +373,7 @@ function DemoContent() {
             { count: 0, color: undefined },
           ].map((b, i) => (
             <View key={i} style={ds.badgeDemo}>
-              <Text style={typography.caption}>Icon</Text>
+              <GameLocalizedText localize style={typography.caption}>Icon</GameLocalizedText>
               <Badge count={b.count} color={b.color} />
             </View>
           ))}

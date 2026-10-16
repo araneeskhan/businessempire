@@ -76,6 +76,8 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
+import { LocalizedText as GameLocalizedText } from "../i18n/LocalizedText";
+
 
 /** === `surface.bg0`, === the splash `backgroundColor` in app.config.ts. */
 export const LAUNCH_BG = '#2D3A5C';
@@ -206,7 +208,7 @@ export function LoadingScreen({
       />
 
       <View style={s.foot}>
-        <Text style={s.wordmark}>BUSINESS EMPIRE</Text>
+        <GameLocalizedText localize style={s.wordmark}>BUSINESS EMPIRE</GameLocalizedText>
         <View style={s.rule} />
 
         <View style={s.row}>

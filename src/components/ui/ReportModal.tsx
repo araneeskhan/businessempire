@@ -17,9 +17,8 @@
  *   icon · title · sections [ sectionTitle · label/value rows · section total ] · grand total · CTA
  */
 import React, { useEffect, useRef } from 'react';
-import {
-  Modal, View, Text, StyleSheet, Animated, Pressable, ScrollView,
-} from 'react-native';
+import { View, Text, StyleSheet, Animated, Pressable, ScrollView } from 'react-native';
+import { GameModal as Modal } from "../GameModal";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   bg, border, text, typography, radius, space, semantic, gold,
@@ -29,6 +28,10 @@ import { haptics } from '../../theme/haptics';
 import { AmountText } from './AmountText';
 import { GameButton } from './GameButton';
 import { ToastPortal } from './Toast';
+import { LocalizedText as GameLocalizedText } from "../../i18n/LocalizedText";
+import { LocalizedText as GameLocalizedText2 } from "../../i18n/LocalizedText";
+
+
 
 const BACKDROP_OPACITY = 0.72;
 
@@ -114,8 +117,8 @@ export function ReportModal({
               <Text style={s.headerIcon}>{icon}</Text>
             </View>
           )}
-          <Text style={s.headerTitle}>{title}</Text>
-          {!!subtitle && <Text style={s.headerSub}>{subtitle}</Text>}
+          <GameLocalizedText localize style={s.headerTitle}>{title}</GameLocalizedText>
+          {!!subtitle && <GameLocalizedText localize style={s.headerSub}>{subtitle}</GameLocalizedText>}
         </View>
 
         <View style={s.divider} />
@@ -129,18 +132,18 @@ export function ReportModal({
             <View key={si} style={s.section}>
               <View style={s.sectionHeader}>
                 {!!sec.icon && <Text style={s.sectionIcon}>{sec.icon}</Text>}
-                <Text style={s.sectionTitle}>{sec.title}</Text>
+                <GameLocalizedText localize style={s.sectionTitle}>{sec.title}</GameLocalizedText>
               </View>
 
               <View style={s.insetList}>
                 {sec.items.map((item, ii) => (
                   <View key={ii} style={[s.row, ii > 0 && s.rowBorder]}>
-                    <Text style={[
+                    <GameLocalizedText2 localize style={[
                       s.rowLabel,
                       item.isDeduction && { color: semantic.negative },
                     ]}>
                       {item.label}
-                    </Text>
+                    </GameLocalizedText2>
                     <View style={s.rowRight}>
                       <AmountText
                         value={item.isDeduction ? -Math.abs(item.value) : item.value}
@@ -148,7 +151,7 @@ export function ReportModal({
                         mode={item.isDeduction ? 'semantic' : 'gold'}
                       />
                       {!!item.suffix && (
-                        <Text style={s.rowSuffix}>{item.suffix}</Text>
+                        <GameLocalizedText2 localize style={s.rowSuffix}>{item.suffix}</GameLocalizedText2>
                       )}
                     </View>
                   </View>
@@ -156,7 +159,7 @@ export function ReportModal({
 
                 {sec.total !== undefined && (
                   <View style={[s.row, s.sectionTotalRow]}>
-                    <Text style={s.sectionTotalLabel}>Subtotal</Text>
+                    <GameLocalizedText localize style={s.sectionTotalLabel}>Subtotal</GameLocalizedText>
                     <AmountText value={sec.total} size="emphasized" mode="gold" />
                   </View>
                 )}
@@ -167,7 +170,7 @@ export function ReportModal({
           {/* Grand total */}
           {grandTotal !== undefined && (
             <View style={s.grandTotalRow}>
-              <Text style={s.grandTotalLabel}>TOTAL EARNED</Text>
+              <GameLocalizedText localize style={s.grandTotalLabel}>TOTAL EARNED</GameLocalizedText>
               <AmountText value={grandTotal} size="title" mode="gold" />
             </View>
           )}

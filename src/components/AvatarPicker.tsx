@@ -25,6 +25,7 @@ import { View, Pressable, StyleSheet } from 'react-native';
 import { AVATAR_DEFS, getAvatar } from '../data/avatars';
 import { haptics } from '../theme/haptics';
 import { useSkinTheme } from '../theme/skinTheme';
+import { t, translateLabel, useLanguage } from '../i18n';
 import {
   Surface3D, SurfaceProvider, Icon3D, AvatarEmblem, T3D, ValueSm, Caption, Label, resolveMaterial,
 } from './ui3d';
@@ -54,6 +55,7 @@ export interface AvatarPickerProps {
 }
 
 export default function AvatarPicker({ selected, onSelect, showHeader = true }: AvatarPickerProps) {
+  useLanguage();
   const theme = useSkinTheme();
   const neutral = resolveMaterial(theme.panel);
   const current     = getAvatar(selected);
@@ -65,10 +67,10 @@ export default function AvatarPicker({ selected, onSelect, showHeader = true }: 
         <View style={s.pickerHeaderRow}>
           <View style={s.pickerHeaderLeft}>
             <Icon3D name="user" size={13} material="gold" flat />
-            <Label size={11}>Choose Character Identity</Label>
+            <Label localize size={11}>Choose Character Identity</Label>
           </View>
           <View style={s.pickerCountPill}>
-            <Caption size={10} ink="primary">{AVATAR_DEFS.length} Archetypes</Caption>
+            <Caption size={10} ink="primary">{t('{{count}} Archetypes', { count: AVATAR_DEFS.length })}</Caption>
           </View>
         </View>
       )}
@@ -92,14 +94,14 @@ export default function AvatarPicker({ selected, onSelect, showHeader = true }: 
                   : [s.pickerCardInactive, { borderColor: neutral.stroke, backgroundColor: neutral.face[1], borderBottomColor: neutral.stroke }]
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`${av.label} — ${av.title}`}
+              accessibilityLabel={`${translateLabel(av.label)} — ${translateLabel(av.title)}`}
               accessibilityState={{ selected: active }}
             >
               <SurfaceProvider material={active ? avMat : neutral}>
               {/* Active Badge indicator */}
               {active && (
                 <View style={[s.pickerActivePill, { backgroundColor: avMat.face[0], borderColor: avMat.stroke }]}>
-                  <T3D variant="label" size={7} stroke={0}>ACTIVE</T3D>
+                  <T3D localize variant="label" size={7} stroke={0}>ACTIVE</T3D>
                 </View>
               )}
 
@@ -110,11 +112,11 @@ export default function AvatarPicker({ selected, onSelect, showHeader = true }: 
 
               {/* Archetype Label & Role */}
               <View style={s.pickerTextCol}>
-                <ValueSm size={11} align="center" ink={active ? 'primary' : 'muted'} numberOfLines={1}>
+                <ValueSm localize size={11} align="center" ink={active ? 'primary' : 'muted'} numberOfLines={1}>
                   {av.label}
                 </ValueSm>
-                <Caption size={9} align="center" ink={active ? 'soft' : 'muted'} numberOfLines={1}>
-                  {av.title.split(' ')[0]}
+                <Caption localize size={9} align="center" ink={active ? 'soft' : 'muted'} numberOfLines={2}>
+                  {av.title}
                 </Caption>
               </View>
               </SurfaceProvider>
@@ -129,17 +131,17 @@ export default function AvatarPicker({ selected, onSelect, showHeader = true }: 
           <AvatarEmblem avatar={current.id} size={48} material={current.material} />
           <View style={s.shrink}>
             <View style={s.dossierTitleRow}>
-              <T3D variant="title" size={15} stroke={1.5}>{current.title}</T3D>
+              <T3D localize variant="title" size={15} stroke={1.5}>{current.title}</T3D>
               <View style={s.dossierTag}>
-                <T3D variant="label" size={8} stroke={0}>{current.label.toUpperCase()}</T3D>
+                <T3D localize variant="label" size={8} stroke={0}>{current.label.toUpperCase()}</T3D>
               </View>
             </View>
             <Caption size={11} ink="primary" numberOfLines={2} style={s.dossierFlavor}>
-              "{current.flavor}"
+              {translateLabel(current.flavor)}
             </Caption>
             <View style={s.dossierPerkRow}>
               <Icon3D name="sparkle" size={11} material={current.material} flat />
-              <Caption size={10} ink="primary" style={s.dossierPerkText} numberOfLines={2}>
+              <Caption localize size={10} ink="primary" style={s.dossierPerkText} numberOfLines={2}>
                 {currentPerk}
               </Caption>
             </View>
@@ -217,6 +219,8 @@ const s = StyleSheet.create({
     marginBottom: 4,
   },
   pickerTextCol: {
+    minHeight: 40,
+    alignSelf: 'stretch',
     alignItems: 'center',
     gap: 1,
   },

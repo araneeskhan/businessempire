@@ -1,6 +1,7 @@
 import { getPlayerLevel, xpLevelPct, xpToNextLevel, xpIntoLevel, xpLevelSpan } from '../data/properties';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { View, StyleSheet, ScrollView, Pressable, Modal, Keyboard } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Keyboard } from 'react-native';
+import { GameModal as Modal } from "./GameModal";
 import { Pencil } from 'lucide-react-native';
 import { OperationsRecord } from './EmpireOperations';
 import { SaveRecoveryPanel } from './SaveRecoveryPanel';
@@ -47,6 +48,10 @@ import {
   getTimeUntilNextLoan,
   type ActiveLoan,
 } from '../data/loans';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 const EMPTY_ARRAY: any[] = [];
 
@@ -94,7 +99,7 @@ const Cell = React.memo(function Cell({ glyph, material, value, label, ink = 'pr
     <Well style={s.cellWrap} contentStyle={s.cell}>
       <Icon3D name={glyph} size={22} material={material} />
       <Value size={15} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
-      <Label size={10} align="center" numberOfLines={2}>{label}</Label>
+      <Label localize size={10} align="center" numberOfLines={2}>{label}</Label>
     </Well>
   );
 });
@@ -104,7 +109,7 @@ const Chip = React.memo(function Chip({ label, glyph, material }: { label: strin
   return (
     <Surface3D material={m} radius={9} depth={2} stroke={1.5} grow={false} contentStyle={s.chip}>
       {glyph && <Icon3D name={glyph} size={12} material={glyphOn(material)} flat />}
-      <T3D variant="label" size={9} stroke={0}>{label}</T3D>
+      <T3D localize variant="label" size={9} stroke={0}>{label}</T3D>
     </Surface3D>
   );
 });
@@ -151,8 +156,8 @@ const InModalConfirmDialog = React.memo(function InModalConfirmDialog({
         <View style={s.inModalHeader}>
           <Slot3D size={38} material={mat} icon={<Icon3D name="warning" size={19} material={glyphOn(mat)} />} />
           <View style={s.shrink}>
-            <T3D variant="title" size={16}>{title}</T3D>
-            <Caption size={12} style={s.mt4}>{description}</Caption>
+            <T3D localize variant="title" size={16}>{title}</T3D>
+            <Caption localize size={12} style={s.mt4}>{description}</Caption>
           </View>
         </View>
         <View style={s.inModalActions}>
@@ -183,10 +188,10 @@ const WealthMilestonesSection = React.memo(function WealthMilestonesSection() {
                 icon={<Icon3D name="coins" size={19} material={reached ? 'gold' : 'slate'} />} />
               <View style={s.shrink}>
                 <View style={s.rowBetween}>
-                  <ValueSm size={14} ink={reached ? 'money' : 'primary'}>{m.label}</ValueSm>
+                  <ValueSm localize size={14} ink={reached ? 'money' : 'primary'}>{m.label}</ValueSm>
                   {reached
-                    ? <ValueSm size={12} ink="good">Reached</ValueSm>
-                    : <Caption size={11}>{fmt(m.threshold - totalEarned.toNumber())} away</Caption>}
+                    ? <ValueSm localize size={12} ink="good">Reached</ValueSm>
+                    : <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} away"} values={{v1: (fmt(m.threshold - totalEarned.toNumber()))}} /></Caption>}
                 </View>
                 {!reached && <Bar3D value={progress} material="gold" height={14} style={s.barTopSm} />}
               </View>
@@ -223,11 +228,11 @@ const PrestigeActionBtn = React.memo(function PrestigeActionBtn({
         <Slot3D size={44} material={canPrestige ? 'gold' : 'dim'}
           icon={<Icon3D name="crown" size={23} material={canPrestige ? 'gold' : 'dim'} />} />
         <View style={s.shrink}>
-          <Value size={15}>Prestige Reset</Value>
-          <Caption size={12} ink="primary" numberOfLines={2}>
+          <Value localize size={15}>Prestige Reset</Value>
+          <Caption localize size={12} ink="primary" numberOfLines={2}>
             {canPrestige
-              ? `Ready — resets for ${fmtMult(nextPrestigeMult)} permanent income`
-              : `Needs ${fmt(1_000_000_000_000)} lifetime · ${fmt(Math.max(0, 1_000_000_000_000 - totalEarned.toNumber()))} away`}
+              ? <GameLocalizedMessage message={"Ready — resets for {{v1}} permanent income"} values={{v1: (fmtMult(nextPrestigeMult))}} />
+              : <GameLocalizedMessage message={"Needs {{v1}} lifetime · {{v2}} away"} values={{v1: (fmt(1_000_000_000_000)), v2: (fmt(Math.max(0, 1_000_000_000_000 - totalEarned.toNumber())))}} />}
           </Caption>
         </View>
         <View style={s.alignEnd}>
@@ -269,7 +274,7 @@ const ActiveDebtSection = React.memo(function ActiveDebtSection({
       headerTone="red" style={s.sectionHead}>
       <Panel.Row first>
         <View style={s.rowBetween}>
-          <Caption size={13}>Total outstanding</Caption>
+          <Caption localize size={13}>Total outstanding</Caption>
           <ValueSm size={15} ink="bad">{fmt(totalDebt)}</ValueSm>
         </View>
       </Panel.Row>
@@ -281,9 +286,9 @@ const ActiveDebtSection = React.memo(function ActiveDebtSection({
           <Panel.Row key={loan.id}>
             <View style={s.rowGap}>
               <View style={s.shrink}>
-                <ValueSm size={13}>{tier?.name ?? 'Loan'} · owe {fmt(loan.totalDue)}</ValueSm>
+                <ValueSm localize size={13}><GameLocalizedMessage2 message={"{{v1}} · owe {{v2}}"} values={{v1: (tier?.name ?? 'Loan'), v2: (fmt(loan.totalDue))}} /></ValueSm>
                 {!canRepay && (
-                  <Caption size={11}>Short by {fmt(loan.totalDue - money.toNumber())}</Caption>
+                  <Caption localize size={11}><GameLocalizedMessage2 message={"Short by {{v1}}"} values={{v1: (fmt(loan.totalDue - money.toNumber()))}} /></Caption>
                 )}
               </View>
               <Btn3D
@@ -334,8 +339,8 @@ const LoansSection = React.memo(function LoansSection({
       headerTone="blue"
       titleIcon={<Icon3D name="briefcase" size={18} material="blue" />}
       titleRight={
-        <Caption size={11} ink={isHourlyCapped || atActiveCap ? 'warn' : 'soft'}>
-          {isHourlyCapped ? `Limit 0/${MAX_LOANS_PER_HOUR}` : `${remainingThisHour}/${MAX_LOANS_PER_HOUR} available`}
+        <Caption localize size={11} ink={isHourlyCapped || atActiveCap ? 'warn' : 'soft'}>
+          {isHourlyCapped ? <GameLocalizedMessage message={"Limit 0/{{v1}}"} values={{v1: (MAX_LOANS_PER_HOUR)}} /> : <GameLocalizedMessage message={"{{v1}}/{{v2}} available"} values={{v1: (remainingThisHour), v2: (MAX_LOANS_PER_HOUR)}} />}
         </Caption>
       }
       style={s.sectionHead}
@@ -345,8 +350,8 @@ const LoansSection = React.memo(function LoansSection({
           <View style={s.rowGap}>
             <Slot3D size={34} material="gold" icon={<Icon3D name="clock" size={17} material="gold" />} />
             <View style={s.shrink}>
-              <ValueSm size={13} ink="money">Hourly Limit Reached (4/4)</ValueSm>
-              <Caption size={11} ink="warn">Next loan available in {timerStr}</Caption>
+              <ValueSm localize size={13} ink="money">Hourly Limit Reached (4/4)</ValueSm>
+              <Caption localize size={11} ink="warn"><GameLocalizedMessage2 message={"Next loan available in {{v1}}"} values={{v1: (timerStr)}} /></Caption>
             </View>
           </View>
         </Panel.Row>
@@ -355,8 +360,8 @@ const LoansSection = React.memo(function LoansSection({
           <View style={s.rowGap}>
             <Slot3D size={34} material="red" icon={<Icon3D name="warning" size={17} material="red" />} />
             <View style={s.shrink}>
-              <ValueSm size={13} ink="bad">Active Loan Limit (4/4)</ValueSm>
-              <Caption size={11}>Repay an existing loan above to borrow more.</Caption>
+              <ValueSm localize size={13} ink="bad">Active Loan Limit (4/4)</ValueSm>
+              <Caption localize size={11}>Repay an existing loan above to borrow more.</Caption>
             </View>
           </View>
         </Panel.Row>
@@ -387,10 +392,8 @@ const LoansSection = React.memo(function LoansSection({
                 icon={<Icon3D name="briefcase" size={17} material={materialForColor(tier.color, 'blue')} />}
               />
               <View style={s.shrink}>
-                <ValueSm size={14}>{tier.name}</ValueSm>
-                <Caption size={11} numberOfLines={2}>
-                  Borrow {fmt(amount)} · repay {fmt(totalDue)} ({(tier.interestRate * 100).toFixed(0)}%)
-                </Caption>
+                <ValueSm localize size={14}>{tier.name}</ValueSm>
+                <Caption localize size={11} numberOfLines={2}><GameLocalizedMessage2 message={"Borrow {{v1}} · repay {{v2}} ({{v3}}%)"} values={{v1: (fmt(amount)), v2: (fmt(totalDue)), v3: ((tier.interestRate * 100).toFixed(0))}} /></Caption>
               </View>
               <Btn3D
                 label={btnLabel}
@@ -730,7 +733,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                   <SurfaceProvider material={avMat}>
                     <View style={s.bannerRow}>
                       <Icon3D name="crown" size={13} material={avMat.tone === 'light' ? 'steel' : 'paper'} flat />
-                      <T3D variant="label" size={10} stroke={0} numberOfLines={1}>
+                      <T3D localize variant="label" size={10} stroke={0} numberOfLines={1}>
                         {currentTitle.title}
                       </T3D>
                     </View>
@@ -747,7 +750,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                       <View style={s.lvBadge} pointerEvents="none">
                         <Surface3D material="gold" radius={10} depth={2} stroke={2} grow={false}
                           contentStyle={s.lvBadgeBody}>
-                          <T3D variant="badge" size={10} stroke={0}>LV {level}</T3D>
+                          <T3D localize variant="badge" size={10} stroke={0}><GameLocalizedMessage message={"LV {{v1}}"} values={{v1: (level)}} /></T3D>
                         </Surface3D>
                       </View>
                       <View style={s.editBadge}>
@@ -777,8 +780,8 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                   </View>
 
                   <View style={s.xpLabels}>
-                    <Label size={10}>XP {xpIntoLevel(xp)}</Label>
-                    <Label size={10}>{xpToNext} to Lv {level + 1}</Label>
+                    <Label localize size={10}><GameLocalizedMessage2 message={"XP {{v1}}"} values={{v1: (xpIntoLevel(xp))}} /></Label>
+                    <Label localize size={10}><GameLocalizedMessage2 message={"{{v1}} to Lv {{v2}}"} values={{v1: (xpToNext), v2: (level + 1)}} /></Label>
                   </View>
                   <Bar3D value={xpPct} material="gold" height={18} label={`${xpIntoLevel(xp)} / ${xpLevelSpan(level)}`} />
                 </View>
@@ -855,7 +858,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                     <>
                       <View style={s.sectionRow}>
                         <Icon3D name="property" size={16} material="indigo" flat />
-                        <T3D variant="heading" size={15}>Real Estate</T3D>
+                        <T3D localize variant="heading" size={15}>Real Estate</T3D>
                       </View>
                       <View style={s.grid}>
                         <Cell glyph="property"  material="indigo" value={String(totalProps)}                    label="Properties" />
@@ -870,7 +873,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                   {/* ══ EMPIRE OVERVIEW ════════════════════════════════════════════ */}
                   <View style={s.sectionRow}>
                     <Icon3D name="hq" size={16} material="teal" flat />
-                    <T3D variant="heading" size={15}>Empire Overview</T3D>
+                    <T3D localize variant="heading" size={15}>Empire Overview</T3D>
                   </View>
                   <View style={s.grid}>
                     <ProfileIncomeHour />
@@ -889,7 +892,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                     <>
                       <View style={s.sectionRow}>
                         <Icon3D name="crime" size={16} material="purple" flat />
-                        <T3D variant="heading" size={15}>Underworld</T3D>
+                        <T3D localize variant="heading" size={15}>Underworld</T3D>
                       </View>
                       <View style={s.grid}>
                         <Cell glyph="crime" material="purple" value={fmt(totalCrimeEarnings)} label="Crime Earned" ink="money" />
@@ -905,7 +908,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                     <>
                       <View style={s.sectionRow}>
                         <Icon3D name="globe" size={16} material="blue" flat />
-                        <T3D variant="heading" size={15}>Logistics</T3D>
+                        <T3D localize variant="heading" size={15}>Logistics</T3D>
                       </View>
                       <View style={s.grid}>
                         <Cell glyph="empire"   material="blue"  value={String(totalFleet)}            label="Fleet Units" />
@@ -925,7 +928,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                     <>
                       <View style={s.sectionRow}>
                         <Icon3D name="army" size={16} material="orange" flat />
-                        <T3D variant="heading" size={15}>{user ? 'Offline Campaign Record' : 'Warfare'}</T3D>
+                        <T3D localize variant="heading" size={15}>{user ? 'Offline Campaign Record' : 'Warfare'}</T3D>
                       </View>
                       <View style={s.grid}>
                         <Cell glyph="army"   material="orange" value={String(totalTroops)}                  label="Troops" />
@@ -943,7 +946,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                   {/* ══ ACTIONS ═════════════════════════════════════════════════════ */}
                   <View style={s.sectionRow}>
                     <Icon3D name="sparkle" size={16} material="gold" flat />
-                    <T3D variant="heading" size={15}>Actions</T3D>
+                    <T3D localize variant="heading" size={15}>Actions</T3D>
                   </View>
 
                   <Btn3D material={cardMaterial} size="md" block fullWidth
@@ -952,10 +955,10 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                       <Slot3D size={44} material={dailyReady ? 'gold' : 'dim'}
                         icon={<Icon3D name="sparkle" size={23} material={dailyReady ? 'gold' : 'dim'} />} />
                       <View style={s.shrink}>
-                        <Value size={15} ink={dailyReady ? 'money' : 'primary'}>
+                        <Value localize size={15} ink={dailyReady ? 'money' : 'primary'}>
                           {dailyReady ? 'Daily Bonus Ready' : 'Daily Bonus'}
                         </Value>
-                        <Caption size={12} ink="primary">{dailyStreak}-day streak · log in daily for rewards</Caption>
+                        <Caption localize size={12} ink="primary"><GameLocalizedMessage2 message={"{{v1}}-day streak · log in daily for rewards"} values={{v1: (dailyStreak)}} /></Caption>
                       </View>
                       {dailyReady && <Chip label="Claim" material="gold" />}
                     </View>
@@ -973,7 +976,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                       <View style={s.sectionRow}>
                         <View style={s.trophyHeadTitleRow}>
                           <Icon3D name="trophy" size={18} material="gold" flat />
-                          <T3D variant="heading" size={15} containerStyle={s.shrink}>Trophies & Milestones</T3D>
+                          <T3D localize variant="heading" size={15} containerStyle={s.shrink}>Trophies & Milestones</T3D>
                         </View>
                         <Chip
                           label={`${unlockedAchs.length} / ${ACHIEVEMENT_DEFS.length} EARNED`}
@@ -995,10 +998,10 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                                 />
                               </View>
                               <Chip label={tier.tierLabel} material={tier.material} />
-                              <ValueSm size={13} align="center" numberOfLines={2} style={s.trophyName}>
+                              <ValueSm localize size={13} align="center" numberOfLines={2} style={s.trophyName}>
                                 {def.name}
                               </ValueSm>
-                                <ValueSm size={12} ink="money" numberOfLines={1} adjustsFontSizeToFit>
+                                <ValueSm localize size={12} ink="money" numberOfLines={1} adjustsFontSizeToFit>
                                   {def.reward > 0 ? `+${fmt(def.reward)}` : 'COMPLETED'}
                                 </ValueSm>
                             </Surface3D>
@@ -1023,7 +1026,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                   </>}
                   {profileTab === 'account' && <>
                   {/* ══ SETTINGS & DATA ═══════════════════════════════════════════ */}
-                  <T3D variant="heading" size={15} style={s.sectionHead}>Settings & Data</T3D>
+                  <T3D localize variant="heading" size={15} style={s.sectionHead}>Settings & Data</T3D>
                   <View style={s.accountActions}>
                     <Btn3D
                       label="Leaderboard"
@@ -1110,7 +1113,7 @@ const VerifiedMilitaryRecord = React.memo(function VerifiedMilitaryRecord({ user
   if (!account) return null;
   return <>
     <View style={s.sectionRow}><Icon3D name="army" size={16} material="teal" flat />
-      <T3D variant="heading" size={15}>Verified Army</T3D></View>
+      <T3D localize variant="heading" size={15}>Verified Army</T3D></View>
     <View style={s.grid}>
       <Cell glyph="army" material="orange" value={account.power.toLocaleString()} label="Military Power" />
       <Cell glyph="user" material="teal" value={worldArmyCount(account.troops).toLocaleString()} label="Troops At Home" />

@@ -60,6 +60,14 @@ describe('guest sign-in entry', () => {
 });
 
 describe('guest restoration', () => {
+  it('keeps cold-start callback failures visible after restoring guest identity', async () => {
+    await AsyncStorage.setItem(GUEST_KEY, 'true');
+    useAuthStore.getState().setAuthError('Link expired');
+    await useAuthStore.getState().restoreGuest();
+    expect(useAuthStore.getState()).toMatchObject({ isGuest: true, guestSignInOpen: true, authError: 'Link expired' });
+    useAuthStore.getState().setGuest();
+    expect(useAuthStore.getState()).toMatchObject({ isGuest: true, guestSignInOpen: false, authError: '' });
+  });
   it('restores a persisted guest without clearing progress', async () => {
     await AsyncStorage.setItem(GUEST_KEY, 'true');
     await useAuthStore.getState().restoreGuest();

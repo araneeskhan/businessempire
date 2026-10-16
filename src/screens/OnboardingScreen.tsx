@@ -4,16 +4,20 @@ import {
   ScrollView, Pressable, Animated, KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ArrowLeft } from 'lucide-react-native';
 import { useGameStore } from '../store/gameStore';
 import { empireNameError, normalizeIdentityName, EMPIRE_NAME_MAX } from '../utils/playerName';
 import { GameBackground } from '../components/ui/GameBackground';
 import {
-  Panel, Well, Btn3D, Slot3D, Surface3D, Input3D, Icon3D,
+  Panel, Well, Btn3D, IconBtn3D, Slot3D, Surface3D, Input3D, Icon3D,
   T3D, Body, Caption, glyphOn,
   type MaterialName, type GlyphName,
 } from '../components/ui3d';
 import AvatarPicker from '../components/AvatarPicker';
 import { haptics } from '../theme/haptics';
+import { LanguageOptions } from '../components/LanguagePicker';
+import { t, useLanguage, useLanguageState } from '../i18n';
+import { directionProps } from '../i18n/layoutDirection';
 
 /**
  * ⚠️ The four hero marks were `Icons.*` BITMAPS, and this is the first screen a
@@ -67,9 +71,9 @@ const SLIDES: Slide[] = [
   },
 ];
 
-// The name step is a separate step after the 4 info slides.
-const NAME_SLIDE_INDEX = SLIDES.length;
-const TOTAL_STEPS = SLIDES.length + 1;
+const LANGUAGE_SLIDE_INDEX = SLIDES.length;
+const NAME_SLIDE_INDEX = LANGUAGE_SLIDE_INDEX + 1;
+const TOTAL_STEPS = SLIDES.length + 2;
 const NAME_MATERIAL: MaterialName = 'gold';
 
 interface Props { onDone: () => void }
@@ -78,13 +82,16 @@ interface Props { onDone: () => void }
 function Tag({ label, material }: { label: string; material: MaterialName }) {
   return (
     <Surface3D material={material} radius={999} depth={2} stroke={1.5} grow={false} contentStyle={s.tag}>
-      <T3D variant="label" size={10} stroke={0}>{label}</T3D>
+      <T3D localize variant="label" size={10} stroke={0}>{label}</T3D>
     </Surface3D>
   );
 }
 
 export default function OnboardingScreen({ onDone }: Props) {
-  const { width } = useWindowDimensions();
+  const language = useLanguage();
+  const languageState = useLanguageState();
+  const { width, height } = useWindowDimensions();
+  const [languageConfirmed, setLanguageConfirmed] = useState(false);
   const setEmpireNamee = useGameStore(st => st.setEmpireNamee);
   const setAvatarId    = useGameStore(st => st.setAvatarId);
   const storeAvatarId  = useGameStore(st => st.avatarId);
@@ -121,12 +128,12 @@ export default function OnboardingScreen({ onDone }: Props) {
   const nameFade = useRef(new Animated.Value(0)).current;
 
   const isNameStep = page === NAME_SLIDE_INDEX;
+  const isLanguageStep = page === LANGUAGE_SLIDE_INDEX;
 
   useEffect(() => {
-    if (lastWidth.current === width) return;
     lastWidth.current = width;
-    if (!isNameStep) scrollRef.current?.scrollTo({ x: page * width, animated: false });
-  }, [width, page, isNameStep]);
+    if (page < SLIDES.length) scrollRef.current?.scrollTo({ x: page * width, animated: false });
+  }, [width, page]);
 
   useEffect(() => {
     if (isNameStep) {
@@ -150,6 +157,7 @@ export default function OnboardingScreen({ onDone }: Props) {
   };
 
   const handleStart = () => {
+    if (!languageConfirmed || languageState.saving) { setPage(LANGUAGE_SLIDE_INDEX); return; }
     const trimmed = normalizeIdentityName(empireInput);
     if (trimmed && empireNameError(trimmed)) return;
     if (trimmed.length > 0) setEmpireNamee(trimmed);
@@ -171,19 +179,27 @@ export default function OnboardingScreen({ onDone }: Props) {
         <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
 
           {/* Skip — info slides only */}
-          {!isLastInfo && !isNameStep && (
+          {!isLastInfo && !isNameStep && !isLanguageStep && (
             <Pressable
               style={s.skip}
-              onPress={() => goTo(NAME_SLIDE_INDEX)}
+              onPress={() => goTo(LANGUAGE_SLIDE_INDEX)}
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="Skip intro"
+              accessibilityLabel={t('Skip')}
             >
-              <Caption size={13}>Skip</Caption>
+              <Caption localize size={13}>Skip</Caption>
             </Pressable>
           )}
 
-          {isNameStep ? (
+          {isLanguageStep ? (
+            <View style={[s.slideWrap, s.languageStep]} testID="onboarding-language-step">
+              <View style={s.languageHeading}>
+                <Slot3D size={44} material="teal" icon={<Icon3D name="globe" size={25} material="paper" />} />
+                <T3D localize variant="display" size={24} containerStyle={s.languageTitle}>Choose language</T3D>
+              </View>
+              <LanguageOptions maxGridHeight={Math.max(140, height - 370)} />
+            </View>
+          ) : isNameStep ? (
             /* ── NAME YOUR EMPIRE ── */
             <Animated.View style={[s.slideWrap, { width, opacity: nameFade }]}>
               {/* ⚠️ This step asks TWO questions now, so its body scrolls.
@@ -209,8 +225,8 @@ export default function OnboardingScreen({ onDone }: Props) {
                       image, on the one step that asks the player to do
                       something. The brand is already on the loading screen and
                       across the four slides they just paged through. */}
-                  <T3D variant="display" size={24} align="center">Name Your Empire</T3D>
-                  <Body align="center" ink="soft">
+                  <T3D localize variant="display" size={24} align="center">Name Your Empire</T3D>
+                  <Body localize align="center" ink="soft">
                     Your name appears on your profile and the global leaderboard.
                   </Body>
 
@@ -233,7 +249,7 @@ export default function OnboardingScreen({ onDone }: Props) {
                       onSubmitEditing={handleStart}
                     />
                     <Caption size={10} align="center">{Array.from(empireInput.trim()).length}/{EMPIRE_NAME_MAX}</Caption>
-                    {!!empireInput.trim() && !!empireNameError(empireInput) && <Caption size={11} ink="bad" align="center">{empireNameError(empireInput)}</Caption>}
+                    {!!empireInput.trim() && !!empireNameError(empireInput) && <Caption localize size={11} ink="bad" align="center">{empireNameError(empireInput)}</Caption>}
                   </Well>
 
                   {/* The "you can set this later" caption that lived here is
@@ -259,10 +275,11 @@ export default function OnboardingScreen({ onDone }: Props) {
               pagingEnabled
               scrollEnabled={false}
               showsHorizontalScrollIndicator={false}
-              style={s.flex1}
+              {...directionProps('ltr', s.flex1)}
             >
               {SLIDES.map((sl, i) => (
-                  <Animated.View key={sl.title} style={[s.slideWrap, { width, opacity: i === page ? fadeAnim : 1 }]}>
+                  <Animated.View key={sl.title} {...directionProps(language.rtl ? 'rtl' : 'ltr', s.slideWrap)} style={[
+                    directionProps(language.rtl ? 'rtl' : 'ltr', s.slideWrap).style, { width, opacity: i === page ? fadeAnim : 1 }]}>
                     <Panel padding={24} elevation="lg" style={s.flex1} bodyStyle={s.slideBody}>
                       <Slot3D
                         size={104}
@@ -270,8 +287,8 @@ export default function OnboardingScreen({ onDone }: Props) {
                         icon={<Icon3D name={sl.glyph} size={52} material={glyphOn(sl.material)} />}
                       />
 
-                      <T3D variant="display" size={26} align="center">{sl.title}</T3D>
-                      <Body align="center" ink="soft" style={s.bodyText}>{sl.body}</Body>
+                      <T3D localize variant="display" size={26} align="center">{sl.title}</T3D>
+                      <Body localize align="center" ink="soft" style={s.bodyText}>{sl.body}</Body>
 
                       <View style={s.tagsRow}>
                         {sl.tags.map(t => <Tag key={t} label={t} material={sl.material} />)}
@@ -291,11 +308,11 @@ export default function OnboardingScreen({ onDone }: Props) {
                 return (
                   <Pressable
                     key={i}
-                    onPress={() => !isNameStep && goTo(i)}
+                    onPress={() => goTo(i === NAME_SLIDE_INDEX && !languageConfirmed ? LANGUAGE_SLIDE_INDEX : i)}
                     hitSlop={8}
                     accessibilityRole="button"
-                    accessibilityLabel={`Go to slide ${i + 1}`}
-                    accessibilityState={{ selected: active, disabled: isNameStep }}
+                    accessibilityLabel={(i + 1) + ' / ' + TOTAL_STEPS}
+                    accessibilityState={{ selected: active }}
                   >
                     {/* An inactive page dot is `slate` — it is a Pressable that
                         navigates, so `dim` ("locked / unaffordable") reads as
@@ -314,6 +331,11 @@ export default function OnboardingScreen({ onDone }: Props) {
               })}
             </View>
 
+            <View style={s.actions}>
+            {(isLanguageStep || isNameStep) && <IconBtn3D material="steel" size={48}
+              accessibilityLabel="Back" onPress={() => goTo(page - 1)}
+              icon={<View style={language.rtl ? { transform: [{ scaleX: -1 }] } : undefined}><ArrowLeft size={18} color="#FFFFFF" /></View>} />}
+            <View style={s.flex1}>
             {isNameStep ? (
               <Btn3D
                 label={empireInput.trim().length > 0 ? 'Start Building' : 'Start Without a Name'}
@@ -328,14 +350,23 @@ export default function OnboardingScreen({ onDone }: Props) {
               />
             ) : (
               <Btn3D
-                label="Next"
+                label={isLanguageStep ? 'Continue' : 'Next'}
                 material="blue"
                 size="lg"
                 fullWidth
                 trailing={<Icon3D name="arrowRight" size={18} material="paper" />}
-                onPress={() => goTo(isLastInfo ? NAME_SLIDE_INDEX : page + 1)}
+                disabled={isLanguageStep && (languageState.saving || languageState.error)}
+                onPress={() => {
+                  if (isLanguageStep) {
+                    if (languageState.saving || languageState.error) return;
+                    setLanguageConfirmed(true);
+                    goTo(NAME_SLIDE_INDEX);
+                  } else goTo(page + 1);
+                }}
               />
             )}
+            </View>
+            </View>
           </View>
 
         </SafeAreaView>
@@ -352,6 +383,10 @@ const s = StyleSheet.create({
   skip: { alignSelf: 'flex-end', paddingHorizontal: 20, paddingTop: 8 },
 
   slideWrap: { flex: 1, paddingHorizontal: 20, paddingVertical: 12 },
+  languageStep: { gap: 16, justifyContent: 'center', minHeight: 0 },
+  languageHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  languageTitle: { flex: 1, minWidth: 0 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   slideBody: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
 
   // The panel body is the ScrollView's frame, so it must NOT centre or gap —

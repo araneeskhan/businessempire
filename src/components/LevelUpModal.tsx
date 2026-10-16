@@ -14,6 +14,8 @@ import { formatMoney } from '../utils/formatMoney';
 import { haptics } from '../theme/haptics';
 import { showInterstitial } from '../lib/rewardedAds';
 import { levelTitle, unlocksAtLevel, levelUpCash } from '../data/adBoosts';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 /**
  * The level-up celebration.
@@ -85,14 +87,14 @@ export function LevelUpModal({ enabled = true }: { enabled?: boolean }) {
       <View style={s.body}>
         <Sunburst />
 
-        <Title size={30} align="center" ink="money">LEVEL {level}</Title>
+        <Title localize size={30} align="center" ink="money"><GameLocalizedMessage message={"Level {{v1}}"} values={{v1: (level)}} /></Title>
         <Label size={11} align="center" ink="muted" style={s.title}>{title.toUpperCase()}</Label>
 
         {/* ── the cash, which is the one reward every level carries ───────── */}
         <Surface3D material="green" radius={14} style={s.cashCard} contentStyle={s.cashInner}>
           <Icon3D name="money" size={22} material="paper" />
           <View style={s.cashText}>
-            <Label size={9} ink="primary">LEVEL-UP BONUS</Label>
+            <Label localize size={9} ink="primary">LEVEL-UP BONUS</Label>
             <Value size={20} ink="primary">+{formatMoney(cash)}</Value>
           </View>
         </Surface3D>
@@ -100,13 +102,13 @@ export function LevelUpModal({ enabled = true }: { enabled?: boolean }) {
         {/* ── real unlocks only ───────────────────────────────────────────── */}
         {perks.length > 0 && (
           <View style={s.perks}>
-            <Label size={9} ink="muted" align="center">UNLOCKED AT THIS LEVEL</Label>
+            <Label localize size={9} ink="muted" align="center">UNLOCKED AT THIS LEVEL</Label>
             {perks.map(p => (
               <Surface3D key={p.label} material="purple" radius={12} style={s.perk} contentStyle={s.perkInner}>
                 <Icon3D name="locked" size={16} material="paper" />
                 <View style={s.perkText}>
-                  <T3D variant="bodyBold" size={13} numberOfLines={1}>{p.label}</T3D>
-                  <Caption size={10} numberOfLines={1}>{p.where}</Caption>
+                  <T3D localize variant="bodyBold" size={13} numberOfLines={1}>{p.label}</T3D>
+                  <Caption localize size={10} numberOfLines={1}>{p.where}</Caption>
                 </View>
               </Surface3D>
             ))}

@@ -36,6 +36,10 @@ import {
   type MaterialName,
   type InkRole,
 } from "../components/ui3d";
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 // ─── Shared presentation ──────────────────────────────────────────────────────
 
@@ -55,7 +59,7 @@ function Chip({
       grow={false}
       contentStyle={s.chip}
     >
-      <T3D variant="label" size={9} stroke={0}>
+      <T3D localize variant="label" size={9} stroke={0}>
         {label}
       </T3D>
     </Surface3D>
@@ -84,7 +88,7 @@ function StatCell({
 }) {
   return (
     <View style={s.statCol}>
-      <Label size={9} ink="primary" align="center" numberOfLines={1}>
+      <Label localize size={9} ink="primary" align="center" numberOfLines={1}>
         {label}
       </Label>
       <ValueSm
@@ -97,7 +101,7 @@ function StatCell({
         {value}
       </ValueSm>
       {sub ? (
-        <Caption size={9} ink={subInk} align="center" numberOfLines={1}>
+        <Caption localize size={9} ink={subInk} align="center" numberOfLines={1}>
           {sub}
         </Caption>
       ) : null}
@@ -140,7 +144,7 @@ function SectionHead({
           }
         />
       ) : null}
-      <T3D
+      <T3D localize
         variant="heading"
         size={15}
         containerStyle={s.shrink}
@@ -240,12 +244,12 @@ const CollectibleCard = memo(function CollectibleCard({
         />
         <View style={s.shrink}>
           <View style={s.titleRow}>
-            <Value size={15} numberOfLines={1} containerStyle={s.shrink}>
+            <Value localize size={15} numberOfLines={1} containerStyle={s.shrink}>
               {def.name}
             </Value>
             {isOwned && <Chip label="OWNED" material="green" />}
           </View>
-          <Caption size={11} numberOfLines={1}>
+          <Caption localize size={11} numberOfLines={1}>
             {def.categoryLabel}
           </Caption>
           <View style={s.pillsRowTight}>
@@ -255,14 +259,14 @@ const CollectibleCard = memo(function CollectibleCard({
         </View>
       </View>
 
-      <Caption size={11} style={s.mt8} numberOfLines={2}>
+      <Caption localize size={11} style={s.mt8} numberOfLines={2}>
         {def.desc}
       </Caption>
 
       {/* Provenance */}
       <Well style={s.mt8} contentStyle={s.provenanceRow}>
         <WellIcon name="sparkle" size={14} />
-        <Caption size={10} numberOfLines={2} containerStyle={s.shrink}>
+        <Caption localize size={10} numberOfLines={2} containerStyle={s.shrink}>
           {def.provenance}
         </Caption>
       </Well>
@@ -341,10 +345,10 @@ const CollectibleCard = memo(function CollectibleCard({
             >
               <Icon3D name="trophy" size={20} material={glyphOn("gold")} flat />
               <View style={s.shrink}>
-                <T3D variant="value" size={13}>
+                <T3D localize variant="value" size={13}>
                   AT VIP AUCTION NOW
                 </T3D>
-                <Caption size={11} numberOfLines={2}>
+                <Caption localize size={11} numberOfLines={2}>
                   This lot is live — place your bid in the auction panel at the
                   top of the screen.
                 </Caption>
@@ -401,8 +405,8 @@ const VipAuctionWaiting = memo(function VipAuctionWaiting() {
     <Panel padding={12} headerTone="gold">
       <View style={s.rowBetween}>
         <View style={s.shrink}>
-          <T3D variant="heading" size={14}>Private Auction</T3D>
-          <Caption size={11}>{allOwned ? 'Collection complete' : remaining > 0 ? `Next lot in ${fmtTime(remaining)}` : 'A new lot is ready'}</Caption>
+          <T3D localize variant="heading" size={14}>Private Auction</T3D>
+          <Caption localize size={11}>{allOwned ? 'Collection complete' : remaining > 0 ? <GameLocalizedMessage message={"Next lot in {{v1}}"} values={{v1: (fmtTime(remaining))}} /> : 'A new lot is ready'}</Caption>
         </View>
         <Btn3D label="Open lot" material="gold" size="sm" disabled={!ready} muted={!ready} haptic="none" onPress={handleStart} />
       </View>
@@ -565,10 +569,10 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
               }
             />
             <View style={s.shrink}>
-              <T3D variant="heading" size={15} numberOfLines={1}>
+              <T3D localize variant="heading" size={15} numberOfLines={1}>
                 Alternative Asset Vaults
               </T3D>
-              <Caption size={11} numberOfLines={1}>
+              <Caption localize size={11} numberOfLines={1}>
                 Trophy collectibles & sovereign prestige reserves
               </Caption>
             </View>
@@ -586,15 +590,13 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
             <Value size={15} ink="good" numberOfLines={1} adjustsFontSizeToFit>
               {fmt(totalAppraisal)}
             </Value>
-            <Label size={9} ink="primary" align="center" numberOfLines={1}>
+            <Label localize size={9} ink="primary" align="center" numberOfLines={1}>
               Appraised Vault
             </Label>
           </Well>
           <Well style={s.flex1} contentStyle={s.cell}>
-            <Value size={15} ink="bad" numberOfLines={1} adjustsFontSizeToFit>
-              -{fmt(totalUpkeep)}/hr
-            </Value>
-            <Label size={9} ink="primary" align="center" numberOfLines={1}>
+            <Value localize size={15} ink="bad" numberOfLines={1} adjustsFontSizeToFit><GameLocalizedMessage2 message={"-{{v1}}/hr"} values={{v1: (fmt(totalUpkeep))}} /></Value>
+            <Label localize size={9} ink="primary" align="center" numberOfLines={1}>
               Hourly Upkeep
             </Label>
           </Well>
@@ -602,7 +604,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
             <Value size={15} ink="money" numberOfLines={1} adjustsFontSizeToFit>
               {cloutInfo.totalClout}
             </Value>
-            <Label size={9} ink="primary" align="center" numberOfLines={1}>
+            <Label localize size={9} ink="primary" align="center" numberOfLines={1}>
               Prestige Clout
             </Label>
           </Well>
@@ -610,7 +612,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
             <Value size={15} numberOfLines={1} adjustsFontSizeToFit>
               {ownedCount}/{COLLECTIBLES_LIST.length}
             </Value>
-            <Label size={9} ink="primary" align="center" numberOfLines={1}>
+            <Label localize size={9} ink="primary" align="center" numberOfLines={1}>
               Collected
             </Label>
           </Well>
@@ -633,9 +635,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
             }
           />
           <View style={s.shrink}>
-            <Label size={10} ink="primary">
-              CLOUT PERKS · {cloutInfo.tier.label.toUpperCase()}
-            </Label>
+            <Label localize size={10} ink="primary"><GameLocalizedMessage2 translateValues={["v1"]} message={"CLOUT PERKS · {{v1}}"} values={{v1: (cloutInfo.tier.label.toUpperCase())}} /></Label>
             {cloutInfo.pacDonationDiscountPct > 0 ? (
               <View style={s.pillsRowTight}>
                 <Chip
@@ -652,7 +652,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
                 />
               </View>
             ) : (
-              <Caption size={11} numberOfLines={2}>
+              <Caption localize size={11} numberOfLines={2}>
                 Acquire trophies to unlock discounts on PAC donations and board
                 takeovers.
               </Caption>
@@ -680,7 +680,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
               />
               <View style={s.shrink}>
                 <View style={s.titleRow}>
-                  <T3D
+                  <T3D localize
                     variant="heading"
                     size={14}
                     numberOfLines={1}
@@ -690,7 +690,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
                   </T3D>
                   <Chip label="HIGH STAKES" material="red" />
                 </View>
-                <Caption size={11} numberOfLines={1}>
+                <Caption localize size={11} numberOfLines={1}>
                   {activeAuctionDef.name}
                 </Caption>
               </View>
@@ -699,7 +699,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
               <VipAuctionCountdown endsAt={activeVipAuction.endsAt} />
               {/* ⚠️ An 8px label on `soft` ink is the lowest-contrast pairing
                    this kit can produce. 9px on `primary` measures 5.86:1. */}
-              <Label size={9} ink="primary">
+              <Label localize size={9} ink="primary">
                 AUCTION CLOCK
               </Label>
             </View>
@@ -709,7 +709,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
           <Well style={s.mt10} contentStyle={s.leaderWell}>
             <View style={s.rowBetween}>
               <View style={s.shrink}>
-                <Label size={10} ink="primary">
+                <Label localize size={10} ink="primary">
                   CURRENT HIGH BID
                 </Label>
                 <T3D
@@ -721,9 +721,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
                 >
                   {fmt(activeVipAuction.currentBid)}
                 </T3D>
-                <Caption size={10} numberOfLines={1}>
-                  Leader: {activeVipAuction.leadBidderName}
-                </Caption>
+                <Caption localize size={10} numberOfLines={1}><GameLocalizedMessage2 message={"Leader: {{v1}}"} values={{v1: (activeVipAuction.leadBidderName)}} /></Caption>
               </View>
               <Chip
                 label={isLeading ? "YOU ARE LEADING" : "OUTBID"}
@@ -732,8 +730,8 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
             </View>
           </Well>
 
-          <Label size={10} ink="primary" style={s.mt10}>QUICK BID</Label>
-          <Caption size={10}>Payment settles at close. Keep your bid available.</Caption>
+          <Label localize size={10} ink="primary" style={s.mt10}>QUICK BID</Label>
+          <Caption localize size={10}>Payment settles at close. Keep your bid available.</Caption>
           <View style={s.bidRow}>
             {([1.05, 1.1, 1.25] as const).map((mult, i) => {
               const amt = Math.floor(activeVipAuction.currentBid * mult);
@@ -794,7 +792,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
         glyph="trophy"
         meta={`${ownedInView}/${filteredList.length} owned`}
       />
-      <Caption size={11} style={s.sectionCaption}>
+      <Caption localize size={11} style={s.sectionCaption}>
         Acquire rare assets via private brokerages or VIP auctions to anchor
         ultra-wealth.
       </Caption>
@@ -816,10 +814,10 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
                 />
               }
             />
-            <T3D variant="title" size={17} align="center">
+            <T3D localize variant="title" size={17} align="center">
               Nothing in this category
             </T3D>
-            <Caption size={12} align="center">
+            <Caption localize size={12} align="center">
               Switch the filter above to see the rest of the vault catalogue.
             </Caption>
           </View>

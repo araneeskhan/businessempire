@@ -70,11 +70,11 @@ export function PowerCardModal({ card, onDismiss }: Props) {
           icon={<Icon3D name={CARD_GLYPH[card.effect.type]} size={52} material={glyphOn(material)} />}
         />
 
-        <T3D variant="title" size={22} align="center">{card.name}</T3D>
-        <Caption align="center" size={13}>{card.description}</Caption>
+        <T3D localize variant="title" size={22} align="center">{card.name}</T3D>
+        <Caption localize align="center" size={13}>{card.description}</Caption>
 
         <Well contentStyle={s.effectWell}>
-          <ValueSm size={14} align="center" ink="money">{effectDescription(card)}</ValueSm>
+          <ValueSm localize size={14} align="center" ink="money">{effectDescription(card)}</ValueSm>
         </Well>
       </View>
     </Modal3D>
@@ -112,10 +112,10 @@ export function PowerCardWidget() {
         />
 
         <View style={s.shrink}>
-          <Value size={15} ink={isReady ? 'money' : 'primary'}>
+          <Value localize size={15} ink={isReady ? 'money' : 'primary'}>
             {isReady ? 'Power Card Ready' : 'Next Card In'}
           </Value>
-          <Caption size={12}>
+          <Caption localize size={12}>
             {isReady ? 'Tap to draw — could be legendary!' : countdownStr}
           </Caption>
         </View>

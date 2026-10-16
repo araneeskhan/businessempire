@@ -19,6 +19,10 @@ import { useSkinTheme } from '../../theme/skinTheme';
 import { ConfirmDialog, useToast } from '../ui';
 import { fmt } from '../../theme/tokens';
 import { formatDelta } from '../../utils/formatMoney';
+import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../../i18n/LocalizedText";
+
+
 
 type MarketFilter = 'all' | 'owned' | 'shorts' | 'gainers' | 'losers';
 type MarketSort = 'name' | 'change' | 'value' | 'risk';
@@ -73,13 +77,13 @@ export const StocksDesk = memo(function StocksDesk() {
         <Metric label="Realized + dividends" value={formatDelta(state.profit)} tone={state.profit >= 0 ? 'good' : 'bad'} />
       </View>
       <DividendStatus />
-      {!!owned.length && <><View style={s.heading}><ValueSm size={14}>Your holdings</ValueSm>
+      {!!owned.length && <><View style={s.heading}><ValueSm localize size={14}>Your holdings</ValueSm>
         <Btn3D label="Sell Available" material="blue" size="xs" disabled={sellPreview() <= 0}
           icon={<Icon3D name="portfolio" size={14} material={glyphOn('blue')} />} onPress={() => setLiquidate(true)} /></View>
         <View style={s.allocation}>{owned.map(row => <View key={row.stock.id} style={{ flex: row.value / Math.max(1, total), backgroundColor: row.stock.color }} />)}</View>
         <View style={s.legend}>{owned.map(row => <Pressable key={row.stock.id} onPress={() => select(row.stock.id)} style={s.legendItem} accessibilityRole="button" accessibilityLabel={`Trade ${row.stock.ticker}`}>
           <View style={[s.dot, { backgroundColor: row.stock.color }]} /><Caption size={11}>{row.stock.ticker} {Math.round(row.value / Math.max(1, total) * 100)}%</Caption></Pressable>)}</View>
-        {!!largest && largest.value / Math.max(1, total) > 0.65 && <Caption size={11} ink="warn">{largest.stock.ticker}: {Math.round(largest.value / total * 100)}% of your long portfolio.</Caption>}</>}
+        {!!largest && largest.value / Math.max(1, total) > 0.65 && <Caption localize size={11} ink="warn"><GameLocalizedMessage2 message={"{{v1}}: {{v2}}% of your long portfolio."} values={{v1: (largest.stock.ticker), v2: (Math.round(largest.value / total * 100))}} /></Caption>}</>}
       </Panel>
       <Tabs3D tabs={MARKET_FILTERS.map(tab => ({ ...tab, badge: tab.key === 'owned' ? owned.length : tab.key === 'shorts' ? Object.keys(state.shorts).length : undefined }))}
         active={filter} onChange={key => setFilter(key as MarketFilter)} scrollable material="blue" />
@@ -92,7 +96,7 @@ export const StocksDesk = memo(function StocksDesk() {
       {shown.map(row => <MarketListing key={row.stock.id} row={row} short={state.shorts[row.stock.id]} onSelect={select} />)}
       {!shown.length && <Well contentStyle={s.empty}>
         <Slot3D size={44} material="blue" icon={<Search size={22} color={resolveMaterial('blue').ink} />} />
-        <Value size={16}>No matching stocks</Value><Caption size={12}>No companies in this selection.</Caption>
+        <Value localize size={16}>No matching stocks</Value><Caption localize size={12}>No companies in this selection.</Caption>
         <Btn3D label="Clear Filters" material="blue" size="sm" icon={<RotateCcw size={15} color={resolveMaterial('blue').ink} />}
           onPress={() => { setQuery(''); setFilter('all'); }} />
       </Well>}
@@ -149,8 +153,8 @@ const DividendStatus = memo(function DividendStatus() {
   if (!Object.values(held).some(qty => qty > 0)) return null;
   return <Well contentStyle={s.dividend}>
     <Icon3D name="coins" size={23} material="gold" flat />
-    <View style={s.flex}><ValueSm size={13}>Dividends</ValueSm><Caption size={11}>Next settlement</Caption></View>
-    <View style={s.dividendTimer}><ValueSm size={14} ink="good">{seconds ? `${seconds}s` : 'Settling...'}</ValueSm></View>
+    <View style={s.flex}><ValueSm localize size={13}>Dividends</ValueSm><Caption localize size={11}>Next settlement</Caption></View>
+    <View style={s.dividendTimer}><ValueSm localize size={14} ink="good">{seconds ? <GameLocalizedMessage2 message={"{{v1}}s"} values={{v1: (seconds)}} /> : 'Settling...'}</ValueSm></View>
   </Well>;
 });
 function MovementBadge({ change }: { change: number }) {
@@ -167,8 +171,8 @@ const MarketListing = memo(function MarketListing({ row, short, onSelect }: { ro
     <Pressable style={s.companyHeading} onPress={() => onSelect(row.stock.id)} accessibilityRole="button" accessibilityLabel={`Open ${row.stock.ticker} trade ticket`}>
       <Slot3D size={46} material={material} icon={<Icon3D name={COMPANY_GLYPHS[row.stock.id] ?? 'trending'} size={25} material={glyphOn(material)} />} />
       <View style={s.flex}>
-        <View style={s.companyTicker}><Value size={17}>{row.stock.ticker}</Value>{short && <Label size={9} ink="warn">SHORT</Label>}</View>
-        <Caption size={12} numberOfLines={2}>{row.stock.name}</Caption><Caption size={10}>{row.stock.sector}</Caption>
+        <View style={s.companyTicker}><Value size={17}>{row.stock.ticker}</Value>{short && <Label localize size={9} ink="warn">SHORT</Label>}</View>
+        <Caption localize size={12} numberOfLines={2}>{row.stock.name}</Caption><Caption size={10}>{row.stock.sector}</Caption>
       </View>
       <View style={s.priceColumn}>
         <Value size={19} numberOfLines={1} adjustsFontSizeToFit>{fmt(row.price)}</Value>
@@ -177,11 +181,11 @@ const MarketListing = memo(function MarketListing({ row, short, onSelect }: { ro
     </Pressable>
     <Well contentStyle={s.positionRow}>
       <View style={s.positionMetric}>
-        <Label size={10}>{row.held ? 'Your shares' : short ? 'Short shares' : 'Dividend / share'}</Label>
-        <ValueSm size={15}>{row.held ? row.held.toLocaleString() : short ? short.shares.toLocaleString() : `${fmt(row.price * row.stock.dividendPct)}/min`}</ValueSm>
+        <Label localize size={10}>{row.held ? 'Your shares' : short ? 'Short shares' : 'Dividend / share'}</Label>
+        <ValueSm localize size={15}>{row.held ? row.held.toLocaleString() : short ? short.shares.toLocaleString() : <GameLocalizedMessage message={"{{v1}}/min"} values={{v1: (fmt(row.price * row.stock.dividendPct))}} />}</ValueSm>
       </View>
       <View style={s.positionMetric}>
-        <Label size={10}>{row.held || short ? 'Position profit / loss' : 'Volatility'}</Label>
+        <Label localize size={10}>{row.held || short ? 'Position profit / loss' : 'Volatility'}</Label>
         <ValueSm size={15} ink={row.held ? row.pnl >= 0 ? 'good' : 'bad' : short ? shortPnl >= 0 ? 'good' : 'bad' : 'primary'}>
           {row.held ? formatDelta(row.pnl) : short ? formatDelta(shortPnl) : `${(row.stock.volatility * 100).toFixed(0)}%`}
         </ValueSm>
@@ -212,7 +216,7 @@ const PriceChart = memo(function PriceChart({ history, height }: { history: numb
       <Path d={`${line} L${width - 4} ${height} L4 ${height} Z`} fill={color} opacity={0.1} />
       <Path d={line} stroke={color} strokeWidth={2} fill="none" strokeLinejoin="round" />
       <Circle cx={width - 4} cy={y(points[points.length - 1])} r={2.5} fill={color} />
-    </Svg> : <View style={s.chartPlaceholder}><Caption size={10}>History pending</Caption></View>}
+    </Svg> : <View style={s.chartPlaceholder}><Caption localize size={10}>History pending</Caption></View>}
   </View>;
 });
 
@@ -252,7 +256,7 @@ const StockTicket = memo(function StockTicket({ stock, initialSide, onClose, onB
     onClose={() => { Keyboard.dismiss(); onClose(); }} maxWidth={460} scrollable
     maxBodyHeight={Math.max(140, Math.min(470, height - 240))} bodyStyle={s.ticketBody}
     footer={<View style={s.ticketFooter}>
-      <View style={s.heading}><Caption size={11}>{side === 'sell' ? 'Base proceeds' : side === 'cover' ? 'Cash returned' : 'Cash required'}</Caption>
+      <View style={s.heading}><Caption localize size={11}>{side === 'sell' ? 'Base proceeds' : side === 'cover' ? 'Cash returned' : 'Cash required'}</Caption>
         <Value size={20} numberOfLines={1} adjustsFontSizeToFit>{fmt(total)}</Value></View>
       <Btn3D label={`${ORDER_LABEL[side]} ${count.toLocaleString()} ${count === 1 ? 'share' : 'shares'}`} disabled={!count}
         material={orderMaterial} size="md" fullWidth
@@ -263,34 +267,34 @@ const StockTicket = memo(function StockTicket({ stock, initialSide, onClose, onB
     </View>}>
     <View style={s.companyHeading}>
       <Slot3D size={48} material={material} icon={<Icon3D name={COMPANY_GLYPHS[stock.id] ?? 'trending'} size={26} material={glyphOn(material)} />} />
-      <View style={s.flex}><Value size={18} numberOfLines={2}>{stock.name}</Value><Caption size={12}>{stock.sector}</Caption></View>
+      <View style={s.flex}><Value localize size={18} numberOfLines={2}>{stock.name}</Value><Caption size={12}>{stock.sector}</Caption></View>
       <View style={s.priceColumn}><Value size={23} numberOfLines={1} adjustsFontSizeToFit>{fmt(price)}</Value><MovementBadge change={change} /></View>
     </View>
     <Well contentStyle={s.chartWell}>
-      <View style={s.heading}><Label size={10}>Recent price</Label><Caption size={11}>Volatility {(stock.volatility * 100).toFixed(0)}%</Caption></View>
+      <View style={s.heading}><Label localize size={10}>Recent price</Label><Caption localize size={11}><GameLocalizedMessage2 message={"Volatility {{v1}}%"} values={{v1: ((stock.volatility * 100).toFixed(0))}} /></Caption></View>
       <PriceChart history={history} height={96} />
       {validHistory.length > 0 && <View style={s.heading}>
-        <Caption size={11}>Low {fmt(Math.min(...validHistory))}</Caption><Caption size={11}>High {fmt(Math.max(...validHistory))}</Caption>
+        <Caption localize size={11}><GameLocalizedMessage2 message={"Low {{v1}}"} values={{v1: (fmt(Math.min(...validHistory)))}} /></Caption><Caption localize size={11}><GameLocalizedMessage2 message={"High {{v1}}"} values={{v1: (fmt(Math.max(...validHistory)))}} /></Caption>
       </View>}
     </Well>
     <View style={s.metrics}><Metric label="Your shares" value={state.held.toLocaleString()} /><Metric label="Average cost" value={fmt(state.average ?? 0)} />
       {state.short && <><Metric label="Short shares" value={state.short.shares.toLocaleString()} /><Metric label="Locked collateral" value={fmt(state.short.collateral)} /></>}
     </View>
-    <Caption size={12}>Base dividend: {fmt(price * state.held * stock.dividendPct)} / minute</Caption>
+    <Caption localize size={12}><GameLocalizedMessage2 message={"Base dividend: {{v1}} / minute"} values={{v1: (fmt(price * state.held * stock.dividendPct))}} /></Caption>
     {state.short?.marginCallWarning && <Well contentStyle={s.alert}>
-      <Icon3D name="warning" size={22} material="red" flat /><Caption size={12} ink="bad" containerStyle={s.flex}>Margin warning. This position is nearing forced liquidation.</Caption>
+      <Icon3D name="warning" size={22} material="red" flat /><Caption localize size={12} ink="bad" containerStyle={s.flex}>Margin warning. This position is nearing forced liquidation.</Caption>
     </Well>}
     {whisper && <Well contentStyle={s.intel}>
       <View style={s.row}><Icon3D name="spy" size={22} material={whisper.sentiment === 'bullish' ? 'green' : 'red'} flat />
         <View style={s.flex}><Label size={10} ink={whisper.sentiment === 'bullish' ? 'good' : 'bad'}>{whisper.sentiment}</Label>
           <Caption size={11}>{whisper.source}</Caption></View></View>
       <ValueSm size={13}>{whisper.headline}</ValueSm>
-      <Caption size={11}>Expires in {Math.max(0, Math.ceil((whisper.expiresAt - now) / 1000))}s</Caption>
+      <Caption localize size={11}><GameLocalizedMessage2 message={"Expires in {{v1}}s"} values={{v1: (Math.max(0, Math.ceil((whisper.expiresAt - now) / 1000)))}} /></Caption>
     </Well>}
     <Tabs3D tabs={[{ key: 'buy', label: 'Buy' }, { key: 'sell', label: 'Sell' }, { key: 'short', label: 'Short' }, { key: 'cover', label: 'Cover' }]}
       active={side} material={orderMaterial}
       onChange={key => { setSide(key as StockOrderSide); setQuantity(1); }} />
-    <View style={s.heading}><View style={s.flex}><Label size={11}>Shares</Label><Caption size={11}>{max.toLocaleString()} available</Caption></View>
+    <View style={s.heading}><View style={s.flex}><Label localize size={11}>Shares</Label><Caption localize size={11}><GameLocalizedMessage message={"{{v1}} available"} values={{v1: (max.toLocaleString())}} /></Caption></View>
       <Well contentStyle={s.quantity}>
         <IconBtn3D material={theme.panel} size={34} shape="squircle" icon={<Minus size={17} color={resolveMaterial(theme.panel).ink} />}
           accessibilityLabel="Decrease stock quantity" disabled={count <= 0} onPress={() => setQuantity(Math.max(0, count - 1))} />
@@ -306,13 +310,13 @@ const StockTicket = memo(function StockTicket({ stock, initialSide, onClose, onB
       <Quote label={side === 'cover' ? 'Trading P&L' : 'Transaction fee (2%)'} value={side === 'cover' ? formatDelta(closing?.pnl ?? 0) : fmt(fee)} />
       <Quote label="Cash available" value={fmt(state.money.toNumber())} /></Well>
     {side === 'buy' || side === 'sell' ? <View style={s.quota}>
-      <View style={s.heading}><Label size={10}>{ORDER_LABEL[side]} quota</Label><ValueSm size={12}>{quota[side].remaining} / {quota.limit}</ValueSm></View>
+      <View style={s.heading}><Label localize size={10}><GameLocalizedMessage2 message={"{{v1}} quota"} values={{v1: (ORDER_LABEL[side])}} /></Label><ValueSm size={12}>{quota[side].remaining} / {quota.limit}</ValueSm></View>
       <Bar3D value={(quota.limit - quota[side].remaining) / quota.limit} material={orderMaterial} height={12} animate={false} />
-      <Caption size={11}>{quota[side].seconds ? `Resets in ${quota[side].seconds}s` : 'New minute window'}</Caption>
-    </View> : <Caption size={11}>{quota.limit} shares maximum per order{side === 'short' ? ' / 50% collateral + 2% opening fee' : ' / Opening fees are not refunded'}</Caption>}
+      <Caption localize size={11}>{quota[side].seconds ? <GameLocalizedMessage message={"Resets in {{v1}}s"} values={{v1: (quota[side].seconds)}} /> : 'New minute window'}</Caption>
+    </View> : <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} shares maximum per order{{v2}}"} values={{v1: (quota.limit), v2: (side === 'short' ? ' / 50% collateral + 2% opening fee' : ' / Opening fees are not refunded')}} translateValues={["v2"]} /></Caption>}
     {!!reason && <Caption size={12} ink="warn">{reason}</Caption>}
     {side === 'sell' && state.boardroom?.takenOver && state.held - count < (state.boardroom.controlShares ?? BOARDROOM_CATALOG[stock.id]?.takeoverReqShares ?? Infinity)
-      && <Caption size={12} ink="warn">This sale removes majority control and deactivates boardroom perks.</Caption>}
+      && <Caption localize size={12} ink="warn">This sale removes majority control and deactivates boardroom perks.</Caption>}
     {BOARDROOM_CATALOG[stock.id] && <Btn3D label={state.boardroom?.takenOver ? 'Open Boardroom' : 'Boardroom'}
       sublabel={state.boardroom?.takenOver ? 'Chairman' : `${(state.held / BOARDROOM_CATALOG[stock.id].totalShares * 100).toFixed(1)}% stake`}
       material="gold" size="md" fullWidth icon={<Crown size={17} color={resolveMaterial('gold').ink} />}

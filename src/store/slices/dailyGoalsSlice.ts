@@ -13,6 +13,7 @@ export interface DailyGoalsSlice {
   dailyStreak: number;
   lastDailyBonus: number;
   lastDailySpinAt: number;
+  rewardedSpinTickets: number;
   /**
    * When the spin wheel last PRESENTED itself, as opposed to when it was last
    * spun.
@@ -43,6 +44,7 @@ export const createDailyGoalsSlice: StateCreator<GameState, [], [], DailyGoalsSl
   dailyStreak: 0,
   lastDailyBonus: 0,
   lastDailySpinAt: 0,
+  rewardedSpinTickets: 0,
   lastSpinPromptAt: 0,
   claimedGoalIds: [],
 
@@ -127,27 +129,30 @@ export const createDailyGoalsSlice: StateCreator<GameState, [], [], DailyGoalsSl
 
   spinDailyWheel: () => {
     const state = get();
-    if (!state.isDailySpinReady()) return null;
+    const free = state.isDailySpinReady();
+    if (!free && state.rewardedSpinTickets !== 1) return null;
     const reward = pickWeightedReward(state.dailyStreak);
+    const spinState = { lastDailySpinAt: free ? Date.now() : state.lastDailySpinAt,
+      rewardedSpinTickets: free ? state.rewardedSpinTickets : 0 };
 
     switch (reward.type) {
       case 'cash':
         set(s => ({
           money: s.money.add(reward.value),
           totalEarned: s.totalEarned.add(reward.value),
-          lastDailySpinAt: Date.now(),
+          ...spinState,
         }));
         get()._logTx('daily_spin', `Daily Spin: ${reward.label}`, reward.value);
         break;
       case 'xp':
-        set(s => ({ xp: s.xp + reward.value, lastDailySpinAt: Date.now() }));
+        set(s => ({ xp: s.xp + reward.value, ...spinState }));
         break;
       case 'tokens':
-        set(s => ({ prestigeTokens: s.prestigeTokens + reward.value, lastDailySpinAt: Date.now() }));
+        set(s => ({ prestigeTokens: s.prestigeTokens + reward.value, ...spinState }));
         break;
       case 'surge':
         get().addSurge(reward.value, reward.surgeDurationMs ?? 30 * 60_000);
-        set({ lastDailySpinAt: Date.now() });
+        set(spinState);
         break;
     }
     return reward;

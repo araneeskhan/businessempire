@@ -30,6 +30,7 @@ import { normalizeTaxOffice } from '../data/taxFiling';
 import { TAX_PERIOD_MS } from '../data/tax';
 import { normalizeFleetUpgradeJobs, normalizeFleetUpgradeReports } from '../data/fleetWork';
 import { normalizeRouteCampaigns, normalizeRouteShares } from '../data/transportOperations';
+import { normalizeCityLife } from '../data/cityLife';
 
 function defaultElection(): Record<string, unknown> {
   const pair = CANDIDATE_PAIRS[0];
@@ -42,7 +43,7 @@ function defaultElection(): Record<string, unknown> {
   };
 }
 
-export const SAVE_VERSION = 42;
+export const SAVE_VERSION = 43;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -778,6 +779,7 @@ export function migrateSave(
   if (v < 40) Object.assign(s, normalizeOperations(s));
   if (v < 41) s.rivalStrategy = normalizeRivalStrategy(s.rivalStrategy);
   if (v < 42) s.routeCampaigns = normalizeRouteCampaigns(s.routeCampaigns);
+  if (v < 43) s.cityLife = normalizeCityLife(s.cityLife);
   s.saveVersion = SAVE_VERSION;
   return s;
 }
@@ -819,6 +821,7 @@ export const ARRAY_FIELDS = [
 ] as const;
 
 export const OBJECT_FIELDS = [
+  'cityLife',
   'venueDayUses', 'venueResearch', 'propertyFitouts', 'engagementCareer', 'storyRelationships', 'rivalStrategy', 'routeCampaigns',
   'stockHoldings', 'stockPrices', 'stockAvgCost', 'shortHoldings', 'stockTradeWindows',
   'contrabandInventory', 'contrabandPrices', 'contrabandAvgCost',
@@ -848,12 +851,16 @@ export const OBJECT_FIELDS = [
 export function ensureStateShape<T extends Record<string, unknown>>(state: T): T {
   if (!state || typeof state !== 'object') return state;
   const out: Record<string, unknown> = { ...state };
+  out.rewardedSpinTickets = out.rewardedSpinTickets === 1 ? 1 : 0;
+  out.workshopRushCreditMs = typeof out.workshopRushCreditMs === 'number' && Number.isFinite(out.workshopRushCreditMs)
+    ? Math.max(0, Math.min(30_000, Math.floor(out.workshopRushCreditMs))) : 0;
   Object.assign(out, normalizeTaxOffice(out, Date.now()));
   Object.assign(out, normalizeOperations(out));
   Object.assign(out, normalizeControlNetwork(out));
   Object.assign(out, normalizeWorldVenues(out));
   Object.assign(out, normalizeEngagement(out));
   out.rivalStrategy = normalizeRivalStrategy(out.rivalStrategy);
+  out.cityLife = normalizeCityLife(out.cityLife);
   out.routeCampaigns = normalizeRouteCampaigns(out.routeCampaigns);
   out.routeMarketShare = normalizeRouteShares(out.routeMarketShare);
   if (!['balanced', 'fortified', 'mobile'].includes(String(out.armyDefensePosture))) out.armyDefensePosture = 'balanced';
@@ -951,6 +958,8 @@ export function normalizeSaveFields(
   if (!Object.prototype.hasOwnProperty.call(persisted, 'taxAutoPay')) merged.taxAutoPay = true;
   if (!Object.prototype.hasOwnProperty.call(persisted, 'fleetUpgradeJobs')) merged.fleetUpgradeJobs = {};
   if (!Object.prototype.hasOwnProperty.call(persisted, 'fleetUpgradeReports')) merged.fleetUpgradeReports = [];
+  if (!Object.prototype.hasOwnProperty.call(persisted, 'rewardedSpinTickets')) merged.rewardedSpinTickets = 0;
+  if (!Object.prototype.hasOwnProperty.call(persisted, 'workshopRushCreditMs')) merged.workshopRushCreditMs = 0;
 
   for (const field of ARRAY_FIELDS) {
     if (!Array.isArray(merged[field])) merged[field] = (current[field] as unknown[]) ?? [];

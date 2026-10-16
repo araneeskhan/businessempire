@@ -47,6 +47,10 @@ import {
 } from "../components/ui3d";
 import { PoliticsTab } from "../components/PoliticsTab";
 import { OffshoreTab } from "../components/OffshoreTab";
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 const LEGAL_ACCENT: MaterialName = "green";
 
@@ -84,7 +88,7 @@ function Cell({
           3.08:1 on a light well; `primary` measures 5.86:1. This one cell
           feeds every KPI row on this screen, so the fix travels everywhere
           `<Cell>` is used without touching a single call site. */}
-      <Label size={9} ink="primary" align="center" numberOfLines={1}>
+      <Label localize size={9} ink="primary" align="center" numberOfLines={1}>
         {label}
       </Label>
     </Well>
@@ -108,7 +112,7 @@ function Chip({
       grow={false}
       contentStyle={s.chip}
     >
-      <T3D variant="label" size={9} stroke={0}>
+      <T3D localize variant="label" size={9} stroke={0}>
         {label}
       </T3D>
     </Surface3D>
@@ -133,7 +137,7 @@ function PctRow({
           accessibilityRole="button"
           accessibilityLabel={o.label}
         >
-          <ValueSm size={12} ink="money">
+          <ValueSm localize size={12} ink="money">
             {o.label}
           </ValueSm>
         </Pressable>
@@ -262,9 +266,7 @@ const AuditBanner = memo(function AuditBanner({
       headerTone="red"
       padding={12}
     >
-      <Caption size={12}>
-        Vault frozen. Resolves in {fmtTime(Math.max(0, auditEndsAt - now))}.
-      </Caption>
+      <Caption localize size={12}><GameLocalizedMessage2 message={"Vault frozen. Resolves in {{v1}}."} values={{v1: (fmtTime(Math.max(0, auditEndsAt - now)))}} /></Caption>
       <Btn3D
         label={
           canAfford ? "Pay Fine" : `Need ${fmt(auditFineCost - currentMoney)}`
@@ -287,7 +289,7 @@ const AuditBanner = memo(function AuditBanner({
           else toast.show({ variant: "error", title: "Insufficient funds" });
         }}
       />
-      <Caption size={11} align="center" style={s.mt8}>
+      <Caption localize size={11} align="center" style={s.mt8}>
         Or wait for the audit to expire naturally.
       </Caption>
     </Panel>
@@ -376,9 +378,7 @@ const PRDonationCell = memo(function PRDonationCell({
         <ValueSm size={13} ink={canAfford ? "money" : "muted"}>
           {fmt(preset)}
         </ValueSm>
-        <Label size={9} ink="primary">
-          +{gain} Trust
-        </Label>
+        <Label localize size={9} ink="primary"><GameLocalizedMessage2 message={"+{{v1}} Trust"} values={{v1: (gain)}} /></Label>
       </Well>
     </Pressable>
   );
@@ -393,7 +393,7 @@ const PRDonationGrid = memo(function PRDonationGrid({
 
   return (
     <Panel padding={12}>
-      <Body ink="soft">
+      <Body localize ink="soft">
         Voluntary public donations boost Government Trust immediately. No tax
         benefit — pure goodwill.
       </Body>
@@ -531,11 +531,11 @@ const OverviewTab = memo(function OverviewTab() {
           <View style={s.shrink}>
             <View style={s.eyebrowRow}>
               <WellIcon name="shield" size={12} />
-              <Label size={9} ink="primary">
+              <Label localize size={9} ink="primary">
                 Government Trust
               </Label>
             </View>
-            <Caption size={12} style={s.mt4}>
+            <Caption localize size={12} style={s.mt4}>
               {govTrust >= 60
                 ? "You are a model taxpayer. Keep it that way."
                 : govTrust >= 30
@@ -568,13 +568,13 @@ const OverviewTab = memo(function OverviewTab() {
           style={s.mt10}
         />
         <View style={s.rowBetween}>
-          <Label size={8} ink="primary">
+          <Label localize size={8} ink="primary">
             Risk
           </Label>
-          <Label size={8} ink="primary">
+          <Label localize size={8} ink="primary">
             Neutral
           </Label>
-          <Label size={8} ink="primary">
+          <Label localize size={8} ink="primary">
             Compliant
           </Label>
         </View>
@@ -592,7 +592,7 @@ const OverviewTab = memo(function OverviewTab() {
       </View>
 
       {/* 🛡️ Suspicion & Protections 🛡️ */}
-      <T3D variant="heading" size={15} style={s.sectionHead}>
+      <T3D localize variant="heading" size={15} style={s.sectionHead}>
         Audits & Investigations
       </T3D>
 
@@ -605,7 +605,7 @@ const OverviewTab = memo(function OverviewTab() {
                   defaults to. Same miss, same fix as `data/industry.ts`'s
                   `'indigo'` route material: `'purple'`. */}
               <Icon3D name="shield" size={16} material="purple" />
-              <Label size={11} ink="primary">
+              <Label localize size={11} ink="primary">
                 Active Political Protections
               </Label>
             </View>
@@ -625,7 +625,7 @@ const OverviewTab = memo(function OverviewTab() {
               <Chip label="Labor Waiver" material="gold" />
             )}
           </View>
-          <Caption size={11} style={s.mt8}>
+          <Caption localize size={11} style={s.mt8}>
             Political favors are currently modifying your legal and financial
             liabilities.
           </Caption>
@@ -649,7 +649,7 @@ const OverviewTab = memo(function OverviewTab() {
                   suspicion >= 85 ? "red" : suspicion >= 60 ? "gold" : "slate"
                 }
               />
-              <Label ink="primary">Government Suspicion</Label>
+              <Label localize ink="primary">Government Suspicion</Label>
             </View>
             <ValueSm
               size={13}
@@ -671,7 +671,7 @@ const OverviewTab = memo(function OverviewTab() {
           />
 
           <Well style={s.mt10} contentStyle={s.assessWell}>
-            <Caption
+            <Caption localize
               size={11}
               ink={
                 suspicion >= 85 ? "bad" : suspicion >= 60 ? "warn" : "primary"
@@ -695,7 +695,7 @@ const OverviewTab = memo(function OverviewTab() {
       )}
 
       {/* ── Tax compliance ── */}
-      <T3D variant="heading" size={15} style={s.sectionHead}>
+      <T3D localize variant="heading" size={15} style={s.sectionHead}>
         Tax Compliance
       </T3D>
 
@@ -703,16 +703,16 @@ const OverviewTab = memo(function OverviewTab() {
 
       {/* ── PR donations ── */}
       <View style={s.sectionRow}>
-        <T3D variant="heading" size={15} containerStyle={s.shrink}>
+        <T3D localize variant="heading" size={15} containerStyle={s.shrink}>
           Public Relations
         </T3D>
-        <Caption size={11}>optional</Caption>
+        <Caption localize size={11}>optional</Caption>
       </View>
 
       <PRDonationGrid onDonate={handlePRDonation} />
 
       {/* ── Trust effects reference ── */}
-      <T3D variant="heading" size={15} style={s.sectionHead}>
+      <T3D localize variant="heading" size={15} style={s.sectionHead}>
         Trust Effects
       </T3D>
       {TIER_ROWS.map((row) => {
@@ -740,12 +740,12 @@ const OverviewTab = memo(function OverviewTab() {
                     />
                   }
                 />
-                <ValueSm size={14} ink={isCurrent ? "money" : "primary"}>
+                <ValueSm localize size={14} ink={isCurrent ? "money" : "primary"}>
                   {row.label}
                 </ValueSm>
                 {isCurrent && <Chip label="Current" material={row.material} />}
               </View>
-              <Caption size={11}>Trust {row.range}</Caption>
+              <Caption localize size={11}><GameLocalizedMessage2 message={"Trust {{v1}}"} values={{v1: (row.range)}} /></Caption>
             </View>
             <View style={s.effectsRow}>
               {row.effects.map((e) => (
@@ -914,7 +914,7 @@ const FrontCard = memo(function FrontCard({
         />
         <View style={s.shrink}>
           <View style={s.titleRow}>
-            <Value size={15} numberOfLines={1} containerStyle={s.shrink}>
+            <Value localize size={15} numberOfLines={1} containerStyle={s.shrink}>
               {def.name}
             </Value>
             {owned && (
@@ -927,7 +927,7 @@ const FrontCard = memo(function FrontCard({
               <Chip label={`Trust ${def.requiresTrust}+`} material="slate" />
             )}
           </View>
-          <Caption size={11} numberOfLines={2}>
+          <Caption localize size={11} numberOfLines={2}>
             {def.description}
           </Caption>
         </View>
@@ -983,9 +983,7 @@ const FrontCard = memo(function FrontCard({
       {locked && (
         <Well style={s.mt10} contentStyle={s.lockRow}>
           <WellIcon name="locked" size={13} />
-          <Caption size={11} containerStyle={s.shrink} numberOfLines={2}>
-            Requires Government Trust ≥ {def.requiresTrust} to approach
-          </Caption>
+          <Caption localize size={11} containerStyle={s.shrink} numberOfLines={2}><GameLocalizedMessage2 message={"Requires Government Trust ≥ {{v1}} to approach"} values={{v1: (def.requiresTrust)}} /></Caption>
         </Well>
       )}
     </Panel>
@@ -1035,7 +1033,7 @@ const FrontsTab = memo(function FrontsTab() {
       showsVerticalScrollIndicator={false}
     >
       <Panel padding={12}>
-        <Body ink="soft">
+        <Body localize ink="soft">
           Front businesses are your legal shield. Each one shelters a portion of
           your hourly empire income from government tax, earns real money, and
           provides daily laundering capacity. Upgrade to increase all three.
@@ -1058,7 +1056,7 @@ const FrontsTab = memo(function FrontsTab() {
           titleIcon={<Icon3D name="sparkle" size={18} material="paper" flat />}
           titleRight={<Chip label="20% fee" material="blue" />}
         >
-          <Caption size={12}>
+          <Caption localize size={12}>
             Convert dirty money through your front network.
           </Caption>
 
@@ -1078,7 +1076,7 @@ const FrontsTab = memo(function FrontsTab() {
 
           {dirtyMoney > 0 && launderRemaining > 0 ? (
             <>
-              <Label style={s.mt10} ink="primary">
+              <Label localize style={s.mt10} ink="primary">
                 Amount to Launder
               </Label>
               <Well style={s.mt4} contentStyle={s.inputWell}>
@@ -1143,11 +1141,11 @@ const FrontsTab = memo(function FrontsTab() {
               />
             </>
           ) : dirtyMoney === 0 ? (
-            <Caption size={12} align="center" style={s.mt10}>
+            <Caption localize size={12} align="center" style={s.mt10}>
               No dirty money to launder right now.
             </Caption>
           ) : (
-            <Caption size={12} align="center" ink="bad" style={s.mt10}>
+            <Caption localize size={12} align="center" ink="bad" style={s.mt10}>
               Daily launder capacity exhausted. Upgrade fronts or wait 24h.
             </Caption>
           )}
@@ -1200,10 +1198,10 @@ const VaultFrozenNotice = memo(function VaultFrozenNotice({
         <Icon3D name="locked" size={18} material={glyphOn("red")} flat />
       }
     >
-      <Caption size={12}>
+      <Caption localize size={12}>
         {auditActive
-          ? `Resolves in ${fmtTime(Math.max(0, auditEndsAt - now))}`
-          : `Government Trust too low to access your legal vault. Raise trust to ${VAULT_ACCESS_MIN_TRUST} to unlock.`}
+          ? <GameLocalizedMessage message={"Resolves in {{v1}}"} values={{v1: (fmtTime(Math.max(0, auditEndsAt - now)))}} />
+          : <GameLocalizedMessage message={"Government Trust too low to access your legal vault. Raise trust to {{v1}} to unlock."} values={{v1: (VAULT_ACCESS_MIN_TRUST)}} />}
       </Caption>
     </Panel>
   );
@@ -1311,7 +1309,7 @@ const VaultTab = memo(function VaultTab() {
           <View style={s.shrink}>
             <View style={s.eyebrowRow}>
               <WellIcon name="coins" size={12} />
-              <Label size={9} ink="primary">
+              <Label localize size={9} ink="primary">
                 Legal Vault Balance
               </Label>
             </View>
@@ -1361,7 +1359,7 @@ const VaultTab = memo(function VaultTab() {
 
         {mode === "deposit" ? (
           <>
-            <Label style={s.mt10} ink="primary">
+            <Label localize style={s.mt10} ink="primary">
               Deposit to Vault
             </Label>
             <Well style={s.mt4} contentStyle={s.inputWell}>
@@ -1398,7 +1396,7 @@ const VaultTab = memo(function VaultTab() {
           </>
         ) : (
           <>
-            <Label style={s.mt10} ink="primary">
+            <Label localize style={s.mt10} ink="primary">
               Withdraw from Vault
             </Label>
             <Well style={s.mt4} contentStyle={s.inputWell}>
@@ -1457,9 +1455,7 @@ const VaultTab = memo(function VaultTab() {
               }}
             />
             {govTrust < VAULT_ACCESS_MIN_TRUST && !auditActive && (
-              <Caption size={12} align="center" ink="bad" style={s.mt8}>
-                Raise Trust to {VAULT_ACCESS_MIN_TRUST} to unlock withdrawals
-              </Caption>
+              <Caption localize size={12} align="center" ink="bad" style={s.mt8}><GameLocalizedMessage2 message={"Raise Trust to {{v1}} to unlock withdrawals"} values={{v1: (VAULT_ACCESS_MIN_TRUST)}} /></Caption>
             )}
           </>
         )}
@@ -1474,7 +1470,7 @@ const VaultTab = memo(function VaultTab() {
         {INTEREST_ROWS.map((row, i) => (
           <Panel.Row key={row.trust} first={i === 0}>
             <View style={s.rowBetween}>
-              <Caption size={12}>{row.trust}</Caption>
+              <Caption localize size={12}>{row.trust}</Caption>
               <ValueSm size={13} ink={row.ink}>
                 {row.rate}
               </ValueSm>
@@ -1537,6 +1533,7 @@ const AlertCard = memo(function AlertCard({
         />
         <View style={s.shrink}>
           <ValueSm
+            localize
             size={14}
             ink={
               material === "red"
@@ -1550,7 +1547,7 @@ const AlertCard = memo(function AlertCard({
           >
             {n.title}
           </ValueSm>
-          <Caption size={12}>{n.body}</Caption>
+          <Caption localize size={12}>{n.body}</Caption>
           <Caption size={10} style={s.mt4}>
             {new Date(n.t).toLocaleTimeString([], {
               hour: "2-digit",
@@ -1599,10 +1596,10 @@ const AlertsTab = memo(function AlertsTab() {
                 />
               }
             />
-            <T3D variant="title" size={18} align="center">
+            <T3D localize variant="title" size={18} align="center">
               No Alerts
             </T3D>
-            <Caption size={13} align="center">
+            <Caption localize size={13} align="center">
               All legal activity will be logged here in real time.
             </Caption>
           </View>

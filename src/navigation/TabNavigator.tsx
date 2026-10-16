@@ -1,5 +1,4 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DashboardScreen from '../screens/DashboardScreen';
 import EmpireScreen    from '../screens/EmpireScreen';
 import PortfolioScreen from '../screens/PortfolioScreen';
@@ -7,7 +6,7 @@ import HQScreen        from '../screens/HQScreen';
 import CrimeScreen     from '../screens/CrimeScreen';
 import ArmyScreen      from '../screens/ArmyScreen';
 import LegalScreen     from '../screens/LegalScreen';
-import { TabBar3D, TAB_BAR_TOTAL_H, TAB_BAR_MIN_BOTTOM_PADDING } from './TabBar3D';
+import { MonetizedTabBar } from './MonetizedTabBar';
 import { Screen3D } from '../components/ui3d';
 import { guardScreen } from '../components/ErrorBoundary';
 
@@ -39,14 +38,11 @@ const S = {
  * change. Screens therefore must NOT wrap themselves in another Screen3D.
  */
 export default function TabNavigator() {
-  const insets = useSafeAreaInsets();
-  const bottomClearance = TAB_BAR_TOTAL_H + Math.max(insets.bottom, TAB_BAR_MIN_BOTTOM_PADDING) + 6;
-
   return (
     <Screen3D edges={[]} contentStyle={{ flex: 1 }}>
       <Tab.Navigator
         detachInactiveScreens={true}
-        tabBar={props => <TabBar3D {...props} />}
+        tabBar={props => <MonetizedTabBar {...props} />}
         screenOptions={{
           headerShown: false,
           // No cross-fade on tab change — it delays the new screen appearing.
@@ -54,8 +50,8 @@ export default function TabNavigator() {
           freezeOnBlur: true,
           sceneStyle: {
             backgroundColor: 'rgba(0,0,0,0)',
-            // The floating bar includes its safe-area padding, not just its face.
-            paddingBottom: bottomClearance,
+            // The tab-bar wrapper reserves navigation and banner space in flow.
+            paddingBottom: 0,
           },
         }}
       >

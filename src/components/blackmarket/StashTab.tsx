@@ -53,6 +53,10 @@ import {
   type MaterialName,
 } from '../ui3d';
 import { Icons } from '../../theme/icons';
+import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../../i18n/LocalizedText";
+
+
 
 /**
  * The four asks, each carrying its own cost in waiting.
@@ -91,9 +95,7 @@ function OfferClock({ expiresAt }: { expiresAt: number }) {
   const now = useScreenNow(1000);
   const left = Math.max(0, Math.ceil((expiresAt - now) / 1000));
   return (
-    <ValueSm size={11} ink={left <= 15 ? 'bad' : 'warn'}>
-      walks in {left}s
-    </ValueSm>
+    <ValueSm localize size={11} ink={left <= 15 ? 'bad' : 'warn'}><GameLocalizedMessage2 message={"walks in {{v1}}s"} values={{v1: (left)}} /></ValueSm>
   );
 }
 
@@ -102,8 +104,8 @@ function NextBuyer({ at, full }: { at: number; full: boolean }) {
   const now = useScreenNow(1000);
   const left = Math.max(0, Math.ceil((at - now) / 1000));
   return (
-    <Caption size={11} ink={full ? 'warn' : 'soft'}>
-      {full ? 'Desk is full — clear an offer' : `Next buyer in ~${left}s`}
+    <Caption localize size={11} ink={full ? 'warn' : 'soft'}>
+      {full ? 'Desk is full — clear an offer' : <GameLocalizedMessage message={"Next buyer in ~{{v1}}s"} values={{v1: (left)}} />}
     </Caption>
   );
 }
@@ -139,7 +141,7 @@ function OfferCard({ offer, listing, onAccept, onReject }: {
         <Value size={17} ink={verdict === 'loss' ? 'bad' : 'money'}>{fmt(offer.total)}</Value>
       </View>
       <View style={s.rowBetween}>
-        <Caption size={11}>{fmt(offer.pricePerUnit)} each · you paid {fmt(listing.costPerUnit)}</Caption>
+        <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} each · you paid {{v2}}"} values={{v1: (fmt(offer.pricePerUnit)), v2: (fmt(listing.costPerUnit))}} /></Caption>
         <ValueSm size={12} ink={profit >= 0 ? 'good' : 'bad'}>
           {profit >= 0 ? '+' : '−'}{fmt(Math.abs(profit))}
         </ValueSm>
@@ -199,11 +201,11 @@ function ListingCard({ listing }: { listing: Listing }) {
     >
       <View style={s.rowBetween}>
         <View>
-          <Label size={9}>YOUR ASK</Label>
+          <Label localize size={9}>YOUR ASK</Label>
           <Value size={20} ink="money">{fmt(listing.askPerUnit)}</Value>
         </View>
         <View style={s.alignEnd}>
-          <Label size={9}>VS STREET</Label>
+          <Label localize size={9}>VS STREET</Label>
           <ValueSm size={14} ink={askRatio > 1.2 ? 'warn' : askRatio < 1 ? 'good' : 'primary'}>
             {askRatio >= 1 ? `+${Math.round((askRatio - 1) * 100)}%` : `−${Math.round((1 - askRatio) * 100)}%`}
           </ValueSm>
@@ -289,18 +291,18 @@ function HoldingCard({ goodId, held }: { goodId: string; held: number }) {
           />
           <View style={{ flex: 1 }}>
             <View style={s.rowBetween}>
-              <Caption size={11}>You paid</Caption>
-              <ValueSm size={12}>{fmt(avgCost)} each</ValueSm>
+              <Caption localize size={11}>You paid</Caption>
+              <ValueSm localize size={12}><GameLocalizedMessage2 message={"{{v1}} each"} values={{v1: (fmt(avgCost))}} /></ValueSm>
             </View>
             <View style={s.rowBetween}>
-              <Caption size={11}>Street value</Caption>
-              <ValueSm size={12} ink={street >= avgCost ? 'good' : 'bad'}>{fmt(street)} each</ValueSm>
+              <Caption localize size={11}>Street value</Caption>
+              <ValueSm localize size={12} ink={street >= avgCost ? 'good' : 'bad'}><GameLocalizedMessage2 message={"{{v1}} each"} values={{v1: (fmt(street))}} /></ValueSm>
             </View>
           </View>
         </View>
       </Well>
 
-      <Label size={9} style={s.mt10}>HOW MANY</Label>
+      <Label localize size={9} style={s.mt10}>HOW MANY</Label>
       <View style={s.qtyRow}>
         <IconBtn3D
           icon={<Icons.minus size={14} color="#FFFFFF" />}
@@ -329,7 +331,7 @@ function HoldingCard({ goodId, held }: { goodId: string; held: number }) {
         WAITING, which is the only price a greedy ask actually pays — no buyer
         will go above street value however high the number is set.
       */}
-      <Label size={9} style={s.mt10}>YOUR ASK</Label>
+      <Label localize size={9} style={s.mt10}>YOUR ASK</Label>
       <View style={s.askRow}>
         {ASK_PRESETS.map(p => {
           const on = askMult === p.mult;
@@ -349,17 +351,17 @@ function HoldingCard({ goodId, held }: { goodId: string; held: number }) {
 
       <Well contentStyle={s.wellPad} style={s.mt10}>
         <View style={s.rowBetween}>
-          <Caption size={11}>Asking</Caption>
-          <ValueSm size={12} ink="money">{fmt(ask)} each · {fmt(bestCase)} total</ValueSm>
+          <Caption localize size={11}>Asking</Caption>
+          <ValueSm localize size={12} ink="money"><GameLocalizedMessage2 message={"{{v1}} each · {{v2}} total"} values={{v1: (fmt(ask)), v2: (fmt(bestCase))}} /></ValueSm>
         </View>
         <View style={s.rowBetween}>
-          <Caption size={11}>Profit if it all sells at your ask</Caption>
+          <Caption localize size={11}>Profit if it all sells at your ask</Caption>
           <ValueSm size={12} ink={bestCase - basis >= 0 ? 'good' : 'bad'}>
             {bestCase - basis >= 0 ? '+' : '−'}{fmt(Math.abs(bestCase - basis))}
           </ValueSm>
         </View>
         {askMult > 1 && (
-          <Caption size={10} ink="warn">
+          <Caption localize size={10} ink="warn">
             No buyer pays above street value — a high ask buys waiting, not price.
           </Caption>
         )}
@@ -395,7 +397,7 @@ export function StashTab() {
         title="Nothing to move"
         titleIcon={<Icon3D name="briefcase" size={17} material="paper" flat />}
       >
-        <Body size={13}>
+        <Body localize size={13}>
           Win a lot on the Floor and it lands here. You set the price, buyers come
           to you, and you decide which ones are worth taking.
         </Body>
@@ -413,11 +415,7 @@ export function StashTab() {
             title="On the desk"
             titleIcon={<Icon3D name="warning" size={17} material="paper" flat />}
           >
-            <Body size={13}>
-              {listings.length === 1 ? 'One listing is' : `${listings.length} listings are`} out
-              on the street. Goods on the desk are still exposed — a raid takes
-              them at the same rate it takes your stash.
-            </Body>
+            <Body localize size={13}><GameLocalizedMessage2 message={"{{v1}} out on the street. Goods on the desk are still exposed — a raid takes them at the same rate it takes your stash."} values={{v1: (listings.length === 1 ? 'One listing is' : `${listings.length} listings are`)}} /></Body>
           </Panel>
           {listings.map(l => <ListingCard key={l.id} listing={l} />)}
         </>

@@ -5,7 +5,7 @@ import {
   DEMAND_EVENTS, FLEET_SUB_UPGRADES, calcFleetCost, fleetUpgradeCost,
 } from '../../data/transportation';
 import {
-  fleetCostDiscount, fleetUpgradeDurationMs, MAX_FLEET_WORK_REPORTS,
+  fleetCostDiscount, fleetUpgradeDurationMs, MAX_FLEET_WORK_REPORTS, applyWorkshopCredit,
   type FleetUpgradeJob, type FleetUpgradeReport,
 } from '../../data/fleetWork';
 import { transportIncomePerSec as _computeTransportIncomePerSecCached } from '../derived';
@@ -21,6 +21,7 @@ export interface TransportationSlice {
   fleetSubUpgrades: Record<string, string[]>;  // fleetId -> purchased sub-upgrade ids
   fleetUpgradeJobs: Record<string, FleetUpgradeJob>;
   fleetUpgradeReports: FleetUpgradeReport[];
+  workshopRushCreditMs: number;
   activeSmugRoutes: string[];
   activeDemandEvent: { eventId: string; mult: number; category: string; expiresAt: number } | null;
   totalTransportEarned: number;
@@ -68,6 +69,7 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
   fleetSubUpgrades: {},
   fleetUpgradeJobs: {},
   fleetUpgradeReports: [],
+  workshopRushCreditMs: 0,
   activeSmugRoutes: [],
   activeDemandEvent: null,
   totalTransportEarned: 0,
@@ -168,9 +170,11 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     const job: FleetUpgradeJob = { id: `fleet_${fleetId}_${now}_level_${currentLevel + 1}`, fleetId, kind: 'level',
       fromLevel: currentLevel, toLevel: currentLevel + 1, cost, startedAt: now,
       completesAt: now + fleetUpgradeDurationMs(def, currentLevel, entry.count) };
+    const rushed = applyWorkshopCredit(job, state.workshopRushCreditMs);
     set(s => ({
       money:       s.money.subtract(cost),
-      fleetUpgradeJobs: { ...s.fleetUpgradeJobs, [fleetId]: job },
+      workshopRushCreditMs: rushed.remaining,
+      fleetUpgradeJobs: { ...s.fleetUpgradeJobs, [fleetId]: rushed.job },
     }));
     return true;
   },
@@ -249,9 +253,11 @@ export const createTransportationSlice: StateCreator<GameState, [], [], Transpor
     const now = Date.now();
     const job: FleetUpgradeJob = { id: `fleet_${fleetId}_${now}_${upgradeId}`, fleetId, kind: 'equipment', upgradeId,
       cost: subCost, startedAt: now, completesAt: now + fleetUpgradeDurationMs(fleet, entry.level, entry.count, 'equipment') };
+    const rushed = applyWorkshopCredit(job, state.workshopRushCreditMs);
     set((s: GameState) => ({
       money: s.money.subtract(subCost),
-      fleetUpgradeJobs: { ...s.fleetUpgradeJobs, [fleetId]: job },
+      workshopRushCreditMs: rushed.remaining,
+      fleetUpgradeJobs: { ...s.fleetUpgradeJobs, [fleetId]: rushed.job },
     }));
     return true;
   },

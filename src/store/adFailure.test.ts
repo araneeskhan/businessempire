@@ -45,6 +45,10 @@ function snapshot() {
     heat: s.heat,
     crimeEnergy: s.crimeEnergy,
     bustUntil: s.bustUntil,
+    fuelReserve: s.fuelReserve,
+    facilities: JSON.stringify(s.facilities),
+    rewardedSpinTickets: s.rewardedSpinTickets,
+    workshopRushCreditMs: s.workshopRushCreditMs,
   };
 }
 

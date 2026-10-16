@@ -49,6 +49,8 @@ import {
   bg, border, text, typography, space, radius, brand,
 } from '../../theme/tokens';
 import { duration }           from '../../theme/motion';
+import { LocalizedText as GameLocalizedText } from "../../i18n/LocalizedText";
+
 
 // ─── step catalogue ──────────────────────────────────────────────────────────
 
@@ -337,13 +339,13 @@ export function CoachmarkOverlay() {
         {/* Connector dot pointing toward the spotlight */}
         <View style={s.dot} />
 
-        <Text style={s.title}>{currentStep.title}</Text>
-        <Text style={s.body}>{currentStep.body}</Text>
+        <GameLocalizedText localize style={s.title}>{currentStep.title}</GameLocalizedText>
+        <GameLocalizedText localize style={s.body}>{currentStep.body}</GameLocalizedText>
 
         <View style={s.ctaRow}>
-          <Text style={s.skip} onPress={handleAdvance} accessibilityRole="button" accessibilityLabel="Skip tutorial">Skip tutorial</Text>
+          <GameLocalizedText localize style={s.skip} onPress={handleAdvance} accessibilityRole="button" accessibilityLabel="Skip tutorial">Skip tutorial</GameLocalizedText>
           <Pressable style={s.ctaBtn} onPress={handleAdvance} accessibilityRole="button" accessibilityLabel={currentStep.cta}>
-            <Text style={s.ctaBtnText}>{currentStep.cta}</Text>
+            <GameLocalizedText localize style={s.ctaBtnText}>{currentStep.cta}</GameLocalizedText>
           </Pressable>
         </View>
       </View>

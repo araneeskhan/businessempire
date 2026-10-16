@@ -20,9 +20,9 @@ export function ActionCue({ eyebrow, title, detail, action, glyph, material, onP
         <Slot3D size={36} material={material}
           icon={<Icon3D name={glyph} size={18} material={glyphOn(material)} />} />
         <View style={styles.copy}>
-          <Label size={9} ink="primary">{eyebrow}</Label>
-          <ValueSm size={13} numberOfLines={2}>{title}</ValueSm>
-          <Caption size={11} numberOfLines={2}>{detail}</Caption>
+          <Label localize size={9} ink="primary">{eyebrow}</Label>
+          <ValueSm localize size={13} numberOfLines={2}>{title}</ValueSm>
+          <Caption localize size={11} numberOfLines={2}>{detail}</Caption>
         </View>
       </View>
       <Btn3D label={action} material={material} size="sm" fullWidth onPress={onPress} />

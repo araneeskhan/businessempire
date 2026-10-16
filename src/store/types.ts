@@ -26,7 +26,7 @@ import type { ForeclosureDeal } from './slices/economyReputationSlice';
 import type { StockShortPosition, StockWhisper, StockTradeWindow } from '../data/stocks';
 import type { Affinity as AnalystAffinity, MoveCategory as AnalystCategory } from '../data/analyst';
 import type { CoinSinkId } from '../data/goldCoins';
-import type { BoostId, BoostUseState } from '../data/adBoosts';
+import type { BoostId, BoostUseState, BoostContext } from '../data/adBoosts';
 import type { ActiveVenture } from '../data/ventures';
 import type { BlackMarketDeal } from '../data/blackMarket';
 import type { AuctionLot, Listing } from '../data/blackMarketFloor';
@@ -65,10 +65,11 @@ import type { ControlNetworkSlice } from './slices/controlNetworkSlice';
 import type { WorldVenuesSlice } from './slices/worldVenuesSlice';
 import type { EmpireEngagementSlice } from './slices/empireEngagementSlice';
 import type { RivalStrategySlice } from './slices/rivalStrategySlice';
+import type { CityLifeSlice } from './slices/cityLifeSlice';
 import type { CeoEventsSlice } from './slices/ceoEventsSlice';
 
 export interface GameState extends
-  ChronicleSlice, IndustrySlice, BoardroomSlice, PoliticsSlice, MegaProjectsSlice, OffshoreSlice, CollectiblesSlice, ExecutiveSlice, LivingDistrictsSlice, RiskDeskSlice, PropertyWorkSlice, CeoEventsSlice, EmpireOperationsSlice, ControlNetworkSlice, WorldVenuesSlice, EmpireEngagementSlice, RivalStrategySlice {
+  ChronicleSlice, IndustrySlice, BoardroomSlice, PoliticsSlice, MegaProjectsSlice, OffshoreSlice, CollectiblesSlice, ExecutiveSlice, LivingDistrictsSlice, RiskDeskSlice, PropertyWorkSlice, CeoEventsSlice, EmpireOperationsSlice, ControlNetworkSlice, WorldVenuesSlice, EmpireEngagementSlice, RivalStrategySlice, CityLifeSlice {
   saveVersion: number;
   saveOwnerId: string | null;
   lastFrontIncomeAt: number;
@@ -102,6 +103,7 @@ export interface GameState extends
   dailyStreak: number;
   lastDailyBonus: number;
   lastDailySpinAt: number;
+  rewardedSpinTickets: number;
   lastSpinPromptAt: number;
   claimedGoalIds: string[];
   _hasHydrated: boolean;
@@ -268,6 +270,7 @@ export interface GameState extends
   fleetSubUpgrades: Record<string, string[]>;  // fleetId → purchased sub-upgrade ids
   fleetUpgradeJobs: Record<string, FleetUpgradeJob>;
   fleetUpgradeReports: FleetUpgradeReport[];
+  workshopRushCreditMs: number;
   activeSmugRoutes: string[];
   activeDemandEvent: { eventId: string; mult: number; category: string; expiresAt: number } | null;
   totalTransportEarned: number;
@@ -494,7 +497,7 @@ export interface GameState extends
   hasUnlocked: (id: CoinSinkId) => boolean;
   adsLeftToday: () => number;
 
-  grantBoost: (id: BoostId) => boolean;
+  grantBoost: (id: BoostId, context?: BoostContext) => boolean;
   boostUsesLeft: (id: BoostId) => number;
   canUseBoost: (id: BoostId) => boolean;
   checkLevelUp: () => void;

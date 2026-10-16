@@ -25,6 +25,8 @@ import {
   Panel, Well, Btn3D, Bar3D, Slot3D, Modal3D, Icon3D,
   T3D, Value, ValueSm, Body, BodyBold, Caption, Label,
 } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 function relTime(at: number, now: number): string {
   const s = Math.max(0, Math.floor((now - at) / 1000));
@@ -81,13 +83,13 @@ function Inbox({ open, onClose }: { open: boolean; onClose: () => void }) {
     <Modal3D visible={open} onClose={onClose} title="Messages">
       {stolen > 0 && (
         <Well contentStyle={s.stolenWell}>
-          <Caption size={11}>Taken from you so far</Caption>
+          <Caption localize size={11}>Taken from you so far</Caption>
           <ValueSm size={14} ink="bad">{fmt(stolen)}</ValueSm>
         </Well>
       )}
       <ScrollView style={s.inboxScroll} showsVerticalScrollIndicator={false}>
         {inbox.length === 0 && (
-          <Caption size={12} align="center">Nothing yet. That is not reassuring.</Caption>
+          <Caption localize size={12} align="center">Nothing yet. That is not reassuring.</Caption>
         )}
         {inbox.map(m => (
           <Well key={m.id} style={s.msg} contentStyle={s.msgInner} material={KIND_MATERIAL[m.kind]}>
@@ -95,7 +97,7 @@ function Inbox({ open, onClose }: { open: boolean; onClose: () => void }) {
               <Label size={9}>{m.kind === 'raid' ? 'RAID' : m.kind === 'intel' ? 'INTEL' : VALE.name.toUpperCase()}</Label>
               <Caption size={10}>{relTime(m.at, now)}</Caption>
             </View>
-            <Body size={12}>{m.body}</Body>
+            <Body localize size={12}>{m.body}</Body>
           </Well>
         ))}
       </ScrollView>
@@ -165,8 +167,8 @@ function NemesisCardImpl() {
           <View style={s.head}>
             <Slot3D size={44} material="green" icon={<Icon3D name="nemesis" size={24} material="green" />} />
             <View style={s.headText}>
-              <BodyBold size={13} ink="good">Finished</BodyBold>
-              <Caption size={11}>Nobody is skimming you any more.</Caption>
+              <BodyBold localize size={13} ink="good">Finished</BodyBold>
+              <Caption localize size={11}>Nobody is skimming you any more.</Caption>
             </View>
             <Btn3D label="Messages" material="slate" onPress={openInbox} />
           </View>
@@ -205,8 +207,8 @@ function NemesisCardImpl() {
         <View style={s.head}>
           <Slot3D size={44} material="purple" icon={<Icon3D name="nemesis" size={24} material="purple" />} />
           <View style={s.headText}>
-            <BodyBold size={13}>{VALE.name}</BodyBold>
-            <Caption size={11} numberOfLines={2}>{ch.subtitle}</Caption>
+            <BodyBold localize size={13}>{VALE.name}</BodyBold>
+            <Caption localize size={11} numberOfLines={2}>{ch.subtitle}</Caption>
           </View>
           <Pressable onPress={openInbox} accessibilityRole="button" accessibilityLabel="Vale messages">
             <Well contentStyle={s.mail}>
@@ -225,13 +227,13 @@ function NemesisCardImpl() {
         <View style={s.statRow}>
           <Well style={s.flex1} contentStyle={s.stat}>
             <Value size={16} ink="bad">{(skimPct * 100).toFixed(1)}%</Value>
-            <Label size={9} align="center">Of your income</Label>
+            <Label localize size={9} align="center">Of your income</Label>
           </Well>
           <Well style={s.flex1} contentStyle={s.stat}>
             <Value size={16} ink={grudge > 66 ? 'bad' : grudge > 33 ? 'warn' : 'soft'}>
               {Math.round(grudge)}
             </Value>
-            <Label size={9} align="center">Grudge</Label>
+            <Label localize size={9} align="center">Grudge</Label>
           </Well>
         </View>
         <Bar3D
@@ -243,10 +245,10 @@ function NemesisCardImpl() {
 
         <Well style={s.mt10} contentStyle={s.objective}>
           <View style={s.msgHead}>
-            <Label size={9}>Objective</Label>
-            <Caption size={10}>{ch.gate.hint}</Caption>
+            <Label localize size={9}>Objective</Label>
+            <Caption localize size={10}>{ch.gate.hint}</Caption>
           </View>
-          <BodyBold size={12}>{ch.gate.label}</BodyBold>
+          <BodyBold localize size={12}>{ch.gate.label}</BodyBold>
           <Bar3D
             value={gatePct}
             material={gateMet ? 'green' : 'blue'}
@@ -274,13 +276,13 @@ function NemesisCardImpl() {
         onClose={() => setOutcome(null)}
         title={outcome?.won ? 'His line broke' : 'His line held'}
       >
-        <Body size={13}>
+        <Body localize size={13}>
           {outcome?.won
             ? 'You are through. Settle the chapter to finish it.'
             : 'What came back is being counted. Rebuild and go again.'}
         </Body>
-        <Caption size={11} style={s.mt6}>
-          {outcome ? `${outcome.lost.toLocaleString()} of your troops did not come home.` : ''}
+        <Caption localize size={11} style={s.mt6}>
+          {outcome ? <GameLocalizedMessage message={"{{v1}} of your troops did not come home."} values={{v1: (outcome.lost.toLocaleString())}} /> : ''}
         </Caption>
         <Btn3D label="Close" material="slate" fullWidth style={s.mt10} onPress={() => setOutcome(null)} />
       </Modal3D>

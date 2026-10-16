@@ -145,7 +145,7 @@ function Slot3DBase({
       {/* The caption sits OUTSIDE the slot, so it inks against whatever the
           slot itself is sitting on — not against the slot's own material. */}
       {!!label && (
-        <T3D variant="caption" ink="soft" size={11} align="center" numberOfLines={1} containerStyle={s.labelWrap}>
+        <T3D localize variant="caption" ink="soft" size={11} align="center" numberOfLines={1} containerStyle={s.labelWrap}>
           {label}
         </T3D>
       )}

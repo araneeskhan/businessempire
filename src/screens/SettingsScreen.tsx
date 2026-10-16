@@ -46,6 +46,9 @@ import { space, semantic, accent, gold, text as T } from '../theme/tokens';
 import { haptics } from '../theme/haptics';
 import { requestNotificationPermission, cancelAllGameNotifications } from '../lib/notify';
 import { setMusicActive } from '../lib/audio';
+import { LanguageSettings } from '../components/LanguagePicker';
+import { t, useLanguage } from '../i18n';
+import { directionProps } from '../i18n/layoutDirection';
 
 // ─── constants ────────────────────────────────────────────────────────────────
 
@@ -76,10 +79,10 @@ function appVersion(): string {
 }
 
 function formatLastSynced(date: Date | null): string {
-  if (!date) return 'Never';
+  if (!date) return t('Never');
   const diff = Math.floor((Date.now() - date.getTime()) / 1000);
-  if (diff < 60)   return 'Just now';
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 60)   return t('Just now');
+  if (diff < 3600) return t('{{count}}m ago', { count: Math.floor(diff / 60) });
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
@@ -91,6 +94,8 @@ interface Props {
 }
 
 export default function SettingsScreen({ onBack }: Props) {
+  const language = useLanguage();
+  const [languageOpen, setLanguageOpen] = useState(false);
   const toast = useToast();
 
   // ── game state ──
@@ -300,10 +305,11 @@ export default function SettingsScreen({ onBack }: Props) {
   if (legalDoc) {
     return <LegalDocumentScreen doc={legalDoc} onBack={() => setLegalDoc(null)} />;
   }
+  if (languageOpen) return <LanguageSettings onBack={() => setLanguageOpen(false)} />;
 
   return (
     <GameBackground>
-    <SafeAreaView style={s.safe} edges={['top']}>
+    <SafeAreaView {...directionProps(language.rtl ? 'rtl' : 'ltr', s.safe)} edges={['top']}>
       <Header3D eyebrow="Game" title="Settings" onBack={onBack} />
 
       {/* Global loading overlay while deleting */}
@@ -319,6 +325,10 @@ export default function SettingsScreen({ onBack }: Props) {
         showsVerticalScrollIndicator={false}
         pointerEvents={deleting ? 'none' : 'auto'}
       >
+        <SettingsSection title="Language">
+          <SettingsRow isFirst label="Choose language" subtitle={language.nativeName} icon="globe"
+            rightSlot={{ type: 'chevron' }} onPress={() => setLanguageOpen(true)} />
+        </SettingsSection>
         {/* ── Profile Header ── */}
         <Panel padding={14} elevation="lg" style={s.profileCard}>
           <View style={s.profileTop}>
@@ -327,7 +337,7 @@ export default function SettingsScreen({ onBack }: Props) {
               <Value size={17} numberOfLines={1}>
                 {isGuest ? 'Guest Player' : (user?.email ?? 'Unknown Player')}
               </Value>
-              <Caption size={12}>Level {lvl} Tycoon</Caption>
+              <Caption size={12}>{t('Level {{level}}', { level: lvl })}</Caption>
             </View>
             <Chip3D
               icon={<Icons.award size={13} color="#FFFFFF" />}

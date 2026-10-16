@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Icons, IconName } from '../../theme/icons';
+import { LocalizedText } from '../../i18n/LocalizedText';
 
 export interface DashGridProps {
   items: {
@@ -35,7 +36,7 @@ export function DashGrid({ items, columns = 2 }: DashGridProps) {
                 {IconComp && <IconComp size={16} color={it.color} />}
               </View>
               <Text style={s.dashValue} numberOfLines={1} adjustsFontSizeToFit>{it.value}</Text>
-              <Text style={s.dashLabel} numberOfLines={1}>{it.label}</Text>
+              <LocalizedText localize style={s.dashLabel} numberOfLines={2}>{it.label}</LocalizedText>
             </View>
           );
         })}

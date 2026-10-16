@@ -44,6 +44,7 @@ export function useOfflineEarnings() {
       state.tickFleetUpgrades(now);
       state.tickWorldVenues(now);
       state.tickEmpireEngagement(now);
+      useGameStore.getState().tickCityLife(now);
       state.expireCeoEvent(now);
       return;
     }
@@ -143,6 +144,7 @@ export function useOfflineEarnings() {
     useGameStore.getState().tickEmpireOperations(now);
     useGameStore.getState().tickWorldVenues(now);
     useGameStore.getState().tickEmpireEngagement(now);
+    useGameStore.getState().tickCityLife(now);
     useGameStore.getState().expireCeoEvent(now);
   }, [hasHydrated]);
 }

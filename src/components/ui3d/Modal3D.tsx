@@ -7,7 +7,8 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Modal, View, Pressable, StyleSheet, ScrollView, type StyleProp, type ViewStyle } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView, type StyleProp, type ViewStyle } from 'react-native';
+import { GameModal as Modal } from "../GameModal";
 import Animated, {
   useSharedValue, useAnimatedStyle, withSpring, withTiming, Easing,
 } from 'react-native-reanimated';
@@ -18,6 +19,8 @@ import { press as PRESS, type Material, type MaterialName } from '../../theme/sk
 import { useSkinTheme } from '../../theme/skinTheme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { ToastPortal } from '../ui/Toast';
+import { t, useLanguage } from '../../i18n';
+import { directionProps } from '../../i18n/layoutDirection';
 
 /** Exit animation duration; the mount gate waits this out before unmounting. */
 const EXIT_MS = 140;
@@ -65,6 +68,7 @@ export function Modal3D({
   bodyStyle,
 }: Modal3DProps) {
   const reduced = useReducedMotion();
+  const language = useLanguage();
   const theme = useSkinTheme();
   const { canvas } = theme;
   const p = useSharedValue(0);
@@ -111,10 +115,10 @@ export function Modal3D({
 
   return (
     <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
-      <View style={s.root}>
+      <View {...directionProps(language.rtl ? 'rtl' : 'ltr', s.root)}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: canvas.scrim }, scrimStyle]}>
           {canDismissBackdrop && (
-            <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+            <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('Close')} />
           )}
         </Animated.View>
 

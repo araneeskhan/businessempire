@@ -59,6 +59,10 @@ import {
   glyphOn,
   type MaterialName, type GlyphName,
 } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 /** How often the ranking is refreshed. Advice does not change per second. */
 const REFRESH_MS = 5_000;
@@ -204,15 +208,15 @@ function PlayRow({ play, onAct }: { play: Play; onAct: (p: Play) => void }) {
           icon={<Icon3D name={PLAY_GLYPH[play.kind]} size={20} material={glyphOn(mat)} />}
         />
         <View style={s.rowText}>
-          <BodyBold numberOfLines={1}>{play.label}</BodyBold>
+          <BodyBold localize numberOfLines={1}>{play.label}</BodyBold>
           {/* ⚠️ The figure is labelled EXPECTED every single time it is printed.
               It is the mean of a distribution whose spread is several times its
               own size, and a bare "+$4.2M" beside a Buy button reads as a
               promise. A defensive row says "Saves", because that one IS certain. */}
-          <Caption numberOfLines={1} ink="muted">
+          <Caption localize numberOfLines={1} ink="muted">
             {play.kind === 'defensive'
-              ? `Saves ${fmt(play.edge)}`
-              : `Expected +${fmt(play.edge)} over ~${shortDuration(play.horizonSec)}`}
+              ? <GameLocalizedMessage message={"Saves {{v1}}"} values={{v1: (fmt(play.edge))}} />
+              : <GameLocalizedMessage message={"Expected +{{v1}} over ~{{v2}}"} values={{v1: (fmt(play.edge)), v2: (shortDuration(play.horizonSec))}} />}
           </Caption>
         </View>
         {/* The action-button rule again: an affordable play wears its kind's
@@ -263,7 +267,7 @@ function PlaysSection() {
 
   return (
     <>
-      <Label ink="muted" style={s.alsoLabel}>WORTH DOING RIGHT NOW</Label>
+      <Label localize ink="muted" style={s.alsoLabel}>WORTH DOING RIGHT NOW</Label>
       {board.featured.map(p => <PlayRow key={p.id} play={p} onAct={act} />)}
     </>
   );
@@ -281,9 +285,9 @@ function MoveRow({ move, onAct }: { move: Move; onAct: (m: Move) => void }) {
         icon={<Icon3D name={CAT_GLYPH[move.category]} size={20} material={glyphOn(mat)} />}
       />
       <View style={s.rowText}>
-        <BodyBold numberOfLines={1}>{move.label}</BodyBold>
-        <Caption numberOfLines={1} ink="muted">
-          {`+${fmt(move.gain)}/s  ·  ${shortDuration(move.paybackSec)} payback`}
+        <BodyBold localize numberOfLines={1}>{move.label}</BodyBold>
+        <Caption localize numberOfLines={1} ink="muted">
+          {<GameLocalizedMessage message={"+{{v1}}/s · {{v2}} payback"} values={{v1: (fmt(move.gain)), v2: (shortDuration(move.paybackSec))}} />}
         </Caption>
       </View>
       {/* The action-button rule: an affordable move wears its own accent, an
@@ -321,21 +325,21 @@ function TopMove({ move, onAct }: { move: Move; onAct: (m: Move) => void }) {
         />
         <View style={s.topText}>
           <Label ink="muted">{CATEGORY_LABEL[move.category]}</Label>
-          <BodyBold numberOfLines={2}>{move.label}</BodyBold>
+          <BodyBold localize numberOfLines={2}>{move.label}</BodyBold>
         </View>
       </View>
 
       <View style={s.figures}>
         <View style={s.figure}>
-          <Label ink="muted">EARNS</Label>
-          <Value ink="good" numberOfLines={1}>{`+${fmt(move.gain)}/s`}</Value>
+          <Label localize ink="muted">EARNS</Label>
+          <Value localize ink="good" numberOfLines={1}>{<GameLocalizedMessage2 message={"+{{v1}}/s"} values={{v1: (fmt(move.gain))}} />}</Value>
         </View>
         <View style={s.figure}>
-          <Label ink="muted">COSTS</Label>
+          <Label localize ink="muted">COSTS</Label>
           <ValueSm numberOfLines={1}>{fmt(move.cost)}</ValueSm>
         </View>
         <View style={s.figure}>
-          <Label ink="muted">PAYBACK</Label>
+          <Label localize ink="muted">PAYBACK</Label>
           <ValueSm numberOfLines={1}>{shortDuration(move.paybackSec)}</ValueSm>
         </View>
       </View>
@@ -415,14 +419,14 @@ function AnalystLockedCard() {
         <Well contentStyle={s.teaser}>
           <View style={s.figures}>
             <View style={s.figure}>
-              <Label ink="muted">RANKED</Label>
+              <Label localize ink="muted">RANKED</Label>
               <Value ink="primary" numberOfLines={1}>{String(teaser.count)}</Value>
-              <Caption ink="muted" numberOfLines={1}>purchases</Caption>
+              <Caption localize ink="muted" numberOfLines={1}>purchases</Caption>
             </View>
             <View style={s.figure}>
-              <Label ink="muted">BEST PAYBACK</Label>
+              <Label localize ink="muted">BEST PAYBACK</Label>
               <Value ink="good" numberOfLines={1}>{shortDuration(teaser.best)}</Value>
-              <Caption ink="muted" numberOfLines={1}>on your empire</Caption>
+              <Caption localize ink="muted" numberOfLines={1}>on your empire</Caption>
             </View>
           </View>
         </Well>
@@ -432,14 +436,14 @@ function AnalystLockedCard() {
           rule `unlockProgress` exists to serve. "8 videos, or 20 days" is an
           offer a player can evaluate; "8 videos" alone is an ad wall.
         */}
-        <Caption ink="muted" style={s.paths}>
+        <Caption localize ink="muted" style={s.paths}>
           {prog.affordable
-            ? `You have ${prog.have} coins — enough to unlock it now.`
-            : `${prog.have} of ${prog.cost} coins · ${prog.adsToGo} ${prog.adsToGo === 1 ? 'video' : 'videos'}, or ${prog.freeDaysToGo} days of free claims.`}
+            ? <GameLocalizedMessage message={"You have {{v1}} coins — enough to unlock it now."} values={{v1: (prog.have)}} />
+            : <GameLocalizedMessage message={"{{v1}} of {{v2}} coins · {{v3}} {{v4}}, or {{v5}} days of free claims."} values={{v1: (prog.have), v2: (prog.cost), v3: (prog.adsToGo), v4: (prog.adsToGo === 1 ? 'video' : 'videos'), v5: (prog.freeDaysToGo)}} />}
         </Caption>
 
         <Bar3D value={Math.min(1, coins / sink.cost)} material="gold" height={8} animate={false} />
-        <Caption size={11} style={s.paths}>On-device advice. No chat service or subscription.</Caption>
+        <Caption localize size={11} style={s.paths}>On-device advice. No chat service or subscription.</Caption>
         <CoinUnlockAction id="analyst" onNeedCoins={() => setWalletOpen(true)} />
 
       </Panel>
@@ -475,7 +479,7 @@ function AnalystBoard() {
         accessibilityLabel={collapsed ? 'Expand recommendations' : 'Collapse recommendations'}
         material="slate" size={30} onPress={() => setCollapsed(value => !value)} />}
       style={s.card}>
-      {collapsed ? <Caption>Recommendations paused</Caption> : <AnalystRecommendations />}
+      {collapsed ? <Caption localize>Recommendations paused</Caption> : <AnalystRecommendations />}
     </Panel>
   );
 }
@@ -542,13 +546,13 @@ function AnalystRecommendations() {
   const workCount = Object.keys(purchases).length + Object.keys(improvements).length + Object.keys(repairs).length + Object.keys(fleetWork).length;
   return (
     <>
-      <Caption style={s.lede}>Estimated returns at current income rates</Caption>
+      <Caption localize style={s.lede}>Estimated returns at current income rates</Caption>
       {pendingMove && <Well contentStyle={s.top}>
-        <Label>REVIEW PURCHASE</Label>
-        <BodyBold>{pendingMove.label}</BodyBold>
+        <Label localize>REVIEW PURCHASE</Label>
+        <BodyBold localize>{pendingMove.label}</BodyBold>
         <ValueSm ink="money">{fmt(pendingMove.cost)}</ValueSm>
-        <Caption>{(pendingMove.activationDelaySec ?? 0) > 0
-          ? `Extra income starts after ${shortDuration(pendingMove.activationDelaySec!)} of ${pendingMove.category === 'fleetUpgrade' ? 'fleet refitting' : 'property work'}.`
+        <Caption localize>{(pendingMove.activationDelaySec ?? 0) > 0
+          ? <GameLocalizedMessage message={"Extra income starts after {{v1}} of {{v2}}."} values={{v1: (shortDuration(pendingMove.activationDelaySec!)), v2: (pendingMove.category === 'fleetUpgrade' ? 'fleet refitting' : 'property work')}} />
           : 'Uses the normal game price and purchase rules.'}</Caption>
         <View style={s.figures}>
           <Btn3D label="Cancel" material="slate" style={s.figure} onPress={() => setPendingMove(null)} />
@@ -557,14 +561,14 @@ function AnalystRecommendations() {
       </Well>}
       {top ? <>
         <TopMove move={top} onAct={act} />
-        {rest.length > 0 && <><Label style={s.alsoLabel}>ALSO WORTH IT</Label>
+        {rest.length > 0 && <><Label localize style={s.alsoLabel}>ALSO WORTH IT</Label>
           {rest.map(move => <MoveRow key={move.id} move={move} onAct={act} />)}</>}
       </> : <Well contentStyle={s.top}>
         <Icon3D name="brain" size={28} material="indigo" />
-        <BodyBold>No worthwhile income purchases right now</BodyBold>
-        <Caption>{workCount > 0 ? `${workCount} asset jobs are underway.` : 'Recommendations refresh as your empire changes.'}</Caption>
+        <BodyBold localize>No worthwhile income purchases right now</BodyBold>
+        <Caption localize>{workCount > 0 ? <GameLocalizedMessage message={"{{v1}} asset jobs are underway."} values={{v1: (workCount)}} /> : 'Recommendations refresh as your empire changes.'}</Caption>
       </Well>}
-      {workCount > 0 && top && <Caption size={11} style={s.alsoLabel}>{workCount} active asset jobs excluded from recommendations</Caption>}
+      {workCount > 0 && top && <Caption localize size={11} style={s.alsoLabel}><GameLocalizedMessage2 message={"{{v1}} active asset jobs excluded from recommendations"} values={{v1: (workCount)}} /></Caption>}
       <PlaysSection />
     </>
   );

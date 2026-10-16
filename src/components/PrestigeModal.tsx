@@ -7,6 +7,8 @@ import {
   Modal3D, Panel, Well, Btn3D, Slot3D, Bar3D,
   T3D, Value, ValueSm, Body, Caption, Label,
 } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 interface Props {
   visible: boolean;
@@ -88,42 +90,42 @@ export function PrestigeModal({ visible, onClose }: Props) {
       {/* Hero */}
       <View style={s.hero}>
         <Slot3D size={64} material="gold" icon={<Icons.crown size={30} color="#FFFFFF" />} />
-        <Body align="center">Sacrifice your empire for a permanent multiplier boost</Body>
+        <Body localize align="center">Sacrifice your empire for a permanent multiplier boost</Body>
       </View>
 
       {/* Before -> after */}
       <View style={s.multRow}>
         <Well style={s.flex1} contentStyle={s.multCell}>
-          <Label size={9}>Current</Label>
+          <Label localize size={9}>Current</Label>
           <T3D variant="hero" size={28}>{prestigeMultiplier.toFixed(1)}×</T3D>
         </Well>
 
         <T3D variant="title" size={22} ink="muted">→</T3D>
 
         <Well style={s.flex1} contentStyle={s.multCell}>
-          <Label size={9}>After</Label>
+          <Label localize size={9}>After</Label>
           <T3D variant="hero" size={28} ink="money">{nextMultiplier.toFixed(1)}×</T3D>
         </Well>
       </View>
 
       {/* Requirement progress */}
-      {taxLiability > 0 && <Caption size={11} ink="warn">{formatMoney(taxLiability)} in accrued tax and arrears remains payable after prestige.</Caption>}
+      {taxLiability > 0 && <Caption localize size={11} ink="warn"><GameLocalizedMessage message={"{{v1}} in accrued tax and arrears remains payable after prestige."} values={{v1: (formatMoney(taxLiability))}} /></Caption>}
       <Panel flush>
         <Panel.Row first>
           <View style={s.rowBetween}>
-            <Caption size={13}>Prestige Count</Caption>
+            <Caption localize size={13}>Prestige Count</Caption>
             <ValueSm size={14}>#{prestigeCount}</ValueSm>
           </View>
         </Panel.Row>
         <Panel.Row>
           <View style={s.rowBetween}>
-            <Caption size={13}>Net Worth</Caption>
+            <Caption localize size={13}>Net Worth</Caption>
             <ValueSm size={14} ink={canPrestige ? 'good' : 'bad'}>{formatMoney(netWorthNum)}</ValueSm>
           </View>
         </Panel.Row>
         <Panel.Row>
           <View style={s.rowBetween}>
-            <Caption size={13}>Required</Caption>
+            <Caption localize size={13}>Required</Caption>
             <ValueSm size={14} ink="muted">{formatMoney(THRESHOLD)}</ValueSm>
           </View>
         </Panel.Row>
@@ -137,9 +139,7 @@ export function PrestigeModal({ visible, onClose }: Props) {
             height={20}
             label={`${((netWorthNum / THRESHOLD) * 100).toFixed(1)}%`}
           />
-          <Caption align="center" ink="bad">
-            Need {formatMoney(THRESHOLD - netWorthNum)} more net worth
-          </Caption>
+          <Caption localize align="center" ink="bad"><GameLocalizedMessage message={"Need {{v1}} more net worth"} values={{v1: (formatMoney(THRESHOLD - netWorthNum))}} /></Caption>
         </>
       )}
 
@@ -177,7 +177,7 @@ export function PrestigeModal({ visible, onClose }: Props) {
       {confirmed && canPrestige && (
         <Well contentStyle={s.warnWell}>
           <Icons.warning size={15} color="#FFD24A" />
-          <ValueSm size={12} ink="warn" containerStyle={s.shrink}>
+          <ValueSm localize size={12} ink="warn" containerStyle={s.shrink}>
             This cannot be undone — tap again to confirm
           </ValueSm>
         </Well>

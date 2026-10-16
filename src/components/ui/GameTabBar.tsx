@@ -3,6 +3,8 @@ import { ScrollView, View, Text, StyleSheet, Pressable } from 'react-native';
 import { IconBadge } from './IconBadge';
 import { Typography } from '../../theme/Typography';
 import { bg, radius, space, text } from '../../theme/tokens';
+import { LocalizedText as GameLocalizedText } from "../../i18n/LocalizedText";
+
 
 export interface TabItem {
   id: string;
@@ -28,9 +30,9 @@ export function GameTabBar({ tabs, activeTabId, onTabChange }: GameTabBarProps) 
               onPress={() => onTabChange(tab.id)}
               style={[styles.tab, isActive && styles.activeTab]}
             >
-              <Text style={[styles.label, isActive && styles.activeLabel]}>
+              <GameLocalizedText localize style={[styles.label, isActive && styles.activeLabel]}>
                 {tab.label}
-              </Text>
+              </GameLocalizedText>
               <IconBadge count={tab.badgeCount} />
             </Pressable>
           );

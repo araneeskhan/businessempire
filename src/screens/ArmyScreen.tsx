@@ -76,6 +76,10 @@ import { isShieldedUntil } from '../data/shield';
 import { fetchLeaderboard, type LeaderboardRow } from '../hooks/useCloudSync';
 import { toNumberSafe } from '../lib/num';
 import { recommendTraining, TRAINING_DOCTRINES, type TrainingDoctrine } from '../data/armyPlanning';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 /**
  * Counts, not currency — power, troops and supplies must not render as $, and
@@ -405,7 +409,7 @@ function Cell({ value, label, ink = 'primary' }: { value: string; label: string;
   return (
     <Well style={s.flex1} contentStyle={s.cell}>
       <Value size={15} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
-      <Label size={9} align="center" numberOfLines={1}>{label}</Label>
+      <Label localize size={9} align="center" numberOfLines={1}>{label}</Label>
     </Well>
   );
 }
@@ -425,7 +429,7 @@ function Chip({ label, material = 'slate', compact = false }: {
   return (
     <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false}
       contentStyle={compact ? s.chipCompact : s.chip}>
-      <T3D variant="label" size={compact ? 8 : 9} stroke={0} numberOfLines={1}>{label}</T3D>
+      <T3D localize variant="label" size={compact ? 8 : 9} stroke={0} numberOfLines={1}>{label}</T3D>
     </Surface3D>
   );
 }
@@ -433,15 +437,15 @@ function Chip({ label, material = 'slate', compact = false }: {
 function SectionTitle({ title, action }: { title: string; action?: string }) {
   return (
     <View style={s.sectionRow}>
-      <T3D variant="heading" size={15} containerStyle={s.shrink} numberOfLines={1}>{title}</T3D>
-      {!!action && <Caption size={11}>{action}</Caption>}
+      <T3D localize variant="heading" size={15} containerStyle={s.shrink} numberOfLines={1}>{title}</T3D>
+      {!!action && <Caption localize size={11}>{action}</Caption>}
     </View>
   );
 }
 
 function CompositionRow({ army, empty = '—' }: { army: ArmyComposition; empty?: string }) {
   const parts = COMBAT_CLASSES.filter(id => (army[id] ?? 0) > 0);
-  if (parts.length === 0) return <Caption size={11}>{empty}</Caption>;
+  if (parts.length === 0) return <Caption localize size={11}>{empty}</Caption>;
   return (
     <View style={s.compRow}>
       {parts.map(id => (
@@ -587,10 +591,8 @@ function QueueRow({
             is exactly the compare-them-in-a-row case portraits exist for. */}
         <TroopPortrait troop={batch.classId} size={40} material={def.material} />
         <View style={s.shrink}>
-          <ValueSm size={13} numberOfLines={1}>{def.name}</ValueSm>
-          <Caption size={11} numberOfLines={1}>
-            ×{batch.count.toLocaleString()} in training
-          </Caption>
+          <ValueSm localize size={13} numberOfLines={1}>{def.name}</ValueSm>
+          <Caption localize size={11} numberOfLines={1}><GameLocalizedMessage2 message={"×{{v1}} in training"} values={{v1: (batch.count.toLocaleString())}} /></Caption>
         </View>
         {/* Cancel is a destructive control on a batch the player paid for, so
             it keeps `red` — but at 26px beside a 40px portrait rather than
@@ -657,18 +659,13 @@ function QueueCapacity({ free, lockedTiers }: { free: number; lockedTiers: numbe
       {free > 0 && (
         <Panel.Row style={s.queueCapRow}>
           <Icon3D name="plus" size={14} material="blue" flat />
-          <Caption size={11} ink="primary" containerStyle={s.shrink}>
-            {free === 1 ? '1 queue free' : `${free} queues free`} — start a batch below
-          </Caption>
+          <Caption localize size={11} ink="primary" containerStyle={s.shrink}><GameLocalizedMessage2 message="Queue slots available: {{count}}" values={{count: free}} /></Caption>
         </Panel.Row>
       )}
       {lockedTiers.length > 0 && (
         <Panel.Row style={s.queueCapRow}>
           <Icon3D name="locked" size={14} material="dim" flat />
-          <Caption size={11} containerStyle={s.shrink}>
-            {lockedTiers.length === 1 ? '1 more queue' : `${lockedTiers.length} more queues`} at
-            {' '}Barracks {lockedTiers.map(l => `L${l}`).join(' · ')}
-          </Caption>
+          <Caption localize size={11} containerStyle={s.shrink}><GameLocalizedMessage2 message="Additional queue slots: {{count}} / Barracks: {{levels}}" values={{count: lockedTiers.length, levels: lockedTiers.map(l => `L${l}`).join(' · ')}} /></Caption>
         </Panel.Row>
       )}
     </>
@@ -700,7 +697,7 @@ function MatchupPill({ id, good }: { id: CombatClassId; good: boolean }) {
     >
       <T3D variant="label" size={9} stroke={0}>{good ? '▲' : '▼'}</T3D>
       <Icon3D name={TROOP_GLYPH[id]} size={12} material="paper" flat />
-      <T3D variant="label" size={9} stroke={0} numberOfLines={1}>{TROOP_BY_ID[id].name}</T3D>
+      <T3D localize variant="label" size={9} stroke={0} numberOfLines={1}>{TROOP_BY_ID[id].name}</T3D>
     </Surface3D>
   );
 }
@@ -721,7 +718,7 @@ function MatchupPill({ id, good }: { id: CombatClassId; good: boolean }) {
 function CounterHintRow({ id }: { id: TroopClassId }) {
   if (id === 'spy') {
     return (
-      <Caption size={11} style={s.mt6} numberOfLines={2}>
+      <Caption localize size={11} style={s.mt6} numberOfLines={2}>
         Never fights in a battle. Only ever killed by other Operatives.
       </Caption>
     );
@@ -733,11 +730,9 @@ function CounterHintRow({ id }: { id: TroopClassId }) {
       <View style={[s.matchRow, s.mt6]}>
         <Surface3D material="blue" radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.matchPill}>
           <Icon3D name="shield" size={12} material="paper" flat />
-          <T3D variant="label" size={9} stroke={0}>
-            +{Math.round((WARDEN_HOME_DEFENSE - 1) * 100)}% DEF AT HOME
-          </T3D>
+          <T3D localize variant="label" size={9} stroke={0}><GameLocalizedMessage2 message={"+{{v1}}% DEF AT HOME"} values={{v1: (Math.round((WARDEN_HOME_DEFENSE - 1) * 100))}} /></T3D>
         </Surface3D>
-        <Caption size={10} ink="soft" containerStyle={s.shrink} numberOfLines={2}>
+        <Caption localize size={10} ink="soft" containerStyle={s.shrink} numberOfLines={2}>
           Outside the counter ring — pure staying power
         </Caption>
       </View>
@@ -755,7 +750,7 @@ function CounterHintRow({ id }: { id: TroopClassId }) {
 /** Live "stockpile empty in …" — its own component so only this label ticks. */
 function EmptyIn({ seconds }: { seconds: number }) {
   useScreenNow(1000);
-  return <ValueSm size={12} ink="bad">Stockpile empty in {fmtDuration(seconds * 1000)}</ValueSm>;
+  return <ValueSm localize size={12} ink="bad"><GameLocalizedMessage2 message={"Stockpile empty in {{v1}}"} values={{v1: (fmtDuration(seconds * 1000))}} /></ValueSm>;
 }
 
 /** A green "+95 bunks" style delta between the current tier and the next. */
@@ -797,7 +792,7 @@ function FacilityCard({
         <Slot3D size={46} material={material}
           icon={<FacilityIcon size={22} color="#FFFFFF" />} />
         <View style={s.shrink}>
-          <Caption size={11} numberOfLines={3}>{blurb}</Caption>
+          <Caption localize size={11} numberOfLines={3}>{blurb}</Caption>
           <Bar3D
             value={level / maxLevel}
             material={material}
@@ -811,7 +806,7 @@ function FacilityCard({
       <Well contentStyle={s.wellPad} style={s.mt10}>
         {rows.map((r, i) => (
           <View key={r.label} style={s.rowBetween}>
-            <Caption size={11}>{r.label}</Caption>
+            <Caption localize size={11}>{r.label}</Caption>
             <View style={s.upgradeVal}>
               <ValueSm size={12}>{r.value}</ValueSm>
               {nextRows && nextRows[i] && nextRows[i].value !== r.value && (
@@ -827,13 +822,13 @@ function FacilityCard({
 
       {atMax ? (
         <Well contentStyle={s.wellPad} style={s.mt8}>
-          <ValueSm size={12} align="center" ink="money">Fully upgraded</ValueSm>
+          <ValueSm localize size={12} align="center" ink="money">Fully upgraded</ValueSm>
         </Well>
       ) : activeUpgrade ? (
         <>
           <Well contentStyle={s.wellPad} style={s.mt8}>
             <View style={s.rowBetween}>
-              <ValueSm size={12}>Upgrading to Level {activeUpgrade.toLevel}</ValueSm>
+              <ValueSm localize size={12}><GameLocalizedMessage2 message={"Upgrading to Level {{v1}}"} values={{v1: (activeUpgrade.toLevel)}} /></ValueSm>
               <Countdown target={activeUpgrade.completesAt} prefix="Ready in " ink="warn" />
             </View>
             <BatchProgress
@@ -897,7 +892,7 @@ function ArmyIntroModal() {
       maxWidth={420}
       footer={<Btn3D label="Let's go!" material="orange" size="lg" fullWidth glow onPress={dismiss} />}
     >
-      <Caption size={12} style={s.mt8}>
+      <Caption localize size={12} style={s.mt8}>
         A fifth loop on top of your empire: train troops, raid rivals, and loot their cash.
       </Caption>
       {SECTIONS.map(def => (
@@ -905,8 +900,8 @@ function ArmyIntroModal() {
           <Slot3D size={38} material={def.material}
             icon={<Icon3D name={SECTION_GLYPH[def.id] ?? 'army'} size={19} material={def.material} />} />
           <View style={s.shrink}>
-            <ValueSm size={13}>{def.title}</ValueSm>
-            <Caption size={11} numberOfLines={2}>{def.desc}</Caption>
+            <ValueSm localize size={13}>{def.title}</ValueSm>
+            <Caption localize size={11} numberOfLines={2}>{def.desc}</Caption>
           </View>
         </View>
       ))}
@@ -958,11 +953,8 @@ function ShieldBanner() {
         <View style={s.row}>
           <Slot3D size={34} material="blue" icon={<Icons.locked size={16} color="#FFFFFF" />} />
           <View style={s.shrink}>
-            <ValueSm size={12} ink="good" numberOfLines={1}>Local campaign shield active</ValueSm>
-            <Caption size={11}>
-              Local campaign protection: {fmtDuration(until! - now)} remaining. Shared-world
-              protection is managed separately in Multiplayer.
-            </Caption>
+            <ValueSm localize size={12} ink="good" numberOfLines={1}>Local campaign shield active</ValueSm>
+            <Caption localize size={11}><GameLocalizedMessage2 message={"Local campaign protection: {{v1}} remaining. Shared-world protection is managed separately in Multiplayer."} values={{v1: (fmtDuration(until! - now))}} /></Caption>
           </View>
         </View>
       </Panel>
@@ -1070,9 +1062,7 @@ function TrainTroopsTab() {
         {/* Net rate in per-MINUTE units. Upkeep is authored per minute and a
             supply swing reads as a rounding error at /s (−0.05/s vs −3.1/min). */}
         <View style={[s.rowBetween, s.mt8]}>
-          <Caption size={11} containerStyle={s.shrink} numberOfLines={2}>
-            Empire makes {(prod * 60).toFixed(1)}/min · army eats {(upkeep * 60).toFixed(1)}/min
-          </Caption>
+          <Caption localize size={11} containerStyle={s.shrink} numberOfLines={2}><GameLocalizedMessage2 message={"Empire makes {{v1}}/min · army eats {{v2}}/min"} values={{v1: ((prod * 60).toFixed(1)), v2: ((upkeep * 60).toFixed(1))}} /></Caption>
           <Chip
             label={`${net >= 0 ? '+' : ''}${(net * 60).toFixed(1)}/min`}
             material={net > 0 ? 'green' : net < 0 ? 'red' : 'slate'}
@@ -1086,12 +1076,9 @@ function TrainTroopsTab() {
             <Slot3D size={38} material="red" icon={<Icons.warning size={18} color="#FFFFFF" />} />
             <View style={s.shrink}>
               {supplies <= 0
-                ? <ValueSm size={12} ink="bad">Stockpile empty — troops are deserting now</ValueSm>
+                ? <ValueSm localize size={12} ink="bad">Stockpile empty — troops are deserting now</ValueSm>
                 : <EmptyIn seconds={supplies / -net} />}
-              <Caption size={11}>
-                Deserters leave cheapest-first, {Math.round(DESERTION_RATE_PER_MIN * 100)}% of the roster per minute,
-                until upkeep fits production again.
-              </Caption>
+              <Caption localize size={11}><GameLocalizedMessage2 message={"Deserters leave cheapest-first, {{v1}}% of the roster per minute, until upkeep fits production again."} values={{v1: (Math.round(DESERTION_RATE_PER_MIN * 100))}} /></Caption>
             </View>
           </View>
         </Panel>
@@ -1100,8 +1087,8 @@ function TrainTroopsTab() {
       <Well contentStyle={s.trainingPlan}>
         <View style={s.rowBetween}>
           <View style={s.shrink}>
-            <Label size={9}>RECRUITMENT FOCUS</Label>
-            <ValueSm size={14}>Shape the next batch</ValueSm>
+            <Label localize size={9}>RECRUITMENT FOCUS</Label>
+            <ValueSm localize size={14}>Shape the next batch</ValueSm>
           </View>
           <Icon3D name="target" size={21} material="blue" />
         </View>
@@ -1112,7 +1099,7 @@ function TrainTroopsTab() {
         {recommendedClass && (
           <View style={s.rowBetween}>
             <View style={s.shrink}>
-              <ValueSm size={13} numberOfLines={1}>{recommendedClass.name}</ValueSm>
+              <ValueSm localize size={13} numberOfLines={1}>{recommendedClass.name}</ValueSm>
               <Caption size={10} numberOfLines={2}>
                 {slotsFull ? 'Training queues are full'
                   : recommendedCount > 0 ? `${recommendedCount.toLocaleString()} suggested for your current roster`
@@ -1132,8 +1119,8 @@ function TrainTroopsTab() {
           <Panel.Row first style={s.queueHead}>
             <TroopPortrait troop="_unknown" size={40} material="slate" silhouette />
             <View style={s.shrink}>
-              <ValueSm size={13} ink="soft">Nothing in training</ValueSm>
-              <Caption size={11}>Pick a class below and start a batch.</Caption>
+              <ValueSm localize size={13} ink="soft">Nothing in training</ValueSm>
+              <Caption localize size={11}>Pick a class below and start a batch.</Caption>
             </View>
           </Panel.Row>
         )}
@@ -1212,7 +1199,7 @@ function TrainTroopsTab() {
             <View style={s.recruitHero}>
               <TroopPortrait troop={def.id} size={74} material={def.material} flourish="spokes" />
               <View style={s.recruitPitch}>
-                <Caption size={11} numberOfLines={3}>{def.flavour}</Caption>
+                <Caption localize size={11} numberOfLines={3}>{def.flavour}</Caption>
                 <CounterHintRow id={def.id} />
               </View>
             </View>
@@ -1241,19 +1228,19 @@ function TrainTroopsTab() {
             */}
             <Well contentStyle={s.wellPad} style={s.mt8}>
               <View style={s.rowBetween}>
-                <Caption size={11}>Cash</Caption>
+                <Caption localize size={11}>Cash</Caption>
                 <ValueSm size={12} ink={n > 0 && money.lt(cost.money) ? 'bad' : 'money'}>
                   {n > 0 ? fmt(cost.money) : `${fmt(per.money)} ea`}
                 </ValueSm>
               </View>
               <View style={[s.rowBetween, s.mt4]}>
-                <Caption size={11}>Kit</Caption>
-                <ValueSm size={12} ink={n > 0 && supplies < cost.supplies ? 'bad' : 'primary'}>
-                  {n > 0 ? cost.supplies.toLocaleString() : `${per.supplies} ea`}
+                <Caption localize size={11}>Kit</Caption>
+                <ValueSm localize size={12} ink={n > 0 && supplies < cost.supplies ? 'bad' : 'primary'}>
+                  {n > 0 ? cost.supplies.toLocaleString() : <GameLocalizedMessage message={"{{v1}} ea"} values={{v1: (per.supplies)}} />}
                 </ValueSm>
               </View>
               <View style={[s.rowBetween, s.mt4]}>
-                <Caption size={11}>Time</Caption>
+                <Caption localize size={11}>Time</Caption>
                 <ValueSm size={12} ink={n > 0 ? 'warn' : 'soft'}>
                   {fmtDuration(trainingDurationSec(def.id, Math.max(1, n), speed) * 1000)}
                   {n > 0 ? '' : ' ea'}
@@ -1285,7 +1272,7 @@ function TrainTroopsTab() {
               perfectly healthy card looked like it had a problem.
             */}
             {!!blocker && (
-              <Caption size={11} ink={n === 0 && maxN > 0 ? 'soft' : 'warn'}
+              <Caption localize size={11} ink={n === 0 && maxN > 0 ? 'soft' : 'warn'}
                 align="center" style={s.mt4}>{blocker}</Caption>
             )}
           </Panel>
@@ -1306,7 +1293,7 @@ function DischargeTroopsTab() {
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
       <Panel padding={12} title="Discharge Troops" headerTone="red">
-        <Caption size={11}>
+        <Caption localize size={11}>
           Discharging troops instantly removes them from your roster. Use this to manage your upkeep if supplies are running low.
         </Caption>
       </Panel>
@@ -1405,14 +1392,14 @@ function BarracksUpgradeTab() {
           </View>
           {next.unlocks.length > 0 && (
             <Well contentStyle={s.wellPad} style={s.mt8}>
-              <Label size={9}>Also unlocks</Label>
+              <Label localize size={9}>Also unlocks</Label>
               <View style={s.compRow}>
                 {next.unlocks.map(id => {
                   const TroopIcon = Icons[TROOP_BY_ID[id].icon];
                   return (
                     <View key={id} style={s.compItem}>
                       <TroopIcon size={13} color="#FFFFFF" />
-                      <Caption size={11} ink="good">{TROOP_BY_ID[id].name}</Caption>
+                      <Caption localize size={11} ink="good">{TROOP_BY_ID[id].name}</Caption>
                     </View>
                   );
                 })}
@@ -1438,9 +1425,9 @@ function BarracksUpgradeTab() {
               <TroopPortrait troop={def.id} size={42} silhouette={!have}
                 material={have ? def.material : 'slate'} />
               <View style={s.shrink}>
-                <ValueSm size={13}>{def.name}</ValueSm>
-                <Caption size={11}>
-                  {have ? 'Recruitable now' : `Unlocks at Barracks L${lvl}`}
+                <ValueSm localize size={13}>{def.name}</ValueSm>
+                <Caption localize size={11}>
+                  {have ? 'Recruitable now' : <GameLocalizedMessage message={"Unlocks at Barracks L{{v1}}"} values={{v1: (lvl)}} />}
                 </Caption>
               </View>
               {have
@@ -1472,7 +1459,7 @@ function StatPip({ label, value, max, material, money = false }: {
   return (
     <Well style={s.flex1} contentStyle={s.pip}>
       {/* `primary` — see HeroStatPip: `soft` at 8px is 3.08:1 on a light well. */}
-      <Label size={8} align="center" ink="primary">{label}</Label>
+      <Label localize size={8} align="center" ink="primary">{label}</Label>
       <ValueSm size={11} align="center" numberOfLines={1} adjustsFontSizeToFit>
         {money ? fmt(value) : String(value)}
       </ValueSm>
@@ -1497,12 +1484,12 @@ function LockedTroopRow({ id, reqLevel }: { id: TroopClassId; reqLevel: number }
       <View style={s.row}>
         <TroopPortrait troop={id} size={38} material="slate" silhouette />
         <View style={s.shrink}>
-          <ValueSm size={13} ink="muted" numberOfLines={1}>{def.name}</ValueSm>
+          <ValueSm localize size={13} ink="muted" numberOfLines={1}>{def.name}</ValueSm>
           {/* No flavour line. At 360dp this row has ~172px of text column and
               the shortest flavour in the catalogue needs 192 — every one of
               them ellipsised mid-sentence. The row's job is "this exists, here
               is the tier that opens it"; the pitch arrives when it unlocks. */}
-          <Caption size={10} numberOfLines={1}>Locked until you upgrade</Caption>
+          <Caption localize size={10} numberOfLines={1}>Locked until you upgrade</Caption>
         </View>
         <Chip label={`BARRACKS L${reqLevel}`} material="dim" />
       </View>
@@ -1580,11 +1567,11 @@ function TreatWoundedTab() {
         />
         {wounded > 0 && (
           <Well contentStyle={s.wellPad} style={s.mt8}>
-            <Label size={9}>By class</Label>
+            <Label localize size={9}>By class</Label>
             <CompositionRow army={hospital} />
           </Well>
         )}
-        <Caption size={11} style={s.mt8}>
+        <Caption localize size={11} style={s.mt8}>
           A full ward doesn't cost you anything sitting there — but the next battle's casualties
           have nowhere to go: anyone who can't find a bed bleeds out instead of being admitted.
         </Caption>
@@ -1603,7 +1590,7 @@ function TreatWoundedTab() {
               }}
             />
             {!!treatAllBlocker && (
-              <Caption size={11} ink="warn" align="center" style={s.mt4}>{treatAllBlocker}</Caption>
+              <Caption localize size={11} ink="warn" align="center" style={s.mt4}>{treatAllBlocker}</Caption>
             )}
           </>
         )}
@@ -1636,7 +1623,7 @@ function TreatWoundedTab() {
       <SectionTitle title="Wounded" action={wounded === 0 ? 'none' : `${wounded.toLocaleString()} awaiting care`} />
       {wounded === 0 ? (
         <Panel padding={16}>
-          <Caption size={11} align="center">No casualties. Keep it that way.</Caption>
+          <Caption localize size={11} align="center">No casualties. Keep it that way.</Caption>
         </Panel>
       ) : (
         COMBAT_CLASSES.filter(id => (hospital[id] ?? 0) > 0).map(id => {
@@ -1661,10 +1648,10 @@ function TreatWoundedTab() {
                   icon={<TroopIcon3D id={id} size={19} material={def.material} />} />
                 <View style={s.shrink}>
                   <View style={s.titleRow}>
-                    <ValueSm size={13} numberOfLines={1} containerStyle={s.shrink}>{def.name}</ValueSm>
+                    <ValueSm localize size={13} numberOfLines={1} containerStyle={s.shrink}>{def.name}</ValueSm>
                     <Chip label={`${survivalPct}% survival`} material={survivalPct >= 50 ? 'green' : 'orange'} />
                   </View>
-                  <Caption size={11}>{have.toLocaleString()} wounded</Caption>
+                  <Caption localize size={11}><GameLocalizedMessage message={"{{v1}} wounded"} values={{v1: (have.toLocaleString())}} /></Caption>
                 </View>
               </View>
               <View style={s.mt8}>
@@ -1675,9 +1662,7 @@ function TreatWoundedTab() {
                 <Caption size={11} style={s.mt4}>
                   <Caption size={11} ink={money.lt(cost.money) ? 'bad' : 'soft'}>{fmt(cost.money)}</Caption>
                   {' + '}
-                  <Caption size={11} ink={supplies < cost.supplies ? 'bad' : 'soft'}>
-                    {cost.supplies.toLocaleString()} kit
-                  </Caption>
+                  <Caption localize size={11} ink={supplies < cost.supplies ? 'bad' : 'soft'}><GameLocalizedMessage message={"{{v1}} kit"} values={{v1: (cost.supplies.toLocaleString())}} /></Caption>
                   {` · ${fmtDuration(healingDurationSec(id, n, speed) * 1000)}`}
                 </Caption>
               )}
@@ -1694,7 +1679,7 @@ function TreatWoundedTab() {
                 }}
               />
               {!!blocker && (
-                <Caption size={11} ink="warn" align="center" style={s.mt4}>{blocker}</Caption>
+                <Caption localize size={11} ink="warn" align="center" style={s.mt4}>{blocker}</Caption>
               )}
             </Panel>
           );
@@ -1765,7 +1750,7 @@ function HospitalUpgradeTab() {
       )}
 
       <Panel padding={12}>
-        <Caption size={11}>
+        <Caption localize size={11}>
           Survival decides how many of the fallen reach a bed at ALL — the rest die outright.
           Bed capacity decides how many of those survivors your ward can actually hold; anyone
           who survives but finds no free bed bleeds out instead. Raising survival is the single
@@ -1906,7 +1891,7 @@ function WarSection({ open }: { open?: { tab: WarTab; seq: number } }) {
       </View>
       {tab !== 'multiplayer' && <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
         <WorldBrief compact onOpen={() => openMilitary('command')} />
-        <Caption size={10} style={{ marginVertical: 8 }}>Targets below are local simulations. Shared-world missions use your verified roster.</Caption>
+        <Caption localize size={10} style={{ marginVertical: 8 }}>Targets below are local simulations. Shared-world missions use your verified roster.</Caption>
       </View>}
       {tab === 'multiplayer' && <WorldMilitaryBrief onOpen={openMilitary} onProfile={openMilitaryProfile} />}
       {tab === 'campaigns' && <TargetsTab targets={targets.filter(target => !!WARLORD_BY_ID[target.id]?.campaign)} ghostsLoading={false} campaign onScout={id => { setScoutTarget(id); setTab('spy'); }} />}
@@ -1963,7 +1948,7 @@ function StatPod({ glyph, glyphMaterial, label, value, ink }: {
       <View style={s.targetStatEyebrow}>
         <Icon3D name={glyph} size={11} material={glyphMaterial} flat />
         {/* `primary` — see HeroStatPip: `soft` at 8px is 3.08:1 on a light well. */}
-        <Label size={8} ink="primary" numberOfLines={1}>{label}</Label>
+        <Label localize size={8} ink="primary" numberOfLines={1}>{label}</Label>
       </View>
       <ValueSm size={14} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</ValueSm>
     </Well>
@@ -2114,7 +2099,7 @@ function TargetsTab({ targets, ghostsLoading, campaign = false, onScout }: {
         {hasIntel ? (
           <Well contentStyle={s.wellPad} style={s.mt8}>
             <View style={s.rowBetween}>
-              <Label size={9}>DEFENDING GARRISON</Label>
+              <Label localize size={9}>DEFENDING GARRISON</Label>
               <Chip label="INTEL ACTIVE" material="teal" compact />
             </View>
             <CompositionRow army={t.army} />
@@ -2131,7 +2116,7 @@ function TargetsTab({ targets, ghostsLoading, campaign = false, onScout }: {
               <View style={[s.counterRow, s.mt6]}>
                 <TroopIcon3D id={counter} size={18} />
                 <Caption size={11} containerStyle={s.shrink} numberOfLines={2}>
-                  Bring <Caption size={11} ink="good">{TROOP_BY_ID[counter].name}</Caption>{' '}
+                  Bring <Caption localize size={11} ink="good">{TROOP_BY_ID[counter].name}</Caption>{' '}
                   — they counter this garrison.
                 </Caption>
               </View>
@@ -2141,16 +2126,16 @@ function TargetsTab({ targets, ghostsLoading, campaign = false, onScout }: {
           <Well contentStyle={s.reconCallout} style={s.mt8}>
             <Icon3D name="spy" size={20} material="purple" flat />
             <Caption size={11} containerStyle={s.shrink} numberOfLines={2}>
-              Unscouted. Send Operatives from the <Caption size={11} ink="good">Espionage</Caption>{' '}
+              Unscouted. Send Operatives from the <Caption localize size={11} ink="good">Espionage</Caption>{' '}
               tab to reveal their garrison and unlock the win estimate.
             </Caption>
           </Well>
         )}
 
         {wDef?.campaign && <View style={s.mt8}>
-          <Label size={9}>MISSION OBJECTIVE</Label>
-          <Caption size={11} style={s.mt4}>{wDef.campaign.objective}</Caption>
-          {wDef.enemyMods && <Caption size={10} ink="warn" style={s.mt4}>Fortified: +20% defense / +10% health</Caption>}
+          <Label localize size={9}>MISSION OBJECTIVE</Label>
+          <Caption localize size={11} style={s.mt4}>{wDef.campaign.objective}</Caption>
+          {wDef.enemyMods && <Caption localize size={10} ink="warn" style={s.mt4}>Fortified: +20% defense / +10% health</Caption>}
         </View>}
         {locked ? <Btn3D label={locked} material="dim" fullWidth disabled style={s.mt10} />
         : needsIntel ? <Btn3D label="Scout before deploying" material="purple" fullWidth style={s.mt10} onPress={() => onScout?.(t.id)} />
@@ -2183,8 +2168,8 @@ function TargetsTab({ targets, ghostsLoading, campaign = false, onScout }: {
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
       {campaign && <View style={{ gap: 8, paddingVertical: 8 }}>
-        <Value size={20}>District Liberation</Value>
-        <Caption size={11}>{ARMY_CAMPAIGNS.filter(mission => campaignWins[mission.id] > 0).length} / {ARMY_CAMPAIGNS.length} chapters secured</Caption>
+        <Value localize size={20}>District Liberation</Value>
+        <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} / {{v2}} chapters secured"} values={{v1: (ARMY_CAMPAIGNS.filter(mission => campaignWins[mission.id] > 0).length), v2: (ARMY_CAMPAIGNS.length)}} /></Caption>
         <Bar3D value={ARMY_CAMPAIGNS.filter(mission => campaignWins[mission.id] > 0).length / ARMY_CAMPAIGNS.length} material="teal" height={12} />
       </View>}
       {marches.length > 0 && (
@@ -2201,7 +2186,7 @@ function TargetsTab({ targets, ghostsLoading, campaign = false, onScout }: {
               <CompositionRow army={march.army} />
             </View>
           ))}
-          <Caption size={11} style={s.mt8}>
+          <Caption localize size={11} style={s.mt8}>
             Troops in the field are reserved. Raids strike only the garrison left at home.
           </Caption>
         </Panel>
@@ -2232,7 +2217,7 @@ function TargetsTab({ targets, ghostsLoading, campaign = false, onScout }: {
           <Cell value={fmtN(Math.floor(supplies))} label="Supplies" ink="warn" />
         </View>
         {myPower === 0 && (
-          <Caption size={11} ink="warn" style={s.mt8} numberOfLines={2}>
+          <Caption localize size={11} ink="warn" style={s.mt8} numberOfLines={2}>
             Nothing to send. Recruit a force in the Barracks before picking a target.
           </Caption>
         )}
@@ -2241,7 +2226,7 @@ function TargetsTab({ targets, ghostsLoading, campaign = false, onScout }: {
             written — that promise has to keep being made on screen. */}
         <Caption size={11} style={s.mt8}>
           Rival raids are simulated from public standings — their save is never read or
-          written. Your <Caption size={11} ink="good">Legal Vault</Caption> is never
+          written. Your <Caption localize size={11} ink="good">Legal Vault</Caption> is never
           lootable, and shielded accounts never appear here.
         </Caption>
       </Panel>
@@ -2252,11 +2237,11 @@ function TargetsTab({ targets, ghostsLoading, campaign = false, onScout }: {
       {!campaign && <><SectionTitle title="Rival Empires" action={ghostsLoading ? 'loading…' : `${ghostTargets.length} on the board`} />
       {ghostsLoading ? (
         <Panel padding={16}>
-          <Caption size={11} align="center">Pulling the global leaderboard…</Caption>
+          <Caption localize size={11} align="center">Pulling the global leaderboard…</Caption>
         </Panel>
       ) : ghostTargets.length === 0 ? (
         <Panel padding={16}>
-          <Caption size={11} align="center">No rival empires on the leaderboard yet.</Caption>
+          <Caption localize size={11} align="center">No rival empires on the leaderboard yet.</Caption>
         </Panel>
       ) : ghostTargets.map(renderTarget)}</>}
       <View style={s.bottomPad} />
@@ -2387,13 +2372,13 @@ function AttackPlanner({
         />
       }
     >
-      <Label size={10}>ATTACK STANCE</Label>
+      <Label localize size={10}>ATTACK STANCE</Label>
       <Tabs3D tabs={Object.entries(ATTACK_STANCES).map(([key, rule]) => ({ key, label: rule.label }))}
         active={stance} onChange={key => { setStance(key as AttackStance); setShieldConfirmed(false); }} material="red" style={s.mt6} />
-      <Caption size={11} style={s.mt6}>
+      <Caption localize size={11} style={s.mt6}>
         {stance === 'assault' ? '+15% attack / -15% defense' : stance === 'cautious' ? '-10% attack / +20% defense / 20% longer journey' : 'Standard attack, defense and journey time'}
       </Caption>
-      {shielded && <Caption size={11} ink="warn" style={s.mt8}>Launching an attack permanently ends your new-player protection.</Caption>}
+      {shielded && <Caption localize size={11} ink="warn" style={s.mt8}>Launching an attack permanently ends your new-player protection.</Caption>}
       <View style={s.mt10}><Divider3D horizontal /></View>
       {/*
         The briefing, ABOVE the pickers.
@@ -2404,7 +2389,7 @@ function AttackPlanner({
       <Panel padding={12} headerTone={THREAT_MATERIAL[threat]}
         title={THREAT_LABEL[threat]}
         titleIcon={<Icon3D name={THREAT_GLYPH[threat]} size={18} material="paper" flat />}>
-        <Caption size={11}>{THREAT_BLURB[threat]}</Caption>
+        <Caption localize size={11}>{THREAT_BLURB[threat]}</Caption>
         <View style={[s.heroRow, s.mt8]}>
           <Cell value={fmtN(myPower)} label="Your force" ink={myPower > 0 ? 'good' : 'muted'} />
           <Cell value={hasIntel ? fmtN(target.power) : '???'} label="Their force" ink={hasIntel ? 'warn' : 'muted'} />
@@ -2417,14 +2402,12 @@ function AttackPlanner({
         {prediction && (
           <View style={[s.rowBetween, s.mt8]}>
             <View style={s.shrink}>
-              <Label size={9}>EXPECTED HAUL</Label>
+              <Label localize size={9}>EXPECTED HAUL</Label>
               <ValueSm size={13} ink="money">{fmt(prediction.expectedHaul)}</ValueSm>
             </View>
             <View style={s.alignEnd}>
-              <Label size={9}>AVG. LOSSES</Label>
-              <ValueSm size={13} ink={prediction.expectedLosses > total * .2 ? 'bad' : 'warn'}>
-                {fmtN(prediction.expectedLosses)} troops
-              </ValueSm>
+              <Label localize size={9}>AVG. LOSSES</Label>
+              <ValueSm localize size={13} ink={prediction.expectedLosses > total * .2 ? 'bad' : 'warn'}><GameLocalizedMessage2 message={"{{v1}} troops"} values={{v1: (fmtN(prediction.expectedLosses))}} /></ValueSm>
             </View>
           </View>
         )}
@@ -2440,8 +2423,8 @@ function AttackPlanner({
       */}
       <Well contentStyle={s.wellPad} style={s.mt10}>
         <View style={s.rowBetween}>
-          <Label size={9}>Your combat bonuses</Label>
-          <Caption size={10} ink="soft" containerStyle={s.shrink} align="right">Research / Heroes / Industry / Stance</Caption>
+          <Label localize size={9}>Your combat bonuses</Label>
+          <Caption localize size={10} ink="soft" containerStyle={s.shrink} align="right">Research / Heroes / Industry / Stance</Caption>
         </View>
         <View style={[s.heroRow, s.mt6]}>
           <Cell value={pctMod(combatMods.attackMult)}  label="Attack"  ink={combatMods.attackMult > 1 ? 'good' : combatMods.attackMult < 1 ? 'bad' : 'muted'} />
@@ -2449,7 +2432,7 @@ function AttackPlanner({
           <Cell value={pctMod(combatMods.healthMult)}  label="Health"  ink={combatMods.healthMult  > 1 ? 'good' : 'muted'} />
         </View>
         {noBonuses && (
-          <Caption size={10} ink="soft" style={s.mt6} numberOfLines={2}>
+          <Caption localize size={10} ink="soft" style={s.mt6} numberOfLines={2}>
             No research or commander bonuses assigned. Stance modifiers still apply.
           </Caption>
         )}
@@ -2521,12 +2504,12 @@ function AttackPlanner({
                 icon={<TroopIcon3D id={id} size={17} material={have > 0 ? def.material : 'dim'} />} />
               <View style={s.shrink}>
                 <View style={s.titleRow}>
-                  <ValueSm size={13} numberOfLines={1} containerStyle={s.shrink}>{def.name}</ValueSm>
+                  <ValueSm localize size={13} numberOfLines={1} containerStyle={s.shrink}>{def.name}</ValueSm>
                   {matchup !== null && matchup > 1.02 && <Chip label="STRONG HERE" material="green" compact />}
                   {matchup !== null && matchup < 0.98 && <Chip label="COUNTERED" material="red" compact />}
                 </View>
-                <Caption size={10}>
-                  {have === 0 ? 'None in the barracks' : `${have.toLocaleString()} available`}
+                <Caption localize size={10}>
+                  {have === 0 ? 'None in the barracks' : <GameLocalizedMessage message={"{{v1}} available"} values={{v1: (have.toLocaleString())}} />}
                 </Caption>
               </View>
               <Value size={16} ink={picked > 0 ? 'primary' : 'muted'}>{picked.toLocaleString()}</Value>
@@ -2569,21 +2552,21 @@ function AttackPlanner({
       <SectionTitle title="The march" />
       <Well contentStyle={s.wellPad}>
         <View style={s.rowBetween}>
-          <Caption size={11}>Supplies needed</Caption>
+          <Caption localize size={11}>Supplies needed</Caption>
           <ValueSm size={12} ink={supplies >= supplyCost ? 'primary' : 'bad'}>
             {supplyCost.toLocaleString()} / {Math.floor(supplies).toLocaleString()}
           </ValueSm>
         </View>
         <View style={[s.rowBetween, s.mt4]}>
-          <Caption size={11}>Round trip</Caption>
+          <Caption localize size={11}>Round trip</Caption>
           <ValueSm size={12} ink="warn">{fmtDuration(Math.round(target.marchSec * 2 * 1000
             * ATTACK_STANCES[stance].travel * (1 - researchTargetTotal(researchLevels, 'marchSpeed'))))}</ValueSm>
         </View>
         <View style={[s.rowBetween, s.mt4]}>
-          <Caption size={11}>Combat troops left at home</Caption>
+          <Caption localize size={11}>Combat troops left at home</Caption>
           <ValueSm size={12} ink={garrisonLeft === 0 && total > 0 ? 'bad' : 'good'}>{fmtN(garrisonLeft)}</ValueSm>
         </View>
-        {garrisonLeft === 0 && total > 0 && <Caption size={11} ink="bad" style={s.mt6}>An empty garrison cannot defend your unprotected cash.</Caption>}
+        {garrisonLeft === 0 && total > 0 && <Caption localize size={11} ink="bad" style={s.mt6}>An empty garrison cannot defend your unprotected cash.</Caption>}
         {/*
           Haul capacity vs the pool. `carryCapacity` is per unit and the loot
           pool is fixed, so it is entirely possible to WIN and leave most of
@@ -2591,25 +2574,21 @@ function AttackPlanner({
           made the payout on a won raid look like a bug.
         */}
         <View style={[s.rowBetween, s.mt4]}>
-          <Caption size={11}>Can carry home</Caption>
-          <ValueSm size={12} ink={shortfall > 0 ? 'warn' : 'money'}>
-            {fmt(capacity)} of {fmt(target.lootPool)}
-          </ValueSm>
+          <Caption localize size={11}>Can carry home</Caption>
+          <ValueSm localize size={12} ink={shortfall > 0 ? 'warn' : 'money'}><GameLocalizedMessage2 message={"{{v1}} of {{v2}}"} values={{v1: (fmt(capacity)), v2: (fmt(target.lootPool))}} /></ValueSm>
         </View>
         <Bar3D value={haulFraction(capacity, target.lootPool)}
           material={shortfall > 0 ? 'orange' : 'gold'} height={12} style={s.mt6}
           label={`${Math.round(haulFraction(capacity, target.lootPool) * 100)}% of the pool`} />
         {shortfall > 0 && total > 0 && (
-          <Caption size={10} ink="warn" style={s.mt6} numberOfLines={2}>
-            {fmt(shortfall)} would be left behind — Raiders haul the most per unit.
-          </Caption>
+          <Caption localize size={10} ink="warn" style={s.mt6} numberOfLines={2}><GameLocalizedMessage2 message={"{{v1}} would be left behind — Raiders haul the most per unit."} values={{v1: (fmt(shortfall))}} /></Caption>
         )}
       </Well>
 
       {!hasIntel && (
         <View style={[s.row, s.mt10]}>
           <Icon3D name="spy" size={18} material="slate" flat />
-          <Caption size={11} containerStyle={s.shrink} numberOfLines={3}>
+          <Caption localize size={11} containerStyle={s.shrink} numberOfLines={3}>
             Marching blind. Operatives from the Espionage tab reveal their composition,
             which unlocks the win estimate and the matchup tags above.
           </Caption>
@@ -2622,7 +2601,7 @@ function AttackPlanner({
           Wardens correctly contribute no row — they have no hard counter, and
           a legend must not imply one that does not exist. */}
       <Well contentStyle={s.wellPad} style={s.mt10}>
-        <Label size={9}>Counter ring</Label>
+        <Label localize size={9}>Counter ring</Label>
         {COMBAT_CLASSES.filter(id => counterHint(id).beats.length > 0).map((id, i) => {
           const atk = TROOP_BY_ID[id];
           const beats = counterHint(id).beats.map(b => TROOP_BY_ID[b].name);
@@ -2630,8 +2609,8 @@ function AttackPlanner({
             <View key={id} style={[s.row, i > 0 && s.mt6]}>
               <Slot3D size={26} material={atk.material} icon={<TroopIcon3D id={id} size={13} material="paper" />} />
               <View style={s.shrink}>
-                <ValueSm size={12}>{atk.name}</ValueSm>
-                <Caption size={11}>beats {beats.join(' & ')}</Caption>
+                <ValueSm localize size={12}>{atk.name}</ValueSm>
+                <Caption localize size={11}><GameLocalizedMessage2 message={"beats {{v1}}"} values={{v1: (beats.join(' & '))}} /></Caption>
               </View>
             </View>
           );
@@ -2671,11 +2650,8 @@ function EspionageTab(
             <Slot3D size={44} material="dim" locked
               icon={<Icon3D name="spy" size={20} material={glyphOn('dim')} />} />
             <View style={s.shrink}>
-              <Value size={15}>Espionage locked</Value>
-              <Caption size={11}>
-                Operatives are recruited from Barracks Level {unlockLevelFor('spy')}. Upgrade the
-                barracks to open the clandestine wing.
-              </Caption>
+              <Value localize size={15}>Espionage locked</Value>
+              <Caption localize size={11}><GameLocalizedMessage2 message={"Operatives are recruited from Barracks Level {{v1}}. Upgrade the barracks to open the clandestine wing."} values={{v1: (unlockLevelFor('spy'))}} /></Caption>
             </View>
           </View>
         </Panel>
@@ -2692,7 +2668,7 @@ function EspionageTab(
           <Cell value={fmtN(influence)} label="Influence" ink="money" />
           <Cell value={String(researchLevels.spy_tradecraft ?? 0)} label="Tradecraft" ink="warn" />
         </View>
-        <Caption size={11} style={s.mt8}>
+        <Caption localize size={11} style={s.mt8}>
           Operatives never fight in a battle and can only be killed by other operatives.
           Keep some home — idle operatives automatically counter enemy spies.
         </Caption>
@@ -2708,7 +2684,7 @@ function EspionageTab(
                   icon={<Icon3D name="spy" size={18} material="purple" />} />
                 <View style={s.shrink}>
                   <ValueSm size={13}>{m.targetName}</ValueSm>
-                  <Caption size={11}>{m.spies} operative{m.spies > 1 ? 's' : ''} in the field</Caption>
+                  <Caption localize size={11}><GameLocalizedMessage2 message="Operatives in the field: {{count}}" values={{count: m.spies}} /></Caption>
                 </View>
                 <Countdown target={m.returnsAt} />
               </View>
@@ -2725,11 +2701,7 @@ function EspionageTab(
       <Well contentStyle={s.wellPad}>
         <View style={s.row}>
           <Icon3D name="target" size={16} material="blue" flat />
-          <Caption size={10} containerStyle={s.shrink} numberOfLines={3}>
-            Team size is judged against their counter-intelligence, not your barracks.
-            Tier {INTEL_TIER_FOR_VERDICT} is what unlocks the win estimate on Targets — a smaller
-            team can succeed and still leave the card unscouted.
-          </Caption>
+          <Caption localize size={10} containerStyle={s.shrink} numberOfLines={3}><GameLocalizedMessage2 message={"Team size is judged against their counter-intelligence, not your barracks. Tier {{v1}} is what unlocks the win estimate on Targets — a smaller team can succeed and still leave the card unscouted."} values={{v1: (INTEL_TIER_FOR_VERDICT)}} /></Caption>
         </View>
       </Well>
 
@@ -2771,7 +2743,7 @@ function EspionageTab(
       })}
 
       {ghostsLoading && (
-        <Caption size={11} align="center" style={s.mt4}>Loading rival empires…</Caption>
+        <Caption localize size={11} align="center" style={s.mt4}>Loading rival empires…</Caption>
       )}
       <View style={s.bottomPad} />
     </ScrollView>
@@ -2862,9 +2834,9 @@ function SpyTargetCard({
       <View style={s.row}>
         <Slot3D size={38} material="purple" icon={<Icon3D name="spy" size={19} material="purple" />} />
         <View style={s.shrink}>
-          <Label size={9}>COUNTER-INTELLIGENCE</Label>
-          <ValueSm size={13} ink={t.defSpies > 0 ? 'warn' : 'good'}>
-            {t.defSpies > 0 ? `${t.defSpies} operatives on watch` : 'Undefended'}
+          <Label localize size={9}>COUNTER-INTELLIGENCE</Label>
+          <ValueSm localize size={13} ink={t.defSpies > 0 ? 'warn' : 'good'}>
+            {t.defSpies > 0 ? <GameLocalizedMessage message={"{{v1}} operatives on watch"} values={{v1: (t.defSpies)}} /> : 'Undefended'}
           </ValueSm>
         </View>
         {live && <Chip label={`TIER ${intel!.tier}`} material="green" compact />}
@@ -2874,22 +2846,20 @@ function SpyTargetCard({
         <Well contentStyle={s.wellPad} style={s.mt8}>
           {intel!.tier >= 1 && (
             <View style={s.rowBetween}>
-              <Caption size={11}>Unprotected cash</Caption>
+              <Caption localize size={11}>Unprotected cash</Caption>
               <ValueSm size={12} ink="money">{fmt(intel!.cash ?? 0)}</ValueSm>
             </View>
           )}
           {intel!.tier >= 2 && intel!.army && (
             <>
-              <Label size={9} style={s.mt4}>Composition</Label>
+              <Label localize size={9} style={s.mt4}>Composition</Label>
               <CompositionRow army={intel!.army} />
             </>
           )}
           {/* Tier 1 is a SUCCESS that leaves Targets unscouted. Saying so on
               the dossier is the only place the player can connect the two. */}
           {intel!.tier < INTEL_TIER_FOR_VERDICT && (
-            <Caption size={10} ink="warn" style={s.mt4} numberOfLines={2}>
-              Tier {intel!.tier} — not enough for a win estimate. Run tier {INTEL_TIER_FOR_VERDICT} to unlock it.
-            </Caption>
+            <Caption localize size={10} ink="warn" style={s.mt4} numberOfLines={2}><GameLocalizedMessage2 message={"Tier {{v1}} — not enough for a win estimate. Run tier {{v2}} to unlock it."} values={{v1: (intel!.tier), v2: (INTEL_TIER_FOR_VERDICT)}} /></Caption>
           )}
           <Countdown target={intel!.expiresAt} prefix="Intel expires in " />
         </Well>
@@ -2898,7 +2868,7 @@ function SpyTargetCard({
       {busy ? (
         <View style={[s.row, s.mt8]}>
           <Icon3D name="clock" size={16} material="slate" flat />
-          <Caption size={11} containerStyle={s.shrink}>A team is already inside.</Caption>
+          <Caption localize size={11} containerStyle={s.shrink}>A team is already inside.</Caption>
         </View>
       ) : (
         <>
@@ -2919,9 +2889,9 @@ function SpyTargetCard({
                   onPress={() => onPick(Math.min(r.need, maxN) || r.need)}
                   disabled={!reachable}
                   accessibilityLabel={`${r.label}: send ${r.need} operatives`}>
-                  <T3D variant="label" size={9} stroke={0} numberOfLines={1} align="center">{r.label}</T3D>
+                  <T3D localize variant="label" size={9} stroke={0} numberOfLines={1} align="center">{r.label}</T3D>
                   <T3D variant="valueSm" size={12} numberOfLines={1} align="center">{r.need}</T3D>
-                  <T3D variant="label" size={8} stroke={0} numberOfLines={1} align="center">{r.sub}</T3D>
+                  <T3D localize variant="label" size={8} stroke={0} numberOfLines={1} align="center">{r.sub}</T3D>
                 </Btn3D>
               );
             })}
@@ -2941,31 +2911,27 @@ function SpyTargetCard({
                   <ValueSm size={14} ink={SPY_INK[forecast.verdict]} numberOfLines={1} adjustsFontSizeToFit>
                     {Math.round(forecast.successChance * 100)}%
                   </ValueSm>
-                  <Label size={9} align="center">Get in</Label>
+                  <Label localize size={9} align="center">Get in</Label>
                 </View>
                 <Divider3D height={22} />
                 <View style={s.stat}>
-                  <ValueSm size={14} ink={forecast.unlocksVerdict ? 'good' : 'warn'} numberOfLines={1} adjustsFontSizeToFit>
-                    Tier {forecast.tier}
-                  </ValueSm>
-                  <Label size={9} align="center">If it lands</Label>
+                  <ValueSm localize size={14} ink={forecast.unlocksVerdict ? 'good' : 'warn'} numberOfLines={1} adjustsFontSizeToFit><GameLocalizedMessage message={"Tier {{v1}}"} values={{v1: (forecast.tier)}} /></ValueSm>
+                  <Label localize size={9} align="center">If it lands</Label>
                 </View>
                 <Divider3D height={22} />
                 <View style={s.stat}>
                   <ValueSm size={14} ink="bad" numberOfLines={1} adjustsFontSizeToFit>
                     ~{forecast.expectedLosses}
                   </ValueSm>
-                  <Label size={9} align="center">Losses</Label>
+                  <Label localize size={9} align="center">Losses</Label>
                 </View>
               </View>
               <Caption size={11} style={s.mt6} numberOfLines={2}>
-                <Caption size={11} ink={SPY_INK[forecast.verdict]}>{SPY_VERDICT_LABEL[forecast.verdict]}</Caption>
+                <Caption localize size={11} ink={SPY_INK[forecast.verdict]}>{SPY_VERDICT_LABEL[forecast.verdict]}</Caption>
                 {' — '}{INTEL_TIER_UNLOCK[forecast.tier]}.
               </Caption>
               {!forecast.unlocksVerdict && (
-                <Caption size={10} ink="warn" style={s.mt4} numberOfLines={2}>
-                  Not enough for a win estimate — {spiesForTier(2, tradecraft, t.defSpies)} operatives would be.
-                </Caption>
+                <Caption localize size={10} ink="warn" style={s.mt4} numberOfLines={2}><GameLocalizedMessage2 message={"Not enough for a win estimate — {{v1}} operatives would be."} values={{v1: (spiesForTier(2, tradecraft, t.defSpies))}} /></Caption>
               )}
             </Well>
           )}
@@ -3091,9 +3057,9 @@ function ReportsTab() {
 
       {insight && (
         <Well contentStyle={s.trainingPlan}>
-          <Label size={9}>AFTER-ACTION INTELLIGENCE</Label>
-          <ValueSm size={14} numberOfLines={2}>{insight.title}</ValueSm>
-          <Caption size={11}>{insight.detail}</Caption>
+          <Label localize size={9}>AFTER-ACTION INTELLIGENCE</Label>
+          <ValueSm localize size={14} numberOfLines={2}>{insight.title}</ValueSm>
+            <Caption localize size={11}>{insight.detail}</Caption>
           <Btn3D label={insight.filter === 'victories' ? 'Review victories'
             : insight.filter === 'defeats' ? 'Review defeats' : 'Review reports'}
             material={insight.filter === 'victories' ? 'green' : 'orange'} size="sm"
@@ -3120,7 +3086,7 @@ function ReportsTab() {
 
       {filtered.length === 0 ? (
         <Panel padding={16}>
-          <Caption size={11} align="center">
+          <Caption localize size={11} align="center">
             {reports.length === 0
               ? 'No engagements yet. Recruit a force in the Barracks, then pick a target.'
               : 'Nothing in this category yet.'}
@@ -3143,7 +3109,7 @@ function ReportsTab() {
                     material={r.kind === 'defense' ? 'orange' : 'slate'}
                   />
                 </View>
-                <Caption size={11} numberOfLines={2}>{r.summary}</Caption>
+                <Caption localize size={11} numberOfLines={2}>{r.summary}</Caption>
                 <Caption size={10} ink="soft">{fmtAgo(r.t)}</Caption>
               </View>
               <Btn3D label="Open" size="sm" material="blue" onPress={() => setOpen(r)} />
@@ -3201,7 +3167,7 @@ function CompareRow({
   return (
     <View style={[s.compareRow, alt && s.compareRowAlt]}>
       <ValueSm size={13} ink={ownInk} align="center" style={s.compareCell}>{show(own)}</ValueSm>
-      <Caption size={11} ink="soft" align="center" style={s.compareLabelCell}>{label}</Caption>
+      <Caption localize size={11} ink="soft" align="center" style={s.compareLabelCell}>{label}</Caption>
       <ValueSm size={13} ink={enemyInk} align="center" style={s.compareCell}>{show(enemy)}</ValueSm>
     </View>
   );
@@ -3231,8 +3197,8 @@ function VersusBanner({
       <Surface3D material="blue" radius={12} depth={3} stroke={2} grow={false}
         style={s.vsHalf} contentStyle={s.vsHalfInner}>
         <Slot3D size={48} material="blue" icon={<Icon3D name="army" size={23} material="blue" />} />
-        <ValueSm size={12} align="center" numberOfLines={1}>You</ValueSm>
-        <ValueSm size={11} ink={ownLost > 0 ? 'bad' : 'good'} align="center">
+        <ValueSm localize size={12} align="center" numberOfLines={1}>You</ValueSm>
+        <ValueSm localize size={11} ink={ownLost > 0 ? 'bad' : 'good'} align="center">
           {ownLost > 0 ? `−${fmtN(ownLost)}` : 'No losses'}
         </ValueSm>
       </Surface3D>
@@ -3241,7 +3207,7 @@ function VersusBanner({
         style={s.vsHalf} contentStyle={s.vsHalfInner}>
         <Slot3D size={48} material={enemyMaterial} icon={<Icon3D name={enemyGlyph} size={23} material={enemyMaterial} />} />
         <ValueSm size={12} align="center" numberOfLines={1}>{enemyName}</ValueSm>
-        <ValueSm size={11} ink={enemyLost > 0 ? 'good' : 'soft'} align="center">
+        <ValueSm localize size={11} ink={enemyLost > 0 ? 'good' : 'soft'} align="center">
           {enemyLost > 0 ? `−${fmtN(enemyLost)}` : 'No losses'}
         </ValueSm>
       </Surface3D>
@@ -3300,14 +3266,14 @@ function ReportModal({ report, onClose }: { report: BattleReport; onClose: () =>
       )}
 
       <Well contentStyle={s.wellPad} style={s.mt10}>
-        <ValueSm size={13} ink={report.victory ? 'good' : 'bad'} align="center">{report.summary}</ValueSm>
+        <ValueSm localize size={13} ink={report.victory ? 'good' : 'bad'} align="center">{report.summary}</ValueSm>
       </Well>
 
       {report.kind !== 'spy' && (
         <>
           <Panel flush title="Force Ledger" headerTone={report.victory ? 'green' : 'red'} style={s.mt10}>
             <View style={s.compareHead}>
-              <Caption size={10} ink="soft" align="center" style={s.compareCell}>YOU</Caption>
+              <Caption localize size={10} ink="soft" align="center" style={s.compareCell}>YOU</Caption>
               <View style={s.compareLabelCell} />
               <Caption size={10} ink="soft" align="center" style={s.compareCell} numberOfLines={1}>
                 {report.targetName.toUpperCase()}
@@ -3337,9 +3303,7 @@ function ReportModal({ report, onClose }: { report: BattleReport; onClose: () =>
           </Panel>
 
           {(report.bledOut ?? 0) > 0 && (
-            <Caption size={11} ink="bad" style={s.mt8}>
-              {(report.bledOut ?? 0).toLocaleString()} survived the fight but found no free bed — upgrade the Field Hospital.
-            </Caption>
+            <Caption localize size={11} ink="bad" style={s.mt8}><GameLocalizedMessage2 message={"{{v1}} survived the fight but found no free bed — upgrade the Field Hospital."} values={{v1: ((report.bledOut ?? 0).toLocaleString())}} /></Caption>
           )}
 
           {report.amount > 0 && (
@@ -3362,7 +3326,7 @@ function ReportModal({ report, onClose }: { report: BattleReport; onClose: () =>
                   }
                 />
                 <View style={s.shrink}>
-                  <Caption size={11}>{report.kind === 'defense' ? 'Stolen from you' : 'Hauled home'}</Caption>
+                  <Caption localize size={11}>{report.kind === 'defense' ? 'Stolen from you' : 'Hauled home'}</Caption>
                   <Value size={17} ink={report.kind === 'defense' ? 'bad' : 'money'}>
                     {report.kind === 'defense' ? `−${fmt(report.amount)}` : `+${fmt(report.amount)}`}
                   </Value>
@@ -3372,11 +3336,11 @@ function ReportModal({ report, onClose }: { report: BattleReport; onClose: () =>
           )}
 
           <Well contentStyle={s.wellPad} style={s.mt10}>
-            <Label size={9}>Your losses by class</Label>
+            <Label localize size={9}>Your losses by class</Label>
             <CompositionRow army={report.ownLosses} empty="None — not a scratch." />
           </Well>
           <Well contentStyle={s.wellPad} style={s.mt8}>
-            <Label size={9}>Enemy losses by class</Label>
+            <Label localize size={9}>Enemy losses by class</Label>
             <CompositionRow army={report.enemyLosses} empty="None." />
           </Well>
         </>
@@ -3385,21 +3349,21 @@ function ReportModal({ report, onClose }: { report: BattleReport; onClose: () =>
       {report.kind === 'spy' && (
         <Well contentStyle={s.wellPad} style={s.mt10}>
           <View style={s.rowBetween}>
-            <Caption size={11}>Intel tier</Caption>
+            <Caption localize size={11}>Intel tier</Caption>
             <ValueSm size={12}>{report.intelTier ?? 0}</ValueSm>
           </View>
           <View style={s.rowBetween}>
-            <Caption size={11}>Operatives lost</Caption>
+            <Caption localize size={11}>Operatives lost</Caption>
             <ValueSm size={12} ink="bad">{report.spiesLost ?? 0}</ValueSm>
           </View>
         </Well>
       )}
 
       {report.briefing && <View style={{ gap: 8, marginTop: 12 }}>
-        <Label size={10}>OPERATION RECORD</Label>
-        <Caption size={11}>{report.briefing.stance.toUpperCase()} / {fmtN(report.briefing.supplies)} supplies committed</Caption>
+        <Label localize size={10}>OPERATION RECORD</Label>
+        <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} / {{v2}} supplies committed"} values={{v1: (report.briefing.stance.toUpperCase()), v2: (fmtN(report.briefing.supplies))}} /></Caption>
         {report.briefing.firstClear && <Chip label="FIRST CHAPTER CLEAR" material="gold" />}
-        <Caption size={11}>Commanders: {report.briefing.commanders.map(id => HERO_BY_ID[id]?.name ?? id).join(', ') || 'None'}</Caption>
+        <Caption localize size={11}><GameLocalizedMessage2 message={"Commanders: {{v1}}"} values={{v1: (report.briefing.commanders.map(id => HERO_BY_ID[id]?.name ?? id).join(', ') || 'None')}} /></Caption>
         <View style={s.heroRow}>
           <Cell label="Attack" value={pctMod(report.briefing.ownMods.attackMult)} />
           <Cell label="Defense" value={pctMod(report.briefing.ownMods.defenseMult)} />
@@ -3407,13 +3371,13 @@ function ReportModal({ report, onClose }: { report: BattleReport; onClose: () =>
         </View>
         {report.briefing.rounds.map((round, index) => <View key={index} style={{ gap: 4 }}>
           <Divider3D horizontal />
-          <Label size={9}>{round.phase === 'volley' ? 'OPENING VOLLEY' : `ENGAGEMENT ${round.index}`}</Label>
+          <Label localize size={9}>{round.phase === 'volley' ? 'OPENING VOLLEY' : <GameLocalizedMessage message={"ENGAGEMENT {{v1}}"} values={{v1: (round.index)}} />}</Label>
           {round.events.slice(0, 8).map((event, i) => <Caption key={i} size={11}>{event}</Caption>)}
         </View>)}
       </View>}
       {!report.briefing && report.events.length > 0 && (
         <>
-          <Label size={9} style={s.mt10}>Blow by blow</Label>
+          <Label localize size={9} style={s.mt10}>Blow by blow</Label>
           {report.events.slice(0, 24).map((e, i) => (
             <Caption key={i} size={11}>· {e}</Caption>
           ))}
@@ -3447,7 +3411,7 @@ function DoctrineSummary({ levels }: { levels: Record<string, number> }) {
           const effect = researchEffect(def, level);
           return (
             <View key={def.id} style={s.summaryCell}>
-              <Caption size={10} numberOfLines={1}>{def.name}</Caption>
+              <Caption localize size={10} numberOfLines={1}>{def.name}</Caption>
               <ValueSm size={12} ink={level > 0 ? 'good' : 'muted'}>{fmtEffect(def, effect)}</ValueSm>
             </View>
           );
@@ -3479,7 +3443,7 @@ function ResearchSection() {
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <Panel padding={12} headerTone="purple" title="The lab"
           titleIcon={<Icon3D name="research" size={18} material="paper" flat />}>
-          <Caption size={11} numberOfLines={4}>
+          <Caption localize size={11} numberOfLines={4}>
             Permanent multipliers on every battle you fight and every troop you train.
             One project at a time; each level costs money, supplies AND real time, and
             survives prestige.
@@ -3489,7 +3453,7 @@ function ResearchSection() {
               ties the section to the War Room and the Barracks. */}
           <View style={[s.row, s.mt8]}>
             <Icon3D name="target" size={16} material="purple" flat />
-            <Caption size={10} containerStyle={s.shrink} numberOfLines={3}>
+            <Caption localize size={10} containerStyle={s.shrink} numberOfLines={3}>
               Combat levels feed the attack planner's win estimate; logistics and medical
               feed the Barracks and the Field Hospital.
             </Caption>
@@ -3512,7 +3476,7 @@ function ResearchSection() {
                   icon={<Icon3D name={def ? (RESEARCH_GLYPH[def.target] ?? 'research') : 'research'}
                     size={21} material={def?.material ?? 'purple'} />} />
                 <View style={s.shrink}>
-                  <Value size={14}>{def?.name ?? active.id} — Level {active.level}</Value>
+                  <Value localize size={14}><GameLocalizedMessage2 message={"{{v1}} — Level {{v2}}"} values={{v1: (def?.name ?? active.id), v2: (active.level)}} /></Value>
                   <Countdown target={active.completesAt} prefix="Completes in " ink="warn" />
                 </View>
               </View>
@@ -3545,12 +3509,12 @@ function ResearchSection() {
             material="purple"
           />
         </View>
-        <Caption size={11} style={s.mt4}>{BRANCH_BLURB[branch]}</Caption>
+        <Caption localize size={11} style={s.mt4}>{BRANCH_BLURB[branch]}</Caption>
 
         {!branchUnlocked ? (
           <Well contentStyle={s.warnWell} style={s.mt8}>
-            <ValueSm size={12} ink="warn">Requires Barracks L{BRANCH_GATE[branch]}</ValueSm>
-            <Caption size={11}>Upgrade the barracks to open {BRANCH_LABEL[branch]}.</Caption>
+            <ValueSm localize size={12} ink="warn"><GameLocalizedMessage2 message={"Requires Barracks L{{v1}}"} values={{v1: (BRANCH_GATE[branch])}} /></ValueSm>
+            <Caption localize size={11}><GameLocalizedMessage2 message={"Upgrade the barracks to open {{v1}}."} values={{v1: (BRANCH_LABEL[branch])}} /></Caption>
           </Well>
         ) : nodes.map(def => {
           const level = levels[def.id] ?? 0;
@@ -3577,11 +3541,11 @@ function ResearchSection() {
                   icon={<Icon3D name={RESEARCH_GLYPH[def.target] ?? 'research'} size={21} material={def.material} />} />
                 <View style={s.shrink}>
                   <View style={s.titleRow}>
-                    <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{def.name}</Value>
+                    <Value localize size={14} numberOfLines={1} containerStyle={s.shrink}>{def.name}</Value>
                     <Chip label={`LV ${level}`} material={level > 0 ? 'green' : 'slate'} compact />
                     {isRunning && <Chip label="IN LAB" material="purple" compact />}
                   </View>
-                  <Caption size={11} numberOfLines={2}>{def.description}</Caption>
+                  <Caption localize size={11} numberOfLines={2}>{def.description}</Caption>
                 </View>
               </View>
 
@@ -3593,7 +3557,7 @@ function ResearchSection() {
                   nodes in three branches all explain themselves identically. */}
               <View style={[s.row, s.mt6]}>
                 <Icon3D name={RESEARCH_GLYPH[def.target] ?? 'research'} size={14} material={def.material} flat />
-                <Caption size={10} ink="soft" containerStyle={s.shrink} numberOfLines={3}>
+                <Caption localize size={10} ink="soft" containerStyle={s.shrink} numberOfLines={3}>
                   {RESEARCH_EFFECT_BLURB[def.target] ?? 'Improves your army.'}
                 </Caption>
               </View>
@@ -3601,7 +3565,7 @@ function ResearchSection() {
               {/* The upgrade, as a before → after the eye can compare. */}
               <Well contentStyle={s.wellPad} style={s.mt8}>
                 <View style={s.rowBetween}>
-                  <Caption size={11}>Effect</Caption>
+                  <Caption localize size={11}>Effect</Caption>
                   <View style={s.upgradeVal}>
                     <ValueSm size={13} ink={level > 0 ? 'primary' : 'muted'}>
                       {fmtEffect(def, researchEffect(def, level))}
@@ -3611,22 +3575,20 @@ function ResearchSection() {
                   </View>
                 </View>
                 {def.curve === 'asymptotic' && delta < (def.display === 'percent' ? 0.001 : 0.5) && (
-                  <Caption size={10} ink="warn" style={s.mt4} numberOfLines={2}>
+                  <Caption localize size={10} ink="warn" style={s.mt4} numberOfLines={2}>
                     Diminishing — this node is near its ceiling. Spend elsewhere first.
                   </Caption>
                 )}
                 <View style={[s.rowBetween, s.mt6]}>
-                  <Caption size={11}>Cost</Caption>
+                  <Caption localize size={11}>Cost</Caption>
                   <Caption size={11}>
                     <Caption size={11} ink={money.lt(cost) ? 'bad' : 'money'}>{fmt(cost)}</Caption>
                     {' + '}
-                    <Caption size={11} ink={supplies < supplyCost ? 'bad' : 'soft'}>
-                      {supplyCost.toLocaleString()} kit
-                    </Caption>
+                    <Caption localize size={11} ink={supplies < supplyCost ? 'bad' : 'soft'}><GameLocalizedMessage message={"{{v1}} kit"} values={{v1: (supplyCost.toLocaleString())}} /></Caption>
                   </Caption>
                 </View>
                 <View style={[s.rowBetween, s.mt4]}>
-                  <Caption size={11}>Time in the lab</Caption>
+                  <Caption localize size={11}>Time in the lab</Caption>
                   <ValueSm size={12} ink="warn">{fmtDuration(durSec * 1000)}</ValueSm>
                 </View>
               </Well>
@@ -3651,7 +3613,7 @@ function ResearchSection() {
                 }}
               />
               {!!blocker && (
-                <Caption size={11} ink="warn" align="center" style={s.mt4}>{blocker}</Caption>
+                <Caption localize size={11} ink="warn" align="center" style={s.mt4}>{blocker}</Caption>
               )}
             </Panel>
           );
@@ -3767,7 +3729,7 @@ function HeroStatPip({
             de-emphasised caption on a paragraph and the NAME of the readout in
             a pod — and `soft` at 8px measures 3.08:1 against a light well,
             against 5.86:1 for `primary`. Measured in the browser. */}
-        <Label size={8} ink="primary" numberOfLines={1}>{label}</Label>
+        <Label localize size={8} ink="primary" numberOfLines={1}>{label}</Label>
       </View>
       <ValueSm size={12} align="center" ink={type === 'pwr' ? 'money' : 'primary'}
         numberOfLines={1} adjustsFontSizeToFit>
@@ -3794,7 +3756,7 @@ function HeroBuffPod({ type, label, value, active }: {
     <Well style={s.flex1} contentStyle={s.heroStatPip}>
       <View style={s.heroStatEyebrow}>
         <Icon3D name={st.glyph} size={11} material={st.material} flat />
-        <Label size={8} ink="primary" numberOfLines={1}>{label}</Label>
+        <Label localize size={8} ink="primary" numberOfLines={1}>{label}</Label>
       </View>
       <ValueSm size={14} align="center" ink={active ? 'good' : 'muted'} numberOfLines={1} adjustsFontSizeToFit>
         {value}
@@ -3840,7 +3802,7 @@ function EquipBay({ heroId, canFill, onPress }: {
           <View style={s.bayHole}>
             <Icon3D name="plus" size={18} material="paper" flat />
           </View>
-          <T3D variant="label" size={8} align="center" numberOfLines={1} stroke={0}
+          <T3D localize variant="label" size={8} align="center" numberOfLines={1} stroke={0}
             containerStyle={s.bayLabel}>
             {canFill ? 'TAP TO FILL' : 'EMPTY'}
           </T3D>
@@ -3936,7 +3898,7 @@ function HeroRosterTab() {
       <Panel padding={12} headerTone="gold" title="Active roster"
         titleIcon={<Icon3D name="medal" size={18} material="paper" flat />}
         titleRight={<Chip label={`${activeHeroIds.length}/${MAX_ACTIVE_HEROES}`} material="gold" compact />}>
-        <Caption size={11} numberOfLines={3}>
+        <Caption localize size={11} numberOfLines={3}>
           Commanders never fight themselves — an equipped hero converts their own stats into
           an army-wide percentage that applies in every battle, attacking or defending.
         </Caption>
@@ -3976,12 +3938,12 @@ function HeroRosterTab() {
 
         <View style={[s.row, s.mt8]}>
           <Icon3D name="target" size={15} material="gold" flat />
-          <Caption size={10} ink="soft" containerStyle={s.shrink} numberOfLines={2}>
+          <Caption localize size={10} ink="soft" containerStyle={s.shrink} numberOfLines={2}>
             {activeHeroIds.length === 0
               ? 'Nothing equipped — these three are all at zero until you bring someone on.'
               : capped
-                ? `Roster bonus is at its ${Math.round(HERO_BONUS_CAP * 100)}% ceiling. ${fmtN(totalActiveHeroPower())} hero power on the field.`
-                : `Stacks with Military Research, and the attack planner shows the combined figure. ${fmtN(totalActiveHeroPower())} hero power on the field.`}
+                ? <GameLocalizedMessage message={"Roster bonus is at its {{v1}}% ceiling. {{v2}} hero power on the field."} values={{v1: (Math.round(HERO_BONUS_CAP * 100)), v2: (fmtN(totalActiveHeroPower()))}} />
+                : <GameLocalizedMessage message={"Stacks with Military Research, and the attack planner shows the combined figure. {{v1}} hero power on the field."} values={{v1: (fmtN(totalActiveHeroPower()))}} />}
           </Caption>
         </View>
 
@@ -4004,13 +3966,13 @@ function HeroRosterTab() {
                   {/* `primary`, not `warn`: amber at 9px on a light well
                       measures 3.35:1, and the gold is already carried by the
                       medallion, the PWR chip and the button. */}
-                  <Label size={9} ink="primary">TACTICAL UPGRADE SUGGESTION</Label>
+                  <Label localize size={9} ink="primary">TACTICAL UPGRADE SUGGESTION</Label>
                   <Chip label={`+${fmtN(swap.gain)} PWR`} material="gold" compact />
                 </View>
-                <Caption size={11} style={s.mt4}>
+                <Caption localize size={11} style={s.mt4}>
                   {swapOut
-                    ? `Deploy ${shortName(swapIn)} to replace ${shortName(swapOut)} for increased army power.`
-                    : `Deploy ${shortName(swapIn)} into your empty command bay.`}
+                    ? <GameLocalizedMessage message={"Deploy {{v1}} to replace {{v2}} for increased army power."} values={{v1: (shortName(swapIn)), v2: (shortName(swapOut))}} />
+                    : <GameLocalizedMessage message={"Deploy {{v1}} into your empty command bay."} values={{v1: (shortName(swapIn))}} />}
                 </Caption>
               </View>
             </View>
@@ -4024,9 +3986,7 @@ function HeroRosterTab() {
             />
           </Well>
         ) : owned.length > MAX_ACTIVE_HEROES ? (
-          <Caption size={10} ink="good" style={s.mt8} numberOfLines={2}>
-            This is the strongest {MAX_ACTIVE_HEROES} you own — level or evolve someone to move the needle.
-          </Caption>
+          <Caption localize size={10} ink="good" style={s.mt8} numberOfLines={2}><GameLocalizedMessage2 message={"This is the strongest {{v1}} you own — level or evolve someone to move the needle."} values={{v1: (MAX_ACTIVE_HEROES)}} /></Caption>
         ) : null}
       </Panel>
 
@@ -4034,10 +3994,7 @@ function HeroRosterTab() {
         <Panel padding={16}>
           <View style={s.emptyRoster}>
             <HeroPortrait hero="_unknown" size={54} material="slate" silhouette />
-            <Caption size={11} align="center" numberOfLines={3}>
-              No heroes recruited yet — collect {RECRUIT_SHARD_COST} shards of the same hero on the
-              Recruit tab to bring them on.
-            </Caption>
+            <Caption localize size={11} align="center" numberOfLines={3}><GameLocalizedMessage2 message={"No heroes recruited yet — collect {{v1}} shards of the same hero on the Recruit tab to bring them on."} values={{v1: (RECRUIT_SHARD_COST)}} /></Caption>
           </View>
         </Panel>
       )}
@@ -4079,19 +4036,19 @@ function HeroRosterTab() {
                 flourish={RARITY_FLOURISH[def.rarity]} />
               <View style={s.shrink}>
                 <View style={s.titleRow}>
-                  <Value size={14} numberOfLines={1} containerStyle={s.shrink}>{def.name}</Value>
+                  <Value localize size={14} numberOfLines={1} containerStyle={s.shrink}>{def.name}</Value>
                   {isActive && <Chip label="ACTIVE COMMANDER" material="green" compact />}
                 </View>
                 <View style={s.titleRow}>
                   <Chip label={RARITY_LABEL[def.rarity].toUpperCase()} material={RARITY_MATERIAL[def.rarity]} compact />
-                  <Caption size={11} numberOfLines={1} containerStyle={s.shrink}>{def.title}</Caption>
+                  <Caption localize size={11} numberOfLines={1} containerStyle={s.shrink}>{def.title}</Caption>
                 </View>
                 <StarRow star={o.star} />
-                  <Caption size={10} style={{marginTop: 4}}>Veterancy +{Math.round(heroVeterancy(xp) * 100)}% / {xp} XP</Caption>
+                  <Caption localize size={10} style={{marginTop: 4}}><GameLocalizedMessage2 message={"Veterancy +{{v1}}% / {{v2}} XP"} values={{v1: (Math.round(heroVeterancy(xp) * 100)), v2: (xp)}} /></Caption>
               </View>
             </View>
 
-            <Caption size={11} style={s.mt6} numberOfLines={2}>{def.description}</Caption>
+            <Caption localize size={11} style={s.mt6} numberOfLines={2}>{def.description}</Caption>
 
             {/* 4-Stat Tactical Matrix */}
             <View style={s.statStrip}>
@@ -4105,13 +4062,13 @@ function HeroRosterTab() {
             {isActive && contrib && (
               <Well contentStyle={s.wellPad} style={s.mt8}>
                 <View style={s.rowBetween}>
-                  <Label size={9}>Adding to every battle</Label>
-                  <Caption size={10} ink="soft">their share of the roster</Caption>
+                  <Label localize size={9}>Adding to every battle</Label>
+                  <Caption localize size={10} ink="soft">their share of the roster</Caption>
                 </View>
                 <View style={[s.contribRow, s.mt4]}>
-                  <ValueSm size={11} ink="good">{pctOf(contrib.attack)} attack</ValueSm>
-                  <ValueSm size={11} ink="good">{pctOf(contrib.defense)} defense</ValueSm>
-                  <ValueSm size={11} ink="good">{pctOf(contrib.health)} health</ValueSm>
+                  <ValueSm localize size={11} ink="good"><GameLocalizedMessage2 message={"{{v1}} attack"} values={{v1: (pctOf(contrib.attack))}} /></ValueSm>
+                  <ValueSm localize size={11} ink="good"><GameLocalizedMessage2 message={"{{v1}} defense"} values={{v1: (pctOf(contrib.defense))}} /></ValueSm>
+                  <ValueSm localize size={11} ink="good"><GameLocalizedMessage2 message={"{{v1}} health"} values={{v1: (pctOf(contrib.health))}} /></ValueSm>
                 </View>
               </Well>
             )}
@@ -4120,7 +4077,7 @@ function HeroRosterTab() {
                 so they get two separate tracks in one recessed area. */}
             <Well contentStyle={s.heroDualTrack} style={s.mt8}>
               <View style={s.rowBetween}>
-                <Caption size={11}>Level Mastery</Caption>
+                <Caption localize size={11}>Level Mastery</Caption>
                 <ValueSm size={12} ink={atCap ? 'warn' : 'primary'}>
                   {o.level} / {cap}{atCap ? ' — at star ceiling' : ''}
                 </ValueSm>
@@ -4128,18 +4085,16 @@ function HeroRosterTab() {
               <Bar3D value={cap > 0 ? o.level / cap : 0} material={RARITY_MATERIAL[def.rarity]} height={10} style={s.mt4} />
 
               <View style={[s.rowBetween, s.mt8]}>
-                <Caption size={11}>Star Ascension ({starDisplay(o.star)} / {starDisplay(MAX_STAR)})</Caption>
-                <ValueSm size={12} ink={!atMaxStar && shards >= evolveCost ? 'good' : 'soft'}>
-                  {atMaxStar ? 'Max Star Reached' : `${shards.toLocaleString()} / ${evolveCost} shards`}
+                <Caption localize size={11}><GameLocalizedMessage2 message={"Star Ascension ({{v1}} / {{v2}})"} values={{v1: (starDisplay(o.star)), v2: (starDisplay(MAX_STAR))}} /></Caption>
+                <ValueSm localize size={12} ink={!atMaxStar && shards >= evolveCost ? 'good' : 'soft'}>
+                  {atMaxStar ? 'Max Star Reached' : <GameLocalizedMessage message={"{{v1}} / {{v2}} shards"} values={{v1: (shards.toLocaleString()), v2: (evolveCost)}} />}
                 </ValueSm>
               </View>
               {!atMaxStar && (
                 <>
                   <Bar3D value={evolveCost > 0 ? Math.min(1, shards / evolveCost) : 0}
                     material="purple" height={10} style={s.mt4} />
-                  <Caption size={10} ink="soft" style={s.mt4} numberOfLines={2}>
-                    Ascending to Star {starDisplay(o.star + 1)} elevates level cap to {LEVEL_CAP_BY_STAR[o.star + 1]}.
-                  </Caption>
+                  <Caption localize size={10} ink="soft" style={s.mt4} numberOfLines={2}><GameLocalizedMessage2 message={"Ascending to Star {{v1}} elevates level cap to {{v2}}."} values={{v1: (starDisplay(o.star + 1)), v2: (LEVEL_CAP_BY_STAR[o.star + 1])}} /></Caption>
                 </>
               )}
             </Well>
@@ -4181,7 +4136,7 @@ function HeroRosterTab() {
               </>
             ) : atMaxStar ? (
               <Well contentStyle={s.wellPad} style={s.mt8}>
-                <ValueSm size={12} align="center" ink="money">Max star, max level</ValueSm>
+                <ValueSm localize size={12} align="center" ink="money">Max star, max level</ValueSm>
               </Well>
             ) : (
               <Btn3D
@@ -4211,15 +4166,13 @@ function HeroRosterTab() {
                     silhouette={!ready} />
                   <View style={s.shrink}>
                     <View style={s.titleRow}>
-                      <ValueSm size={13} numberOfLines={1} containerStyle={s.shrink}
+                      <ValueSm localize size={13} numberOfLines={1} containerStyle={s.shrink}
                         ink={ready ? 'primary' : 'soft'}>{def.name}</ValueSm>
                       <Chip label={RARITY_LABEL[def.rarity].toUpperCase()} material={RARITY_MATERIAL[def.rarity]} compact />
                       {ready && <Chip label="READY" material="green" compact />}
                     </View>
-                    <Caption size={11} numberOfLines={1}>{def.title}</Caption>
-                    <Caption size={11} ink={ready ? 'good' : 'soft'}>
-                      {shards.toLocaleString()} / {RECRUIT_SHARD_COST} shards collected
-                    </Caption>
+                    <Caption localize size={11} numberOfLines={1}>{def.title}</Caption>
+                    <Caption localize size={11} ink={ready ? 'good' : 'soft'}><GameLocalizedMessage2 message={"{{v1}} / {{v2}} shards collected"} values={{v1: (shards.toLocaleString()), v2: (RECRUIT_SHARD_COST)}} /></Caption>
                   </View>
                 </View>
                 <Bar3D value={Math.min(1, shards / RECRUIT_SHARD_COST)}
@@ -4292,7 +4245,7 @@ function HeroRecruitTab() {
                   </T3D>
                   <ValueSm size={11} align="center" ink="money">+{shards}</ValueSm>
                   {!isOwned && (
-                    <Caption size={10} align="center" ink={held >= RECRUIT_SHARD_COST ? 'good' : 'soft'}>
+                    <Caption localize size={10} align="center" ink={held >= RECRUIT_SHARD_COST ? 'good' : 'soft'}>
                       {held >= RECRUIT_SHARD_COST ? 'READY' : `${held}/${RECRUIT_SHARD_COST}`}
                     </Caption>
                   )}
@@ -4300,9 +4253,7 @@ function HeroRecruitTab() {
               );
             })}
           </View>
-          <Caption size={10} ink="soft" style={s.mt6} numberOfLines={2}>
-            Shards stack per hero. Recruit them from the Roster tab once one of them reaches {RECRUIT_SHARD_COST}.
-          </Caption>
+          <Caption localize size={10} ink="soft" style={s.mt6} numberOfLines={2}><GameLocalizedMessage2 message={"Shards stack per hero. Recruit them from the Roster tab once one of them reaches {{v1}}."} values={{v1: (RECRUIT_SHARD_COST)}} /></Caption>
           <Btn3D label="Dismiss" material="slate" size="sm" fullWidth style={s.mt8} onPress={clearResult} />
         </Panel>
       )}
@@ -4316,8 +4267,8 @@ function HeroRecruitTab() {
                 <HeroPortrait hero={def.id} size={34} material={RARITY_MATERIAL[def.rarity]}
                   silhouette={shards < RECRUIT_SHARD_COST} />
                 <View style={s.shrink}>
-                  <ValueSm size={12} numberOfLines={1}>{def.name}</ValueSm>
-                  <Caption size={11}>{def.title}</Caption>
+                  <ValueSm localize size={12} numberOfLines={1}>{def.name}</ValueSm>
+                  <Caption localize size={11}>{def.title}</Caption>
                 </View>
                 <ValueSm size={12} ink={shards >= RECRUIT_SHARD_COST ? 'good' : 'soft'}>
                   {shards}/{RECRUIT_SHARD_COST}
@@ -4343,10 +4294,7 @@ function HeroRecruitTab() {
               <Slot3D size={44} material={POOL_MATERIAL[pool]}
                 icon={<Icon3D name={pool === 'premium' ? 'gem' : 'gift'} size={21} material={POOL_MATERIAL[pool]} />} />
               <View style={s.shrink}>
-                <Caption size={11} numberOfLines={3}>
-                  {SHARDS_PER_PULL} shards per pull, spread across the catalogue.
-                  {RECRUIT_SHARD_COST} of one hero recruits them; {EVOLVE_SHARD_COST[0]} more raises their star.
-                </Caption>
+                <Caption localize size={11} numberOfLines={3}><GameLocalizedMessage2 message={"{{v1}} shards per pull, spread across the catalogue.{{v2}} of one hero recruits them; {{v3}} more raises their star."} values={{v1: (SHARDS_PER_PULL), v2: (RECRUIT_SHARD_COST), v3: (EVOLVE_SHARD_COST[0])}} /></Caption>
               </View>
             </View>
 
@@ -4436,7 +4384,7 @@ function NextUp({ at, verb }: { at: number; verb: string }) {
   const now = useScreenNow(1000);
   const left = at - now;
   return (
-    <Caption size={11} ink={left <= 0 ? 'good' : 'warn'} numberOfLines={1}>
+    <Caption localize size={11} ink={left <= 0 ? 'good' : 'warn'} numberOfLines={1}>
       {left <= 0 ? 'Ready now' : `${verb} ${fmtDuration(left)}`}
     </Caption>
   );
@@ -4464,14 +4412,12 @@ function StarvationBanner() {
         <View style={s.row}>
           <Slot3D size={34} material="red" icon={<Icons.warning size={16} color="#FFFFFF" />} />
           <View style={s.shrink}>
-            <ValueSm size={12} ink="bad" numberOfLines={1}>
+            <ValueSm localize size={12} ink="bad" numberOfLines={1}>
               {supplies <= 0
                 ? 'Supplies exhausted — troops are deserting'
-                : `Supplies empty in ${fmtDuration(secondsLeft * 1000)}`}
+                : <GameLocalizedMessage message={"Supplies empty in {{v1}}"} values={{v1: (fmtDuration(secondsLeft * 1000))}} />}
             </ValueSm>
-            <Caption size={11} numberOfLines={2}>
-              Your army eats {(-net).toFixed(1)}/s more than the empire makes. Buy property or dismiss troops.
-            </Caption>
+            <Caption localize size={11} numberOfLines={2}><GameLocalizedMessage2 message={"Your army eats {{v1}}/s more than the empire makes. Buy property or dismiss troops."} values={{v1: ((-net).toFixed(1))}} /></Caption>
           </View>
         </View>
       </Panel>

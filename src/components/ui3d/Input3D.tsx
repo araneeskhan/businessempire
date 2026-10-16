@@ -21,6 +21,7 @@ import React from 'react';
 import { TextInput, Platform, type TextInputProps } from 'react-native';
 import { useInk } from './SurfaceContext';
 import type { InkRole } from '../../theme/skin';
+import { localizedFont, translateLabel, useLanguage } from '../../i18n';
 
 export interface Input3DProps extends TextInputProps {
   /** Semantic ink for the typed text. Say what it MEANS, not what colour it is. */
@@ -29,14 +30,20 @@ export interface Input3DProps extends TextInputProps {
 
 export function Input3D({ ink = 'primary', style, ...rest }: Input3DProps) {
   const palette = useInk();
+  const language = useLanguage();
+  const literalDirection = rest.keyboardType === 'email-address' || rest.keyboardType === 'numeric' || rest.secureTextEntry;
   return (
     <TextInput
       placeholderTextColor={palette.muted}
       {...rest}
+      placeholder={rest.placeholder ? translateLabel(rest.placeholder) : undefined}
+      accessibilityLabel={rest.accessibilityLabel ? translateLabel(rest.accessibilityLabel) : undefined}
       style={[
         Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0, borderWidth: 0 } as any) : undefined,
         style,
         { color: palette[ink] },
+        localizedFont(language.code),
+        { writingDirection: literalDirection ? 'ltr' : language.rtl ? 'rtl' : 'auto', textAlign: literalDirection ? 'left' : language.rtl ? 'right' : 'left' },
       ]}
     />
   );

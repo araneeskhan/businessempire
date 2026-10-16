@@ -9,6 +9,8 @@ import { rewardCountdown } from '../../data/rewardTiming';
 import { Bar3D, Btn3D, Caption, Icon3D, IconBtn3D, Label, Panel, Tabs3D, ValueSm, useInk } from '../ui3d';
 import { haptics } from '../../theme/haptics';
 import { fmt } from '../../theme/tokens';
+import { translateLabel, useLanguage } from '../../i18n';
+import { LocalizedMessage } from '../../i18n/LocalizedText';
 
 type DeskTab = 'decisions' | 'underway' | 'results';
 export const DashboardActivity = memo(function DashboardActivity({ onOpen }: { onOpen: (destination: DashboardDestination) => void }) {
@@ -27,7 +29,7 @@ export const DashboardActivity = memo(function DashboardActivity({ onOpen }: { o
   const hasProperties = Object.values(source.ownedProperties).some(p => p.count > 0);
   return <View style={s.section}>
     <View style={s.heading}>
-      <View style={s.flex}><Label size={10}>OPERATIONS</Label><ValueSm size={18}>The daily desk</ValueSm></View>
+      <View style={s.flex}><Label localize size={10}>OPERATIONS</Label><ValueSm localize size={18}>The daily desk</ValueSm></View>
       <Btn3D size="sm" material="steel" label="Record" icon={<ClipboardList size={15} color="#FFFFFF" />}
         onPress={() => onOpen({ kind: 'operations', section: 'record' })} />
     </View>
@@ -44,8 +46,8 @@ export const DashboardActivity = memo(function DashboardActivity({ onOpen }: { o
         <ActivityRow entry={entry} onOpen={onOpen} />
       </Panel.Row>) : <View style={s.empty}>
         <CheckCircle2 size={26} color={ink.good} />
-        <ValueSm size={14}>{tab === 'decisions' ? 'No open operations decisions' : tab === 'underway' ? 'Your next move starts here' : 'A new chapter awaits'}</ValueSm>
-        <Caption align="center" size={12}>{tab === 'decisions' ? 'Tenant, freight and negotiation desks are clear.'
+        <ValueSm localize size={14}>{tab === 'decisions' ? 'No open operations decisions' : tab === 'underway' ? 'Your next move starts here' : 'A new chapter awaits'}</ValueSm>
+        <Caption localize align="center" size={12}>{tab === 'decisions' ? 'Tenant, freight and negotiation desks are clear.'
           : tab === 'underway' ? 'No venue, property or freight work is underway.' : 'Completed activities will appear in your record.'}</Caption>
         <Btn3D label={!hasProperties ? 'Find your first property' : tab === 'decisions' ? 'Visit the stadium' : 'Plan an activity'} size="sm" material="teal"
           onPress={() => onOpen(hasProperties ? { kind: 'venue', id: 'stadium' } : { kind: 'screen', tab: 'Empire', focus: 'properties' })} />
@@ -72,23 +74,27 @@ export const DashboardActivity = memo(function DashboardActivity({ onOpen }: { o
 });
 
 function Metric({ label, value, tone = 'primary' }: { label: string; value: string; tone?: 'primary' | 'good' | 'warn' }) {
-  return <View style={s.metric}><ValueSm size={17} ink={tone} numberOfLines={1} adjustsFontSizeToFit>{value}</ValueSm><Caption size={10}>{label}</Caption></View>;
+  return <View style={s.metric}><ValueSm localize size={17} ink={tone} numberOfLines={1} adjustsFontSizeToFit>{value}</ValueSm><Caption localize size={10}>{label}</Caption></View>;
 }
 
 const ActivityRow = memo(function ActivityRow({ entry, onOpen }: { entry: DashboardEntry; onOpen: (destination: DashboardDestination) => void }) {
+  useLanguage();
   const ink = useInk();
+  // dashboardSelector builds these fields from game catalogs and simulation reports,
+  // not player profiles, chat, district identities or multiplayer listings.
+  const category = translateLabel(entry.category), title = translateLabel(entry.title), detail = translateLabel(entry.detail);
   return <Pressable onPress={() => { haptics.tap(); onOpen(entry.destination); }}
-    accessibilityRole="button" accessibilityLabel={`${entry.category}: ${entry.title}. ${entry.detail}`}
+    accessibilityRole="button" accessibilityLabel={`${category}: ${title}. ${detail}`}
     style={({ pressed }) => [s.entry, pressed && s.pressed]}>
     <View style={s.heading}>
       <Icon3D name={entry.glyph} size={23} material={entry.tone} />
-      <View style={s.flex}><Label size={9} ink={entry.tone === 'red' ? 'bad' : 'soft'}>{entry.category}</Label>
-        <ValueSm size={14}>{entry.title}</ValueSm></View>
+      <View style={s.flex}><Label localize size={9} ink={entry.tone === 'red' ? 'bad' : 'soft'}>{category}</Label>
+        <ValueSm localize size={14}>{title}</ValueSm></View>
       <ChevronRight size={18} color={ink.soft} />
     </View>
-    <Caption size={11} numberOfLines={2}>{entry.detail}</Caption>
+    <Caption localize size={11} numberOfLines={2}>{detail}</Caption>
     {entry.amount !== undefined && entry.amount !== 0 && <Caption size={11} ink={entry.amount < 0 ? 'warn' : 'good'}>
-      {entry.amountLabel} / {fmt(entry.amount)}
+      {translateLabel(entry.amountLabel ?? '')} / {fmt(entry.amount)}
     </Caption>}
     {entry.dueAt !== undefined && <ActivityTime dueAt={entry.dueAt} startedAt={entry.startedAt} tone={entry.tone} />}
     {entry.at !== undefined && <ReportAge at={entry.at} />}
@@ -101,15 +107,16 @@ function ActivityTime({ dueAt, startedAt, tone }: { dueAt: number; startedAt?: n
   const timedWork = startedAt !== undefined;
   return <View style={s.timer}>
     {startedAt !== undefined && <Bar3D value={Math.max(0, Math.min(1, (now - startedAt) / Math.max(1, dueAt - startedAt)))} material={tone} height={7} />}
-    <Caption size={10} ink={remaining > 0 && remaining <= 60_000 && !timedWork ? 'warn' : 'soft'}>
-      {remaining <= 0 ? timedWork ? 'Finalizing...' : 'Decision window ended' : `${rewardCountdown(remaining)} ${timedWork ? 'remaining' : 'to respond'}`}
+    <Caption localize size={10} ink={remaining > 0 && remaining <= 60_000 && !timedWork ? 'warn' : 'soft'}>
+      {remaining <= 0 ? timedWork ? 'Finalizing...' : 'Decision window ended'
+        : <LocalizedMessage message={timedWork ? '{{v1}} remaining' : '{{v1}} to respond'} values={{ v1: rewardCountdown(remaining) }} />}
     </Caption>
   </View>;
 }
 function ReportAge({ at }: { at: number }) {
   const now = useScreenNow(60_000);
   const minutes = Math.max(0, Math.floor((now - at) / 60_000));
-  return <Caption size={10}>{minutes < 1 ? 'Just completed' : minutes < 60 ? `${minutes}m ago`
+  return <Caption localize size={10}>{minutes < 1 ? 'Just completed' : minutes < 60 ? `${minutes}m ago`
     : minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : new Date(at).toLocaleDateString()}</Caption>;
 }
 

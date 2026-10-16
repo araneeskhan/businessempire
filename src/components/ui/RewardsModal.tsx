@@ -1,10 +1,15 @@
 import React from 'react';
-import { Modal, View, Text, StyleSheet, Pressable, Image, ImageSourcePropType } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Image, ImageSourcePropType } from 'react-native';
+import { GameModal as Modal } from "../GameModal";
 import { LinearGradient } from 'expo-linear-gradient';
 import { Typography } from '../../theme/Typography';
 import { GameButton } from './GameButton';
 import { ToastPortal } from './Toast';
 import { bg, radius, space } from '../../theme/tokens';
+import { LocalizedText as GameLocalizedText } from "../../i18n/LocalizedText";
+import { LocalizedText as GameLocalizedText2, LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+
+
 
 export interface RewardItem {
   id: string;
@@ -34,7 +39,7 @@ export function RewardsModal({ visible, rewards, onClaim }: RewardsModalProps) {
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
           >
-            <Text style={Typography.gameTitle}>REWARDS</Text>
+            <GameLocalizedText localize style={Typography.gameTitle}>REWARDS</GameLocalizedText>
           </LinearGradient>
 
           {/* Grid of Rewards */}
@@ -46,7 +51,7 @@ export function RewardsModal({ visible, rewards, onClaim }: RewardsModalProps) {
                 ) : (
                   <View style={styles.iconPlaceholder} />
                 )}
-                <Text style={styles.quantityText}>x{r.quantity}</Text>
+                <GameLocalizedText2 localize style={styles.quantityText}><GameLocalizedMessage message={"x{{v1}}"} values={{v1: (r.quantity)}} /></GameLocalizedText2>
               </View>
             ))}
           </View>
@@ -60,7 +65,7 @@ export function RewardsModal({ visible, rewards, onClaim }: RewardsModalProps) {
           />
         </View>
 
-        <Text style={styles.tapToExit}>Tap anywhere to exit</Text>
+        <GameLocalizedText localize style={styles.tapToExit}>Tap anywhere to exit</GameLocalizedText>
       </View>
     </Modal>
   );

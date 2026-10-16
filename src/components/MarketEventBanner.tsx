@@ -104,7 +104,7 @@ function EventTimer({ expiresAt, durationMs, material }: {
   return (
     <>
       <View style={s.timerRow}>
-        <Label size={8}>TIME LEFT</Label>
+        <Label localize size={8}>TIME LEFT</Label>
         <ValueSm size={13} ink={left < 10_000 ? 'bad' : 'warn'}>{clock(left)}</ValueSm>
       </View>
       <Bar3D
@@ -158,14 +158,14 @@ function MarketEventBannerImpl() {
             icon={<Icon3D name={TIER_GLYPH[def.targetTier]} size={24} material={glyphInk} />}
           />
           <View style={s.info}>
-            <BodyBold size={15} numberOfLines={1}>{def.name}</BodyBold>
-            <Caption size={11} numberOfLines={2}>{TIER_LABEL[def.targetTier]}</Caption>
+            <BodyBold localize size={15} numberOfLines={1}>{def.name}</BodyBold>
+            <Caption localize size={11} numberOfLines={2}>{TIER_LABEL[def.targetTier]}</Caption>
           </View>
           <View style={s.effect}>
-            <Value size={22} ink={def.isPositive ? 'good' : 'bad'} numberOfLines={1}>
+            <Value localize size={22} ink={def.isPositive ? 'good' : 'bad'} numberOfLines={1}>
               {effectLabel(def.multiplier)}
             </Value>
-            <Label size={8} align="center">INCOME</Label>
+            <Label localize size={8} align="center">INCOME</Label>
           </View>
         </View>
 

@@ -12,6 +12,8 @@ import { useToast } from '../ui/Toast';
 import { fmt } from '../../theme/tokens';
 import { militaryTime } from './WorldWarRoom';
 import { VenueManagement } from '../EngagementPanels';
+import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+
 
 export const VenuePanel = memo(function VenuePanel({ id, onClose, initialSection = 'manage' }: {
   id: VenueId; onClose: () => void; initialSection?: VenueSection;
@@ -40,40 +42,40 @@ export const VenuePanel = memo(function VenuePanel({ id, onClose, initialSection
   const project = venue.project;
   return <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
     <View style={s.row}><View style={s.art}><Svg width={96} height={90} viewBox="-50 -53 100 95"><VenueArt id={id} /></Svg></View>
-      <View style={s.flex}><Label size={9}>LOCAL DISTRICT VENUE / LEVEL {venue.level}</Label><Value size={19}>{rule.name}</Value><Caption size={11}>{rule.detail}</Caption></View>
+      <View style={s.flex}><Label localize size={9}><GameLocalizedMessage message={"LOCAL DISTRICT VENUE / LEVEL {{v1}}"} values={{v1: (venue.level)}} /></Label><Value localize size={19}>{rule.name}</Value><Caption localize size={11}>{rule.detail}</Caption></View>
       <IconBtn3D size={32} icon={<X size={16} color="#FFFFFF" />} accessibilityLabel="Close venue" material="steel" onPress={onClose} /></View>
     <Tabs3D scrollable active={tab} onChange={setTab} tabs={[{ key: 'manage', label: 'Manage' }, ...(id === 'stadium' ? [{ key: 'play', label: 'Match Day' }] : []), { key: 'develop', label: 'Development' }, { key: 'record', label: 'Record' }]} material="teal" />
     {tab === 'manage' && <VenueManagement key={id} venue={id} />}
     {tab === 'play' && <>
-      <View style={s.metrics}><View style={s.flex}><Label size={9}>PERSONAL BEST</Label><ValueSm size={20}>{best}%</ValueSm></View>
-        <View style={s.flex}><Label size={9}>MATCHES TODAY</Label><ValueSm size={20}>{today}/3</ValueSm></View></View>
+      <View style={s.metrics}><View style={s.flex}><Label localize size={9}>PERSONAL BEST</Label><ValueSm size={20}>{best}%</ValueSm></View>
+        <View style={s.flex}><Label localize size={9}>MATCHES TODAY</Label><ValueSm size={20}>{today}/3</ValueSm></View></View>
       {match ? <StadiumChallenge match={match} /> : <>
-        <View style={s.row}><Trophy size={20} color={ink.warn} /><ValueSm size={16}>Five-shot precision challenge</ValueSm></View>
-        <Caption size={12}>XP and Leisure Coast morale / No cash prize</Caption>
+        <View style={s.row}><Trophy size={20} color={ink.warn} /><ValueSm localize size={16}>Five-shot precision challenge</ValueSm></View>
+        <Caption localize size={12}>XP and Leisure Coast morale / No cash prize</Caption>
         <Btn3D label={today >= 3 ? 'Stadium closed until tomorrow' : 'Play a match'} sublabel={`Ticket ${fmt(ticket)} / Business cash`} icon={<Trophy size={17} color="#FFFFFF" />} material="red" fullWidth
           disabled={today >= 3 || money.lt(ticket)} onPress={() => perform(enter, 'Match started')} />
-        {money.lt(ticket) && <Caption size={10} ink="warn">Not enough business cash for the ticket</Caption>}
+        {money.lt(ticket) && <Caption localize size={10} ink="warn">Not enough business cash for the ticket</Caption>}
       </>}
     </>}
     {tab === 'develop' && <>
-      <View style={s.row}><Hammer size={19} color={ink.good} /><ValueSm size={15}>{rule.project}</ValueSm></View>
+      <View style={s.row}><Hammer size={19} color={ink.good} /><ValueSm localize size={15}>{rule.project}</ValueSm></View>
       <Bar3D value={venue.level / 3} material="teal" height={8} />
-      <Caption size={12}>{rule.metric} target +{venue.level * 3} / +3 per completed level</Caption>
-      <Caption size={11}>District infrastructure supports linked properties. No standalone passive cash grant.</Caption>
-      <View style={s.row}><CircleDollarSign size={16} color={ink.warn} /><Caption size={11}>Capital committed {fmt(venue.invested)}</Caption></View>
-      {project ? <Well contentStyle={s.project}><ValueSm size={14}>Level {project.level} under construction</ValueSm>
+      <Caption localize size={12}><GameLocalizedMessage message={"{{v1}} target +{{v2}} / +3 per completed level"} values={{v1: (rule.metric), v2: (venue.level * 3)}} /></Caption>
+      <Caption localize size={11}>District infrastructure supports linked properties. No standalone passive cash grant.</Caption>
+      <View style={s.row}><CircleDollarSign size={16} color={ink.warn} /><Caption localize size={11}><GameLocalizedMessage message={"Capital committed {{v1}}"} values={{v1: (fmt(venue.invested))}} /></Caption></View>
+      {project ? <Well contentStyle={s.project}><ValueSm localize size={14}><GameLocalizedMessage message={"Level {{v1}} under construction"} values={{v1: (project.level)}} /></ValueSm>
         <Bar3D value={(now - project.startedAt) / (project.completesAt - project.startedAt)} material="gold" height={7} />
-        <Caption size={12}>{project.completesAt <= now ? 'Completing development...' : `${militaryTime((project.completesAt - now) / 1000)} remaining`} / {fmt(project.cost)} committed</Caption></Well>
+        <Caption localize size={12}><GameLocalizedMessage message={"{{v1}} / {{v2}} committed"} values={{v1: (project.completesAt <= now ? 'Completing development...' : `${militaryTime((project.completesAt - now) / 1000)} remaining`), v2: (fmt(project.cost))}} /></Caption></Well>
         : <Btn3D label={venue.level >= 3 ? 'District venue fully developed' : `Develop level ${quote.next}`} sublabel={`${fmt(quote.cost)} / ${militaryTime(quote.seconds)} / +25 XP`}
           icon={<Hammer size={16} color="#FFFFFF" />} material="gold" fullWidth disabled={venue.level >= 3 || money.lt(quote.cost)} onPress={() => perform(() => develop(id), 'Development started')} />}
-      {!project && venue.level < 3 && money.lt(quote.cost) && <Caption size={10} ink="warn">Not enough business cash for this project</Caption>}
+      {!project && venue.level < 3 && money.lt(quote.cost) && <Caption localize size={10} ink="warn">Not enough business cash for this project</Caption>}
     </>}
     {tab === 'record' && <>
       {engagement.filter(r => r.id.startsWith(`booking-${id}-`)).map(report => <View key={report.id} style={s.record}>
-        <ValueSm size={13} ink={report.success ? 'good' : 'warn'}>{report.title}</ValueSm><Caption size={11}>{report.detail}</Caption>
-        <Caption size={10}>{new Date(report.at).toLocaleString()} / Net {fmt(report.amount)}</Caption></View>)}
-      {reports.filter(r => r.venue === id).map(report => <View key={report.id} style={s.record}><ValueSm size={13}>{report.title}</ValueSm><Caption size={10}>{new Date(report.at).toLocaleString()}</Caption><Caption size={11}>{report.detail}</Caption></View>)}
-      {!reports.some(r => r.venue === id) && !engagement.some(r => r.id.startsWith(`booking-${id}-`)) && <Caption size={12}>No venue activity recorded yet.</Caption>}
+        <ValueSm localize size={13} ink={report.success ? 'good' : 'warn'}>{report.title}</ValueSm><Caption localize size={11}>{report.detail}</Caption>
+        <Caption localize size={10}><GameLocalizedMessage message={"{{v1}} / Net {{v2}}"} values={{v1: (new Date(report.at).toLocaleString()), v2: (fmt(report.amount))}} /></Caption></View>)}
+      {reports.filter(r => r.venue === id).map(report => <View key={report.id} style={s.record}><ValueSm localize size={13}>{report.title}</ValueSm><Caption size={10}>{new Date(report.at).toLocaleString()}</Caption><Caption localize size={11}>{report.detail}</Caption></View>)}
+      {!reports.some(r => r.venue === id) && !engagement.some(r => r.id.startsWith(`booking-${id}-`)) && <Caption localize size={12}>No venue activity recorded yet.</Caption>}
     </>}
   </ScrollView>;
 });
@@ -84,10 +86,10 @@ export const VenueCapitalRecord = memo(function VenueCapitalRecord() {
   if (!rows.length) return null;
   const invested = rows.reduce((n, v) => n + (v?.invested ?? 0), 0);
   const committed = rows.reduce((n, v) => n + (v?.project?.cost ?? 0), 0);
-  return <View style={s.project}><ValueSm size={16}>District development</ValueSm>
-    <View style={s.metrics}><View style={s.flex}><Label size={9}>COMPLETED CAPITAL</Label><ValueSm size={17}>{fmt(invested)}</ValueSm></View>
-      <View style={s.flex}><Label size={9}>UNDER CONSTRUCTION</Label><ValueSm size={17}>{fmt(committed)}</ValueSm></View></View>
-    <Caption size={11}>{rows.reduce((n, v) => n + (v?.level ?? 0), 0)} completed levels / Community infrastructure, not liquid portfolio assets</Caption>
+  return <View style={s.project}><ValueSm localize size={16}>District development</ValueSm>
+    <View style={s.metrics}><View style={s.flex}><Label localize size={9}>COMPLETED CAPITAL</Label><ValueSm size={17}>{fmt(invested)}</ValueSm></View>
+      <View style={s.flex}><Label localize size={9}>UNDER CONSTRUCTION</Label><ValueSm size={17}>{fmt(committed)}</ValueSm></View></View>
+    <Caption localize size={11}><GameLocalizedMessage message={"{{v1}} completed levels / Community infrastructure, not liquid portfolio assets"} values={{v1: (rows.reduce((n, v) => n + (v?.level ?? 0), 0))}} /></Caption>
   </View>;
 });
 
@@ -111,7 +113,7 @@ function StadiumChallenge({ match }: { match: StadiumMatch }) {
     move(); return () => cancelAnimationFrame(frame);
   }, [focused, foreground, match.shotAt, match.expiresAt, progress]);
   return <View style={s.challenge}>
-    <View style={s.row}><Crosshair size={20} color={ink.good} /><ValueSm size={15}>Shot {shot + 1}/5</ValueSm><View style={s.flex} /><Caption size={11}>{militaryTime((match.expiresAt - now) / 1000)}</Caption></View>
+    <View style={s.row}><Crosshair size={20} color={ink.good} /><ValueSm localize size={15}><GameLocalizedMessage message={"Shot {{v1}}/5"} values={{v1: (shot + 1)}} /></ValueSm><View style={s.flex} /><Caption size={11}>{militaryTime((match.expiresAt - now) / 1000)}</Caption></View>
     <View style={s.scoreboard}>{Array.from({ length: 5 }, (_, i) => <View style={s.score} key={i}><Label size={8}>{i + 1}</Label><ValueSm size={13}>{match.scores[i] == null ? '-' : `${match.scores[i]}%`}</ValueSm></View>)}</View>
     <View style={[s.rail, { backgroundColor: ink.muted }]} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
       <View style={[s.target, { left: `${Math.max(0, target - 0.08) * 100}%`, width: '16%' }]} />

@@ -42,8 +42,8 @@ export function ScreenHeader({
         <View style={[s.avatarRow, style]}>
           {avatar}
           <View style={s.titles}>
-            <T3D variant="title" size={18} numberOfLines={1}>{title}</T3D>
-            {!!subtitle && <T3D variant="caption" ink="soft" numberOfLines={1}>{subtitle}</T3D>}
+            <T3D localize variant="title" size={18} numberOfLines={1}>{title}</T3D>
+            {!!subtitle && <T3D localize variant="caption" ink="soft" numberOfLines={1}>{subtitle}</T3D>}
           </View>
           {actions}
         </View>
@@ -68,7 +68,7 @@ function RightBtn({ action }: { action: RightAction }) {
   if (!Ic && action.label) {
     return (
       <SurfaceProvider material="steel">
-        <T3D variant="buttonSm" onPress={() => { haptics.tap(); action.onPress(); }}>
+        <T3D localize variant="buttonSm" onPress={() => { haptics.tap(); action.onPress(); }}>
           {action.label}
         </T3D>
       </SurfaceProvider>

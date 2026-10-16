@@ -21,7 +21,7 @@ interface SettingsSectionProps {
 export function SettingsSection({ title, children, style, cardStyle }: SettingsSectionProps) {
   return (
     <View style={[s.container, style]}>
-      <Label style={s.heading}>{title}</Label>
+      <Label localize style={s.heading}>{title}</Label>
       {/* `flush` — SettingsRow supplies its own padding and separator. */}
       <Panel flush style={cardStyle}>
         {children}

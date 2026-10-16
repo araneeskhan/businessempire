@@ -9,6 +9,8 @@ import { normalizeSaveFields, migrateSave } from '../store/saveMigration';
 import { pullSave, pushSave } from '../hooks/useCloudSync';
 import { Btn3D, Caption, ValueSm } from './ui3d';
 import { useToast } from './ui';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 interface Recovery { revision: number; created_at: string; save_data: Record<string, unknown>; }
 export function SaveRecoveryPanel() {
@@ -38,13 +40,13 @@ export function SaveRecoveryPanel() {
     } catch (e) { toast.show({ variant: 'warning', title: 'Restore unavailable', subtitle: e instanceof Error ? e.message : 'Reconnect and retry' }); }
     finally { if (useAuthStore.getState().user?.id === userId) setBusy(false); }
   };
-  return <View style={{ gap: 10, paddingVertical: 12 }}><ValueSm>Save recovery</ValueSm>
+  return <View style={{ gap: 10, paddingVertical: 12 }}><ValueSm localize>Save recovery</ValueSm>
     <Btn3D label="Previous cloud versions" material="steel" size="sm" disabled={busy} onPress={() => { void list(); }} />
-    {history?.length === 0 && <Caption>No earlier cloud versions yet.</Caption>}
+    {history?.length === 0 && <Caption localize>No earlier cloud versions yet.</Caption>}
     {history?.map(version => <Btn3D key={version.revision} label={`Revision ${version.revision}`} sublabel={new Date(version.created_at).toLocaleString()} material="blue" size="sm" disabled={busy} onPress={() => setSelected(version)} />)}
     {selected && <View style={{ gap: 10 }}>
-      <ValueSm>Restore revision {selected.revision}?</ValueSm>
-      <Caption>Your local progress will be backed up. Military and Community server records stay unchanged.</Caption>
+      <ValueSm localize><GameLocalizedMessage message={"Restore revision {{v1}}?"} values={{v1: (selected.revision)}} /></ValueSm>
+      <Caption localize>Your local progress will be backed up. Military and Community server records stay unchanged.</Caption>
       <Btn3D label="Restore selected version" material="gold" size="sm" disabled={busy} onPress={() => { void restore(); }} />
       <Btn3D label="Cancel" material="steel" size="sm" disabled={busy} onPress={() => setSelected(null)} />
     </View>}

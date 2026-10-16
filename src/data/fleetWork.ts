@@ -9,6 +9,12 @@ interface FleetWorkBase {
   startedAt: number;
   completesAt: number;
   cost: number;
+  adRushed?: boolean;
+}
+
+export function applyWorkshopCredit<T extends FleetUpgradeJob>(job: T, credit: number): { job: T; remaining: number } {
+  const used = Math.min(Math.max(0, credit), Math.max(0, job.completesAt - job.startedAt - 15_000));
+  return { job: used ? { ...job, completesAt: job.completesAt - used, adRushed: true } : job, remaining: credit - used };
 }
 
 export type FleetUpgradeJob = FleetWorkBase & (
@@ -70,7 +76,8 @@ function normalizeJob(value: unknown): FleetUpgradeJob | null {
     || typeof raw.completesAt !== 'number' || !Number.isSafeInteger(raw.completesAt)
     || raw.completesAt - raw.startedAt < 15_000 || raw.completesAt - raw.startedAt > MAX_FLEET_WORK_MS
     || typeof raw.cost !== 'number' || !Number.isFinite(raw.cost) || raw.cost < 0) return null;
-  const base: FleetWorkBase = { id: raw.id, fleetId: raw.fleetId, startedAt: raw.startedAt, completesAt: raw.completesAt, cost: raw.cost };
+  const base: FleetWorkBase = { id: raw.id, fleetId: raw.fleetId, startedAt: raw.startedAt, completesAt: raw.completesAt, cost: raw.cost,
+    ...(raw.adRushed === true ? { adRushed: true } : {}) };
   if (raw.kind === 'level' && typeof raw.fromLevel === 'number' && Number.isSafeInteger(raw.fromLevel)
     && raw.fromLevel >= 0 && raw.fromLevel < fleet.maxLevel && raw.toLevel === raw.fromLevel + 1) {
     return { ...base, kind: 'level', fromLevel: raw.fromLevel, toLevel: raw.fromLevel + 1 };

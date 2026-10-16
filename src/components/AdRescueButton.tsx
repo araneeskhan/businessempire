@@ -31,10 +31,14 @@ import { Btn3D, Icon3D, Caption } from './ui3d';
 import { useSkinTheme } from '../theme/skinTheme';
 import { glyphOn, type MaterialName } from '../theme/skin';
 import { useAdBoost } from '../hooks/useAdBoost';
-import type { BoostId, BoostFailure } from '../data/adBoosts';
+import type { BoostId, BoostFailure, BoostContext } from '../data/adBoosts';
+import { formatCountdown } from '../data/adBoosts';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 export interface AdRescueButtonProps {
   boost: BoostId;
+  context?: BoostContext;
   /** What pressing it BUYS, in the player's words — never "watch an ad". */
   label: string;
   /** Optional extra line. The daily allowance is appended automatically. */
@@ -53,14 +57,14 @@ export interface AdRescueButtonProps {
 }
 
 export function AdRescueButton({
-  boost, label, sublabel, material = 'purple',
+  boost, context, label, sublabel, material = 'purple',
   canRun = true, blockedLabel, blockedReason,
   successTitle, successSubtitle, onGranted,
   size = 'md', fullWidth = true,
 }: AdRescueButtonProps) {
   const theme = useSkinTheme();
   const ad = useAdBoost(boost, {
-    canRun, blockedReason, successTitle, successSubtitle, onGranted,
+    canRun, context, blockedReason, successTitle, successSubtitle, onGranted,
   });
 
   if (!ad.available) return null;
@@ -69,10 +73,12 @@ export function AdRescueButton({
   const shown = ad.busy ? (ad.phase === 'confirming' ? 'Confirming reward...' : ad.phase === 'showing' ? 'Video playing...' : 'Loading video...')
               : !canRun ? (blockedLabel ?? label)
               : capped ? 'Back tomorrow'
+              : ad.cooldownMs > 0 ? 'Available soon'
               : label;
 
   const sub = ad.busy ? undefined
             : capped ? 'Your daily boosts reset at midnight'
+            : ad.cooldownMs > 0 ? formatCountdown(ad.cooldownMs)
             : sublabel;
 
   const mat: MaterialName = ad.ready ? material : theme.panel;
@@ -89,10 +95,7 @@ export function AdRescueButton({
       icon={<Icon3D name="play" size={size === 'sm' ? 13 : 15} material={glyphOn(mat)} />}
       onPress={() => { void ad.run(); }}
     />
-    <Caption size={10} align="center" style={s.note}>
-      {ad.simulated ? 'Development simulation' : 'Optional rewarded video'}
-      {' · '}{ad.left} left today
-    </Caption>
+    <Caption localize size={10} align="center" style={s.note}><GameLocalizedMessage message={"{{v1}} · {{v2}} left today"} values={{v1: (ad.simulated ? 'Development simulation' : 'Optional rewarded video'), v2: (ad.left)}} translateValues={["v1"]} /></Caption>
     </View>
   );
 }

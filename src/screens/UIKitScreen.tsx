@@ -15,6 +15,8 @@ import {
   materials, type MaterialName,
 } from '../components/ui3d';
 import { useSkinThemeName, setSkinTheme } from '../theme/skinTheme';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 const ALL_MATERIALS: MaterialName[] = [
   'blue', 'steel', 'gold', 'green', 'red', 'purple', 'teal', 'pink', 'slate', 'dim', 'paper', 'well',
@@ -42,8 +44,8 @@ export default function UIKitScreen() {
     <Screen3D>
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
 
-        <Display align="center">UI KIT</Display>
-        <Caption align="center" style={s.subtitle}>
+        <Display localize align="center">UI KIT</Display>
+        <Caption localize align="center" style={s.subtitle}>
           skin v1 · every primitive, every state
         </Caption>
 
@@ -81,7 +83,7 @@ export default function UIKitScreen() {
               <View style={s.hudBody}>
                 <View style={s.hudTop}>
                   <Well style={s.nameWell} contentStyle={s.nameWellInner}>
-                    <Value size={15} numberOfLines={1}>[NFG] Sparkl3r</Value>
+                    <Value localize size={15} numberOfLines={1}>[NFG] Sparkl3r</Value>
                   </Well>
                   <IconBtn3D
                     size={26}
@@ -135,13 +137,13 @@ export default function UIKitScreen() {
             <View style={s.objRow}>
               <Slot3D size={54} material="teal" icon={<Emoji size={26}>📈</Emoji>} qty="0/5" />
               <View style={s.flex1}>
-                <Value size={15}>Increase Alliance Assist limit</Value>
+                <Value localize size={15}>Increase Alliance Assist limit</Value>
                 <View style={s.kv}>
-                  <Caption>Level</Caption>
+                  <Caption localize>Level</Caption>
                   <Value size={13} ink="good">0 → 1</Value>
                 </View>
                 <View style={s.kv}>
-                  <Caption>Alliance Assists</Caption>
+                  <Caption localize>Alliance Assists</Caption>
                   <Value size={13} ink="good">0 → 1</Value>
                 </View>
               </View>
@@ -156,7 +158,7 @@ export default function UIKitScreen() {
               style={s.mt12}
             />
 
-            <Label style={s.mt12}>Contribution Rewards</Label>
+            <Label localize style={s.mt12}>Contribution Rewards</Label>
             <View style={s.rewardRow}>
               <Slot3D size={52} rarity="rare" icon={<Emoji size={24}>🧪</Emoji>} qty={100} />
               <Slot3D size={52} rarity="epic" icon={<Emoji size={24}>📘</Emoji>} qty={100} />
@@ -181,7 +183,7 @@ export default function UIKitScreen() {
                 style={s.flex1}
               />
             </View>
-            <Caption align="center" style={s.mt8}>
+            <Caption localize align="center" style={s.mt8}>
               1 contribution regenerates in 00:09:50
             </Caption>
           </Panel>
@@ -232,7 +234,7 @@ export default function UIKitScreen() {
         {/* ── PANELS ───────────────────────────────────────────────────── */}
         <Section title="Panels">
           <Panel tone="steel" title="Steel + blue header" titleIcon={<Emoji>🏢</Emoji>}>
-            <Body>
+            <Body localize>
               Default panel on the dark canvas. Header band carries the gloss so the
               body reads as recessed beneath it.
             </Body>
@@ -240,7 +242,7 @@ export default function UIKitScreen() {
 
           <Panel tone="steel" title="Gold header" titleIcon={<Emoji>👑</Emoji>} headerTone="gold" style={s.mt12}>
             <Well contentStyle={s.wellPad}>
-              <Body>
+              <Body localize>
                 A Well carves a recess into the panel — use it for lists, stats and
                 anything that should sit *behind* the surface.
               </Body>
@@ -248,9 +250,9 @@ export default function UIKitScreen() {
           </Panel>
 
           <Panel tone="paper" title="Paper — modal body" titleIcon={<Emoji>📄</Emoji>} style={s.mt12}>
-            <Body>Light panel for dialogs and reward screens.</Body>
+            <Body localize>Light panel for dialogs and reward screens.</Body>
             <Well material="paperWell" contentStyle={s.wellPad} style={s.mt8}>
-              <Body>Paper wells hold the detail rows inside a dialog.</Body>
+              <Body localize>Paper wells hold the detail rows inside a dialog.</Body>
             </Well>
           </Panel>
 
@@ -259,7 +261,7 @@ export default function UIKitScreen() {
               <Panel.Row key={label} first={i === 0}>
                 <View style={s.rowInner}>
                   <Body >{label}</Body>
-                  <Value size={14} ink="money">${(i + 1) * 214}K/s</Value>
+                  <Value localize size={14} ink="money"><GameLocalizedMessage message={"${{v1}}K/s"} values={{v1: ((i + 1) * 214)}} /></Value>
                 </View>
               </Panel.Row>
             ))}
@@ -341,15 +343,15 @@ export default function UIKitScreen() {
         }
       >
         <Well material="paperWell" contentStyle={s.wellPad}>
-          <Label>Offline Time</Label>
+          <Label localize>Offline Time</Label>
           <Bar3D value={0.42} material="green" height={22} label="05:01:27" style={s.mt8} />
-          <Caption align="center" style={s.mt8}>
+          <Caption localize align="center" style={s.mt8}>
             Production continues for up to 12 hours while offline
           </Caption>
         </Well>
 
         <View style={s.goldStrip}>
-          <Label ink="warn">Offline Earnings</Label>
+          <Label localize ink="warn">Offline Earnings</Label>
         </View>
 
         <View style={s.rewardGrid}>
@@ -374,13 +376,13 @@ export default function UIKitScreen() {
           </View>
         }
       >
-        <Body>
+        <Body localize>
           This resets every property, upgrade and stock holding. You keep your
           prestige tokens and your ×2 permanent multiplier.
         </Body>
         <Well material="paperWell" contentStyle={s.wellPad}>
           <View style={s.rowInner}>
-            <Body>Multiplier after reset</Body>
+            <Body localize>Multiplier after reset</Body>
             <Value size={15}>×64</Value>
           </View>
         </Well>

@@ -12,6 +12,9 @@ import { useScreenNow } from '../context/ClockContext';
 import { fmtTime } from '../theme/tokens';
 import { useToast } from './ui';
 import { Modal3D, Well, Btn3D, Tabs3D, Bar3D, Icon3D, Slot3D, Caption, Label, Value, ValueSm, glyphOn, useInk } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { translateLabel, useLanguage } from '../i18n';
+
 
 interface Props { visible: boolean; onClose: () => void; onNavigate?: (tab: NotifTab, focus?: NotifFocus) => void; }
 
@@ -35,13 +38,13 @@ export function EventsModal({ visible, onClose, onNavigate }: Props) {
     footer={<Tabs3D tabs={[{ key: 'briefing', label: 'Briefing' }, { key: 'stories', label: 'Stories' }, { key: 'history', label: `History (${reports.length})` }]}
       active={tab} onChange={setTab} material="blue" />}>
     <View style={styles.summary}>
-      <View style={styles.flex}><Label size={9}>DECISIONS MADE</Label><Value size={22}>{career.resolved}</Value></View>
-      <View style={styles.flex}><Label size={9}>SPECIALTIES</Label><Value size={22} ink="money">{EVENT_KINDS.filter(k => career.byType[k] >= 5).length}/6</Value></View>
-      <View style={styles.flex}><Label size={9}>ON YOUR DESK</Label><Value size={22} ink={event ? 'good' : 'muted'}>{event ? '01' : '00'}</Value></View>
+      <View style={styles.flex}><Label localize size={9}>DECISIONS MADE</Label><Value size={22}>{career.resolved}</Value></View>
+      <View style={styles.flex}><Label localize size={9}>SPECIALTIES</Label><Value size={22} ink="money">{EVENT_KINDS.filter(k => career.byType[k] >= 5).length}/6</Value></View>
+      <View style={styles.flex}><Label localize size={9}>ON YOUR DESK</Label><Value size={22} ink={event ? 'good' : 'muted'}>{event ? '01' : '00'}</Value></View>
     </View>
     {tab === 'briefing' ? <>
       {event ? <ActiveBriefing event={event} onResolved={setLatest} /> : <>
-        {latest && <View style={styles.result}><Label size={9}>DECISION RECORDED</Label><ReportView report={latest} /></View>}
+        {latest && <View style={styles.result}><Label localize size={9}>DECISION RECORDED</Label><ReportView report={latest} /></View>}
         <NextBriefing />
       </>}
       {event && onNavigate && <Btn3D label={`Open ${EVENT_TYPES[eventKind(event)].label}`} material="blue" size="sm"
@@ -49,7 +52,7 @@ export function EventsModal({ visible, onClose, onNavigate }: Props) {
       <View style={styles.typeStrip}>
         {EVENT_KINDS.map(kind => <View key={kind} style={styles.typeItem}>
           <Icon3D name={EVENT_TYPES[kind].glyph} material={EVENT_TYPES[kind].material} size={17} flat />
-          <Caption size={9}>{EVENT_TYPES[kind].label}</Caption>
+          <Caption localize size={9}>{EVENT_TYPES[kind].label}</Caption>
         </View>)}
       </View>
     </> : tab === 'stories' ? <><StoryDesk /><OperationsRecord /></> : <>
@@ -59,24 +62,25 @@ export function EventsModal({ visible, onClose, onNavigate }: Props) {
       </ScrollView>
       {filtered.length ? filtered.map(report => <ReportView key={report.id} report={report} />)
         : <Well contentStyle={styles.empty}><Icon3D name="contract" size={32} material="blue" flat />
-          <Value size={15}>No decisions recorded</Value><Caption size={12}>Your next chapter is still unwritten.</Caption></Well>}
+          <Value localize size={15}>No decisions recorded</Value><Caption localize size={12}>Your next chapter is still unwritten.</Caption></Well>}
     </>}
   </Modal3D>;
 }
 
 function ActiveBriefing({ event, onResolved }: { event: CeoEventDef; onResolved: (report: EventReport) => void }) {
+  useLanguage();
   const quotedIncome = useGameStore(s => s.ceoEventIncomeSnapshot);
   const meta = EVENT_TYPES[eventKind(event)];
   const image = PROPERTY_CATALOG.find(p => p.id === meta.property)?.image;
-  if (quotedIncome <= 0) return <Caption size={12}>Preparing briefing...</Caption>;
+  if (quotedIncome <= 0) return <Caption localize size={12}>Preparing briefing...</Caption>;
   return <View style={styles.brief}>
     <View style={styles.briefHead}>
       <Slot3D size={56} material={meta.material}
         icon={image ? <Image source={image} style={styles.image} resizeMode="cover" /> : <Icon3D name={meta.glyph} size={28} material={glyphOn(meta.material)} />} />
-      <View style={styles.flex}><Label size={9}>{meta.label.toUpperCase()} BRIEFING</Label><Value size={18} numberOfLines={3}>{event.title}</Value></View>
+      <View style={styles.flex}><Label size={9}><GameLocalizedMessage message="{{kind}} briefing" values={{ kind: translateLabel(meta.label) }} /></Label><Value localize size={18} numberOfLines={3}>{event.title}</Value></View>
     </View>
     <EventDeadline />
-    <Caption size={13}>{event.situation}</Caption>
+    <Caption localize size={13}>{event.situation}</Caption>
     <View style={styles.choices}>
       <ChoiceOption event={event} outcome={event.accept} choice={true} quotedIncome={quotedIncome} onResolved={onResolved} />
       {event.alternate && <ChoiceOption event={event} outcome={event.alternate} choice="alternate" quotedIncome={quotedIncome} onResolved={onResolved} />}
@@ -91,8 +95,8 @@ function EventDeadline() {
   const expiresAt = useGameStore(s => s.ceoEventExpiresAt);
   const left = Math.max(0, Math.min(expiresAt - openedAt, expiresAt - now));
   return <View style={styles.deadline}>
-    <View style={styles.between}><Label size={9}>RESPONSE WINDOW</Label>
-      <ValueSm size={12} ink={left <= 120_000 ? 'warn' : 'soft'}>{left ? fmtTime(left) : 'Offer closing'}</ValueSm></View>
+    <View style={styles.between}><Label localize size={9}>RESPONSE WINDOW</Label>
+      <ValueSm localize size={12} ink={left <= 120_000 ? 'warn' : 'soft'}>{left ? fmtTime(left) : 'Offer closing'}</ValueSm></View>
     <Bar3D value={expiresAt > openedAt ? left / (expiresAt - openedAt) : 0} material={left <= 120_000 ? 'orange' : 'teal'} height={8} />
   </View>;
 }
@@ -104,10 +108,10 @@ const ChoiceOption = memo(function ChoiceOption({ event, outcome, choice, quoted
   const toast = useToast();
   const effects = describeEventOutcome(outcome, quotedIncome);
   return <Well contentStyle={styles.choice}>
-    <Value size={14}>{outcome.label}</Value>
-    {effects.length ? effects.map((effect, index) => <Caption key={index} size={12} ink={effect.tone === 'good' ? 'good' : 'bad'}>{effect.text}</Caption>)
-      : <Caption size={12}>No economic changes</Caption>}
-    {!!outcome.flavour && <Caption size={11} ink="muted">{outcome.flavour}</Caption>}
+    <Value localize size={14}>{outcome.label}</Value>
+    {effects.length ? effects.map((effect, index) => <Caption localize key={index} size={12} ink={effect.tone === 'good' ? 'good' : 'bad'}>{effect.text}</Caption>)
+      : <Caption localize size={12}>No economic changes</Caption>}
+    {!!outcome.flavour && <Caption localize size={11} ink="muted">{outcome.flavour}</Caption>}
     <Btn3D label={outcome.label} sublabel={blocker ?? 'Confirm decision'} material={choice === false ? 'blue' : 'green'}
       icon={<CheckCircle2 size={16} color="#FFFFFF" />} size="sm" fullWidth disabled={!!blocker}
       style={styles.confirm} onPress={() => {
@@ -127,34 +131,36 @@ function NextBriefing() {
   const ink = useInk();
   return <Well contentStyle={styles.empty}>
     <Clock3 size={28} color={ink.soft} />
-    <Value size={15}>Your desk is clear</Value>
-    <Caption size={12}>{left > 0 ? `Next opportunity window in ${fmtTime(left)}` : 'Watching for the next empire opportunity'}</Caption>
+    <Value localize size={15}>Your desk is clear</Value>
+    <Caption localize size={12}>{left > 0 ? <GameLocalizedMessage message={"Next opportunity window in {{v1}}"} values={{v1: (fmtTime(left))}} /> : 'Watching for the next empire opportunity'}</Caption>
   </Well>;
 }
 
 const ReportView = memo(function ReportView({ report }: { report: EventReport }) {
+  const language = useLanguage();
   const meta = EVENT_TYPES[report.kind];
   return <View style={styles.report}>
     <View style={styles.briefHead}>
       <Icon3D name={meta.glyph} material={meta.material} size={22} flat />
-      <View style={styles.flex}><ValueSm size={13}>{report.title}</ValueSm><Caption size={10}>
-        {new Date(report.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+      <View style={styles.flex}><ValueSm localize size={13}>{report.title}</ValueSm><Caption size={10}>
+        {new Date(report.at).toLocaleString(language.code, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
       </Caption></View>
     </View>
-    <ValueSm size={12} ink={report.outcome === 'passed' ? 'muted' : 'good'}>{report.choice}</ValueSm>
-    {report.outcome === 'passed' ? <Caption size={11}>No resources spent and no automatic penalty.</Caption>
-      : report.effects.map((effect, index) => <Caption key={index} size={11} ink={effect.tone === 'good' ? 'good' : 'bad'}>{effect.text}</Caption>)}
+    <ValueSm localize size={12} ink={report.outcome === 'passed' ? 'muted' : 'good'}>{report.choice}</ValueSm>
+    {report.outcome === 'passed' ? <Caption localize size={11}>No resources spent and no automatic penalty.</Caption>
+      : report.effects.map((effect, index) => <Caption localize key={index} size={11} ink={effect.tone === 'good' ? 'good' : 'bad'}>{effect.text}</Caption>)}
   </View>;
 });
 
 export const EventBrief = memo(function EventBrief({ onOpen }: { onOpen: () => void }) {
+  useLanguage();
   const event = useGameStore(s => s.activeCeoEvent);
   if (!event) return null;
   const meta = EVENT_TYPES[eventKind(event)];
   return <Btn3D material="blue" fullWidth block onPress={onOpen} contentStyle={styles.briefHead}>
     <Icon3D name={meta.glyph} material="paper" size={24} flat />
-    <View style={styles.flex}><Label size={9}>{meta.label.toUpperCase()} EVENT</Label><ValueSm size={14}>{event.title}</ValueSm>
-      <Caption size={11}>{event.alternate ? 'Three decisions on your desk' : 'Two decisions on your desk'}</Caption></View>
+    <View style={styles.flex}><Label size={9}><GameLocalizedMessage message="{{kind}} event" values={{ kind: translateLabel(meta.label) }} /></Label><ValueSm localize size={14}>{event.title}</ValueSm>
+      <Caption localize size={11}>{event.alternate ? 'Three decisions on your desk' : 'Two decisions on your desk'}</Caption></View>
     <ChevronRight size={18} color="#FFFFFF" />
   </Btn3D>;
 });

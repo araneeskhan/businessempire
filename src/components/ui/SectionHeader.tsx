@@ -2,6 +2,8 @@ import React from 'react';
 import { View, Pressable, StyleSheet, type ViewStyle } from 'react-native';
 import { T3D, SurfaceProvider } from '../ui3d';
 import { haptics } from '../../theme/haptics';
+import { translateLabel, useLanguage } from '../../i18n';
+import { useSkinTheme } from '../../theme/skinTheme';
 
 interface SectionHeaderProps {
   title: string;
@@ -19,10 +21,12 @@ interface SectionHeaderProps {
  * supply all the structure the eye needs.
  */
 export function SectionHeader({ title, actionLabel, onAction, color, style }: SectionHeaderProps) {
+  useLanguage();
+  const theme = useSkinTheme();
   return (
-    <SurfaceProvider material="steel">
+    <SurfaceProvider material={theme.panel}>
       <View style={[s.row, style]}>
-        <T3D variant="heading" size={15} color={color} numberOfLines={1} containerStyle={s.shrink}>
+        <T3D localize variant="heading" size={15} color={color} numberOfLines={2} containerStyle={s.shrink}>
           {title}
         </T3D>
         {!!actionLabel && (
@@ -30,9 +34,9 @@ export function SectionHeader({ title, actionLabel, onAction, color, style }: Se
             onPress={onAction ? () => { haptics.tap(); onAction(); } : undefined}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel={actionLabel}
+            accessibilityLabel={translateLabel(actionLabel)}
           >
-            <T3D variant="caption" ink="soft">{actionLabel}</T3D>
+            <T3D localize variant="caption" ink="soft">{actionLabel}</T3D>
           </Pressable>
         )}
       </View>

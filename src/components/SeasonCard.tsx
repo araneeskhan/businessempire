@@ -17,6 +17,12 @@ import {
   Value, ValueSm, BodyBold, Caption, Label, glyphOn,
   type MaterialName, type GlyphName,
 } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage3 } from "../i18n/LocalizedText";
+
+
+
 
 const TIER_GLYPH: Record<SeasonTierId, GlyphName> = {
   unranked: 'user', bronze: 'medal', silver: 'star',
@@ -30,8 +36,8 @@ function SeasonCountdown({ id }: { id: number }) {
   const minutes = Math.max(0, Math.ceil((window.endsAt - now) / 60_000));
   const days = Math.floor(minutes / 1440), hours = Math.floor(minutes % 1440 / 60);
   return <View style={styles.timer}>
-    <Label size={8}>{now < window.startsAt ? 'DATE OUT OF SYNC' : 'ENDS IN'}</Label>
-    <ValueSm size={12}>{now < window.startsAt ? 'Paused' : days ? `${days}d ${hours}h` : `${hours}h ${minutes % 60}m`}</ValueSm>
+    <Label localize size={8}>{now < window.startsAt ? 'DATE OUT OF SYNC' : 'ENDS IN'}</Label>
+    <ValueSm localize size={12}>{now < window.startsAt ? 'Paused' : days ? <GameLocalizedMessage3 message={"{{v1}}d {{v2}}h"} values={{v1: (days), v2: (hours)}} /> : <GameLocalizedMessage3 message={"{{v1}}h {{v2}}m"} values={{v1: (hours), v2: (minutes % 60)}} />}</ValueSm>
   </View>;
 }
 
@@ -90,15 +96,15 @@ function SeasonCardImpl() {
         icon={<Icon3D name={theme.glyph} size={24} material={glyphOn(theme.material)} />} />
       <View style={styles.flex}>
         <BodyBold size={13}>{theme.name}</BodyBold>
-        <Caption size={10}>{seasonDateLabel(seasonId)} / UTC</Caption>
+        <Caption localize size={10}><GameLocalizedMessage2 message={"{{v1}} / UTC"} values={{v1: (seasonDateLabel(seasonId))}} /></Caption>
       </View>
     </View>
 
     <View style={styles.summary}>
       <View style={styles.flex}>
-        <Label size={9}>WEEKLY EARNINGS</Label>
+        <Label localize size={9}>WEEKLY EARNINGS</Label>
         <Value size={23} ink="money" numberOfLines={1} adjustsFontSizeToFit>{fmt(score)}</Value>
-        <Caption size={10}>{current.title || 'Unranked'} / {claimed.length} of {RUNGS.length} rewards collected</Caption>
+        <Caption localize size={10}><GameLocalizedMessage2 message={"{{v1}} / {{v2}} of {{v3}} rewards collected"} values={{v1: (current.title || 'Unranked'), v2: (claimed.length), v3: (RUNGS.length)}} /></Caption>
       </View>
       <View style={styles.tier}>
         <Icon3D name={TIER_GLYPH[current.id]} size={30} material={accent} />
@@ -107,8 +113,8 @@ function SeasonCardImpl() {
     </View>
 
     <View style={styles.row}>
-      <Caption size={11} containerStyle={styles.flex}>{next ? `Next: ${next.name} / ${next.title}` : 'Diamond reached'}</Caption>
-      <ValueSm size={11} ink={next ? 'warn' : 'good'}>{next ? `${fmt(next.min - score)} left` : 'Top tier'}</ValueSm>
+      <Caption localize size={11} containerStyle={styles.flex}>{next ? <GameLocalizedMessage message={"Next: {{v1}} / {{v2}}"} values={{v1: (next.name), v2: (next.title)}} /> : 'Diamond reached'}</Caption>
+      <ValueSm localize size={11} ink={next ? 'warn' : 'good'}>{next ? <GameLocalizedMessage message={"{{v1}} left"} values={{v1: (fmt(next.min - score))}} /> : 'Top tier'}</ValueSm>
     </View>
     <Bar3D value={tierProgress(score)} material={(next?.material ?? accent) as MaterialName}
       height={12} animate={false} />
@@ -121,7 +127,7 @@ function SeasonCardImpl() {
             icon={<Icon3D name={TIER_GLYPH[tier.id]} size={21} material={glyphOn(tier.material as MaterialName)} />} />
           {claimed.includes(tier.id) && <View style={styles.check}><Check size={11} color="#19815E" strokeWidth={3} /></View>}
         </View>
-        <Label size={8} ink={claimed.includes(tier.id) ? 'good' : 'primary'} align="center">{tier.name}</Label>
+        <Label localize size={8} ink={claimed.includes(tier.id) ? 'good' : 'primary'} align="center">{tier.name}</Label>
         <Caption size={9} align="center">{fmt(tier.min)}</Caption>
       </View>)}
     </View>
@@ -133,17 +139,17 @@ function SeasonCardImpl() {
       accessibilityLabel={details ? 'Collapse season details' : 'Show season rewards and NPC standings'}
       accessibilityState={{ expanded: details }} style={styles.detailsButton}>
       <Users size={15} color={ink.muted} />
-      <Caption size={11} containerStyle={styles.flex}>NPC rivals / #{player.rank} of {division.length}</Caption>
+      <Caption localize size={11} containerStyle={styles.flex}><GameLocalizedMessage2 message={"NPC rivals / #{{v1}} of {{v2}}"} values={{v1: (player.rank), v2: (division.length)}} /></Caption>
       {details ? <ChevronUp size={16} color={ink.muted} /> : <ChevronDown size={16} color={ink.muted} />}
     </Pressable>
 
     {details && <>
       <Well contentStyle={styles.detailBody}>
-        <View style={styles.row}><Trophy size={15} color={ink.muted} /><BodyBold size={12}>Season Rewards</BodyBold></View>
+        <View style={styles.row}><Trophy size={15} color={ink.muted} /><BodyBold localize size={12}>Season Rewards</BodyBold></View>
         {RUNGS.map(tier => <View style={styles.row} key={tier.id}>
           <Icon3D name={TIER_GLYPH[tier.id]} size={20} material={tier.material as MaterialName} />
           <View style={styles.flex}>
-            <BodyBold size={11}>{tier.title}</BodyBold>
+            <BodyBold localize size={11}>{tier.title}</BodyBold>
             <Caption size={9}>{tier.name}{TIER_TROPHIES[tier.id] ? ' / Vault trophy' : ' / Title'}</Caption>
           </View>
           <Caption size={10} ink={claimed.includes(tier.id) ? 'good' : available.includes(tier.id) ? 'warn' : 'muted'}>
@@ -153,8 +159,8 @@ function SeasonCardImpl() {
       </Well>
       <Well contentStyle={styles.detailBody}>
         <View style={styles.row}>
-          <BodyBold size={12} containerStyle={styles.flex}>NPC Standings</BodyBold>
-          <Caption size={9}>Simulated rivals</Caption>
+          <BodyBold localize size={12} containerStyle={styles.flex}>NPC Standings</BodyBold>
+          <Caption localize size={9}>Simulated rivals</Caption>
         </View>
         {standings.map(entry => <View key={entry.id} style={[styles.standing, entry.isPlayer && styles.player]}>
           <ValueSm size={11} containerStyle={styles.rank}>#{entry.rank}</ValueSm>
@@ -162,14 +168,12 @@ function SeasonCardImpl() {
             icon={<Icon3D name={entry.avatarGlyph} size={15} material={glyphOn(entry.material)} />} />
           <View style={styles.flex}>
             <BodyBold size={11} numberOfLines={1} ink={entry.isPlayer ? 'good' : 'primary'}>{entry.name}</BodyBold>
-            <Caption size={9} numberOfLines={1}>{entry.title}</Caption>
+            <Caption localize size={9} numberOfLines={1}>{entry.title}</Caption>
           </View>
           <ValueSm size={11} ink={entry.isPlayer ? 'money' : 'primary'}>{fmt(entry.score)}</ValueSm>
         </View>)}
       </Well>
-      {history[0] && <Caption size={10}>
-        Last week: {tierFor(history[0].score).name} / {fmt(history[0].score)} earned
-      </Caption>}
+      {history[0] && <Caption localize size={10}><GameLocalizedMessage2 message={"Last week: {{v1}} / {{v2}} earned"} values={{v1: (tierFor(history[0].score).name), v2: (fmt(history[0].score))}} /></Caption>}
     </>}
   </Panel>;
 }

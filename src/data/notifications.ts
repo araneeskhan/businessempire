@@ -66,7 +66,7 @@ export type NotifTab =
  */
 export type NotifFocus =
   // Empire sectors
-  | 'properties' | 'transport' | 'industry' | 'blackmarket' | 'stocks' | 'contracts'
+  | 'city' | 'properties' | 'transport' | 'industry' | 'blackmarket' | 'stocks' | 'contracts'
   | 'ventures' | 'mergers' | 'auction' | 'megaprojects'
   // Portfolio tabs
   | 'goals' | 'challenges' | 'stats' | 'ledger' | 'rivals'
@@ -84,6 +84,7 @@ export type NotifFocus =
 
 /** What the row prints after the tab name. Exhaustive — see the note above. */
 export const FOCUS_LABEL: Record<NotifFocus, string> = {
+  city: 'Living City',
   properties: 'Properties', transport: 'Transport', industry: 'Heavy Industry', blackmarket: 'Black Market',
   stocks: 'Stocks', contracts: 'Contracts', ventures: 'Ventures',
   mergers: 'Mergers', auction: 'Auction', megaprojects: 'Mega-Projects',

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View, KeyboardAvoidingView, Platform } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, KeyboardAvoidingView, Platform } from 'react-native';
+import { GameModal as Modal } from "./GameModal";
 import { useScreenNow } from '../context/ClockContext';
 import { useAuthStore } from '../store/authStore';
 import { usePlayerName } from '../hooks/usePlayerProfile';
@@ -15,6 +16,10 @@ import {
   reportSocialMessage, requestSocialFriend, respondSocialFriend, sendSocialMessage, unblockSocialPlayer,
   type SocialDirectoryPlayer, type SocialMessage, type SocialThread,
 } from '../lib/comms';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 type Section = 'players' | 'friends' | 'chats';
 type Contact = SocialDirectoryPlayer & { thread_id?: string };
@@ -242,7 +247,7 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
           <ValueSm size={14} numberOfLines={1}>{player.username}</ValueSm>
           <Caption size={10} numberOfLines={1}>{player.empire_name} · {player.player_code}</Caption>
         </View>
-        {player.relationship !== 'none' && <Label size={9} ink={player.relationship === 'accepted' ? 'good' : 'muted'}>
+        {player.relationship !== 'none' && <Label localize size={9} ink={player.relationship === 'accepted' ? 'good' : 'muted'}>
           {player.relationship === 'accepted' ? 'FRIEND' : player.relationship === 'incoming' ? 'REQUEST' : 'PENDING'}
         </Label>}
       </Well>
@@ -255,8 +260,8 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
         {visible && user && section === 'chats' && <CommunityPolling onPoll={poll} />}
         <View style={styles.header}>
           <View style={styles.flex}>
-            <Value size={21}>Community</Value>
-            <Caption size={11}>{user ? `${playerName} · ID ${code || 'loading'}` : 'Cloud account required'}</Caption>
+            <Value localize size={21}>Community</Value>
+            <Caption localize size={11}>{user ? <GameLocalizedMessage message={"{{v1}} · ID {{v2}}"} values={{v1: (playerName), v2: (code || 'loading')}} /> : 'Cloud account required'}</Caption>
           </View>
           <IconBtn3D icon={<Icons.close size={18} color="#FFFFFF" />} material="steel" size={36} accessibilityLabel="Close Community" onPress={onClose} />
         </View>
@@ -264,8 +269,8 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
         {!user ? (
           <View style={styles.guest}>
             <Panel title="Play together" headerTone="teal" padding={16}>
-              <Value size={15}>Sign in to meet players</Value>
-              <Caption size={12} style={styles.guestCopy}>Friends, player IDs and chats belong to a cloud account. Your guest empire remains local until you choose to connect it.</Caption>
+              <Value localize size={15}>Sign in to meet players</Value>
+              <Caption localize size={12} style={styles.guestCopy}>Friends, player IDs and chats belong to a cloud account. Your guest empire remains local until you choose to connect it.</Caption>
               {!!onOpenProfile && <Btn3D label="Open profile" material="teal" fullWidth style={styles.guestAction} onPress={() => { onClose(); onOpenProfile(); }} />}
             </Panel>
           </View>
@@ -288,10 +293,10 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
                     <View style={styles.flex}>
                       <Value size={17} numberOfLines={1}>{contact.username}</Value>
                       <Caption size={11} numberOfLines={1}>{contact.empire_name}</Caption>
-                      <Label size={10}>ID {contact.player_code}</Label>
+                      <Label localize size={10}><GameLocalizedMessage2 message={"ID {{v1}}"} values={{v1: (contact.player_code)}} /></Label>
                     </View>
                   </View>
-                  {!!contact.joined_at && <Caption size={11} style={styles.meta}>Joined {new Date(contact.joined_at).toLocaleDateString()}</Caption>}
+                  {!!contact.joined_at && <Caption localize size={11} style={styles.meta}><GameLocalizedMessage2 message={"Joined {{v1}}"} values={{v1: (new Date(contact.joined_at).toLocaleDateString())}} /></Caption>}
                   <View style={styles.profileActions}>
                     {onOpenWorld && <Btn3D label="Visit estate" material="teal" size="sm" fullWidth onPress={() => { onClose(); onOpenWorld(contact.player_code); }} />}
                     {contact.relationship === 'none' && <Btn3D label="Add friend" material="green" size="sm" fullWidth disabled={busy} onPress={() => changeFriendship(contact, 'request')} />}
@@ -318,14 +323,14 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
                   </Well>
                   <Btn3D label="Search" material="blue" size="sm" onPress={() => loadPlayers(query.trim())} />
                 </View>
-                <View style={styles.sectionHead}><Label size={10}>{searchTerm ? 'SEARCH RESULTS' : 'ALL PLAYERS'}</Label><Caption size={10}>{players.length} shown</Caption></View>
+                <View style={styles.sectionHead}><Label localize size={10}>{searchTerm ? 'SEARCH RESULTS' : 'ALL PLAYERS'}</Label><Caption localize size={10}><GameLocalizedMessage2 message={"{{v1}} shown"} values={{v1: (players.length)}} /></Caption></View>
                 {players.map(renderPlayer)}
                 {!loading && !error && players.length === 0 && <EmptyState title="No players found" detail={searchTerm ? 'Try part of a username or a player ID.' : 'No other cloud players are available yet.'} />}
                 {hasMore && <Btn3D label={loading ? 'Loading' : 'Load more'} size="sm" material="blue" disabled={loading} onPress={() => loadPlayers(searchTerm, players.length)} />}
               </>}
 
               {section === 'friends' && !contact && <>
-                <Label size={10}>YOUR NETWORK</Label>
+                <Label localize size={10}>YOUR NETWORK</Label>
                 {!error && friends.length === 0 && <EmptyState title="No friends yet" detail="Find a player in the directory and send a request." />}
                 {friends.map(renderPlayer)}
               </>}
@@ -333,14 +338,14 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
               {section === 'chats' && (showChat && contact ? <>
                 <View style={styles.chatHeader}>
                   <Btn3D label="Chats" material="steel" size="sm" onPress={() => { messageRequestId.current++; setShowChat(false); setContact(null); setMessages([]); }} />
-                  <View style={styles.flex}><ValueSm size={15} numberOfLines={1}>{contact.username}</ValueSm><Caption size={10}>ID {contact.player_code}</Caption></View>
+                  <View style={styles.flex}><ValueSm size={15} numberOfLines={1}>{contact.username}</ValueSm><Caption localize size={10}><GameLocalizedMessage2 message={"ID {{v1}}"} values={{v1: (contact.player_code)}} /></Caption></View>
                 </View>
                 {onOpenWorld && <Btn3D label="Visit estate" material="teal" size="sm" onPress={() => { onClose(); onOpenWorld(contact.player_code); }} />}
                 {contact.relationship !== 'accepted' && <View style={styles.profileActions}>
-                  <Caption size={11}>Messaging opens after the friendship is accepted.</Caption>
+                  <Caption localize size={11}>Messaging opens after the friendship is accepted.</Caption>
                   {contact.relationship === 'none' && <Btn3D label="Add friend" material="green" size="sm" disabled={busy} onPress={() => changeFriendship(contact, 'request')} />}
                   {contact.relationship === 'incoming' && <Btn3D label="Accept friend request" material="green" size="sm" disabled={busy} onPress={() => changeFriendship(contact, 'accept')} />}
-                  {contact.relationship === 'outgoing' && <Caption size={11}>Friend request pending</Caption>}
+                  {contact.relationship === 'outgoing' && <Caption localize size={11}>Friend request pending</Caption>}
                 </View>}
                 <Btn3D label={threads.find(t => t.player_code === contact.player_code)?.blocked ? 'Unblock player' : 'Block player'} material="steel" size="sm" disabled={busy}
                   onPress={threads.find(t => t.player_code === contact.player_code)?.blocked ? unblock : block} />
@@ -348,20 +353,20 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
                   {messages.length === 0 && <EmptyState title="No messages yet" detail="Say hello to start the conversation." />}
                   {messages.map(message => <View key={message.message_id} style={[styles.bubble, { alignSelf: message.mine ? 'flex-end' : 'flex-start', backgroundColor: message.mine
                     ? dark ? '#17463C' : '#D9F2E9' : dark ? '#263746' : '#EAF0F3' }]}>
-                    {message.kind === 'challenge' && <Label size={9} ink="warn">CHALLENGE</Label>}
+                    {message.kind === 'challenge' && <Label localize size={9} ink="warn">CHALLENGE</Label>}
                     <Caption size={12}>{message.body}</Caption>
                     <View style={styles.messageFoot}>
                       <Caption size={9}>{new Date(message.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Caption>
                       {!message.mine && <Pressable accessibilityRole="button" accessibilityLabel="Report message" onPress={async () => {
                         try { await reportSocialMessage(message.message_id, 'abuse'); toast.show({ variant: 'info', title: 'Report submitted' }); }
                         catch { toast.show({ variant: 'error', title: 'Could not report message' }); }
-                      }}><Label size={9}>REPORT</Label></Pressable>}
+                      }}><Label localize size={9}>REPORT</Label></Pressable>}
                     </View>
                   </View>)}
                 </View>
-                {contact.relationship !== 'accepted' && <Caption size={11}>Add this player as a friend to send messages.</Caption>}
+                {contact.relationship !== 'accepted' && <Caption localize size={11}>Add this player as a friend to send messages.</Caption>}
               </> : <>
-                <Label size={10}>CONVERSATIONS</Label>
+                <Label localize size={10}>CONVERSATIONS</Label>
                 {!error && threads.length === 0 && <EmptyState title="No chats yet" detail="Add a friend, then open a conversation from their profile." />}
                 {threads.map(thread => <Pressable key={thread.thread_id} accessibilityRole="button" accessibilityLabel={`Open chat with ${thread.username}`} onPress={() => openChat(asContact(thread, friends))}>
                   <Well contentStyle={styles.playerRow}>
@@ -371,7 +376,7 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
                 </Pressable>)}
               </>)}
 
-              {loading && section === 'players' && <Caption size={11} align="center">Loading players...</Caption>}
+              {loading && section === 'players' && <Caption localize size={11} align="center">Loading players...</Caption>}
             </ScrollView>
             {showChat && contact?.relationship === 'accepted' && <View style={styles.composer}>
               <Well contentStyle={styles.composeWell}><Input3D value={draft} onChangeText={setDraft} placeholder="Write a message" multiline maxLength={500} style={styles.composeInput} accessibilityLabel="Write a message" /></Well>
@@ -391,7 +396,7 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
 }
 
 function EmptyState({ title, detail }: { title: string; detail: string }) {
-  return <Well contentStyle={styles.empty}><ValueSm size={13}>{title}</ValueSm><Caption size={11} align="center">{detail}</Caption></Well>;
+  return <Well contentStyle={styles.empty}><ValueSm localize size={13}>{title}</ValueSm><Caption localize size={11} align="center">{detail}</Caption></Well>;
 }
 
 const styles = StyleSheet.create({

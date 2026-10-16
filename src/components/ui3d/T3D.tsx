@@ -25,6 +25,7 @@ import React, { useMemo } from 'react';
 import { Text, View, StyleSheet, type TextProps, type TextStyle, type StyleProp, type ViewStyle } from 'react-native';
 import { inkShadow, splitType, inkFor, type TypeName, type InkRole } from '../../theme/skin';
 import { useSurface } from './SurfaceContext';
+import { localizedFont, translateLabel, useLanguage } from '../../i18n';
 
 type Ring = ReadonlyArray<readonly [number, number]>;
 
@@ -49,6 +50,8 @@ const FULL_RING_MIN_SIZE = 20;
 
 export interface T3DProps extends TextProps {
   children: React.ReactNode;
+  /** Only UI copy opts in; player names, chat and numeric values stay literal. */
+  localize?: boolean;
   /** Type ramp entry from `skin.type3d`. Sets size/family/letterSpacing/stroke. */
   variant?: TypeName;
   /** What the text means. Resolved against the surface's ink palette. */
@@ -70,6 +73,7 @@ export interface T3DProps extends TextProps {
 
 function T3DBase({
   children,
+  localize = false,
   variant = 'body',
   ink = 'primary',
   color,
@@ -83,6 +87,9 @@ function T3DBase({
   ...rest
 }: T3DProps) {
   const surface = useSurface();
+  const language = useLanguage();
+  const content = !localize ? children : typeof children === 'string' ? translateLabel(children)
+    : React.Children.map(children, child => typeof child === 'string' ? translateLabel(child) : child);
   const palette = inkFor(surface.tone);
   const preset = splitType(variant);
 
@@ -105,16 +112,18 @@ function T3DBase({
       align !== undefined && { textAlign: align },
       { color: fill },
       style,
+      localizedFont(language.code),
+      language.rtl && { writingDirection: 'auto', textAlign: align ?? StyleSheet.flatten(style)?.textAlign ?? 'right' },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [variant, size, align, fill, style],
+    [variant, size, align, fill, style, language.code],
   );
 
   // Fast path — no outline, no extra nodes.
   if (strokeW <= 0) {
     const text = (
       <Text {...rest} style={[base, wantShadow && inkShadow]}>
-        {children}
+        {content}
       </Text>
     );
     return containerStyle
@@ -156,11 +165,11 @@ function T3DBase({
             },
           ]}
         >
-          {children}
+          {content}
         </Text>
       ))}
       <Text {...rest} style={[base, wantShadow && inkShadow]}>
-        {children}
+        {content}
       </Text>
     </View>
   );

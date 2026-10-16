@@ -33,6 +33,11 @@ import {
   T3D, Value, ValueSm, BodyBold, Caption, Label,
   type MaterialName, type InkRole, type GlyphName,
 } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { translateLabel, useLanguage } from '../i18n';
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 /**
  * `idle` gets its own colour — deliberately blue, not grey.
@@ -55,6 +60,7 @@ const STATE_LABEL: Record<CommandState, string> = {
 const REFRESH_MS = 15_000;
 
 export function CommandTab() {
+  useLanguage();
   const [eventsOpen, setEventsOpen] = useState(false);
   const [worldOpen, setWorldOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -93,39 +99,39 @@ export function CommandTab() {
           />
           <View style={s.flex1}>
             <View style={s.rowBetween}>
-              <BodyBold size={13}>{chapterInfo.current.title}</BodyBold>
-              <ValueSm size={11} ink="good">{claimedGoalIds?.length ?? 0} Goals</ValueSm>
+              <BodyBold localize size={13}>{chapterInfo.current.title}</BodyBold>
+              <ValueSm size={11} ink="good"><GameLocalizedMessage message="{{count}} goals" values={{ count: claimedGoalIds?.length ?? 0 }} /></ValueSm>
             </View>
-            <Caption size={10} ink="muted">{chapterInfo.current.codename}</Caption>
+            <Caption localize size={10} ink="muted">{chapterInfo.current.codename}</Caption>
           </View>
         </View>
 
         <Well radius={8} contentStyle={s.directiveWellContent} style={s.directiveWell}>
           <Icon3D name="sparkle" size={14} material="gold" />
           <View style={s.flex1}>
-            <Label size={8}>ACTIVE EXECUTIVE MANDATE</Label>
-            <BodyBold size={11} numberOfLines={1}>{chapterInfo.current.perkDescription}</BodyBold>
+            <Label localize size={8}>ACTIVE EXECUTIVE MANDATE</Label>
+            <BodyBold localize size={11} numberOfLines={1}>{chapterInfo.current.perkDescription}</BodyBold>
           </View>
         </Well>
 
         {chapterInfo.next && (
           <View style={s.nextDirectiveWrap}>
             <View style={s.rowBetween}>
-              <Caption size={10}>Next: {chapterInfo.next.title.split(':')[0]}</Caption>
+              <Caption size={10}><GameLocalizedMessage message="Next: {{title}}" values={{ title: translateLabel(chapterInfo.next.title) }} /></Caption>
               <Caption size={10} ink="soft">{claimedGoalIds?.length ?? 0} / {chapterInfo.next.requiredClaims}</Caption>
             </View>
             <Bar3D value={chapterInfo.progress} material={chapterInfo.next.material} height={8} style={s.directiveBar} />
-            <Caption size={9} ink="muted">Upcoming: {chapterInfo.next.perkDescription}</Caption>
+            <Caption size={9} ink="muted"><GameLocalizedMessage message="Upcoming: {{effect}}" values={{ effect: translateLabel(chapterInfo.next.perkDescription) }} /></Caption>
           </View>
         )}
       </Panel>
 
       <Panel padding={14} elevation="lg">
-        <Label>Operations</Label>
-        <T3D variant="hero" size={30} ink={urgent > 0 ? 'bad' : attention.length ? 'warn' : 'good'}>
-          {attention.length === 0 ? 'All clear' : `${attention.length} need${attention.length === 1 ? 's' : ''} you`}
+        <Label localize>Operations</Label>
+        <T3D localize variant="hero" size={30} ink={urgent > 0 ? 'bad' : attention.length ? 'warn' : 'good'}>
+          {attention.length === 0 ? 'All clear' : <GameLocalizedMessage message="Attention needed: {{count}}" values={{count: attention.length}} />}
         </T3D>
-        <Caption size={11}>
+        <Caption localize size={11}>
           {attention.length === 0
             ? 'Every system is running — nothing idle, nothing overdue'
             : 'Idle capacity earns nothing. Each row below names where to act.'}
@@ -134,15 +140,15 @@ export function CommandTab() {
         <View style={s.totals}>
           <Well style={s.flex1} contentStyle={s.cell}>
             <Value size={16} ink="good">{running}</Value>
-            <Label size={9} align="center">Running</Label>
+            <Label localize size={9} align="center">Running</Label>
           </Well>
           <Well style={s.flex1} contentStyle={s.cell}>
             <Value size={16} ink={attention.length ? 'warn' : 'muted'}>{attention.length}</Value>
-            <Label size={9} align="center">Idle / check</Label>
+            <Label localize size={9} align="center">Idle / check</Label>
           </Well>
           <Well style={s.flex1} contentStyle={s.cell}>
             <Value size={16} ink={urgent ? 'bad' : 'muted'}>{urgent}</Value>
-            <Label size={9} align="center">Urgent</Label>
+            <Label localize size={9} align="center">Urgent</Label>
           </Well>
         </View>
       </Panel>
@@ -151,7 +157,7 @@ export function CommandTab() {
       {attention.length > 0 && (
         <>
           <View style={s.sectionTitle}>
-            <T3D variant="label" size={11} ink="warn">NEEDS YOU</T3D>
+            <T3D localize variant="label" size={11} ink="warn">NEEDS YOU</T3D>
             <Caption size={11}>{attention.length}</Caption>
           </View>
           <Panel flush>
@@ -165,8 +171,8 @@ export function CommandTab() {
       )}
 
       <View style={s.sectionTitle}>
-        <T3D variant="label" size={11} ink="soft">EVERY SYSTEM</T3D>
-        <Caption size={11}>{rows.length} tracked</Caption>
+        <T3D localize variant="label" size={11} ink="soft">EVERY SYSTEM</T3D>
+        <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} tracked"} values={{v1: (rows.length)}} /></Caption>
       </View>
       <Panel flush>
         {rows.map((r, i) => (
@@ -176,7 +182,7 @@ export function CommandTab() {
         ))}
       </Panel>
 
-      <Caption size={10} align="center" style={s.footnote}>
+      <Caption localize size={10} align="center" style={s.footnote}>
         Locked systems are hidden until you unlock them.
       </Caption>
     </ScrollView>
@@ -201,11 +207,11 @@ function CommandRowView({ row }: { row: ReturnType<typeof selectCommandBoard>[nu
       <View style={s.row}>
         <Icon3D name={row.glyph as GlyphName} size={26} material={mat} flat />
         <View style={s.rowBody}>
-          <BodyBold size={13} numberOfLines={1}>{row.label}</BodyBold>
-          <Caption size={10} numberOfLines={2}>{row.status}</Caption>
-          <Caption size={9} ink="muted" numberOfLines={1}>{row.hint}</Caption>
+          <BodyBold localize size={13} numberOfLines={2}>{row.label}</BodyBold>
+          <Caption localize size={10} numberOfLines={2}>{row.status}</Caption>
+          <Caption localize size={9} ink="muted" numberOfLines={2}>{row.hint}</Caption>
         </View>
-        <ValueSm size={10} ink={STATE_INK[row.state]}>{STATE_LABEL[row.state]}</ValueSm>
+        <ValueSm localize size={10} ink={STATE_INK[row.state]}>{STATE_LABEL[row.state]}</ValueSm>
       </View>
       {row.fill != null && (
         <Bar3D value={row.fill} material={mat} height={9} style={s.bar} />

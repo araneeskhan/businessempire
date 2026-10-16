@@ -20,6 +20,7 @@ import type { ChallengeType } from '../data/challenges';
 import { goalProgressState } from '../store/goalSelector';
 import { useFocusSection } from '../lib/navFocus';
 import { ClockActivityProvider, useScreenNow } from '../context/ClockContext';
+import { useBannerPlacement } from '../hooks/useBannerPlacement';
 import { LedgerTab } from '../components/LedgerTab';
 import { StrategyPlanner } from '../components/StrategyPlanner';
 import { useRegisterCoachmark } from '../context/CoachmarkContext';
@@ -36,6 +37,10 @@ import { resolveAvatarId } from '../data/avatars';
 import { Icons } from '../theme/icons';
 import { fmt, fmtIPS, fmtMult } from '../theme/tokens';
 import { ActionCue } from '../components/ActionCue';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 /** The screen's identity colour, as a material. */
 const ACCENT: MaterialName = 'teal';
@@ -265,8 +270,8 @@ function Cell({
   return (
     <Well style={s.flex1} contentStyle={s.cell}>
       {icon && <Icon3D name={icon} size={18} material={INK_MATERIAL[ink]} />}
-      <Value size={16} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
-      <Label size={9} align="center" numberOfLines={1}>{label}</Label>
+      <Value localize size={16} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
+      <Label localize size={9} align="center" numberOfLines={1}>{label}</Label>
     </Well>
   );
 }
@@ -275,7 +280,7 @@ function Cell({
 function Chip({ label, ink = 'soft' }: { label: string; ink?: InkRole }) {
   return (
     <Well radius={8} style={s.chipWrap} contentStyle={s.chip}>
-      <T3D variant="label" size={9} ink={ink}>{label}</T3D>
+      <T3D localize variant="label" size={9} ink={ink}>{label}</T3D>
     </Well>
   );
 }
@@ -287,8 +292,8 @@ function StatRow({ label, value, ink = 'primary', first }: {
   return (
     <Panel.Row first={first}>
       <View style={s.rowBetween}>
-        <Caption size={13}>{label}</Caption>
-        <ValueSm size={14} ink={ink}>{value}</ValueSm>
+        <Caption localize size={13}>{label}</Caption>
+        <ValueSm localize size={14} ink={ink}>{value}</ValueSm>
       </View>
     </Panel.Row>
   );
@@ -353,11 +358,11 @@ const SystemGoalStrip = React.memo(function SystemGoalStrip({
               <View style={s.shrink}>
                 <View style={s.rowBetween}>
                   <Label size={9}>{system.label.toUpperCase()}</Label>
-                  <ValueSm size={11} ink={done ? 'good' : 'soft'}>
+                  <ValueSm localize size={11} ink={done ? 'good' : 'soft'}>
                     {done ? 'READY' : `${Math.round(pct * 100)}%`}
                   </ValueSm>
                 </View>
-                <Caption size={11} numberOfLines={1}>{goal.description}</Caption>
+                <Caption localize size={11} numberOfLines={1}>{goal.description}</Caption>
                 <Bar3D
                   value={pct}
                   material={done ? 'green' : DIFF_MATERIAL[goal.difficulty]}
@@ -445,6 +450,8 @@ const PortfolioTabsBar = React.memo(function PortfolioTabsBar({
 // ── Root screen ──────────────────────────────────────────────────────────────
 export default function PortfolioScreen() {
   const [active, setActive] = useState<Tab>('goals');
+  useBannerPlacement(active === 'goals' ? 'portfolioGoals' : active === 'stats' ? 'portfolioStats'
+    : active === 'ledger' ? 'portfolioLedger' : active === 'achievements' ? 'portfolioAchievements' : null);
   const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>(['goals']));
   const badges = usePortfolioBadges();
 
@@ -553,10 +560,10 @@ const GoalCard = React.memo(function GoalCard({ goal, cur }: { goal: GoalDef; cu
         />
         <View style={s.shrink}>
           <View style={s.rowBetween}>
-            <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{goal.title}</Value>
+            <Value localize size={15} numberOfLines={1} containerStyle={s.shrink}>{goal.title}</Value>
             <Chip label={goal.difficulty} ink={DIFF_INK[goal.difficulty] ?? 'soft'} />
           </View>
-          <Caption size={12} numberOfLines={2}>{goal.description}</Caption>
+          <Caption localize size={12} numberOfLines={2}>{goal.description}</Caption>
         </View>
       </View>
 
@@ -570,9 +577,9 @@ const GoalCard = React.memo(function GoalCard({ goal, cur }: { goal: GoalDef; cu
 
       <View style={s.rewardRow}>
         <ValueSm size={13} ink="money">{fmt(goal.rewardCash)}</ValueSm>
-        <ValueSm size={13} ink="soft">+{goal.rewardXP} XP</ValueSm>
+        <ValueSm localize size={13} ink="soft"><GameLocalizedMessage message={"+{{v1}} XP"} values={{v1: (goal.rewardXP)}} /></ValueSm>
         <View style={s.spacer} />
-        <ValueSm size={13} ink={done ? 'good' : 'muted'}>
+        <ValueSm localize size={13} ink={done ? 'good' : 'muted'}>
           {done ? 'Complete' : `${(pct * 100).toFixed(0)}%`}
         </ValueSm>
       </View>
@@ -651,14 +658,14 @@ const SynergyCard = React.memo(function SynergyCard({
             {/* Two lines: "Mega Logistics Conglomerate" is 200px of text
                 in a 187px column at 360dp once the chip beside it has
                 taken its width. */}
-            <Value size={15} numberOfLines={2} containerStyle={s.shrink}>{syn.name}</Value>
+            <Value localize size={15} numberOfLines={2} containerStyle={s.shrink}>{syn.name}</Value>
             {isBoosted
               ? <SynergyCountdownChip expiresAt={expiresAt} />
               : !allOwned
                 ? <Chip label={isLocked ? 'Locked' : `${ownedCount}/${syn.requiredProperties.length}`} ink="muted" />
                 : null}
           </View>
-          <Caption size={12} numberOfLines={2}>{syn.description}</Caption>
+          <Caption localize size={12} numberOfLines={2}>{syn.description}</Caption>
 
           <View style={s.synRow}>
             {syn.requiredProperties.map(pid => {
@@ -685,7 +692,7 @@ const SynergyCard = React.memo(function SynergyCard({
           <ValueSm size={15} ink={isBoosted ? 'good' : allOwned ? 'money' : 'primary'}>
             {fmtMult(syn.incomeMultiplier)}
           </ValueSm>
-          <Label size={8}>{syn.durationMin}min</Label>
+          <Label localize size={8}><GameLocalizedMessage2 message={"{{v1}}min"} values={{v1: (syn.durationMin)}} /></Label>
         </Well>
       </View>
 
@@ -711,26 +718,26 @@ const ChapterRoadmapPanel = React.memo(function ChapterRoadmapPanel({ claimedCou
         />
         <View style={s.shrink}>
           <View style={s.rowBetween}>
-            <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{current.title}</Value>
+            <Value localize size={15} numberOfLines={1} containerStyle={s.shrink}>{current.title}</Value>
             <Chip label={`Tier ${current.chapter}`} ink={current.material === 'gold' ? 'money' : 'soft'} />
           </View>
-          <Caption size={12} numberOfLines={1}>{current.codename}</Caption>
+          <Caption localize size={12} numberOfLines={1}>{current.codename}</Caption>
         </View>
       </View>
 
       <Well radius={10} contentStyle={s.perkWell} style={s.perkWrap}>
         <Icon3D name="sparkle" size={16} material="gold" />
         <View style={s.shrink}>
-          <Label size={9}>ACTIVE EXECUTIVE PERK</Label>
-          <BodyBold size={12} numberOfLines={1}>{current.perkDescription}</BodyBold>
+          <Label localize size={9}>ACTIVE EXECUTIVE PERK</Label>
+          <BodyBold localize size={12} numberOfLines={1}>{current.perkDescription}</BodyBold>
         </View>
       </Well>
 
       {next ? (
         <View style={s.nextChapterSection}>
           <View style={s.rowBetween}>
-            <Caption size={11}>Roadmap to {next.title.split(':')[0]}</Caption>
-            <ValueSm size={11} ink="soft">{claimedCount} / {next.requiredClaims} Goals</ValueSm>
+            <Caption localize size={11}><GameLocalizedMessage2 message={"Roadmap to {{v1}}"} values={{v1: (next.title.split(':')[0])}} /></Caption>
+            <ValueSm localize size={11} ink="soft"><GameLocalizedMessage2 message={"{{v1}} / {{v2}} Goals"} values={{v1: (claimedCount), v2: (next.requiredClaims)}} /></ValueSm>
           </View>
           <Bar3D
             value={chapterInfo.progress}
@@ -738,10 +745,10 @@ const ChapterRoadmapPanel = React.memo(function ChapterRoadmapPanel({ claimedCou
             height={10}
             style={s.bar}
           />
-          <Caption size={10} ink="muted">Next Perk: {next.perkDescription}</Caption>
+          <Caption localize size={10} ink="muted"><GameLocalizedMessage2 message={"Next Perk: {{v1}}"} values={{v1: (next.perkDescription)}} translateValues={["v1"]} /></Caption>
         </View>
       ) : (
-        <Caption size={11} ink="good" align="center" style={s.maxChapterNotice}>
+        <Caption localize size={11} ink="good" align="center" style={s.maxChapterNotice}>
           Apex Syndicate Status Achieved — All Corporate Perks Active
         </Caption>
       )}
@@ -814,12 +821,8 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
         <View style={s.claimableSection}>
           <View style={s.batchClaimRow}>
             <View style={s.shrink}>
-              <T3D variant="heading" size={15}>
-                Ready to claim · {claimable.length}
-              </T3D>
-              <Caption size={11} ink="good">
-                Bounty: +{fmt(claimableTotalCash)} · +{claimableTotalXP} XP
-              </Caption>
+              <T3D localize variant="heading" size={15}><GameLocalizedMessage2 message={"Ready to claim · {{v1}}"} values={{v1: (claimable.length)}} /></T3D>
+              <Caption localize size={11} ink="good"><GameLocalizedMessage2 message={"Bounty: +{{v1}} · +{{v2}} XP"} values={{v1: (fmt(claimableTotalCash)), v2: (claimableTotalXP)}} /></Caption>
             </View>
             <Btn3D
               label={`Claim All (${claimable.length})`}
@@ -855,7 +858,7 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
           onPress={() => setSelectedSystem('all')}
           style={[s.filterPill, selectedSystem === 'all' && s.filterPillActive]}
         >
-          <T3D variant="label" size={11} ink={selectedSystem === 'all' ? 'good' : 'soft'}>ALL</T3D>
+          <T3D localize variant="label" size={11} ink={selectedSystem === 'all' ? 'good' : 'soft'}>ALL</T3D>
         </Pressable>
         {GOAL_SYSTEMS.map(sys => {
           const active = selectedSystem === sys.id;
@@ -876,8 +879,8 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
         <Panel padding={20}>
           <View style={s.emptyBox}>
             <Slot3D size={48} material="gold" icon={<Icon3D name="crown" size={24} material="gold" />} />
-            <Title align="center">Sector Complete</Title>
-            <Caption align="center">
+            <Title localize align="center">Sector Complete</Title>
+            <Caption localize align="center">
               {selectedSystem === 'all'
                 ? "You've conquered every mission. Legendary status achieved."
                 : 'All goals in this sector completed! Switch categories to view more.'}
@@ -888,7 +891,7 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
         displayedGoals.map(goal => <GoalCard key={goal.id} goal={goal} cur={getGoalProgress(goal, progState)} />)
       )}
 
-      <T3D variant="heading" size={15} style={s.sectionGap}>Synergies</T3D>
+      <T3D localize variant="heading" size={15} style={s.sectionGap}>Synergies</T3D>
 
       {SYNERGIES.map(syn => (
         <SynergyCard
@@ -946,10 +949,10 @@ const ChallengeCard = React.memo(function ChallengeCard({
         />
         <View style={s.shrink}>
           <View style={s.rowBetween}>
-            <Value size={15} numberOfLines={1} containerStyle={s.shrink}>{def.title}</Value>
+            <Value localize size={15} numberOfLines={1} containerStyle={s.shrink}>{def.title}</Value>
             <Chip label={def.difficulty} ink={DIFF_INK[def.difficulty] ?? 'soft'} />
           </View>
-          <Caption size={12} numberOfLines={2}>{def.description}</Caption>
+          <Caption localize size={12} numberOfLines={2}>{def.description}</Caption>
         </View>
       </View>
 
@@ -963,9 +966,9 @@ const ChallengeCard = React.memo(function ChallengeCard({
 
       <View style={s.rewardRow}>
         <ValueSm size={13} ink="money">{fmt(def.rewardCash)}</ValueSm>
-        <ValueSm size={13} ink="soft">+{def.rewardXP} XP</ValueSm>
+        <ValueSm localize size={13} ink="soft"><GameLocalizedMessage message={"+{{v1}} XP"} values={{v1: (def.rewardXP)}} /></ValueSm>
         <View style={s.spacer} />
-        <ValueSm size={13} ink={claimed ? 'good' : ready ? 'money' : 'muted'}>
+        <ValueSm localize size={13} ink={claimed ? 'good' : ready ? 'money' : 'muted'}>
           {claimed ? 'Claimed' : ready ? 'Ready' : `${(pct * 100).toFixed(0)}%`}
         </ValueSm>
       </View>
@@ -1037,8 +1040,8 @@ const ChallengesTab = React.memo(function ChallengesTab({ active = true }: { act
         <Panel padding={22}>
           <View style={s.emptyBox}>
             <ActivityIndicator size="large" color="#FFFFFF" />
-            <Title align="center">Loading Challenges</Title>
-            <Caption align="center">Your daily challenges are being generated…</Caption>
+            <Title localize align="center">Loading Challenges</Title>
+            <Caption localize align="center">Your daily challenges are being generated…</Caption>
           </View>
         </Panel>
       ) : (
@@ -1063,7 +1066,7 @@ const ChallengesTab = React.memo(function ChallengesTab({ active = true }: { act
 // ────────────────────────────────────────────────────────────────────────────
 function NWChart({ history }: { history: { t: number; v: number }[] }) {
   if (history.length < 2) {
-    return <Caption align="center" style={s.chartEmpty}>Building history… check back in 5 minutes</Caption>;
+    return <Caption localize align="center" style={s.chartEmpty}>Building history… check back in 5 minutes</Caption>;
   }
 
   const vals  = history.map(h => h.v);
@@ -1077,7 +1080,7 @@ function NWChart({ history }: { history: { t: number; v: number }[] }) {
   return (
     <View style={s.chartBox}>
       <View style={s.rowBetween}>
-        <Label>Net Worth History</Label>
+        <Label localize>Net Worth History</Label>
         <ValueSm size={13} ink={up ? 'good' : 'bad'}>{up ? '+' : ''}{pct.toFixed(1)}%</ValueSm>
       </View>
 
@@ -1099,7 +1102,7 @@ function NWChart({ history }: { history: { t: number; v: number }[] }) {
 
       <View style={s.rowBetween}>
         <Caption size={11}>{fmt(min)}</Caption>
-        <Caption size={11}>{history.length * 5}m ago → now</Caption>
+        <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}}m ago → now"} values={{v1: (history.length * 5)}} /></Caption>
         <Caption size={11}>{fmt(max)}</Caption>
       </View>
     </View>
@@ -1111,9 +1114,9 @@ const StatsNetWorthHero = React.memo(function StatsNetWorthHero() {
   const nw          = useGameStore(st => st.netWorth)();
   return (
     <Panel padding={16} elevation="lg">
-      <Label>Net Worth</Label>
+      <Label localize>Net Worth</Label>
       <T3D variant="hero" size={34} numberOfLines={1} adjustsFontSizeToFit>{fmt(nw)}</T3D>
-      <Caption size={12}>{fmt(totalEarned)} total earned</Caption>
+      <Caption localize size={12}><GameLocalizedMessage2 message={"{{v1}} total earned"} values={{v1: (fmt(totalEarned))}} /></Caption>
     </Panel>
   );
 });
@@ -1140,9 +1143,9 @@ const StatsPrestigeProgress = React.memo(function StatsPrestigeProgress({ ips }:
   return (
     <Panel padding={12}>
       <View style={s.rowBetween}>
-        <Label>Prestige Progress</Label>
-        <ValueSm size={13} ink={prestgReady ? 'money' : 'muted'}>
-          {prestgReady ? 'READY' : `ETA ${prestgEta}`}
+        <Label localize>Prestige Progress</Label>
+        <ValueSm localize size={13} ink={prestgReady ? 'money' : 'muted'}>
+          {prestgReady ? 'READY' : <GameLocalizedMessage message={"ETA {{v1}}"} values={{v1: (prestgEta)}} />}
         </ValueSm>
       </View>
       <Bar3D
@@ -1263,7 +1266,7 @@ const StatsTab = React.memo(function StatsTab({ active: _active = true }: { acti
         {sources.map(({ label, value, color }) => (
           <View key={label} style={s.sourceRow}>
             <View style={[s.sourceDot, { backgroundColor: color }]} />
-            <Caption size={12} containerStyle={s.shrink} style={s.shrink}>{label}</Caption>
+            <Caption localize size={12} containerStyle={s.shrink} style={s.shrink}>{label}</Caption>
             <ValueSm size={13} color={color}>{fmtIPS(value)}</ValueSm>
           </View>
         ))}
@@ -1459,27 +1462,25 @@ const RivalsTab = React.memo(function RivalsTab({ active = true }: { active?: bo
             icon={<T3D variant="value" size={18}>#{playerRank}</T3D>}
           />
           <View style={s.shrink}>
-            <Value size={16}>Your Rank</Value>
-            <Caption size={12}>
+            <Value localize size={16}>Your Rank</Value>
+            <Caption localize size={12}>
               {projectedRank !== null ? 'Projected from your current net worth'
                 : isCloudMode && !publishedPlayer ? 'Preview against published leaders'
-                : isCloudMode ? `of top ${cloudBoard.length} published players`
-                : `of ${board.length} competitors`}
+                : isCloudMode ? <GameLocalizedMessage message={"of top {{v1}} published players"} values={{v1: (cloudBoard.length)}} />
+                : <GameLocalizedMessage message={"of {{v1}} competitors"} values={{v1: (board.length)}} />}
             </Caption>
           </View>
           <View style={s.alignEnd}>
-            <Label size={9}>Net Worth</Label>
+            <Label localize size={9}>Net Worth</Label>
             <ValueSm size={15}>{fmt(nw)}</ValueSm>
           </View>
         </View>
 
         {abovePlayer && !abovePlayer.isPlayer && (
-          <Caption size={12} style={s.overtake}>
-            Overtake {abovePlayer.name} in {etaStr}
-          </Caption>
+          <Caption localize size={12} style={s.overtake}><GameLocalizedMessage2 message={"Overtake {{v1}} in {{v2}}"} values={{v1: (abovePlayer.name), v2: (etaStr)}} /></Caption>
         )}
         {playerRank === 1 && (
-          <ValueSm size={13} ink="money" style={s.overtake}>
+          <ValueSm localize size={13} ink="money" style={s.overtake}>
             {isCloudMode && !publishedPlayer ? 'Projected #1 — sync your progress to compete.' : "You're #1 — defend your empire."}
           </ValueSm>
         )}
@@ -1490,8 +1491,8 @@ const RivalsTab = React.memo(function RivalsTab({ active = true }: { active?: bo
           <View style={s.itemHead}>
             <Slot3D size={40} material="gold" icon={<Icons.crown size={19} color="#FFFFFF" />} />
             <View style={s.shrink}>
-              <Value size={14}>{prestigeCount} Prestige Run{prestigeCount > 1 ? 's' : ''}</Value>
-              <Caption size={11}>Your rivals can't match your legacy.</Caption>
+              <Value localize size={14}><GameLocalizedMessage2 message="Prestige runs: {{count}}" values={{count: prestigeCount}} /></Value>
+              <Caption localize size={11}>Your rivals can't match your legacy.</Caption>
             </View>
           </View>
         </Panel>
@@ -1502,15 +1503,15 @@ const RivalsTab = React.memo(function RivalsTab({ active = true }: { active?: bo
           <View style={s.itemHead}>
             <Slot3D size={40} material="gold" icon={<Icons.warning size={19} color="#FFFFFF" />} />
             <View style={s.shrink}>
-              <Value size={14}>Cloud leaderboard unavailable</Value>
-              <Caption size={11}>Showing the simulated rival board instead.</Caption>
+              <Value localize size={14}>Cloud leaderboard unavailable</Value>
+              <Caption localize size={11}>Showing the simulated rival board instead.</Caption>
             </View>
           </View>
         </Panel>
       )}
 
       <View style={s.leaderHead}>
-        <T3D variant="heading" size={15} containerStyle={s.shrink}>Leaderboard</T3D>
+        <T3D localize variant="heading" size={15} containerStyle={s.shrink}>Leaderboard</T3D>
         {cloudLoading
           ? <ActivityIndicator size="small" color="#FFFFFF" />
           : <Chip label={isCloudMode ? 'Global' : 'Simulated'} ink={isCloudMode ? 'good' : 'muted'} />}
@@ -1559,10 +1560,10 @@ const AchievementCard = React.memo(function AchievementCard({
         material={done ? 'gold' : 'slate'}
         icon={<Icon3D name={def.glyph} size={24} material={glyphOn(done ? 'gold' : 'slate')} />}
       />
-      <ValueSm size={13} align="center" ink={done ? 'primary' : 'muted'} numberOfLines={2}>
+      <ValueSm localize size={13} align="center" ink={done ? 'primary' : 'muted'} numberOfLines={2}>
         {def.name}
       </ValueSm>
-      <Caption size={10} align="center" numberOfLines={2}>{def.description}</Caption>
+      <Caption localize size={10} align="center" numberOfLines={2}>{def.description}</Caption>
       {def.reward > 0 && (
         <ValueSm size={13} ink={done ? 'money' : 'muted'}>+{fmt(def.reward)}</ValueSm>
       )}
@@ -1579,7 +1580,7 @@ const AchievementsTab = React.memo(function AchievementsTab({ active: _active = 
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
       <Panel padding={14} elevation="lg">
-        <Label>Unlocked</Label>
+        <Label localize>Unlocked</Label>
         <View style={s.achCount}>
           <T3D variant="hero" size={44} ink="money">{unlocked.length}</T3D>
           <Caption size={14}>/ {ACHIEVEMENT_DEFS.length}</Caption>

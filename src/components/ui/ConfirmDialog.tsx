@@ -25,6 +25,7 @@ import { Panel, Slot3D, Btn3D, IconBtn3D, Body, T3D } from '../ui3d';
 import { press as PRESS, type MaterialName } from '../../theme/skin';
 import { useSkinTheme } from '../../theme/skinTheme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useBannerBlocker } from '../../hooks/useBannerPlacement';
 
 export interface ConfirmDialogProps {
   visible: boolean;
@@ -59,6 +60,7 @@ export function ConfirmDialog({
   const p = useSharedValue(0);
 
   const [mounted, setMounted] = useState(visible);
+  useBannerBlocker(visible || mounted, true);
 
   useEffect(() => {
     if (visible) {
@@ -132,7 +134,7 @@ export function ConfirmDialog({
             <View style={s.iconWrap}>
               <Slot3D size={56} material={material} icon={<IconComp size={26} color="#FFFFFF" />} />
             </View>
-            <Body align="center" size={14}>{description}</Body>
+            <Body localize align="center" size={14}>{description}</Body>
           </View>
           <View style={s.footer}>
             <View style={s.actions}>

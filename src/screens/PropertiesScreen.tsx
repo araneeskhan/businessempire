@@ -24,6 +24,8 @@ import {
   T3D, Value, ValueSm, Caption, Label,
   materialForColor, inkOnDark, glyphOn, type MaterialName, type InkRole,
 } from '../components/ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 // ×NEXT = buy exactly enough to reach the next milestone
 const BUY_OPTS = [
@@ -137,7 +139,7 @@ const PropertyCard = memo(function PropertyCard({
 
             <View style={s.nameBlock}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <Value size={16} numberOfLines={1}>{def.name}</Value>
+                <Value localize size={16} numberOfLines={1}>{def.name}</Value>
                 {hasDiscount && (
                   <Surface3D material="gold" radius={6} depth={1} stroke={1} contentStyle={{ paddingHorizontal: 5, paddingVertical: 1 }}>
                     <T3D variant="label" size={9} ink="money" style={{ fontWeight: '700' }}>-{Math.round(discountPct * 100)}%</T3D>
@@ -145,12 +147,12 @@ const PropertyCard = memo(function PropertyCard({
                 )}
               </View>
               {purchase && !isOwned
-                ? <ValueSm size={12} ink="money">Ownership pending</ValueSm>
+                ? <ValueSm localize size={12} ink="money">Ownership pending</ValueSm>
                 : isOwned
-                ? <Caption size={12}>×{count} owned{isEnterprise ? ' · enterprise' : ''}</Caption>
+                ? <Caption size={12}><GameLocalizedMessage message="×{{v1}} owned" values={{ v1: count }} />{isEnterprise && <> · <GameLocalizedMessage message="enterprise" /></>}</Caption>
                 : canAfford
-                  ? <ValueSm size={12} ink="good">Ready to buy</ValueSm>
-                  : <Caption size={12}>Saving up…</Caption>}
+                  ? <ValueSm localize size={12} ink="good">Ready to buy</ValueSm>
+                  : <Caption localize size={12}>Saving up…</Caption>}
             </View>
 
             {/* Explicit affordance — the card body opens the detail sheet, which
@@ -169,8 +171,8 @@ const PropertyCard = memo(function PropertyCard({
           {/* ── Stats ── */}
           <Well style={s.statsWell} contentStyle={s.statsRow}>
             <View style={s.statCol}>
-              <Label size={9}>Base net / sec</Label>
-              <ValueSm size={14} ink={isOwned ? 'good' : 'muted'}>
+              <Label localize size={9}>Base net / sec</Label>
+              <ValueSm localize size={14} ink={isOwned ? 'good' : 'muted'}>
                 {isOwned ? fmt(income) : purchase ? 'Not active yet' : `${fmt(def.baseIncome)}/s`}
               </ValueSm>
             </View>
@@ -178,17 +180,17 @@ const PropertyCard = memo(function PropertyCard({
             {isOwned && rawMaint > 0 && (
               <>
                 <View style={s.statCol}>
-                  <Label size={9}>Maint / hr</Label>
+                  <Label localize size={9}>Maint / hr</Label>
                   <ValueSm size={13} ink="bad">-{fmt(rawMaint)}</ValueSm>
                 </View>
                 <Divider3D />
               </>
             )}
             <View style={s.statCol}>
-              <Label size={9}>
+              <Label localize size={9}>
                 {purchase ? 'Paid / pending' : buyCount === -1
-                  ? (nextMile ? `Cost ×${nextMile - count}` : 'Cost')
-                  : buyCount > 1 ? `Cost ×${buyCount}` : 'Cost'}
+                  ? (nextMile ? <GameLocalizedMessage message={"Cost ×{{v1}}"} values={{v1: (nextMile - count)}} /> : 'Cost')
+                  : buyCount > 1 ? <GameLocalizedMessage message={"Cost ×{{v1}}"} values={{v1: (buyCount)}} /> : 'Cost'}
               </Label>
               <ValueSm size={14} ink={purchase || canAffordThis ? 'money' : 'muted'}>{fmt(purchase?.cost ?? totalCost)}</ValueSm>
               {hasDiscount && (
@@ -452,8 +454,8 @@ export const PropertiesContent = memo(function PropertiesContent() {
 
       {/* ── Header ── */}
       <View style={s.header}>
-        <Label>Real Estate</Label>
-        <T3D variant="display" size={26}>Properties</T3D>
+        <Label localize>Real Estate</Label>
+        <T3D localize variant="display" size={26}>Properties</T3D>
         {(pendingUnits > 0 || repairsInProgress > 0 || upgradesInProgress > 0) && (
           <Caption size={11} style={{ marginTop: 4 }}>
             {pendingUnits > 0 ? `${pendingUnits} ${pendingUnits === 1 ? 'unit' : 'units'} awaiting handover` : ''}
@@ -510,7 +512,7 @@ function StatCell({ value, label, ink = 'primary' }: { value: string; label: str
   return (
     <View style={s.statsCell}>
       <ValueSm size={14} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</ValueSm>
-      <Label size={9} align="center" numberOfLines={1}>{label}</Label>
+      <Label localize size={9} align="center" numberOfLines={1}>{label}</Label>
     </View>
   );
 }

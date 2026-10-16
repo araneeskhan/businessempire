@@ -12,10 +12,14 @@ import { GARNISH_RATE, arrearsEtaMs } from '../data/tax';
 import { useToast } from './ui/Toast';
 import { AdRescueButton } from './AdRescueButton';
 import { Panel, Well, Btn3D, Bar3D, Modal3D, Input3D, Icon3D, Label, Caption, BodyBold, Value, ValueSm, glyphOn } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 function FilingClock({ due }: { due: number }) {
   const now = useScreenNow(1000);
-  return <View style={styles.clock}><Label size={8}>FILING CLOSES IN</Label><ValueSm size={12}>{fmtTime(Math.max(0, due - now))}</ValueSm></View>;
+  return <View style={styles.clock}><Label localize size={8}>FILING CLOSES IN</Label><ValueSm size={12}>{fmtTime(Math.max(0, due - now))}</ValueSm></View>;
 }
 
 export const TaxOffice = memo(function TaxOffice() {
@@ -60,11 +64,11 @@ export const TaxOffice = memo(function TaxOffice() {
       titleIcon={<Icon3D name="legal" size={18} material={glyphOn('teal')} flat />}
       titleRight={<FilingClock due={due} />}>
       <View style={styles.row}>
-        <View style={styles.flex}><Label size={9}>ACCRUED FILING BALANCE</Label><Value size={25} ink="money">{fmt(balance)}</Value></View>
-        <View style={styles.clock}><Label size={9}>COMPLIANCE STREAK</Label><ValueSm size={17} ink={streak > 0 ? 'good' : 'primary'}>{streak} filings</ValueSm></View>
+        <View style={styles.flex}><Label localize size={9}>ACCRUED FILING BALANCE</Label><Value size={25} ink="money">{fmt(balance)}</Value></View>
+        <View style={styles.clock}><Label localize size={9}>COMPLIANCE STREAK</Label><ValueSm localize size={17} ink={streak > 0 ? 'good' : 'primary'}><GameLocalizedMessage2 message={"{{v1}} filings"} values={{v1: (streak)}} /></ValueSm></View>
       </View>
-      {period?.legacy && <Caption size={10} ink="warn">Includes your carried assessment from the previous save.</Caption>}
-      <Caption size={10} ink="good">Next compliant filing: Trust +{Math.min(5 + Math.floor((streak + 1) / 3), 12)}. Streak advances when the filing closes.</Caption>
+      {period?.legacy && <Caption localize size={10} ink="warn">Includes your carried assessment from the previous save.</Caption>}
+      <Caption localize size={10} ink="good"><GameLocalizedMessage2 message={"Next compliant filing: Trust +{{v1}}. Streak advances when the filing closes."} values={{v1: (Math.min(5 + Math.floor((streak + 1) / 3), 12))}} /></Caption>
       <Well contentStyle={styles.breakdown}>
         <Metric label="Operating profit booked" value={fmt(period?.earned ?? 0)} />
         <Metric label="Fronts + offshore sheltered" value={fmt(period?.sheltered ?? 0)} good />
@@ -72,13 +76,11 @@ export const TaxOffice = memo(function TaxOffice() {
         <Metric label="Records credit" value={fmt(period?.credit ?? 0)} good />
         <Metric label="Paid this filing" value={fmt(period?.paid ?? 0)} good />
       </Well>
-      <View style={styles.row}><Caption size={10} containerStyle={styles.flex}>Current rate {(policy.rate * 100).toFixed(1)}%</Caption>
-        <Caption size={10}>{Math.round(policy.routing * 100)}% offshore routed</Caption></View>
-      {(policy.governmentDiscount > 0 || policy.havenDiscount > 0 || policy.politicalDiscount > 0) && <Caption size={9}>
-        Rate reductions: {Math.round(policy.governmentDiscount * 100)}% government / {Math.round(policy.havenDiscount * 100)}% haven / {Math.round(policy.politicalDiscount * 100)}% legislation
-      </Caption>}
+      <View style={styles.row}><Caption localize size={10} containerStyle={styles.flex}><GameLocalizedMessage2 message={"Current rate {{v1}}%"} values={{v1: ((policy.rate * 100).toFixed(1))}} /></Caption>
+        <Caption localize size={10}><GameLocalizedMessage2 message={"{{v1}}% offshore routed"} values={{v1: (Math.round(policy.routing * 100))}} /></Caption></View>
+      {(policy.governmentDiscount > 0 || policy.havenDiscount > 0 || policy.politicalDiscount > 0) && <Caption localize size={9}><GameLocalizedMessage2 message={"Rate reductions: {{v1}}% government / {{v2}}% haven / {{v3}}% legislation"} values={{v1: (Math.round(policy.governmentDiscount * 100)), v2: (Math.round(policy.havenDiscount * 100)), v3: (Math.round(policy.politicalDiscount * 100))}} /></Caption>}
       <View style={styles.row}>
-        <View style={styles.flex}><BodyBold size={12}>Automatic filing</BodyBold><Caption size={10}>Pays from cash at the deadline. Shortfalls become tax debt.</Caption></View>
+        <View style={styles.flex}><BodyBold localize size={12}>Automatic filing</BodyBold><Caption localize size={10}>Pays from cash at the deadline. Shortfalls become tax debt.</Caption></View>
         <Switch value={automatic} onValueChange={enabled => {
           useGameStore.getState().setTaxAutoPay(enabled);
           toast.show({ variant: 'info', title: enabled ? 'Automatic filing enabled' : 'Manual filing selected', dismissAfter: 1500 });
@@ -90,27 +92,27 @@ export const TaxOffice = memo(function TaxOffice() {
         <Btn3D label="Part Pay" material="steel" size="sm" disabled={balance <= 0}
           onPress={() => { setPayment('filing'); setAmount(''); }} />
       </View>
-      {!automatic && balance > 0 && <Caption size={10} ink="warn">Unpaid filing balance attracts a 20% late fee at the deadline.</Caption>}
+      {!automatic && balance > 0 && <Caption localize size={10} ink="warn">Unpaid filing balance attracts a 20% late fee at the deadline.</Caption>}
 
       <View style={styles.section}>
-        <View style={styles.row}><FileCheck2 size={18} color={ink.muted} /><BodyBold size={13} containerStyle={styles.flex}>Records Reconciliation</BodyBold>
+        <View style={styles.row}><FileCheck2 size={18} color={ink.muted} /><BodyBold localize size={13} containerStyle={styles.flex}>Records Reconciliation</BodyBold>
           {review?.completed && <Check size={17} color={ink.good} />}</View>
         {review && !review.completed ? <>
-          <Caption size={11}>{reviewStage}</Caption>
+          <Caption localize size={11}>{reviewStage}</Caption>
           <Bar3D value={progress} material="teal" height={12} animate={false} />
-          <View style={styles.row}><Caption size={10} containerStyle={styles.flex}>Credit up to {fmt(review.maximumCredit)}</Caption>
+          <View style={styles.row}><Caption localize size={10} containerStyle={styles.flex}><GameLocalizedMessage2 message={"Credit up to {{v1}}"} values={{v1: (fmt(review.maximumCredit))}} /></Caption>
             <ValueSm size={11}>{fmtTime(Math.max(0, review.completesAt - now))}</ValueSm></View>
-        </> : review?.completed ? <Caption size={11} ink="good">{fmt(period?.credit ?? 0)} credited to this filing.</Caption> : <>
-          <View style={styles.row}><Caption size={10} containerStyle={styles.flex}>Credit up to {fmt(quote.maximumCredit)} / Fee {fmt(quote.fee)}</Caption>
-            <ValueSm size={11} ink="good">Save up to {fmt(quote.saving)}</ValueSm></View>
+        </> : review?.completed ? <Caption localize size={11} ink="good"><GameLocalizedMessage2 message={"{{v1}} credited to this filing."} values={{v1: (fmt(period?.credit ?? 0))}} /></Caption> : <>
+          <View style={styles.row}><Caption localize size={10} containerStyle={styles.flex}><GameLocalizedMessage2 message={"Credit up to {{v1}} / Fee {{v2}}"} values={{v1: (fmt(quote.maximumCredit)), v2: (fmt(quote.fee))}} /></Caption>
+            <ValueSm localize size={11} ink="good"><GameLocalizedMessage2 message={"Save up to {{v1}}"} values={{v1: (fmt(quote.saving))}} /></ValueSm></View>
           <Btn3D label="Reconcile Records" icon={<FileCheck2 size={15} color="#FFFFFF" />} material="gold" size="sm"
             fullWidth disabled={reviewDisabled} onPress={() => {
               const result = useGameStore.getState().startTaxReview();
               toast.show(result.ok ? { variant: 'success', title: 'Records review started', subtitle: 'Counsel has the filing', dismissAfter: 1500 }
                 : { variant: 'warning', title: 'Review unavailable', subtitle: result.reason, dismissAfter: 1500 });
             }} />
-          {balance < 1000 && <Caption size={9}>Available from {fmt(1000)} of accrued filing tax.</Caption>}
-          {balance >= 1000 && reviewDisabled && <Caption size={9} ink="warn">{counselBusy ? 'Counsel is assigned to another case.'
+          {balance < 1000 && <Caption localize size={9}><GameLocalizedMessage2 message={"Available from {{v1}} of accrued filing tax."} values={{v1: (fmt(1000))}} /></Caption>}
+          {balance >= 1000 && reviewDisabled && <Caption localize size={9} ink="warn">{counselBusy ? 'Counsel is assigned to another case.'
             : now + TAX_REVIEW_MS >= due ? 'This filing closes before a review can finish.' : 'Cash does not cover the records fee.'}</Caption>}
         </>}
       </View>
@@ -121,10 +123,10 @@ export const TaxOffice = memo(function TaxOffice() {
         material="steel" size="sm" fullWidth onPress={() => setShowReceipts(value => !value)} />
       {showReceipts && <View style={styles.history}>
         <Metric label="Total tax collected" value={fmt(taxPaid)} />
-        {receipts.length === 0 ? <Caption size={11}>No closed filings yet.</Caption> : receipts.slice(0, 5).map(receipt => <View key={receipt.id} style={styles.receipt}>
+        {receipts.length === 0 ? <Caption localize size={11}>No closed filings yet.</Caption> : receipts.slice(0, 5).map(receipt => <View key={receipt.id} style={styles.receipt}>
           <ReceiptText size={18} color={ink.muted} /><View style={styles.flex}>
-            <BodyBold size={11}>{receipt.status === 'automatic' ? 'Automatically filed' : receipt.status === 'debt' ? 'Balance moved to debt' : receipt.status === 'late' ? 'Collected late' : 'Filed on time'}</BodyBold>
-            <Caption size={9}>{new Date(receipt.filedAt).toLocaleString()} / Paid {fmt(receipt.paid)}</Caption>
+            <BodyBold localize size={11}>{receipt.status === 'automatic' ? 'Automatically filed' : receipt.status === 'debt' ? 'Balance moved to debt' : receipt.status === 'late' ? 'Collected late' : 'Filed on time'}</BodyBold>
+            <Caption localize size={9}><GameLocalizedMessage2 message={"{{v1}} / Paid {{v2}}"} values={{v1: (new Date(receipt.filedAt).toLocaleString()), v2: (fmt(receipt.paid))}} /></Caption>
             {(receipt.penalty > 0 || receipt.credit > 0 || receipt.debt > 0) && <Caption size={9}>
               {receipt.credit > 0 ? `Credit ${fmt(receipt.credit)} / ` : ''}{receipt.penalty > 0 ? `Fee ${fmt(receipt.penalty)} / ` : ''}{receipt.debt > 0 ? `Debt ${fmt(receipt.debt)}` : 'Settled'}
             </Caption>}
@@ -134,9 +136,9 @@ export const TaxOffice = memo(function TaxOffice() {
     </Panel>
 
     {arrears > 0 && <Panel title="Tax Recovery" headerTone="red" padding={12} bodyStyle={styles.body}>
-      <View style={styles.row}><View style={styles.flex}><Label size={9}>OUTSTANDING DEBT</Label><Value size={23} ink="bad">{fmt(arrears)}</Value></View>
-        <View style={styles.clock}><Label size={9}>WITHHELD TOWARD DEBT</Label><ValueSm size={15}>Up to {GARNISH_RATE * 100}%</ValueSm></View></View>
-      <Caption size={11}>{Number.isFinite(eta) ? `Estimated recovery: ${fmtTime(eta)}` : 'Recovery resumes when operating income returns.'}</Caption>
+      <View style={styles.row}><View style={styles.flex}><Label localize size={9}>OUTSTANDING DEBT</Label><Value size={23} ink="bad">{fmt(arrears)}</Value></View>
+        <View style={styles.clock}><Label localize size={9}>WITHHELD TOWARD DEBT</Label><ValueSm localize size={15}><GameLocalizedMessage2 message={"Up to {{v1}}%"} values={{v1: (GARNISH_RATE * 100)}} /></ValueSm></View></View>
+      <Caption localize size={11}>{Number.isFinite(eta) ? <GameLocalizedMessage message={"Estimated recovery: {{v1}}"} values={{v1: (fmtTime(eta))}} /> : 'Recovery resumes when operating income returns.'}</Caption>
       <View style={styles.row}><Btn3D label="Clear Tax Debt" icon={<Wallet size={15} color="#FFFFFF" />} material="green" size="sm" style={styles.flex}
         disabled={!canClearDebt} onPress={() => pay('debt', useGameStore.getState().taxArrears)} />
         <Btn3D label="Part Pay" material="steel" size="sm" onPress={() => { setPayment('debt'); setAmount(''); }} /></View>
@@ -155,7 +157,7 @@ export const TaxOffice = memo(function TaxOffice() {
 });
 
 function Metric({ label, value, good = false }: { label: string; value: string; good?: boolean }) {
-  return <View style={styles.row}><Caption size={11} containerStyle={styles.flex}>{label}</Caption><ValueSm size={12} ink={good ? 'good' : 'primary'}>{value}</ValueSm></View>;
+  return <View style={styles.row}><Caption localize size={11} containerStyle={styles.flex}>{label}</Caption><ValueSm size={12} ink={good ? 'good' : 'primary'}>{value}</ValueSm></View>;
 }
 const styles = StyleSheet.create({
   body: { gap: 10 }, row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },

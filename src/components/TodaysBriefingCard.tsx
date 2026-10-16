@@ -21,7 +21,7 @@ export const TodaysBriefingCard = memo(function TodaysBriefingCard() {
       <View style={s.header}>
         <Icon3D name="terminal" size={16} material="slate" flat />
         <View style={s.ml8} />
-        <T3D variant="heading" size={14}>TODAY'S BRIEFING</T3D>
+        <T3D localize variant="heading" size={14}>TODAY'S BRIEFING</T3D>
       </View>
       
       <View style={s.mt8}>
@@ -45,8 +45,8 @@ export const TodaysBriefingCard = memo(function TodaysBriefingCard() {
                   <Icon3D name={item.glyph} size={20} material={item.material} />
                 </View>
                 <View style={[s.ml12, s.flex1]}>
-                  <ValueSm size={12}>{item.title}</ValueSm>
-                  <Caption size={11}>{item.subtitle}</Caption>
+                  <ValueSm localize size={12}>{item.title}</ValueSm>
+                  <Caption localize size={11}>{item.subtitle}</Caption>
                 </View>
               </Well>
             )}

@@ -27,6 +27,10 @@ import {
   T3D, Value, ValueSm, Caption, Label,
   materialForColor, glyphOn, useInk, type MaterialName,
 } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 interface Props {
   propertyId: string | null;
@@ -303,27 +307,25 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
               {isEnterprise && <Pill label="2×" material="gold" />}
             </View>
           ) : (
-            <Caption size={12}>{purchase ? 'Closing in progress · income not active' : 'Not owned · acquire to start'}</Caption>
+            <Caption localize size={12}>{purchase ? 'Closing in progress · income not active' : 'Not owned · acquire to start'}</Caption>
           )}
         </View>
       </View>
 
       <Well contentStyle={s.incomeWell}>
-        <Label>Base Net / s</Label>
+        <Label localize>Base Net / s</Label>
         <T3D variant="hero" size={28} ink="money" numberOfLines={1} adjustsFontSizeToFit>
           {formatMoney(totalIncome)}
         </T3D>
-        {subIncome > 0 && <Caption size={11}>Includes {formatMoney(subIncome)}/s from sub-businesses</Caption>}
+        {subIncome > 0 && <Caption localize size={11}><GameLocalizedMessage2 message={"Includes {{v1}}/s from sub-businesses"} values={{v1: (formatMoney(subIncome))}} /></Caption>}
       </Well>
 
       {/* ── Milestone ── */}
       {owned && nextMile && (
         <View>
           <View style={s.rowBetween}>
-            <Label>Milestone · {count}/{nextMile}</Label>
-            <ValueSm size={12} ink="money">
-              Next: {getPropertyMilestoneMultiplier(def, nextMile)}×
-            </ValueSm>
+            <Label localize><GameLocalizedMessage2 message={"Milestone · {{v1}}/{{v2}}"} values={{v1: (count), v2: (nextMile)}} /></Label>
+            <ValueSm localize size={12} ink="money"><GameLocalizedMessage2 message={"Next: {{v1}}×"} values={{v1: (getPropertyMilestoneMultiplier(def, nextMile))}} /></ValueSm>
           </View>
           <Bar3D
             value={mileProgress}
@@ -339,14 +341,14 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
       {owned && (
         <View style={s.roiRow}>
           <Well style={s.flex1} contentStyle={s.roiCell}>
-            <Label size={9}>Next Cost</Label>
+            <Label localize size={9}>Next Cost</Label>
             <Value size={15} numberOfLines={1} adjustsFontSizeToFit>{formatMoney(buyCost)}</Value>
             {discount > 0 && rawBuyCost > buyCost && (
               <Caption size={10} style={{ textDecorationLine: 'line-through', opacity: 0.6 }}>{formatMoney(rawBuyCost)}</Caption>
             )}
           </Well>
           <Well style={s.flex1} contentStyle={s.roiCell}>
-            <Label size={9}>Base Payback</Label>
+            <Label localize size={9}>Base Payback</Label>
             <Value size={15} ink="good" numberOfLines={1} adjustsFontSizeToFit>{formatETA(roiSeconds)}</Value>
           </Well>
         </View>
@@ -356,12 +358,12 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
       {owned && hourlyMaint > 0 && (
         <Well contentStyle={s.roiRow}>
           <View style={s.statCol}>
-            <Label size={9}>Maintenance / hr</Label>
-            <Value size={15} ink="ambient">-{formatMoney(hourlyMaint)}/hr</Value>
+            <Label localize size={9}>Maintenance / hr</Label>
+            <Value localize size={15} ink="ambient"><GameLocalizedMessage2 message={"-{{v1}}/hr"} values={{v1: (formatMoney(hourlyMaint))}} /></Value>
           </View>
           <Divider3D />
           <View style={s.statCol}>
-            <Label size={9}>Base Rate</Label>
+            <Label localize size={9}>Base Rate</Label>
             <ValueSm size={14} ink="warn">{(maintRate * 100).toFixed(0)}%</ValueSm>
           </View>
         </Well>
@@ -381,8 +383,8 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
 
           <Panel.Row>
             <View style={s.rowBetween}>
-              <Label>Property Base Net</Label>
-              <Value size={16} ink="money">{formatMoney(bd.total)}/s</Value>
+              <Label localize>Property Base Net</Label>
+              <Value localize size={16} ink="money"><GameLocalizedMessage2 message={"{{v1}}/s"} values={{v1: (formatMoney(bd.total))}} /></Value>
             </View>
           </Panel.Row>
         </Panel>
@@ -392,8 +394,8 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
         <Well contentStyle={s.managed}>
           <Slot3D size={38} material="green" icon={<Icons.manager size={18} color="#FFFFFF" />} />
           <View style={s.shrink}>
-            <ValueSm size={13} ink="good">Manager hired</ValueSm>
-            <Caption size={11}>Auto-collects · 1.25× base income</Caption>
+            <ValueSm localize size={13} ink="good">Manager hired</ValueSm>
+            <Caption localize size={11}>Auto-collects · 1.25× base income</Caption>
           </View>
         </Well>
       )}
@@ -402,38 +404,30 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
       {/* ── Condition & Renovations ── */}
       {owned && (
         <View style={{ marginTop: 16 }}>
-          <T3D variant="heading" size={15} style={s.sectionHead}>Condition & Upkeep</T3D>
+          <T3D localize variant="heading" size={15} style={s.sectionHead}>Condition & Upkeep</T3D>
           <Panel padding={12}>
             {district && (
               <View style={{ marginBottom: 12 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Label>{districtDef?.name.toUpperCase()}</Label>
-                  <ValueSm size={12} ink={districtIncomeMultiplier(district) >= 1 ? 'good' : 'bad'}>
-                    {Math.round(districtIncomeMultiplier(district) * 100)}% local yield
-                  </ValueSm>
+                  <ValueSm localize size={12} ink={districtIncomeMultiplier(district) >= 1 ? 'good' : 'bad'}><GameLocalizedMessage2 message={"{{v1}}% local yield"} values={{v1: (Math.round(districtIncomeMultiplier(district) * 100))}} /></ValueSm>
                 </View>
-                <Caption size={11} style={{ marginTop: 4 }}>
-                  {Math.round(district.occupancy)}% occupancy · {Math.round(district.morale)}% morale · {Math.round(district.demand)}% demand
-                </Caption>
+                <Caption localize size={11} style={{ marginTop: 4 }}><GameLocalizedMessage2 message={"{{v1}}% occupancy · {{v2}}% morale · {{v3}}% demand"} values={{v1: (Math.round(district.occupancy)), v2: (Math.round(district.morale)), v3: (Math.round(district.demand))}} /></Caption>
               </View>
             )}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <Label>Property Condition</Label>
+              <Label localize>Property Condition</Label>
               <ValueSm size={13} ink={(owned.condition ?? 100) < 50 ? 'bad' : 'primary'}>{Math.round(owned.condition ?? 100)}%</ValueSm>
             </View>
             <Bar3D value={(owned.condition ?? 100) / 100} material={(owned.condition ?? 100) < 50 ? 'red' : 'green'} height={12} />
-            <Caption size={11} style={{ marginTop: 8 }}>
+            <Caption localize size={11} style={{ marginTop: 8 }}>
               Wear reduces direct income and gradually weakens district occupancy, morale and trust.
             </Caption>
             {(owned.condition ?? 100) < 100 && (
-              <Caption size={10} ink="bad" style={{ marginTop: 4 }}>
-                Current penalty: -{(Math.max(0, 100 - (owned.condition ?? 100)) * 0.3).toFixed(1)}% income
-              </Caption>
+              <Caption localize size={10} ink="bad" style={{ marginTop: 4 }}><GameLocalizedMessage2 message={"Current penalty: -{{v1}}% income"} values={{v1: ((Math.max(0, 100 - (owned.condition ?? 100)) * 0.3).toFixed(1))}} /></Caption>
             )}
             {(owned.condition ?? 100) < 100 && (
-              <Caption size={11} style={{ marginTop: 6 }}>
-                Estimated repair payback: {formatETA(repairPayback)} at current base yield
-              </Caption>
+              <Caption localize size={11} style={{ marginTop: 6 }}><GameLocalizedMessage2 message={"Estimated repair payback: {{v1}} at current base yield"} values={{v1: (formatETA(repairPayback))}} /></Caption>
             )}
             <Btn3D
               label={repair ? 'Refurbishing...' : 'Refurbish to 100%'}
@@ -453,8 +447,8 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
               style={{ marginTop: 12 }}
             />
             <Divider3D height={24} />
-            <Label>MAINTENANCE POLICY</Label>
-            <Caption size={11} style={{ marginTop: 4, marginBottom: 10 }}>
+            <Label localize>MAINTENANCE POLICY</Label>
+            <Caption localize size={11} style={{ marginTop: 4, marginBottom: 10 }}>
               Spend a share of income to slow wear and sustain workforce morale and local trust.
             </Caption>
             {(Object.keys(PROPERTY_CARE) as PropertyCarePolicy[]).map(policy => {
@@ -479,23 +473,21 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
           </Panel>
 
           <View style={{ marginTop: 16 }}>
-            <T3D variant="heading" size={15} style={s.sectionHead}>Marketing & Engagement</T3D>
+            <T3D localize variant="heading" size={15} style={s.sectionHead}>Marketing & Engagement</T3D>
             <Panel padding={12}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <Label>Ad Campaign</Label>
+                <Label localize>Ad Campaign</Label>
                 {campaignRemaining > 0 ? (
-                  <ValueSm size={13} ink="good">{formatETA(campaignRemaining / 1000)} left</ValueSm>
+                  <ValueSm localize size={13} ink="good"><GameLocalizedMessage2 message={"{{v1}} left"} values={{v1: (formatETA(campaignRemaining / 1000))}} /></ValueSm>
                 ) : (
-                  <ValueSm size={13} ink="muted">INACTIVE</ValueSm>
+                  <ValueSm localize size={13} ink="muted">INACTIVE</ValueSm>
                 )}
               </View>
-              <Caption size={11} style={{ marginBottom: 12 }}>
+              <Caption localize size={11} style={{ marginBottom: 12 }}>
                 Flash lifts local demand quickly. Brand builds lasting local trust. One campaign can run at a time.
               </Caption>
               {campaignRemaining > 0 && (
-                <Caption size={11} ink="good" style={{ marginBottom: 10 }}>
-                  {getPropertyCampaign(owned.campaignGoal).label} active
-                </Caption>
+                <Caption localize size={11} ink="good" style={{ marginBottom: 10 }}><GameLocalizedMessage2 message={"{{v1}} active"} values={{v1: (getPropertyCampaign(owned.campaignGoal).label)}} /></Caption>
               )}
               <Btn3D
                 label="Flash sale"
@@ -523,7 +515,7 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
 
           {availableRenovations.length > 0 && (
             <>
-              <T3D variant="heading" size={15} style={[s.sectionHead, { marginTop: 16 }]}>Renovations</T3D>
+              <T3D localize variant="heading" size={15} style={[s.sectionHead, { marginTop: 16 }]}>Renovations</T3D>
               {availableRenovations.map((ren: any) => {
                 const isOwnedRen = owned.renovationIds?.includes(ren.id);
                 const canAffordRen = (money as any).gte ? (money as any).gte(ren.cost) : (money as any) >= ren.cost;
@@ -532,10 +524,10 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                       <View>
                         <Value size={14}>{ren.name}</Value>
-                        <Caption size={11}>+{Math.round(ren.incomeBonusPct * 100)}% income</Caption>
+                        <Caption localize size={11}><GameLocalizedMessage message={"+{{v1}}% income"} values={{v1: (Math.round(ren.incomeBonusPct * 100))}} /></Caption>
                       </View>
                       {isOwnedRen ? (
-                        <ValueSm size={13} ink="good">Installed</ValueSm>
+                        <ValueSm localize size={13} ink="good">Installed</ValueSm>
                       ) : (
                         <Btn3D
                           label="Renovate"
@@ -558,10 +550,10 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
 
       {owned && (
         <View style={{ marginTop: 16 }}>
-          <T3D variant="heading" size={15} style={s.sectionHead}>Portfolio Management</T3D>
+          <T3D localize variant="heading" size={15} style={s.sectionHead}>Portfolio Management</T3D>
           <Panel padding={12}>
-            <Caption size={11} style={{ marginBottom: 12 }}>
-              {busy ? 'Sales are paused until current property work finishes.' : `Liquidate assets for an immediate cash injection (80% value return). Max ${playerLevel * 5} sales per click.`}
+            <Caption localize size={11} style={{ marginBottom: 12 }}>
+              {busy ? 'Sales are paused until current property work finishes.' : <GameLocalizedMessage message={"Liquidate assets for an immediate cash injection (80% value return). Max {{v1}} sales per click."} values={{v1: (playerLevel * 5)}} />}
             </Caption>
             <View style={s.rowBetween}>
               <Btn3D
@@ -600,14 +592,14 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
       {subs.length > 0 && (
         <View ref={subSectionRef} collapsable={false}>
           <Label>
-            <T3D variant="heading" size={15} style={s.sectionHead}>Sub-businesses</T3D> ({ownedSubCount}/{subs.length})
+            <T3D localize variant="heading" size={15} style={s.sectionHead}>Sub-businesses</T3D> ({ownedSubCount}/{subs.length})
           </Label>
 
           {!owned ? (
             <Well contentStyle={s.lockedBox}>
               <Slot3D size={54} material="dim" locked icon={<Icons.locked size={26} color="#FFFFFF" />} />
-              <Value size={15} align="center">Acquire property first</Value>
-              <Caption align="center" size={12}>Sub-businesses unlock once you own this property</Caption>
+              <Value localize size={15} align="center">Acquire property first</Value>
+              <Caption localize align="center" size={12}>Sub-businesses unlock once you own this property</Caption>
             </Well>
           ) : (
             subs.map(sub => (
@@ -706,19 +698,19 @@ function SubCard({
           icon={<Icon3D name={def.glyph} size={22} material={glyphOn(material)} />}
         />
         <View style={s.shrink}>
-          <Value size={15} ink={owned ? 'primary' : 'muted'} numberOfLines={1}>{def.name}</Value>
-          <Caption size={11} numberOfLines={2}>{def.description}</Caption>
+          <Value localize size={15} ink={owned ? 'primary' : 'muted'} numberOfLines={1}>{def.name}</Value>
+          <Caption localize size={11} numberOfLines={2}>{def.description}</Caption>
         </View>
       </View>
 
       <Well contentStyle={s.subStats} style={s.barTop}>
         <View style={s.subStatCell}>
-          <Label size={9}>{owned ? 'Base / s' : 'Potential / s'}</Label>
+          <Label localize size={9}>{owned ? 'Base / s' : 'Potential / s'}</Label>
           <ValueSm size={14} ink={owned ? 'good' : 'muted'}>{formatMoney(income)}</ValueSm>
         </View>
         <Divider3D />
         <View style={s.subStatCell}>
-          <Label size={9}>Level</Label>
+          <Label localize size={9}>Level</Label>
           <LevelDots level={owned?.level ?? 0} max={def.maxLevel} />
         </View>
       </Well>

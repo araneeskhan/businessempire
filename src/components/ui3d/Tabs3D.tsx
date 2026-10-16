@@ -21,6 +21,7 @@ import { T3D } from './T3D';
 import { resolveMaterial, type Material, type MaterialName } from '../../theme/skin';
 import { useSkinTheme } from '../../theme/skinTheme';
 import { haptics } from '../../theme/haptics';
+import { translateLabel, useLanguage } from '../../i18n';
 
 export interface Tab3DItem {
   key: string;
@@ -114,6 +115,7 @@ function Segment({
   grow: boolean;
   onPress: () => void;
 }) {
+  useLanguage();
   const content = (
     <View style={[s.segContent, (tab.glyph || tab.icon) ? s.segContentIcon : null, { height: height - 4 }]}>
       {tab.icon}
@@ -131,6 +133,7 @@ function Segment({
         />
       )}
       <T3D
+        localize
         variant="buttonSm"
         size={12}
         ink={active ? 'primary' : 'soft'}
@@ -152,7 +155,7 @@ function Segment({
       style={({ pressed }) => [grow ? s.segGrow : s.segAuto, { height }, pressed && !active && s.pressed]}
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
-      accessibilityLabel={tab.label}
+      accessibilityLabel={translateLabel(tab.label)}
     >
       {active ? (
         <Surface3D

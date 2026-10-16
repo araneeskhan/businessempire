@@ -13,6 +13,8 @@ import { Btn3D, Well } from '../components/ui3d';
 import { OperationsModal } from '../components/EmpireOperations';
 import { fmt } from '../theme/tokens';
 import { MegaProjectsContent } from './MegaProjectsScreen';
+import { AdRescueButton } from '../components/AdRescueButton';
+import { useBannerPlacement } from '../hooks/useBannerPlacement';
 
 type IndustryTab = 'factories' | 'warehouse' | 'projects';
 type WarehouseSale = { good: FinishedGoodId; qty: number };
@@ -21,6 +23,7 @@ const statusNames = { unbuilt: 'UNBUILT', paused: 'PAUSED', inputs: 'NEEDS INPUT
 
 export function IndustryContent() {
   const [tab, setTab] = useState<IndustryTab>('factories'), [filter, setFilter] = useState('all'), [freight, setFreight] = useState(false);
+  useBannerPlacement(tab === 'warehouse' ? 'warehouse' : null);
   const [sale, setSale] = useState<WarehouseSale | null>(null), toast = useToast();
   const palette = useDeskPalette();
   const state = useGameStore(useShallow(s => ({ facilities: s.facilities, stock: s.warehouseStock, tier: s.warehouseTier, earned: s.totalIndustryEarned,
@@ -135,6 +138,10 @@ const FacilityCard = memo(function FacilityCard({ def, exportBonus }: { def: Fac
         {route === 'military' && def.outputGood === 'munitions' && <DeskCaption size={11} ink="good">+{output * 6} base local supplies per batch</DeskCaption>}
         {route !== 'export' && !(route === 'military' && def.outputGood === 'munitions') && <DeskCaption size={10}>{state.outputStock.toLocaleString()} finished units stored</DeskCaption>}
         <DeskCaption size={10}>Next level: {def.inputQtyPerTick * (level + 1)} input units / {def.outputQtyPerTick * (level + 1)} output units per cycle</DeskCaption>
+        <AdRescueButton boost="factoryRush" context={{ facilityId: def.id }} label="Accelerate one batch"
+          sublabel="Normal inputs and storage required" size="sm" material="teal"
+          canRun={status === 'running' && !facility.rushBatchReady}
+          blockedLabel={facility.rushBatchReady ? 'Accelerated batch queued' : 'Resume and restock production'} />
       </> : <DeskCaption size={11}>{def.desc}</DeskCaption>}
       <View style={s.heading}><View style={s.flex}><DeskLabel>{facility ? 'NEXT LEVEL' : 'CONSTRUCTION'}</DeskLabel><DeskValue size={17}>{Number.isFinite(cost) ? fmt(cost) : 'Maximum expansion'}</DeskValue></View>
         <DeskButton label={facility ? 'Upgrade' : 'Construct'} icon={<PlusIcon />} disabled={!canAfford} onPress={() => act(!!facility)} /></View>

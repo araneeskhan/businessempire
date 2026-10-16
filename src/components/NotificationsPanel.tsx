@@ -38,6 +38,10 @@ import {
   glyphOn, useSurface,
   type MaterialName, type GlyphName,
 } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 /**
  * Severity → colour.
@@ -248,7 +252,7 @@ export function NotificationsPanel({
       {onOpenWorld && <WorldBrief compact onOpen={() => { onClose(); onOpenWorld(); }}
         onOpenArmy={tab => { onClose(); onGoTab('Army', armyFocus(tab)); }} />}
       <Panel padding={14} elevation="lg">
-        <Label>Inbox</Label>
+        <Label localize>Inbox</Label>
         <T3D
           variant="hero"
           size={26}
@@ -256,7 +260,7 @@ export function NotificationsPanel({
         >
           {headline}
         </T3D>
-        <Caption size={11}>
+        <Caption localize size={11}>
           {list.length === 0
             ? 'Nothing needs your attention right now.'
             : 'Sorted by what it costs you to ignore.'}
@@ -265,15 +269,15 @@ export function NotificationsPanel({
         <View style={s.totals}>
           <Well style={s.flex1} contentStyle={s.cell}>
             <Value size={16} ink={counts.critical ? 'bad' : 'muted'}>{counts.critical}</Value>
-            <Label size={9} align="center">Urgent</Label>
+            <Label localize size={9} align="center">Urgent</Label>
           </Well>
           <Well style={s.flex1} contentStyle={s.cell}>
             <Value size={16} ink={counts.warn ? 'warn' : 'muted'}>{counts.warn}</Value>
-            <Label size={9} align="center">Warnings</Label>
+            <Label localize size={9} align="center">Warnings</Label>
           </Well>
           <Well style={s.flex1} contentStyle={s.cell}>
             <Value size={16} ink={counts.opportunity ? 'good' : 'muted'}>{counts.opportunity}</Value>
-            <Label size={9} align="center">To collect</Label>
+            <Label localize size={9} align="center">To collect</Label>
           </Well>
         </View>
       </Panel>
@@ -283,10 +287,10 @@ export function NotificationsPanel({
           {/* A `slate` glyph on a `slate` slot face traces its own container's
               outline — the "same material inside the same material" defect. */}
           <Slot3D size={56} material="green" icon={<Icon3D name="sparkle" size={27} material={glyphOn('green')} />} />
-          <BodyBold align="center">All caught up</BodyBold>
-          <Caption align="center" size={11}>
+          <BodyBold localize align="center">All caught up</BodyBold>
+          <Caption localize align="center" size={11}>
             {hidden > 0
-              ? `${hidden} snoozed — they come back on their own.`
+              ? <GameLocalizedMessage message={"{{v1}} snoozed — they come back on their own."} values={{v1: (hidden)}} />
               : 'Nothing to claim, nothing going wrong.'}
           </Caption>
         </View>
@@ -314,9 +318,7 @@ export function NotificationsPanel({
         the game has nothing to tell them.
       */}
       {hidden > 0 && list.length > 0 && (
-        <Caption size={10} align="center" style={s.footnote}>
-          {hidden} snoozed · critical items return within {Math.round(SNOOZE_MS.critical / 60_000)} min
-        </Caption>
+        <Caption localize size={10} align="center" style={s.footnote}><GameLocalizedMessage2 message={"{{v1}} snoozed · critical items return within {{v2}} min"} values={{v1: (hidden), v2: (Math.round(SNOOZE_MS.critical / 60_000))}} /></Caption>
       )}
     </Modal3D>
   );
@@ -360,8 +362,8 @@ function NotifRow({ row, first, onAct, onSnooze }: {
             coloured square. `glyphOn` is the fix the kit already publishes. */}
         <Slot3D size={38} material={mat} icon={<Icon3D name={row.glyph as GlyphName} size={19} material={glyphOn(mat)} />} />
         <View style={s.rowBody}>
-          <BodyBold size={13} numberOfLines={1}>{row.title}</BodyBold>
-          <Caption size={11} numberOfLines={2}>{row.body}</Caption>
+          <BodyBold localize size={13} numberOfLines={1}>{row.title}</BodyBold>
+          <Caption localize size={11} numberOfLines={2}>{row.body}</Caption>
           {/*
             "Go to Legal" named a screen and said nothing about the row being
             pressable — the whole surface is a target, and the only control that
@@ -392,7 +394,7 @@ function NotifRow({ row, first, onAct, onSnooze }: {
               whole surface is already tappable, nothing said this word did
               something different. It is a raised pill now. */}
           <Surface3D material="blue" radius={7} depth={2} stroke={1.5} grow={false} contentStyle={s.snoozeBox}>
-            <T3D variant="label" size={9} stroke={0}>Later</T3D>
+            <T3D localize variant="label" size={9} stroke={0}>Later</T3D>
           </Surface3D>
         </Pressable>
       </View>

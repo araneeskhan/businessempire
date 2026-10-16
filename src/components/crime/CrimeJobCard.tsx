@@ -6,6 +6,8 @@ import { getItemById } from '../../data/crimeItems';
 import { type planCrime } from '../../data/crimePlanning';
 import { fmt } from '../../theme/tokens';
 import { Panel, Slot3D, Icon3D, Value, ValueSm, Caption, Label, Bar3D, Btn3D, useInk, type MaterialName, type GlyphName } from '../ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+
 
 type Plan = ReturnType<typeof planCrime>;
 const TONE: Record<CrimeDef['tier'], MaterialName> = { petty: 'steel', street: 'gold', organized: 'red', elite: 'purple' };
@@ -14,7 +16,7 @@ const range = (min: number, max: number) => `${fmt(min)} - ${fmt(max)}`;
 
 function BriefRow({ label, value, danger = false }: { label: string; value: string; danger?: boolean }) {
   return <View style={s.briefRow}>
-    <Caption size={11} containerStyle={s.flex}>{label}</Caption>
+    <Caption localize size={11} containerStyle={s.flex}>{label}</Caption>
     <ValueSm size={12} ink={danger ? 'bad' : 'primary'} containerStyle={s.briefValue}>{value}</ValueSm>
   </View>;
 }
@@ -33,37 +35,37 @@ export const CrimeJobCard = memo(function CrimeJobCard({ crime, plan, onAttempt,
       <Slot3D size={46} material={tone} image={crime.image}
         icon={<Icon3D name={GLYPH[crime.primaryStat]} size={23} material="paper" flat />} />
       <View style={s.flex}>
-        <Label size={9} ink={recommended ? 'good' : 'muted'}>{recommended ? 'BEST FIT' : TIER_LABEL[crime.tier].toUpperCase()}</Label>
-        <Value size={16} stroke={0}>{crime.name}</Value>
+        <Label localize size={9} ink={recommended ? 'good' : 'muted'}>{recommended ? 'BEST FIT' : TIER_LABEL[crime.tier].toUpperCase()}</Label>
+        <Value localize size={16} stroke={0}>{crime.name}</Value>
       </View>
       <View style={s.odds}>
         <Value size={19} ink={plan.successRate >= 0.6 ? 'good' : 'warn'} stroke={0}>{Math.round(plan.successRate * 100)}%</Value>
-        <Label size={8}>SUCCESS</Label>
+        <Label localize size={8}>SUCCESS</Label>
       </View>
     </View>
     <Bar3D value={plan.successRate} material={rateTone} height={5} style={s.bar} />
     <View style={s.metrics}>
       <View style={s.payout}>
-        <Label size={9}>TOTAL PAYOUT</Label>
+        <Label localize size={9}>TOTAL PAYOUT</Label>
         <ValueSm size={15} ink="money" numberOfLines={1} adjustsFontSizeToFit>{range(plan.payoutMin, plan.payoutMax)}</ValueSm>
       </View>
       <View style={s.energy}>
         <Icon3D name="bolt" material="gold" size={14} flat />
         <ValueSm size={13}>{crime.energyCost}</ValueSm>
-        <Caption size={10}>energy</Caption>
+        <Caption localize size={10}>energy</Caption>
       </View>
     </View>
     <View style={s.metrics}>
-      <Caption size={11}>Success: +{plan.heatGain.toFixed(1)} heat / +{crime.xpGain} XP</Caption>
-      <Caption size={11} ink={plan.arrestChance >= 0.25 ? 'bad' : 'muted'}>{Math.round(plan.arrestChance * 100)}% arrest risk</Caption>
+      <Caption localize size={11}><GameLocalizedMessage message={"Success: +{{v1}} heat / +{{v2}} XP"} values={{v1: (plan.heatGain.toFixed(1)), v2: (crime.xpGain)}} /></Caption>
+      <Caption localize size={11} ink={plan.arrestChance >= 0.25 ? 'bad' : 'muted'}><GameLocalizedMessage message={"{{v1}}% arrest risk"} values={{v1: (Math.round(plan.arrestChance * 100))}} /></Caption>
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel={`${expanded ? 'Hide' : 'Show'} brief for ${crime.name}`}
       accessibilityState={{ expanded }} onPress={() => setExpanded(v => !v)} style={s.disclosure}>
-      <Caption size={12} ink="primary">Job brief</Caption>
+      <Caption localize size={12} ink="primary">Job brief</Caption>
       {expanded ? <ChevronUp size={16} color={ink.primary} /> : <ChevronDown size={16} color={ink.primary} />}
     </Pressable>
     {expanded && <View style={s.brief}>
-      <Caption size={12}>{crime.description}</Caption>
+    <Caption localize size={12}>{crime.description}</Caption>
       <BriefRow label="Required level" value={`${crime.minPlayerLevel}`} />
       <BriefRow label="Skills needed" value={`STR ${crime.minStrength} / IQ ${crime.minIQ} / AGI ${crime.minAgility} / CHA ${crime.minCharisma}`} />
       <BriefRow label="Energy capacity needed" value={`${crime.energyCost}`} />
@@ -78,9 +80,9 @@ export const CrimeJobCard = memo(function CrimeJobCard({ crime, plan, onAttempt,
       <BriefRow label="If you escape a failed job" value={fmt(plan.escapeCost)} danger />
       <BriefRow label="Custody" value={`${plan.cooldownMin} - ${plan.cooldownMax} min`} />
       <BriefRow label="Expected net / attempt" value={fmt(plan.expectedNet)} danger={plan.expectedNet < 0} />
-      <Caption size={10}>Net estimate includes fines and seizures; excludes loot, witnesses and laundering fees.</Caption>
+      <Caption localize size={10}>Net estimate includes fines and seizures; excludes loot, witnesses and laundering fees.</Caption>
       {crime.lootTable.length > 0 && <View style={s.loot}>
-        <Label size={9}>POSSIBLE LOOT</Label>
+        <Label localize size={9}>POSSIBLE LOOT</Label>
         {crime.lootTable.map(item => <BriefRow key={item.itemId} label={getItemById(item.itemId)?.name ?? item.itemId}
           value={`${Math.round(item.chance * 100)}%`} />)}
       </View>}

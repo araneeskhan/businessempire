@@ -5,19 +5,21 @@ import { useGameStore } from '../../store/gameStore';
 import { useScreenNow } from '../../context/ClockContext';
 import { publishedWealth, recentlyActive } from '../../data/worldMap';
 import type { WorldEstate } from '../../data/world';
+import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+
 
 export const EstateEconomy = memo(function EstateEconomy({ estate, offset }: { estate: WorldEstate; offset: number }) {
   const money = useGameStore(s => estate.mine ? s.money : null);
   const now = useScreenNow(10_000) + offset;
   const synced = Date.parse(estate.synced_at ?? '');
   return <View style={s.root}>
-    <View style={s.row}><View style={s.metric}><Label size={8}>{estate.mine ? 'EMPIRE NET WORTH' : 'PUBLIC NET WORTH'}</Label>
+    <View style={s.row}><View style={s.metric}><Label localize size={8}>{estate.mine ? 'EMPIRE NET WORTH' : 'PUBLIC NET WORTH'}</Label>
       <ValueSm size={18}>{publishedWealth(estate.mine ? useGameStore.getState().netWorth() : estate.net_worth)}</ValueSm></View>
-      <View style={s.metric}><Label size={8}>{estate.mine ? 'BUSINESS CASH' : 'LIFETIME EARNED'}</Label>
+      <View style={s.metric}><Label localize size={8}>{estate.mine ? 'BUSINESS CASH' : 'LIFETIME EARNED'}</Label>
         <ValueSm size={18}>{publishedWealth(money?.toString() ?? estate.total_earned)}</ValueSm></View></View>
-    {!estate.mine && <Caption size={9}>{Number.isFinite(synced) ? `Cloud record / ${new Date(synced).toLocaleString()}` : 'No public economy record synced yet'} / Not military credits</Caption>}
-    {recentlyActive(estate, now) && <Caption size={10} ink="good">Recently active in World</Caption>}
-    {!!estate.prestige_count && <Caption size={10}>Prestige {estate.prestige_count}</Caption>}
+    {!estate.mine && <Caption localize size={9}><GameLocalizedMessage message={"{{v1}} / Not military credits"} values={{v1: (Number.isFinite(synced) ? `Cloud record / ${new Date(synced).toLocaleString()}` : 'No public economy record synced yet')}} /></Caption>}
+    {recentlyActive(estate, now) && <Caption localize size={10} ink="good">Recently active in World</Caption>}
+    {!!estate.prestige_count && <Caption localize size={10}><GameLocalizedMessage message={"Prestige {{v1}}"} values={{v1: (estate.prestige_count)}} /></Caption>}
   </View>;
 });
 const s = StyleSheet.create({ root: { gap: 7 }, row: { flexDirection: 'row', gap: 12 }, metric: { flex: 1, minWidth: 0, gap: 4 } });

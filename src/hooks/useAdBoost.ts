@@ -5,7 +5,8 @@ import { haptics } from '../theme/haptics';
 import { adsAvailable, adsAreSimulated, showRewardedAd } from '../lib/rewardedAds';
 import { getAdPresentation, type AdPresentation } from '../lib/adPresentation';
 import { useAdPresentation } from './useAdPresentation';
-import { boostById, failureMessage, type BoostId, type BoostFailure } from '../data/adBoosts';
+import { boostById, boostCooldownRemaining, failureMessage, type BoostId, type BoostFailure, type BoostContext } from '../data/adBoosts';
+import { useNow } from '../context/ClockContext';
 
 export interface AdBoostHandle {
   run: () => Promise<boolean>;
@@ -15,12 +16,14 @@ export interface AdBoostHandle {
   simulated: boolean;
   available: boolean;
   phase: AdPresentation;
+  cooldownMs: number;
 }
 
 export function useAdBoost(
   id: BoostId,
   opts?: {
     canRun?: boolean;
+    context?: BoostContext;
     blockedReason?: BoostFailure;
     successTitle?: string;
     successSubtitle?: string;
@@ -39,6 +42,9 @@ export function useAdBoost(
   const toast = useToast();
   const phase = useAdPresentation();
   const usesLeft = useGameStore(s => s.boostUsesLeft(id));
+  const lastUsed = useGameStore(s => s.boostUses?.lastUsedAt?.[id] ?? 0);
+  const now = useNow(1_000, lastUsed > 0 && lastUsed + (boostById(id).cooldownMs ?? 0) > Date.now());
+  const cooldownMs = boostCooldownRemaining({ used: {}, dayStamp: 0, lastUsedAt: { [id]: lastUsed } }, id, Math.max(now, Date.now()));
   const available = adsAvailable(boostById(id).format);
   const simulated = adsAreSimulated();
   const canRun = opts?.canRun ?? true;
@@ -54,18 +60,23 @@ export function useAdBoost(
     if (latest.current?.canRun === false) return fail(latest.current.blockedReason ?? 'maxed');
     const state = useGameStore.getState();
     if (state.boostUsesLeft(id) <= 0) return fail('capped');
+    if (boostCooldownRemaining(state.boostUses, id, Date.now()) > 0) return fail('maxed');
     if (!available) return fail('unavailable');
 
     locked.current = true;
     setBusy(true);
     const owner = state.saveOwnerId;
+    const prestige = state.prestigeCount;
+    const gameStart = state.gameStartTime;
     try {
       let granted = false;
       const options = latest.current;
+      const context = options?.context ? { ...options.context } : undefined;
       const result = await showRewardedAd(boostById(id).format, () => {
         // Delayed callbacks must never credit a different account's save.
-        if (useGameStore.getState().saveOwnerId !== owner) return;
-        if (!useGameStore.getState().grantBoost(id)) return;
+        const current = useGameStore.getState();
+        if (current.saveOwnerId !== owner || current.prestigeCount !== prestige || current.gameStartTime !== gameStart) return;
+        if (!(context ? useGameStore.getState().grantBoost(id, context) : useGameStore.getState().grantBoost(id))) return;
         granted = true;
         haptics.success();
         if (mounted.current) {
@@ -88,7 +99,8 @@ export function useAdBoost(
 
   return {
     run, busy, left: usesLeft,
-    ready: available && usesLeft > 0 && canRun && !busy && phase === 'idle',
+    ready: available && usesLeft > 0 && cooldownMs === 0 && canRun && !busy && phase === 'idle',
+    cooldownMs,
     simulated, available, phase,
   };
 }

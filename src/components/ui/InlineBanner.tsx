@@ -46,8 +46,8 @@ export function InlineBanner({
         <Slot3D size={40} material={material} icon={<Ic size={19} color="#FFFFFF" />} />
 
         <View style={s.body}>
-          <Value size={14} numberOfLines={2}>{title}</Value>
-          {!!subtitle && <Caption size={11}>{subtitle}</Caption>}
+          <Value localize size={14} numberOfLines={2}>{title}</Value>
+          {!!subtitle && <Caption localize size={11}>{subtitle}</Caption>}
         </View>
 
         {countdownEndsAt !== undefined && <Countdown endsAt={countdownEndsAt} />}

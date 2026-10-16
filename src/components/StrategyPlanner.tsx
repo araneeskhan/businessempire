@@ -12,6 +12,8 @@ import type { NotifFocus, NotifTab } from '../data/notifications';
 import { useScreenNow } from '../context/ClockContext';
 import { fmt } from '../theme/tokens';
 import { Btn3D, Panel, Tabs3D, BodyBold, Caption, Label, Value, ValueSm } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+
 
 const HORIZONS = [
   { key: 'short', label: '5 min', seconds: 300 },
@@ -95,32 +97,30 @@ export function StrategyPlanner() {
   return (
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.section}>
-        <Label>Market outlook</Label>
+        <Label localize>Market outlook</Label>
         <Tabs3D tabs={CONDITIONS.map(c => ({ key: c.key, label: c.label }))}
           active={conditionKey} onChange={setConditionKey} material="teal" />
       </View>
       <View style={styles.section}>
-        <Label>Forecast period</Label>
+        <Label localize>Forecast period</Label>
         <Tabs3D tabs={HORIZONS.map(h => ({ key: h.key, label: h.label }))}
           active={horizonKey} onChange={setHorizonKey} material="teal" />
       </View>
 
       {selected && forecast && (
         <Panel padding={16} elevation="md">
-          <Label>Selected decision</Label>
-          <Value size={18} numberOfLines={2}>{selected.label}</Value>
-          <Caption size={11}>{selected.where}</Caption>
-          {(selected.activationDelaySec ?? 0) > 0 && <Caption size={11}>
-            Extra income starts after {duration(selected.activationDelaySec!)} of property work.
-          </Caption>}
+          <Label localize>Selected decision</Label>
+          <Value localize size={18} numberOfLines={2}>{selected.label}</Value>
+          <Caption localize size={11}>{selected.where}</Caption>
+          {(selected.activationDelaySec ?? 0) > 0 && <Caption localize size={11}><GameLocalizedMessage message={"Extra income starts after {{v1}} of property work."} values={{v1: (duration(selected.activationDelaySec!))}} /></Caption>}
           <View style={styles.metrics}>
             <View style={styles.metric}>
-              <Label>Cash at end</Label>
+              <Label localize>Cash at end</Label>
               <ValueSm size={16} ink={forecast.projectedCash >= 0 ? 'good' : 'bad'}
                 numberOfLines={1} adjustsFontSizeToFit>{fmt(forecast.projectedCash)}</ValueSm>
             </View>
             <View style={styles.metric}>
-              <Label>Versus waiting</Label>
+              <Label localize>Versus waiting</Label>
               <ValueSm size={16} ink={forecast.difference >= 0 ? 'good' : 'warn'}
                 numberOfLines={1} adjustsFontSizeToFit>
                 {forecast.difference >= 0 ? '+' : ''}{fmt(forecast.difference)}
@@ -129,25 +129,25 @@ export function StrategyPlanner() {
           </View>
           <View style={styles.metrics}>
             <View style={styles.metric}>
-              <Label>Time to afford</Label>
-              <BodyBold size={13}>{duration(forecast.waitSeconds)}</BodyBold>
+              <Label localize>Time to afford</Label>
+              <BodyBold localize size={13}>{duration(forecast.waitSeconds)}</BodyBold>
             </View>
             <View style={styles.metric}>
-              <Label>Payback</Label>
-              <BodyBold size={13}>{duration(forecast.paybackSeconds)}</BodyBold>
+              <Label localize>Payback</Label>
+              <BodyBold localize size={13}>{duration(forecast.paybackSeconds)}</BodyBold>
             </View>
           </View>
           {!forecast.purchaseWithinHorizon &&
-            <Caption size={11}>This purchase falls beyond the selected period.</Caption>}
+            <Caption localize size={11}>This purchase falls beyond the selected period.</Caption>}
           {forecast.rateAfter < 0 &&
-            <Caption size={11} ink="bad">Recurring costs exceed projected income.</Caption>}
+            <Caption localize size={11} ink="bad">Recurring costs exceed projected income.</Caption>}
           <Btn3D label={`Open ${selected.where}`} material="teal" size="sm" fullWidth
             style={styles.openButton} onPress={openPurchase} />
         </Panel>
       )}
 
       <View style={styles.section}>
-        <Label>Next decisions</Label>
+        <Label localize>Next decisions</Label>
         <Tabs3D tabs={FILTERS} active={filter} onChange={setFilter}
           material="teal" scrollable />
         {visibleCandidates.map(candidate => (
@@ -156,17 +156,17 @@ export function StrategyPlanner() {
             accessibilityLabel={`Forecast ${candidate.label}`}>
             <View style={styles.choiceBody}>
               <View style={styles.choiceText}>
-                <BodyBold size={13} numberOfLines={2}>{candidate.label}</BodyBold>
-                <Caption size={10} numberOfLines={1}>{candidate.where}</Caption>
+                <BodyBold localize size={13} numberOfLines={2}>{candidate.label}</BodyBold>
+                <Caption localize size={10} numberOfLines={1}>{candidate.where}</Caption>
               </View>
               <View style={styles.choiceValues}>
                 <ValueSm size={13} numberOfLines={1} adjustsFontSizeToFit>{fmt(candidate.cost)}</ValueSm>
-                <Caption size={10}>+{fmt(candidate.gain)}/s</Caption>
+                <Caption localize size={10}><GameLocalizedMessage message={"+{{v1}}/s"} values={{v1: (fmt(candidate.gain))}} /></Caption>
               </View>
             </View>
           </Btn3D>
         ))}
-        {visibleCandidates.length === 0 && <Caption size={12}>No income investments available.</Caption>}
+        {visibleCandidates.length === 0 && <Caption localize size={12}>No income investments available.</Caption>}
       </View>
     </ScrollView>
   );

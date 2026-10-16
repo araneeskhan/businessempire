@@ -31,6 +31,10 @@ import {
   T3D, Value, ValueSm, BodyBold, Caption, Label,
   type MaterialName, type InkRole, type GlyphName,
 } from './ui3d';
+import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+
+
 
 /**
  * Local section header — the `components/ui` shim's `actionLabel` is paired
@@ -41,7 +45,7 @@ function SectionTitle({ title, action }: { title: string; action?: string }) {
   return (
     <View style={s.sectionTitle}>
       <T3D variant="label" size={11} ink="soft">{title.toUpperCase()}</T3D>
-      {!!action && <Caption size={11}>{action}</Caption>}
+      {!!action && <Caption localize size={11}>{action}</Caption>}
     </View>
   );
 }
@@ -70,8 +74,8 @@ function Row({
     <View style={[s.row, dim && s.rowDim]}>
       <Icon3D name={glyph as GlyphName} size={26} material={material} flat />
       <View style={s.rowBody}>
-        <BodyBold size={13} numberOfLines={1}>{title}</BodyBold>
-        <Caption size={10} numberOfLines={2}>{detail}</Caption>
+        <BodyBold localize size={13} numberOfLines={1}>{title}</BodyBold>
+        <Caption localize size={10} numberOfLines={2}>{detail}</Caption>
       </View>
       <ValueSm size={13} ink={rightInk} numberOfLines={1}>{right}</ValueSm>
     </View>
@@ -98,26 +102,24 @@ export function LedgerTab() {
 
       {/* ══ NET CASH FLOW ═══════════════════════════════════════════════════ */}
       <Panel padding={16} elevation="lg">
-        <Label>Net cash flow</Label>
-        <T3D
+        <Label localize>Net cash flow</Label>
+        <T3D localize
           variant="hero"
           size={34}
           ink={positive ? 'good' : 'bad'}
           numberOfLines={1}
           adjustsFontSizeToFit
-        >
-          {positive ? '+' : '−'}{fmt(Math.abs(L.netPerSec))}/s
-        </T3D>
-        <Caption size={11}>
+        ><GameLocalizedMessage2 message={"{{v1}}{{v2}}/s"} values={{v1: (positive ? '+' : '−'), v2: (fmt(Math.abs(L.netPerSec)))}} translateValues={["v1"]} /></T3D>
+        <Caption localize size={11}>
           {L.liveBurnPerSec > 0
-            ? `${fmt(L.netPerSec + L.liveBurnPerSec)}/s earned − ${fmt(L.liveBurnPerSec)}/s in salaries & upkeep`
+            ? <GameLocalizedMessage message={"{{v1}}/s earned − {{v2}}/s in salaries & upkeep"} values={{v1: (fmt(L.netPerSec + L.liveBurnPerSec)), v2: (fmt(L.liveBurnPerSec))}} />
             : 'Nothing is drawing against your income'}
         </Caption>
 
         <View style={s.totals}>
           <Well style={s.flex1} contentStyle={s.totalCell}>
             <Value size={15} ink="money" numberOfLines={1} adjustsFontSizeToFit>{fmt(L.totalAssets)}</Value>
-            <Label size={9} align="center">Assets</Label>
+            <Label localize size={9} align="center">Assets</Label>
           </Well>
           <Well style={s.flex1} contentStyle={s.totalCell}>
             <Value
@@ -128,13 +130,13 @@ export function LedgerTab() {
             >
               {fmt(L.totalLiabilities)}
             </Value>
-            <Label size={9} align="center">Owed</Label>
+            <Label localize size={9} align="center">Owed</Label>
           </Well>
           <Well style={s.flex1} contentStyle={s.totalCell}>
-            <Value size={15} ink={SEV_INK[L.worstRisk]}>
+            <Value localize size={15} ink={SEV_INK[L.worstRisk]}>
               {L.worstRisk === 'bad' ? 'HIGH' : L.worstRisk === 'warn' ? 'MED' : 'LOW'}
             </Value>
-            <Label size={9} align="center">Risk</Label>
+            <Label localize size={9} align="center">Risk</Label>
           </Well>
         </View>
       </Panel>
@@ -166,7 +168,7 @@ export function LedgerTab() {
       />
       {L.burn.length === 0 ? (
         <Panel padding={14}>
-          <Caption size={12} align="center">
+          <Caption localize size={12} align="center">
             Nothing is costing you yet. Advisors, crew and troops all draw a wage.
           </Caption>
         </Panel>
@@ -217,8 +219,8 @@ export function LedgerTab() {
             <View style={s.row}>
               <Icon3D name={r.glyph as GlyphName} size={24} material={SEV_MATERIAL[r.severity]} flat />
               <View style={s.rowBody}>
-                <BodyBold size={13} numberOfLines={1}>{r.label}</BodyBold>
-                <Caption size={10} numberOfLines={2}>{r.detail}</Caption>
+                <BodyBold localize size={13} numberOfLines={1}>{r.label}</BodyBold>
+                <Caption localize size={10} numberOfLines={2}>{r.detail}</Caption>
               </View>
               <ValueSm size={12} ink={SEV_INK[r.severity]}>{Math.round(r.level * 100)}%</ValueSm>
             </View>
@@ -227,7 +229,7 @@ export function LedgerTab() {
         ))}
       </Panel>
 
-      <Caption size={10} align="center" style={s.footnote}>
+      <Caption localize size={10} align="center" style={s.footnote}>
         Banked money is the only balance no raid can reach.
       </Caption>
     </ScrollView>

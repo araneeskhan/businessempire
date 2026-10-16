@@ -30,7 +30,7 @@ export function WorldFormationPresets({ owner, army, available, onLoad }: { owne
     } catch { if (ticket === epoch.current) toast.show({ variant: 'warning', title: 'Formation could not be saved' }); }
     finally { if (ticket === epoch.current) busy.current = false; }
   };
-  return <View style={{ gap: 8 }}><Caption>Formation presets</Caption>
+  return <View style={{ gap: 8 }}><Caption localize>Formation presets</Caption>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}><Tabs3D tabs={['1', '2', '3'].map(key => ({ key, label: `Squad ${key}` }))} active={slot} onChange={setSlot} /></View>
       <IconBtn3D icon={<Save size={16} color="#FFFFFF" />} size={36} accessibilityLabel="Save formation" onPress={() => { void save(); }} />
       <IconBtn3D icon={<RotateCcw size={16} color="#FFFFFF" />} size={36} accessibilityLabel="Load formation" disabled={!presets[slot]} onPress={() => {

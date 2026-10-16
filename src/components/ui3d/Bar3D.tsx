@@ -115,6 +115,7 @@ function Bar3DBase({
           {leading}
           {!!label && (
             <T3D
+              localize
               variant="valueSm"
               size={Math.max(10, height * 0.52)}
               stroke={1.25}

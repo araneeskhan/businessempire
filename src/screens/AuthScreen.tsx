@@ -13,13 +13,12 @@ import {
   type TextInputProps,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as WebBrowser from "expo-web-browser";
-import * as Linking from "expo-linking";
+import { LanguagePicker } from '../components/LanguagePicker';
 import { supabase } from "../lib/supabase";
 import { useAuthStore } from "../store/authStore";
 import { useGameStore } from "../store/gameStore";
 import { getAvatar } from "../data/avatars";
-import { empireName, empireNameError, normalizeIdentityName, normalizePlayerBio, playerNameError, PLAYER_NAME_MAX, EMPIRE_NAME_MAX } from "../utils/playerName";
+import { empireName, empireNameError, normalizeIdentityName, playerNameError, PLAYER_NAME_MAX, EMPIRE_NAME_MAX } from "../utils/playerName";
 import { Icons, type IconName } from "../theme/icons";
 import { shakeDurations } from "../theme/motion";
 import { GameBackground } from "../components/ui/GameBackground";
@@ -27,7 +26,9 @@ import {
   CheckEmailModal,
   type CheckEmailKind,
 } from "../components/CheckEmailModal";
-import { handleAuthDeepLink, looksLikeEmail } from "../lib/authLink";
+import { looksLikeEmail } from "../lib/authLink";
+import { authErrorMessage, registerPlayer, resendConfirmation, signInWithGoogle } from "../lib/authFlow";
+import { getAuthRedirectUrl } from "../lib/authRedirect";
 import {
   Panel,
   Well,
@@ -185,7 +186,7 @@ function SocialButton({
       accessibilityState={{ disabled: !!disabled }}
     >
       <Slot3D size={54} material={disabled ? "dim" : material} icon={icon} image={image} />
-      <Caption size={11}>{busy ? "Opening…" : label}</Caption>
+      <Caption localize size={11}>{busy ? "Opening…" : label}</Caption>
     </Pressable>
   );
 }
@@ -210,6 +211,9 @@ export default function AuthScreen() {
   const [showPass, setShowPass] = useState(false);
   const [checking, setChecking] = useState(false);
   const [oauthBusy, setOauthBusy] = useState(false);
+  const [needsConfirmation, setNeedsConfirmation] = useState(false);
+  const callbackError = useAuthStore(s => s.authError);
+  const setCallbackError = useAuthStore(s => s.setAuthError);
   const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible());
 
   useEffect(() => {
@@ -338,11 +342,14 @@ export default function AuthScreen() {
     setMode(m);
     setError("");
     setInfo("");
+    setCallbackError("");
   };
 
   const handleSubmit = async () => {
+    if (inFlight.current) return;
     setError("");
     setInfo("");
+    setCallbackError("");
     if (mode === "reset") {
       if (!password.trim()) {
         setError("Enter a new password.");
@@ -408,36 +415,11 @@ export default function AuthScreen() {
     try {
       if (mode === "signup") {
         setChecking(true);
-        const { data: taken, error: rpcErr } = await supabase.rpc(
-          "is_username_taken",
-          { uname: normalizeIdentityName(username) }
-        );
-        setChecking(false);
-        if (rpcErr) {
-          console.error("is_username_taken RPC failed:", rpcErr);
-          setError(`Could not verify username: ${rpcErr.message}`);
-          shake();
-          return;
-        }
-        if (taken) {
-          setError("Username already taken.");
-          shake();
-          return;
-        }
-        const { data, error: err } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: { data: {
-            username: normalizeIdentityName(username), empire_name: normalizeIdentityName(empire),
-            avatar_id: getAvatar(useGameStore.getState().avatarId).id,
-            player_bio: normalizePlayerBio(useGameStore.getState().playerBio),
-          } },
+        const data = await registerPlayer({
+          email, password, username, empire,
+          avatarId: getAvatar(useGameStore.getState().avatarId).id,
+          playerBio: useGameStore.getState().playerBio,
         });
-        if (err) {
-          setError(err.message);
-          shake();
-          return;
-        }
         useGameStore.getState().setEmpireNamee(normalizeIdentityName(empire));
         if (data.session) setSession(data.session);
         else {
@@ -447,6 +429,7 @@ export default function AuthScreen() {
           switchMode("signin");
           setPassword("");
           setConfirmPass("");
+          setNeedsConfirmation(true);
           setSentTo({ kind: "confirm", email: sent });
         }
       } else {
@@ -455,74 +438,37 @@ export default function AuthScreen() {
           password,
         });
         if (err) {
-          setError(
-            err.message.includes("Invalid login")
-              ? "Wrong email or password."
-              : err.message
-          );
+          setNeedsConfirmation(err.code === 'email_not_confirmed');
+          setError(authErrorMessage(err));
           shake();
           return;
         }
         if (data.session) setSession(data.session);
+        else setError('Sign-in did not complete. Please try again.');
       }
-    } catch {
-      setError("Something went wrong.");
+    } catch (err) {
+      setError(authErrorMessage(err));
       shake();
     } finally {
       inFlight.current = false;
       setLoading(false);
+      setChecking(false);
     }
   };
 
-  /**
-   * ⚠️ THE SUCCESS URL IS CONSUMED HERE, NOT LEFT TO THE DEEP-LINK LISTENER.
-   *
-   * `openAuthSessionAsync` CAPTURES the redirect: on iOS the
-   * ASWebAuthenticationSession swallows it and hands the URL back in
-   * `result.url`, and no `Linking` 'url' event is ever emitted. The old code
-   * only inspected `result.type === 'cancel'` and dropped `result.url` on the
-   * floor, so it was relying on a listener in App.tsx that does not fire on
-   * that platform — Google sign-in simply did nothing, with no error to show
-   * for it. Handing the URL to the same `handleAuthDeepLink` the listener uses
-   * makes both platforms take one code path instead of two.
-   *
-   * `dismiss` is a distinct outcome from `cancel` (swipe-down vs the Cancel
-   * button) and both mean 'the player backed out', so neither is an error
-   * worth a red banner — but the busy state has to come off either way, which
-   * is what the `finally` is for.
-   */
-  const handleOAuth = async (provider: "google") => {
-    if (oauthBusy) return;
+  // Google signup and sign-in share a flow; cancellation never resets the guest save.
+  const handleOAuth = async () => {
+    if (inFlight.current) return;
     setError("");
     setInfo("");
-    // See `inFlight` — a second tap on the provider button in the same tick
-    // opens a second auth session on top of the first.
-    if (inFlight.current) return;
+    setCallbackError("");
     inFlight.current = true;
     setOauthBusy(true);
     try {
-      const redirectUri = Linking.createURL("/auth/callback");
-      const { data, error: err } = await supabase.auth.signInWithOAuth({
-        provider,
-        options: { redirectTo: redirectUri, skipBrowserRedirect: true },
-      });
-      if (err || !data.url) {
-        setError(err?.message ?? `Could not start ${provider} sign-in.`);
-        return;
-      }
-      const result = await WebBrowser.openAuthSessionAsync(
-        data.url,
-        redirectUri
-      );
-      if (result.type === "success" && result.url) {
-        const ok = await handleAuthDeepLink(result.url);
-        if (!ok) setError("Google sign-in did not complete. Try again.");
-        return;
-      }
-      if (result.type === "cancel" || result.type === "dismiss")
-        setInfo("Sign-in cancelled.");
-    } catch {
-      setError("Could not reach the sign-in page. Check your connection.");
+      const result = await signInWithGoogle();
+      if (result === 'cancelled') setInfo('Sign-in cancelled.');
+    } catch (err) {
+      setError(authErrorMessage(err));
     } finally {
       inFlight.current = false;
       setOauthBusy(false);
@@ -542,8 +488,10 @@ export default function AuthScreen() {
    * every extra tap is another rate-limit rejection the player cannot see.
    */
   const handleForgotPassword = async () => {
+    if (inFlight.current) return;
     setError("");
     setInfo("");
+    setCallbackError("");
     const addr = email.trim();
     if (!addr) {
       setError("Enter your email first, then tap forgot password.");
@@ -562,10 +510,10 @@ export default function AuthScreen() {
     setResetSending(true);
     try {
       const { error: err } = await supabase.auth.resetPasswordForEmail(addr, {
-        redirectTo: Linking.createURL("/auth/callback"),
+        redirectTo: getAuthRedirectUrl(true),
       });
       if (err) {
-        setError(err.message);
+        setError(authErrorMessage(err));
         shake();
         return;
       }
@@ -578,6 +526,19 @@ export default function AuthScreen() {
       setLoading(false);
       setResetSending(false);
     }
+  };
+
+  const handleResendConfirmation = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setLoading(true);
+    setError('');
+    setCallbackError('');
+    try {
+      await resendConfirmation(email);
+      setSentTo({ kind: 'confirm', email: email.trim() });
+    } catch (err) { setError(authErrorMessage(err)); }
+    finally { inFlight.current = false; setLoading(false); }
   };
 
   /**
@@ -630,6 +591,7 @@ export default function AuthScreen() {
   return (
     <GameBackground style={s.root}>
       <SafeAreaView style={s.safe} edges={["top", "bottom"]}>
+        <View style={{ alignItems: 'flex-end', paddingHorizontal: 16, paddingTop: 8 }}><LanguagePicker compact /></View>
         <KeyboardAvoidingView style={s.kav} behavior={Platform.OS === "ios" ? "padding" : "height"}>
           <ScrollView
             style={s.formScroll}
@@ -657,7 +619,7 @@ export default function AuthScreen() {
                 accessibilityRole="image"
                 accessibilityLabel="Business Empire"
               />
-              <T3D variant="display" size={32} align="center">
+              <T3D localize variant="display" size={32} align="center">
                 {isReset
                   ? "Reset Password"
                   : isSignIn
@@ -683,10 +645,10 @@ export default function AuthScreen() {
                       />
                     }
                   />
-                  <Value size={17} align="center">
+                  <Value localize size={17} align="center">
                     Password updated
                   </Value>
-                  <Caption size={12} align="center">
+                  <Caption localize size={12} align="center">
                     Your new password is live. Use it the next time you sign
                     in — this device is already signed in, so your empire is
                     waiting exactly where you left it.
@@ -711,7 +673,7 @@ export default function AuthScreen() {
                     { key: "signup", label: "Sign Up" },
                   ]}
                   active={mode}
-                  onChange={(k) => switchMode(k as Mode)}
+                  onChange={(k) => { if (!inFlight.current) switchMode(k as Mode); }}
                   material="gold"
                   style={s.tabs}
                 />
@@ -724,7 +686,7 @@ export default function AuthScreen() {
                     material="gold"
                     icon={<Icons.key size={19} color="#FFFFFF" />}
                   />
-                  <Value size={15} containerStyle={s.shrink}>
+                  <Value localize size={15} containerStyle={s.shrink}>
                     Set a new password
                   </Value>
                 </View>
@@ -805,20 +767,22 @@ export default function AuthScreen() {
                   accessibilityLabel="Forgot password"
                   accessibilityState={{ disabled: busy }}
                 >
-                  <ValueSm size={12} ink={busy ? "muted" : "money"}>
+                  <ValueSm localize size={12} ink={busy ? "muted" : "money"}>
                     {resetSending ? "Sending link…" : "Forgot password?"}
                   </ValueSm>
                 </Pressable>
               )}
 
-              {!!error && (
+              {!!(error || callbackError) && (
                 <Well contentStyle={s.banner} style={s.bannerWrap}>
                   <InkIcon icon="warning" size={14} role="bad" />
-                  <ValueSm size={12} ink="bad" containerStyle={s.shrink}>
-                    {error}
+                  <ValueSm localize size={12} ink="bad" containerStyle={s.shrink}>
+                    {error || callbackError}
                   </ValueSm>
                 </Well>
               )}
+              {isSignIn && needsConfirmation && <Btn3D label="Resend confirmation email" material="steel"
+                fullWidth disabled={busy} onPress={handleResendConfirmation} />}
               {!!info && (
                 <Well contentStyle={s.banner} style={s.bannerWrap}>
                   {/* ⚠️ `Icons.sparkles` is one of the BITMAP overrides, and
@@ -827,7 +791,7 @@ export default function AuthScreen() {
                       was a 34px picture spilling out of the banner, with
                       InkIcon's `role="good"` colour discarded outright. */}
                   <Icon3D name="sparkle" size={15} material="green" flat />
-                  <ValueSm size={12} ink="good" containerStyle={s.shrink}>
+                  <ValueSm localize size={12} ink="good" containerStyle={s.shrink}>
                     {info}
                   </ValueSm>
                 </Well>
@@ -844,7 +808,7 @@ export default function AuthScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Keep my current password"
                 >
-                  <Caption size={12}>
+                  <Caption localize size={12}>
                     Changed your mind? Keep my current password
                   </Caption>
                 </Pressable>
@@ -854,7 +818,7 @@ export default function AuthScreen() {
                 <>
                   <View style={s.orRow}>
                     <View style={s.orLine} />
-                    <Label size={10}>Or sign in with</Label>
+                    <Label localize size={10}>Or sign in with</Label>
                     <View style={s.orLine} />
                   </View>
 
@@ -869,23 +833,24 @@ export default function AuthScreen() {
                       icon={<Icons.google size={24} />}
                       disabled={busy}
                       busy={oauthBusy}
-                      onPress={() => handleOAuth("google")}
+                      onPress={handleOAuth}
                     />
                   </View>
 
                   <View style={s.switchRow}>
-                    <Caption size={12}>
+                    <Caption localize size={12}>
                       {isSignIn
                         ? "Don't have an account? "
                         : "Already have an account? "}
                     </Caption>
                     <Pressable
-                      onPress={() => switchMode(isSignIn ? "signup" : "signin")}
+                      onPress={() => { if (!inFlight.current) switchMode(isSignIn ? "signup" : "signin"); }}
+                      disabled={busy}
                       hitSlop={10}
                       accessibilityRole="button"
                       accessibilityLabel={isSignIn ? "Sign up" : "Sign in"}
                     >
-                      <ValueSm size={12} ink="money">
+                      <ValueSm localize size={12} ink="money">
                         {isSignIn ? "Sign up" : "Sign in"}
                       </ValueSm>
                     </Pressable>

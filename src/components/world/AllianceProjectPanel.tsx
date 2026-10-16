@@ -12,6 +12,10 @@ import type { WorldAccount } from '../../data/world';
 import type { ObjectiveKind } from '../../data/worldObjectives';
 import { Bar3D, Btn3D, Caption, IconBtn3D, Label, Tabs3D, ValueSm, useInk } from '../ui3d';
 import { ConfirmDialog, useToast } from '../ui';
+import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+import { LocalizedMessage as GameLocalizedMessage2 } from "../../i18n/LocalizedText";
+
+
 
 const objectives: { key: ObjectiveKind; label: string }[] = [{ key: 'depot', label: 'Depot' }, { key: 'recon', label: 'Recon' },
   { key: 'extraction', label: 'Extraction' }, { key: 'escort', label: 'Escort' }, { key: 'sabotage', label: 'Sabotage' }];
@@ -43,44 +47,44 @@ export function AllianceProjectPanel({ account, role, refreshWorld, onObjectives
   const credits = p ? Math.max(0, Math.min(100, p.daily_credits_left, account.credits, p.credit_goal - p.credits)) : 0;
   const supplies = p ? Math.max(0, Math.min(25, p.daily_supplies_left, account.supplies, p.supply_goal - p.supplies)) : 0;
   return <View style={s.body}>
-    <View style={s.row}><Shield size={20} color={ink.good} /><ValueSm style={s.flex}>Alliance legacy</ValueSm><IconBtn3D icon={<RefreshCw size={16} color="#FFFFFF" />} accessibilityLabel="Refresh alliance projects" size={32} disabled={loading} onPress={() => { void refresh(); }} /></View>
+    <View style={s.row}><Shield size={20} color={ink.good} /><ValueSm localize style={s.flex}>Alliance legacy</ValueSm><IconBtn3D icon={<RefreshCw size={16} color="#FFFFFF" />} accessibilityLabel="Refresh alliance projects" size={32} disabled={loading} onPress={() => { void refresh(); }} /></View>
     {!!error && <Caption ink="warn">{error.includes('not been installed') ? 'Alliance projects are not available on this server yet.' : error}</Caption>}
-    {!data && loading && <Caption>Loading shared projects...</Caption>}
-    {data && !p && <Caption>Join an alliance to contribute to its landmark and plan shared operations.</Caption>}
+    {!data && loading && <Caption localize>Loading shared projects...</Caption>}
+    {data && !p && <Caption localize>Join an alliance to contribute to its landmark and plan shared operations.</Caption>}
     {p && <>
       <Tabs3D tabs={[{ key: 'project', label: 'Landmark' }, { key: 'rallies', label: 'Rallies' }, { key: 'ledger', label: 'Contributions' }]} active={tab} onChange={setTab} />
       {tab === 'project' && <>
         <View style={s.row}><Svg width={100} height={100} viewBox="-55 -65 110 110"><AllianceLandmarkArt level={p.level} /></Svg>
-          <View style={s.flex}><Label size={9}>ALLIANCE LEVEL {p.level}/3</Label><ValueSm size={16}>{ALLIANCE_LANDMARK_NAMES[p.level]}</ValueSm><Caption size={11}>Shared map landmark / No combat bonus</Caption></View></View>
-        {p.level >= 3 ? <View style={s.row}><Trophy size={20} color={ink.warn} /><Caption ink="good">The alliance observatory is complete.</Caption></View> : p.completes_at ? <>
-          <Caption ink="good">Construction underway / {Math.max(0, Math.ceil((Date.parse(p.completes_at) - now) / 60_000))}m remaining</Caption>
+          <View style={s.flex}><Label localize size={9}><GameLocalizedMessage message={"ALLIANCE LEVEL {{v1}}/3"} values={{v1: (p.level)}} /></Label><ValueSm size={16}>{ALLIANCE_LANDMARK_NAMES[p.level]}</ValueSm><Caption localize size={11}>Shared map landmark / No combat bonus</Caption></View></View>
+        {p.level >= 3 ? <View style={s.row}><Trophy size={20} color={ink.warn} /><Caption localize ink="good">The alliance observatory is complete.</Caption></View> : p.completes_at ? <>
+          <Caption localize ink="good"><GameLocalizedMessage message={"Construction underway / {{v1}}m remaining"} values={{v1: (Math.max(0, Math.ceil((Date.parse(p.completes_at) - now) / 60_000)))}} /></Caption>
           <Bar3D value={Math.max(0, Math.min(1, 1 - (Date.parse(p.completes_at) - now) / 3_600_000))} material="gold" height={8} />
         </> : <>
-          <ValueSm size={13}>Next: {ALLIANCE_LANDMARK_NAMES[p.level + 1]}</ValueSm>
-          <Caption>Military credits {p.credits}/{p.credit_goal}</Caption><Bar3D value={p.credits / p.credit_goal} material="gold" height={7} />
-          <Caption>Supplies {p.supplies}/{p.supply_goal}</Caption><Bar3D value={p.supplies / p.supply_goal} material="teal" height={7} />
-          <Caption size={11}>Daily allowance left: {p.daily_credits_left} credits / {p.daily_supplies_left} supplies. Construction takes one hour after funding.</Caption>
-          {!p.eligible && <Caption ink="warn">Requires 24 hours of membership and 20 trained troops.</Caption>}
+          <ValueSm localize size={13}><GameLocalizedMessage message={"Next: {{v1}}"} values={{v1: (ALLIANCE_LANDMARK_NAMES[p.level + 1])}} /></ValueSm>
+          <Caption localize><GameLocalizedMessage message={"Military credits {{v1}}/{{v2}}"} values={{v1: (p.credits), v2: (p.credit_goal)}} /></Caption><Bar3D value={p.credits / p.credit_goal} material="gold" height={7} />
+          <Caption localize><GameLocalizedMessage message={"Supplies {{v1}}/{{v2}}"} values={{v1: (p.supplies), v2: (p.supply_goal)}} /></Caption><Bar3D value={p.supplies / p.supply_goal} material="teal" height={7} />
+          <Caption localize size={11}><GameLocalizedMessage message={"Daily allowance left: {{v1}} credits / {{v2}} supplies. Construction takes one hour after funding."} values={{v1: (p.daily_credits_left), v2: (p.daily_supplies_left)}} /></Caption>
+          {!p.eligible && <Caption localize ink="warn">Requires 24 hours of membership and 20 trained troops.</Caption>}
           <View style={s.row}><Btn3D label={`Give ${credits} credits`} style={s.flex} material="gold" size="sm" disabled={busy || !p.eligible || !credits} onPress={() => setContribution({ credits, supplies: 0 })} />
             <Btn3D label={`Give ${supplies} supplies`} style={s.flex} material="teal" size="sm" disabled={busy || !p.eligible || !supplies} onPress={() => setContribution({ credits: 0, supplies })} /></View>
         </>}
       </>}
       {tab === 'rallies' && <>
-        {data.rallies.map(r => <View style={s.entry} key={r.id}><View style={s.row}><Flag size={17} color={ink.good} /><ValueSm>{objectives.find(o => o.key === r.kind)?.label} rally</ValueSm></View>
-          <Caption>{new Date(r.starts_at).toLocaleString()} / {r.attendees} attending</Caption>
+        {data.rallies.map(r => <View style={s.entry} key={r.id}><View style={s.row}><Flag size={17} color={ink.good} /><ValueSm localize><GameLocalizedMessage2 message={"{{v1}} rally"} values={{v1: (objectives.find(o => o.key === r.kind)?.label)}} /></ValueSm></View>
+          <Caption localize><GameLocalizedMessage message={"{{v1}} / {{v2}} attending"} values={{v1: (new Date(r.starts_at).toLocaleString()), v2: (r.attendees)}} /></Caption>
           <Btn3D label={r.attending ? 'Withdraw RSVP' : 'I can attend'} material={r.attending ? 'steel' : 'teal'} size="sm" disabled={busy} onPress={() => { void command('rsvp', { id: r.id, attending: !r.attending }); }} />
           {Date.parse(r.starts_at) <= now && <Btn3D label="Open live objectives" material="gold" size="sm" onPress={onObjectives} />}
         </View>)}
-        {!data.rallies.length && <Caption>No rallies scheduled.</Caption>}
-        <Caption size={10}>RSVP reserves no troops. Deployment remains your decision when the objective opens.</Caption>
+        {!data.rallies.length && <Caption localize>No rallies scheduled.</Caption>}
+        <Caption localize size={10}>RSVP reserves no troops. Deployment remains your decision when the objective opens.</Caption>
         {(role === 'leader' || role === 'officer') && <><Tabs3D scrollable tabs={objectives} active={kind} onChange={v => setKind(v as ObjectiveKind)} />
           <Tabs3D tabs={['15', '30', '60'].map(key => ({ key, label: `In ${key}m+` }))} active={minutes} onChange={setMinutes} />
           <Btn3D label="Schedule rally" icon={<CalendarDays size={16} color="#FFFFFF" />} sublabel="Aligned to the next 15-minute operation round" material="blue" disabled={busy || data.rallies.length >= 3}
             onPress={() => { void command('schedule', { kind, minutes: Number(minutes) }); }} /></>}
       </>}
       {tab === 'ledger' && <>{data.ledger.map(row => <View key={row.id} style={s.entry}><ValueSm size={13}>{row.name}</ValueSm>
-        <Caption>{row.credits} military credits / {row.supplies} supplies</Caption><Caption size={10}>{new Date(row.created_at).toLocaleString()}</Caption></View>)}
-        {!data.ledger.length && <Caption>No contributions recorded yet.</Caption>}</>}
+        <Caption localize><GameLocalizedMessage message={"{{v1}} military credits / {{v2}} supplies"} values={{v1: (row.credits), v2: (row.supplies)}} /></Caption><Caption size={10}>{new Date(row.created_at).toLocaleString()}</Caption></View>)}
+        {!data.ledger.length && <Caption localize>No contributions recorded yet.</Caption>}</>}
     </>}
     <ConfirmDialog visible={!!contribution} title="Commit to the alliance landmark?" description={`${contribution?.credits ?? 0} military credits and ${contribution?.supplies ?? 0} supplies will be spent permanently. Contributions stay with the alliance if you leave.`}
       confirmLabel="Contribute" onCancel={() => setContribution(null)} onConfirm={() => { const value = contribution; setContribution(null); if (value) void command('contribute', value); }} />
