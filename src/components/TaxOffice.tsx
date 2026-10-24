@@ -1,4 +1,6 @@
 import React, { memo, useState } from 'react';
+import { useGuidedView } from '../hooks/useGuidedView';
+import { AdvancedOptions } from './AdvancedOptions';
 import { StyleSheet, Switch, View } from 'react-native';
 import { Check, FileCheck2, History, ReceiptText, Wallet } from 'lucide-react-native';
 import { useGameStore } from '../store/gameStore';
@@ -19,10 +21,11 @@ import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText
 
 function FilingClock({ due }: { due: number }) {
   const now = useScreenNow(1000);
-  return <View style={styles.clock}><Label localize size={8}>FILING CLOSES IN</Label><ValueSm size={12}>{fmtTime(Math.max(0, due - now))}</ValueSm></View>;
+  return <View style={styles.clock}><Label localize size={8} ink="primary">FILING CLOSES IN</Label><ValueSm size={12}>{fmtTime(Math.max(0, due - now))}</ValueSm></View>;
 }
 
 export const TaxOffice = memo(function TaxOffice() {
+  const { guided } = useGuidedView();
   const period = useGameStore(s => s.taxPeriod), balance = useGameStore(s => s.taxBillAmount);
   const due = useGameStore(s => s.taxDueAt), automatic = useGameStore(s => s.taxAutoPay);
   const streak = useGameStore(s => s.taxStreak), arrears = useGameStore(s => s.taxArrears);
@@ -69,6 +72,7 @@ export const TaxOffice = memo(function TaxOffice() {
       </View>
       {period?.legacy && <Caption localize size={10} ink="warn">Includes your carried assessment from the previous save.</Caption>}
       <Caption localize size={10} ink="good"><GameLocalizedMessage2 message={"Next compliant filing: Trust +{{v1}}. Streak advances when the filing closes."} values={{v1: (Math.min(5 + Math.floor((streak + 1) / 3), 12))}} /></Caption>
+      <AdvancedOptions key={guided ? 'guided-calculation' : 'full-calculation'} title="Tax calculation" initiallyOpen={!guided}>
       <Well contentStyle={styles.breakdown}>
         <Metric label="Operating profit booked" value={fmt(period?.earned ?? 0)} />
         <Metric label="Fronts + offshore sheltered" value={fmt(period?.sheltered ?? 0)} good />
@@ -79,6 +83,7 @@ export const TaxOffice = memo(function TaxOffice() {
       <View style={styles.row}><Caption localize size={10} containerStyle={styles.flex}><GameLocalizedMessage2 message={"Current rate {{v1}}%"} values={{v1: ((policy.rate * 100).toFixed(1))}} /></Caption>
         <Caption localize size={10}><GameLocalizedMessage2 message={"{{v1}}% offshore routed"} values={{v1: (Math.round(policy.routing * 100))}} /></Caption></View>
       {(policy.governmentDiscount > 0 || policy.havenDiscount > 0 || policy.politicalDiscount > 0) && <Caption localize size={9}><GameLocalizedMessage2 message={"Rate reductions: {{v1}}% government / {{v2}}% haven / {{v3}}% legislation"} values={{v1: (Math.round(policy.governmentDiscount * 100)), v2: (Math.round(policy.havenDiscount * 100)), v3: (Math.round(policy.politicalDiscount * 100))}} /></Caption>}
+      </AdvancedOptions>
       <View style={styles.row}>
         <View style={styles.flex}><BodyBold localize size={12}>Automatic filing</BodyBold><Caption localize size={10}>Pays from cash at the deadline. Shortfalls become tax debt.</Caption></View>
         <Switch value={automatic} onValueChange={enabled => {
@@ -94,6 +99,7 @@ export const TaxOffice = memo(function TaxOffice() {
       </View>
       {!automatic && balance > 0 && <Caption localize size={10} ink="warn">Unpaid filing balance attracts a 20% late fee at the deadline.</Caption>}
 
+      <AdvancedOptions key={guided ? 'guided-tax' : 'full-tax'} title="Other tax options" initiallyOpen={!guided} forceOpen={!!review && !review.completed}>
       <View style={styles.section}>
         <View style={styles.row}><FileCheck2 size={18} color={ink.muted} /><BodyBold localize size={13} containerStyle={styles.flex}>Records Reconciliation</BodyBold>
           {review?.completed && <Check size={17} color={ink.good} />}</View>
@@ -133,6 +139,7 @@ export const TaxOffice = memo(function TaxOffice() {
           </View>
         </View>)}
       </View>}
+      </AdvancedOptions>
     </Panel>
 
     {arrears > 0 && <Panel title="Tax Recovery" headerTone="red" padding={12} bodyStyle={styles.body}>

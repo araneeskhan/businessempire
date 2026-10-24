@@ -1,7 +1,11 @@
 import { getPlayerLevel } from '../data/properties';
+import { FeatureGuide } from '../components/FeatureGuide';
+import { ProgressiveTabs } from '../components/ProgressiveTabs';
 import React, { useState, memo } from 'react';
 import { View, StyleSheet, ScrollView, Pressable, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { DistrictScreen } from '../components/town/DistrictScreen';
+import { CrimeDistrict } from '../components/districts/DistrictBriefs';
+import { useFacilityBack,useFacilityRoute } from '../components/districts/FacilityDistrict';
 import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { useGameStore } from '../store/gameStore';
@@ -47,7 +51,7 @@ import { fmt } from '../theme/tokens';
 import { Icons } from '../theme/icons';
 import { useSkinThemeName } from '../theme/skinTheme';
 import {
-  Header3D, Tabs3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Modal3D,
+  Tabs3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Modal3D,
   Icon3D, T3D, Value, ValueSm, Caption, Label,
   useInk, type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
@@ -1222,7 +1226,7 @@ const ActiveTrainingPanel = memo(function ActiveTrainingPanel({ activeTraining }
 
 const ConsumableRow = memo(function ConsumableRow({ item, first }: any) {
   const toast = useToast();
-  const useConsumable = useGameStore(s => s.useConsumable);
+  const consumeItem = useGameStore(s => s.useConsumable);
   const canAfford = useGameStore(s => typeof s.money === 'number' ? s.money >= item.cost : (s.money as any).gte?.(item.cost) ?? false);
 
   return (
@@ -1235,7 +1239,7 @@ const ConsumableRow = memo(function ConsumableRow({ item, first }: any) {
         </View>
         <Btn3D label={item.cost === 0 ? 'FREE' : `${fmt(item.cost)}`} material="blue" size="sm" muted={!canAfford}
           onPress={() => {
-            const ok = useConsumable(item.id);
+            const ok = consumeItem(item.id);
             if (ok) toast.show({ variant: 'success', title: `${item.name} used`, subtitle: item.description });
             else toast.show({ variant: 'error', title: 'Cannot use', subtitle: 'Not enough money or energy is full' });
           }}
@@ -1943,7 +1947,7 @@ function HeroCard({ onDrawer }: { onDrawer: () => void }) {
   const wantedLevel = useGameStore(st => st.wantedLevel);
 
   return (
-    <Panel padding={12} radius={8} elevation="sm">
+    <View style={{paddingHorizontal:6,paddingVertical:10}}>
       <View style={s.row}>
         <View style={s.shrink}>
           <Label localize size={9}>Career earnings</Label>
@@ -1981,7 +1985,7 @@ function HeroCard({ onDrawer }: { onDrawer: () => void }) {
           accessibilityLabel="Crime history"
         />
       </View>
-    </Panel>
+    </View>
   );
 }
 
@@ -1989,6 +1993,9 @@ function HeroCard({ onDrawer }: { onDrawer: () => void }) {
 // ROOT
 // ═══════════════════════════════════════════════════════════════════════════════
 export default function CrimeScreen() {
+  const [districtOpen,setDistrictOpen]=useState(true);
+  useFacilityRoute(districtOpen);
+  useFacilityBack(!districtOpen,()=>setDistrictOpen(true));
   const offlineCrimeReport = useGameStore(st => st.offlineCrimeReport);
   const dismissOfflineCrimeReport = useGameStore(st => st.dismissOfflineCrimeReport);
   // The offline report is written by the resume pass, whatever tab the player
@@ -2001,17 +2008,18 @@ export default function CrimeScreen() {
 
   // "3 crew members idle" lands on Crew. Guarded — see lib/navFocus.ts.
   useFocusSection('Crime', f => {
-    if (CRIME_FOCUS.has(f)) setActiveTab(f as SubTab);
+    if (CRIME_FOCUS.has(f)) {setActiveTab(f as SubTab);setDistrictOpen(false);}
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
 
+  if(districtOpen)return <CrimeDistrict onEnter={id=>{setActiveTab(id as SubTab);setDistrictOpen(false);}} onList={()=>{setActiveTab('overview');setDistrictOpen(false);}}/>;
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
-      <Header3D eyebrow="UNDERWORLD OPS" title="Crime" />
+    <DistrictScreen district="Crime" eyebrow="The Backstreets" title={SUB_TABS.find(row=>row.key===activeTab)?.label??'Crime'} onBack={()=>setDistrictOpen(true)}>
+      {activeTab === 'overview' && <FeatureGuide message="Train skills, then choose an unlocked job. Check success chance, energy cost and risk before starting." />}
 
 
       <View style={s.tabsWrap}>
-        <Tabs3D tabs={SUB_TABS} active={activeTab} onChange={k => setActiveTab(k as SubTab)} material={CRIME_MATERIAL} scrollable />
+        <ProgressiveTabs primary={['overview', 'crimes', 'training']} tabs={SUB_TABS} active={activeTab} onChange={k => setActiveTab(k as SubTab)} material={CRIME_MATERIAL} />
       </View>
 
       <View style={s.flex1}>
@@ -2029,7 +2037,7 @@ export default function CrimeScreen() {
       {offlineCrimeReport && isFocused && (
         <OfflineCrimeReportModal report={offlineCrimeReport} onDismiss={dismissOfflineCrimeReport} />
       )}
-    </SafeAreaView>
+    </DistrictScreen>
   );
 }
 

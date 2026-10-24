@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { useGameStore, calcOfflineIncome } from '../store/gameStore';
 import { propertyWorkOfflineIncome } from '../data/propertyWork';
 import { D, toNumberSafe } from '../lib/num';
@@ -15,17 +16,11 @@ import { creditTaxIncome } from '../store/taxOffice';
 const MIN_OFFLINE_SECONDS = 30;
 const MAX_SANITY_SECONDS  = 30 * 86400;  // 30 days — anything larger = device clock tamper, clamp hard
 
-export function useOfflineEarnings() {
-  const hasHydrated = useGameStore(s => s._hasHydrated);
-  const processed   = useRef(false);
-
-  useEffect(() => {
-    if (!hasHydrated || processed.current) return;
-    processed.current = true;
-
+export function settleOfflineEarnings() {
     const state = useGameStore.getState();
+    if (!state._hasHydrated) return;
     const now   = Date.now();
-    const rawGap = (now - state.lastTickTime) / 1000;
+    const rawGap = Number.isFinite(state.lastTickTime) ? Math.max(0, (now - state.lastTickTime) / 1000) : 0;
 
     // Sanity bound: if gap is impossibly large (device clock moved forward),
     // clamp to the offline cap rather than rewarding the exploit.
@@ -146,5 +141,20 @@ export function useOfflineEarnings() {
     useGameStore.getState().tickEmpireEngagement(now);
     useGameStore.getState().tickCityLife(now);
     useGameStore.getState().expireCeoEvent(now);
+}
+
+export function useOfflineEarnings() {
+  const hasHydrated = useGameStore(s => s._hasHydrated);
+  const processed = useRef(false);
+  useEffect(() => {
+    if (!hasHydrated) { processed.current = false; return; }
+    if (!processed.current) { processed.current = true; settleOfflineEarnings(); }
+    let active = AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
+    const listener = AppState.addEventListener('change', state => {
+      const next = state === 'active';
+      if (next && !active) settleOfflineEarnings();
+      active = next;
+    });
+    return () => listener.remove();
   }, [hasHydrated]);
 }

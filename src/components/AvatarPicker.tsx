@@ -20,7 +20,7 @@
  * cell width to show them for the current pick only.
  */
 import React from 'react';
-import { View, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 
 import { AVATAR_DEFS, getAvatar } from '../data/avatars';
 import { haptics } from '../theme/haptics';
@@ -57,6 +57,7 @@ export interface AvatarPickerProps {
 export default function AvatarPicker({ selected, onSelect, showHeader = true }: AvatarPickerProps) {
   useLanguage();
   const theme = useSkinTheme();
+  const narrow=useWindowDimensions().width<380;
   const neutral = resolveMaterial(theme.panel);
   const current     = getAvatar(selected);
   const currentPerk = IDENTITY_PERKS[current.id] ?? 'High Society Influence';
@@ -89,6 +90,7 @@ export default function AvatarPicker({ selected, onSelect, showHeader = true }: 
               }}
               style={[
                 s.pickerCard,
+                narrow&&{width:'48%'},
                 active
                   ? [s.pickerCardActive, { borderColor: avMat.rim, backgroundColor: avMat.face[1], borderBottomColor: avMat.stroke }]
                   : [s.pickerCardInactive, { borderColor: neutral.stroke, backgroundColor: neutral.face[1], borderBottomColor: neutral.stroke }]
@@ -112,7 +114,7 @@ export default function AvatarPicker({ selected, onSelect, showHeader = true }: 
 
               {/* Archetype Label & Role */}
               <View style={s.pickerTextCol}>
-                <ValueSm localize size={11} align="center" ink={active ? 'primary' : 'muted'} numberOfLines={1}>
+                <ValueSm localize size={12} align="center" ink={active ? 'primary' : 'muted'} numberOfLines={2}>
                   {av.label}
                 </ValueSm>
                 <Caption localize size={9} align="center" ink={active ? 'soft' : 'muted'} numberOfLines={2}>
@@ -131,7 +133,7 @@ export default function AvatarPicker({ selected, onSelect, showHeader = true }: 
           <AvatarEmblem avatar={current.id} size={48} material={current.material} />
           <View style={s.shrink}>
             <View style={s.dossierTitleRow}>
-              <T3D localize variant="title" size={15} stroke={1.5}>{current.title}</T3D>
+              <T3D localize variant="title" size={15} stroke={0}>{current.title}</T3D>
               <View style={s.dossierTag}>
                 <T3D localize variant="label" size={8} stroke={0}>{current.label.toUpperCase()}</T3D>
               </View>
@@ -263,7 +265,7 @@ const s = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   dossierPerkText: {
-    fontFamily: 'Fredoka_600SemiBold',
+    fontFamily: 'Nunito_700Bold',
     fontSize: 10,
   },
 });

@@ -1,11 +1,12 @@
 import React from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { ScrollView } from 'react-native';
-import { IndustryContent } from '../screens/IndustryScreen';
+import { IndustryManagementContent as IndustryContent } from '../screens/IndustryScreen';
 import { ConfirmDialog } from './ui';
 import { D } from '../lib/num';
 
 const mockToast = { show: jest.fn() };
+jest.mock('../hooks/useGuidedView', () => ({ useGuidedView: () => ({ guided: false }) }));
 let mockState = {
   facilities: {}, warehouseStock: { steel: 25 } as Record<string, number>, warehouseTier: 1,
   money: D(100_000), xp: 0, totalIndustryEarned: 0,
@@ -16,10 +17,11 @@ let mockState = {
 jest.mock('../store/gameStore', () => ({ useGameStore: Object.assign(
   (selector: (state: typeof mockState) => unknown) => selector(mockState), { getState: () => mockState }) }));
 jest.mock('./IndustryPlant', () => ({ IndustryPlant: () => null }));
+jest.mock('./industry/IndustryDistrict',()=>({IndustryDistrict:()=>null}));
 jest.mock('./EmpireOperations', () => ({ OperationsModal: () => null }));
 jest.mock('../screens/MegaProjectsScreen', () => ({ MegaProjectsContent: () => null }));
 jest.mock('lucide-react-native', () => Object.fromEntries(
-  ['ArrowRight', 'Boxes', 'Factory', 'LockKeyhole', 'Package', 'ShoppingCart', 'Truck', 'Warehouse'].map(name => [name, () => null])));
+  ['ArrowRight', 'Boxes', 'ChevronDown', 'ChevronUp', 'Factory', 'Lightbulb', 'LockKeyhole', 'Package', 'ShoppingCart', 'Truck', 'Warehouse'].map(name => [name, () => null])));
 jest.mock('./ui', () => {
   const React = require('react'), { View } = require('react-native');
   return { useToast: () => mockToast, ConfirmDialog: (props: { visible: boolean }) => props.visible
@@ -28,6 +30,9 @@ jest.mock('./ui', () => {
 jest.mock('./ui3d', () => {
   const React = require('react'), { View, Text, Pressable } = require('react-native');
   return { Well: (props: any) => React.createElement(View, {}, props.children),
+    T3D: (props: any) => React.createElement(Text, {}, props.children),
+    Caption: (props: any) => React.createElement(Text, {}, props.children),
+    useInk: () => ({ primary: '#33444B', muted: '#88999C' }),
     Btn3D: (props: any) => React.createElement(Pressable, props, React.createElement(Text, {}, props.label)) };
 });
 jest.mock('./ui/ManagementUI', () => {

@@ -1,3 +1,4 @@
+import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import DashboardScreen from '../screens/DashboardScreen';
 import EmpireScreen    from '../screens/EmpireScreen';
@@ -9,8 +10,13 @@ import LegalScreen     from '../screens/LegalScreen';
 import { MonetizedTabBar } from './MonetizedTabBar';
 import { Screen3D } from '../components/ui3d';
 import { guardScreen } from '../components/ErrorBoundary';
+import {useReducedMotion} from '../hooks/useReducedMotion';
+import {duration} from '../theme/motion';
 
 const Tab = createBottomTabNavigator();
+function DashboardTransition(props:any){
+  return <DashboardScreen {...props}/>;
+}
 
 /**
  * Every tab is wrapped in its own error boundary, built HERE at module scope so
@@ -23,7 +29,7 @@ const Tab = createBottomTabNavigator();
  * whole session to one bad screen.
  */
 const S = {
-  Dashboard: guardScreen('Dashboard', DashboardScreen),
+  Dashboard: guardScreen('Dashboard', DashboardTransition),
   Empire:    guardScreen('Empire',    EmpireScreen),
   Portfolio: guardScreen('Portfolio', PortfolioScreen),
   HQ:        guardScreen('HQ',        HQScreen),
@@ -38,15 +44,17 @@ const S = {
  * change. Screens therefore must NOT wrap themselves in another Screen3D.
  */
 export default function TabNavigator() {
+  const reduced=useReducedMotion();
   return (
     <Screen3D edges={[]} contentStyle={{ flex: 1 }}>
       <Tab.Navigator
+        backBehavior="initialRoute"
         detachInactiveScreens={true}
         tabBar={props => <MonetizedTabBar {...props} />}
         screenOptions={{
           headerShown: false,
-          // No cross-fade on tab change — it delays the new screen appearing.
-          animation: 'none',
+          animation: reduced?'none':'fade',
+          transitionSpec:{animation:'timing',config:{duration:duration.fast}},
           freezeOnBlur: true,
           sceneStyle: {
             backgroundColor: 'rgba(0,0,0,0)',

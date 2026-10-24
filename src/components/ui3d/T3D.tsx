@@ -96,7 +96,7 @@ function T3DBase({
   // Stroke width scales to 0 on light surfaces — a dark outline around dark
   // text on a pale panel reads as mud, not as chunky.
   const strokeW = stroke ?? preset.stroke * (surface.inkStrokeScale ?? palette.strokeScale);
-  const resolvedSize = size ?? (preset.style.fontSize as number | undefined) ?? 14;
+  const resolvedSize = StyleSheet.flatten(style)?.fontSize ?? size ?? (preset.style.fontSize as number | undefined) ?? 14;
   const ring = resolvedSize >= FULL_RING_MIN_SIZE ? RING_8 : RING_4;
   // `primary` defers to the material's own ink, which is more specific than the
   // tone palette — a `well` wants slightly cooled text, a `dim` button wants
@@ -111,12 +111,13 @@ function T3DBase({
       size !== undefined && { fontSize: size },
       align !== undefined && { textAlign: align },
       { color: fill },
+      {lineHeight:Math.round(resolvedSize*(variant==='body'||variant==='bodyBold'||variant==='caption'?1.4:1.25))},
       style,
-      localizedFont(language.code),
+      localizedFont(language.code,StyleSheet.flatten([preset.style,style])),
       language.rtl && { writingDirection: 'auto', textAlign: align ?? StyleSheet.flatten(style)?.textAlign ?? 'right' },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [variant, size, align, fill, style, language.code],
+    [variant, size, resolvedSize, align, fill, style, language.code],
   );
 
   // Fast path — no outline, no extra nodes.

@@ -269,6 +269,23 @@ export function getActiveGoals(claimedGoalIds: string[]): GoalDef[] {
   return [easy, medium, hard].filter(Boolean) as GoalDef[];
 }
 
+/** Nearby objectives for the guided interface, without repeating a metric. */
+export function getGuidedGoals(claimedGoalIds: string[], progress: GoalProgressState): GoalDef[] {
+  const remaining = ALL_GOALS.filter(g => !claimedGoalIds.includes(g.id) && getGoalProgress(g, progress) < g.targetValue);
+  const basic: GoalDef['targetType'][] = ['propertyCount', 'upgradeCount', 'ips', 'totalEarned', 'netWorth'];
+  const core = remaining.filter(g => basic.includes(g.targetType));
+  const candidates = core.length ? core : remaining;
+  const nearest = new Map<GoalDef['targetType'], GoalDef>();
+  for (const goal of candidates) {
+    const previous = nearest.get(goal.targetType);
+    if (!previous || goal.targetValue < previous.targetValue) nearest.set(goal.targetType, goal);
+  }
+  return [...nearest.values()].sort((a, b) => {
+    const difference = getGoalProgress(b, progress) / b.targetValue - getGoalProgress(a, progress) / a.targetValue;
+    return difference || basic.indexOf(a.targetType) - basic.indexOf(b.targetType);
+  }).slice(0, 3);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Goals by system
 //

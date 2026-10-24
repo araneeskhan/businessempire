@@ -47,7 +47,8 @@ export function Money({ value, ips, delta, size = 'body', weight = '700', color,
       Animated.timing(flashAnim, { toValue: 1.04, duration: 80,  useNativeDriver: true }),
       Animated.timing(flashAnim, { toValue: 1,    duration: 120, useNativeDriver: true }),
     ]).start();
-  }, [value]);
+    return () => flashAnim.stopAnimation();
+  }, [value, animate, flashAnim]);
 
   const label = ips ? fmtIPS(value) : delta ? fmtDelta(value) : fmt(value);
 

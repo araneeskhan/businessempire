@@ -1,0 +1,87 @@
+import React from 'react';
+import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
+import { PropertyDistrict } from './PropertyDistrict';
+import type { PropertyLot } from '../../data/propertyDistrict';
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+jest.mock('../../context/ClockContext', () => ({ useNow: () => 100000 }));
+
+jest.mock('./PropertyScene', () => {
+  const React = require('react'), { View } = require('react-native');
+  return { PropertyScene: React.forwardRef((props: any, ref: any) => {
+    React.useImperativeHandle(ref, () => ({ zoom() {}, pan() {}, reset() {}, highlight() {} }));
+    React.useEffect(() => props.onMarkers(props.lots.map((lot: PropertyLot, index: number) => ({ id: lot.id, x: 90 + index % 2 * 180, y: 220 + Math.floor(index / 2) * 65 }))), [props.lots]);
+    return React.createElement(View, { testID: 'property-scene-mock', ...props });
+  }) };
+});
+jest.mock('../ui3d', () => {
+  const React = require('react'), { Text, View, Pressable, TextInput } = require('react-native');
+  const text = ({ children }: any) => React.createElement(Text, {}, children);
+  return { T3D: text, Caption: text, Input3D: TextInput, SearchField3D: TextInput,
+    IconBtn3D: ({ accessibilityLabel, onPress, disabled }: any) => React.createElement(Pressable, { accessibilityLabel, onPress, disabled }),
+    Btn3D: ({ label, onPress }: any) => React.createElement(Pressable, { accessibilityLabel: label, onPress }),
+    Tabs3D: ({ tabs, onChange }: any) => React.createElement(View, {}, tabs.map((tab: any) => React.createElement(Pressable, {
+      key: tab.key, accessibilityLabel: tab.label, onPress: () => onChange(tab.key),
+    }, React.createElement(Text, {}, tab.label)))),
+  };
+});
+const lots: PropertyLot[] = Array.from({ length: 12 }, (_, index) => ({ id: `lot-${index}`, name: `Property ${index}`, tier: 'apartment',
+  count: index % 2, level: 0, condition: 100, cost: 100, income: 1, work: 'none' }));
+let renderer: ReactTestRenderer, onSelect: jest.Mock, onList: jest.Mock;
+const button = (label: string) => renderer.root.findAll(node => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function')[0];
+const scene = () => renderer.root.findAll(node => node.props.testID === 'property-scene-mock')[0];
+beforeEach(async () => {
+  onSelect = jest.fn(); onList = jest.fn();
+  await act(async () => { renderer = TestRenderer.create(React.createElement(PropertyDistrict, { lots, active: true, onSelect, onList })); });
+  await act(async () => renderer.root.findAll(node => node.props.testID === 'property-district-stage' && typeof node.props.onLayout === 'function')[0].props.onLayout({ nativeEvent: { layout: { width: 390, height: 800 } } }));
+});
+afterEach(async () => { await act(async () => renderer.unmount()); });
+it('shows every type in one neighborhood and filters owned properties without changing game state', async () => {
+  expect(scene().props.lots.map((lot: PropertyLot) => lot.id)).toEqual(lots.map(lot => lot.id));
+  expect(renderer.root.findAll(node => node.props.accessibilityLabel === 'Next district')).toHaveLength(0);
+  await act(async () => button('Owned').props.onPress());
+  expect(scene().props.lots).toHaveLength(6);
+  expect(scene().props.lots.every((lot: PropertyLot) => lot.count > 0)).toBe(true);
+});
+it('searches and selects only the matching property', async () => {
+  const input = renderer.root.findAll(node => node.props.accessibilityLabel === 'Search properties' && typeof node.props.onChangeText === 'function')[0];
+  await act(async () => input.props.onChangeText('Property 7'));
+  expect(scene().props.lots.map((lot: PropertyLot) => lot.id)).toEqual(['lot-7']);
+  await act(async () => button('Property 7').props.onPress());
+  expect(onSelect).toHaveBeenCalledTimes(1);
+  expect(onSelect).toHaveBeenCalledWith('lot-7');
+  expect(renderer.root.findAll(node => node.props.testID === 'property-selection')).toHaveLength(0);
+  await act(async () => input.props.onChangeText('missing'));
+  expect(JSON.stringify(renderer.toJSON())).toContain('No properties found');
+});
+it('offers retry and a working list fallback after a renderer failure', async () => {
+  await act(async () => scene().props.onFailure());
+  expect(JSON.stringify(renderer.toJSON())).toContain('3D view unavailable');
+  await act(async () => button('List').props.onPress());
+  expect(onList).toHaveBeenCalled();
+  await act(async () => button('Retry').props.onPress());
+  expect(scene().props.lots).toHaveLength(12);
+});
+it('keeps the construction countdown on the building while opening its full details directly', async () => {
+  const working = lots.map((lot, index) => index ? lot : { ...lot, work: 'upgrade' as const, startedAt: 70000, completesAt: 130000 });
+  await act(async () => renderer.update(React.createElement(PropertyDistrict, { lots: working, active: true, onSelect, onList })));
+  await act(async () => scene().props.onSelect('lot-0'));
+  expect(onSelect).toHaveBeenCalledWith('lot-0');
+  expect(JSON.stringify(renderer.toJSON())).toContain('0:30');
+  expect(renderer.root.findAll(node => node.props.testID === 'property-work-marker-lot-0').length).toBeGreaterThan(0);
+});
+it('uses a viewport-sized movable map and opens each valid building without an inspector', async () => {
+  expect(scene().props.height).toBe(800);
+  expect(scene().props.locked).not.toBe(true);
+  expect(button('Zoom in')).toBeDefined();
+  expect(button('Zoom out')).toBeDefined();
+  expect(onSelect).not.toHaveBeenCalled();
+  for (const [index, lot] of lots.entries()) {
+    await act(async () => scene().props.onSelect(lot.id));
+    expect(onSelect).toHaveBeenCalledTimes(index + 1);
+    expect(onSelect).toHaveBeenLastCalledWith(lot.id);
+  }
+  await act(async () => scene().props.onSelect('not-a-building'));
+  expect(onSelect).toHaveBeenCalledTimes(lots.length);
+  await act(async () => scene().props.onDeselect());
+  expect(renderer.root.findAll(node => node.props.testID === 'property-selection')).toHaveLength(0);
+});

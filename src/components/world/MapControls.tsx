@@ -1,7 +1,8 @@
 import React, { memo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Building2, Check, Shield, Square, Swords } from 'lucide-react-native';
-import { IconBtn3D, Surface3D } from '../ui3d';
+import { Surface3D } from '../ui3d';
+import { t, useLanguage } from '../../i18n';
 import type { MaterialName } from '../../theme/skin';
 import type { WorldMapLayer } from '../../data/worldMap';
 import { LocalizedText as GameLocalizedText } from "../../i18n/LocalizedText";
@@ -13,40 +14,47 @@ const LAYERS = [
   { key: 'contested', label: 'Contested', Icon: Swords, color: '#D46666', material: 'red' },
 ] as const;
 
-export const MapLayers = memo(function MapLayers({ active, counts, dark, onChange }: {
-  active: WorldMapLayer; counts: Record<WorldMapLayer, number>; dark: boolean; onChange: (layer: WorldMapLayer) => void;
+export const MapLayers = memo(function MapLayers({ active, counts, dark, onChange,compact=false }: {
+  active: WorldMapLayer; counts: Record<WorldMapLayer, number>; dark: boolean; onChange: (layer: WorldMapLayer) => void;compact?:boolean;
 }) {
-  return <View accessibilityRole="tablist" accessibilityLabel="World estate layers" style={[styles.layers, { backgroundColor: dark ? '#203C43' : '#EFF6F7', borderColor: dark ? '#438A99' : '#A3C5CF' }]}>
+  useLanguage();
+  return <View testID="map-layer-tabs" accessibilityRole="tablist" accessibilityLabel={t('World estate layers')} style={styles.layers}>
     {LAYERS.map(({ key, label, Icon, color, material }) => {
       const selected = active === key;
-      const content = <><View style={styles.countRow}><Icon size={13} color={selected ? '#FFFFFF' : color} />
-        <Text style={[styles.count, { color: selected ? '#FFFFFF' : dark ? '#F1F5F7' : '#24333D' }]}>{counts[key]}</Text></View>
-        <GameLocalizedText localize numberOfLines={1} style={[styles.label, { color: selected ? '#FFFFFF' : dark ? '#D5E7E9' : '#435B65' }]}>{label}</GameLocalizedText></>;
-      return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={`${label}, ${counts[key]} loaded`}
+      const content = <>{!compact&&<Icon size={14} color={selected ? '#FFFFFF' : color} />}
+        <GameLocalizedText localize numberOfLines={2} style={[styles.label, { color: selected ? '#FFFFFF' : dark ? '#D9E8DD' : '#3E5B4C' }]}>{label}</GameLocalizedText>
+        <View style={[styles.countBadge,{backgroundColor:selected?'rgba(255,255,255,.17)':dark?'#29483C':'#E0EADF'}]}>
+          <GameLocalizedText style={[styles.count,{color:selected?'#FFFFFF':dark?'#D9E8DD':'#385A48'}]}>{compact&&counts[key]>99?'99+':counts[key]>999?'999+':String(counts[key])}</GameLocalizedText>
+        </View></>;
+      return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={t('{{layer}}, {{count}} loaded', { layer: t(label), count: counts[key] })}
         accessibilityState={{ selected }} aria-selected={selected} onPress={() => onChange(key)} style={styles.tab}>
-        {selected ? <Surface3D material={material} radius={5} depth={2} grow={false} contentStyle={styles.tabContent}>{content}</Surface3D>
-          : <View style={styles.tabContent}>{content}</View>}
+        {selected ? <Surface3D material={material} radius={5} depth={2} grow={false} contentStyle={[styles.tabContent,compact&&styles.compactTab]}>{content}</Surface3D>
+          : <View style={[styles.tabContent,compact&&styles.compactTab]}>{content}</View>}
       </Pressable>;
     })}
   </View>;
 });
 
-export function MapTool({ label, icon, material, onPress, active, disabled = false }: {
-  label: string; icon: React.ReactNode; material: MaterialName; onPress: () => void; active?: boolean; disabled?: boolean;
+export function MapTool({ label, icon, material, onPress, active, disabled = false,compact=false }: {
+  label: string; icon: React.ReactNode; material: MaterialName; onPress: () => void; active?: boolean; disabled?: boolean;compact?:boolean;
 }) {
+  useLanguage();
   const [hovered, setHovered] = useState(false);
   return <View>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: active, disabled }} aria-expanded={active} aria-disabled={disabled}
+    <Pressable accessibilityRole="button" accessibilityLabel={t(label)} accessibilityState={{ expanded: active, disabled }} aria-expanded={active} aria-disabled={disabled}
       disabled={disabled} onPress={onPress} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
-      style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
-      <IconBtn3D icon={icon} material={material} size={42} disabled={disabled} dot={active || undefined} />
+      style={({ pressed }) => ({minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center',flexShrink:0, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 })}>
+      <Surface3D material={material} radius={8} depth={3} grow={false} contentStyle={[styles.toolFace,compact&&{width:38,height:38}]}>
+        {icon}{active && <View style={styles.activeDot} />}
+      </Surface3D>
     </Pressable>
     {hovered && <View testID="map-tool-tooltip" pointerEvents="none" style={styles.tooltip}><GameLocalizedText localize style={styles.tooltipText}>{label}</GameLocalizedText></View>}
   </View>;
 }
 
 export function MapToggle({ label, checked, onChange, ink }: { label: string; checked: boolean; onChange: () => void; ink: string }) {
-  return <Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked }} aria-checked={checked} onPress={onChange} style={styles.toggle}>
+  useLanguage();
+  return <Pressable accessibilityRole="checkbox" accessibilityLabel={t(label)} accessibilityState={{ checked }} aria-checked={checked} onPress={onChange} style={styles.toggle}>
     <View style={[styles.checkbox, { borderColor: checked ? '#2EAC85' : '#78929B', backgroundColor: checked ? '#2EAC85' : 'transparent' }]}>
       {checked ? <Check size={14} color="#FFFFFF" /> : <Square size={12} color="transparent" />}
     </View><GameLocalizedText localize style={[styles.toggleLabel, { color: ink }]}>{label}</GameLocalizedText>
@@ -54,15 +62,18 @@ export function MapToggle({ label, checked, onChange, ink }: { label: string; ch
 }
 
 const styles = StyleSheet.create({
-  layers: { flexDirection: 'row', padding: 3, borderWidth: 1, borderRadius: 7, gap: 3 },
+  layers: { flexDirection: 'row', gap: 4 },
   tab: { flex: 1, minWidth: 0 },
-  tabContent: { height: 36, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  countRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  count: { fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: 0 },
-  label: { fontSize: 10, fontWeight: '700', letterSpacing: 0 },
+  tabContent: { minHeight: 44,flexDirection:'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 7, paddingVertical: 6 },
+  compactTab:{paddingHorizontal:4,gap:4},
+  countBadge:{minWidth:18,minHeight:20,paddingHorizontal:4,borderRadius:4,alignItems:'center',justifyContent:'center',flexShrink:0},
+  count: { fontSize: 10, fontFamily:'Nunito_800ExtraBold',fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: 0 },
+  label: { fontSize: 11,fontFamily:'Nunito_800ExtraBold', fontWeight: '800', letterSpacing: 0,flexShrink:1,textAlign:'center',minWidth:0 },
+  toolFace: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  activeDot: { position: 'absolute', top: 5, right: 5, width: 6, height: 6, borderRadius: 3, backgroundColor: '#FFE17A' },
   tooltip: { position: 'absolute', right: 51, top: 5, width: 160, backgroundColor: '#203C43', borderRadius: 4, padding: 7, zIndex: 5 },
   tooltipText: { color: '#FFFFFF', fontSize: 11, letterSpacing: 0 },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 36 },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44 },
   checkbox: { width: 20, height: 20, borderWidth: 1, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   toggleLabel: { fontSize: 12, fontWeight: '600', letterSpacing: 0, flex: 1 },
 });

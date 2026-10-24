@@ -21,10 +21,19 @@
  */
 import React, { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 import { useIsFocused } from '@react-navigation/native';
+import { AppState } from 'react-native';
 
 let currentNow = Date.now();
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | null = null;
+let appSubscription: ReturnType<typeof AppState.addEventListener> | null = null;
+const foreground = () => AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
+function syncTimer() {
+  if (!foreground() || !listeners.size) {
+    if (timer) clearInterval(timer);
+    timer = null;
+  } else if (!timer) { tick(); timer = setInterval(tick, 1_000); }
+}
 
 function tick() {
   currentNow = Date.now();
@@ -33,20 +42,23 @@ function tick() {
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  if (!timer) timer = setInterval(tick, 1_000);
+  currentNow = Date.now();
+  if (!appSubscription) appSubscription = AppState.addEventListener('change', syncTimer);
+  syncTimer();
 
   return () => {
     listeners.delete(listener);
     // Nothing is watching the clock — stop burning a timer.
-    if (listeners.size === 0 && timer) {
-      clearInterval(timer);
+    if (listeners.size === 0) {
+      if (timer) clearInterval(timer);
       timer = null;
+      appSubscription?.remove(); appSubscription = null;
     }
   };
 }
 
 const NOOP_UNSUB = () => {};
-const ClockActivityContext = createContext(true);
+export const ClockActivityContext = createContext(true);
 
 /** Pauses descendant screen clocks while a retained sub-tab is hidden. */
 export function ClockActivityProvider({ active, children }: { active: boolean; children: React.ReactNode }) {
@@ -62,6 +74,7 @@ function noopSubscribe(): () => void {
  * skips the re-render when the returned value is unchanged.
  */
 function bucket(resolutionMs: number): number {
+  if (!Number.isFinite(resolutionMs) || resolutionMs <= 0) resolutionMs = 1000;
   return Math.floor(currentNow / resolutionMs) * resolutionMs;
 }
 

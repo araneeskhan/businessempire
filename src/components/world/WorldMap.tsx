@@ -1,14 +1,16 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, AppState, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, Line, Path, Pattern, Rect, Text as SvgText, type GProps } from 'react-native-svg';
-import { Anchor, FlaskConical, Landmark, LocateFixed, MapPinned, Maximize, Minus, Plus, SlidersHorizontal, Trophy, Users, X } from 'lucide-react-native';
+import { Anchor, Compass, Eye, FlaskConical, Landmark, LocateFixed, MapPinned, Maximize, Minus, Plus, SlidersHorizontal, Trophy, Users, X } from 'lucide-react-native';
 import { Btn3D, Caption, IconBtn3D, Label } from '../ui3d';
 import { useSkinThemeName } from '../../theme/skinTheme';
 import { useScreenNow } from '../../context/ClockContext';
 import { WORLD_SIZE, WORLD_TILE, worldBounds, type WorldBounds, type WorldEstate, type WorldJob } from '../../data/world';
 import { estateArchitecture, estateMatchesLayer, mapEstates, mapLayerCounts, type WorldMapLayer } from '../../data/worldMap';
+import {estateMapName,estateMapPresentation,sampleMapDrag,type EstateMapPresentation} from '../../data/worldMapPresentation';
 import { MapLayers, MapToggle, MapTool } from './MapControls';
 import { WorldAtlas, VenueMarker } from './WorldAtlas';
+import { ATLAS_RIVERS, atlasRiverPath, landscapeSectors } from '../../data/worldLandscape';
 import { EstateArt } from './EstateArt';
 import { AllianceLandmarkArt } from './AllianceLandmarkArt';
 import type { AllianceLandmark } from '../../lib/allianceProjects';
@@ -23,6 +25,7 @@ import { cameraAtGesture, cameraAtWheel, cameraTransform, clamp, constrainCamera
 import { worldTerrain, WORLD_TERRAIN } from '../../data/worldTactics';
 import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
 import { directionProps } from '../../i18n/layoutDirection';
+import { t, useLanguage } from '../../i18n';
 import { LocalizedMessage as GameLocalizedMessage2 } from "../../i18n/LocalizedText";
 
 
@@ -35,12 +38,14 @@ interface Props {
   bookings?: VenueBooking[];
   landmark?: AllianceLandmark | null; onLandmarkSelect?: () => void;
   onPlayers?: () => void;
+  onHome?: () => void;
   online?: boolean;
   onVenueSelect?: (id: VenueId) => void; venueSelected?: VenueId | null; developments?: Partial<Record<VenueId, VenueDevelopment>>;
 }
 
-export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, destination, onSelect, onRegion, serverOffset = 0, onPlayers,
+export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, destination, onSelect, onRegion, serverOffset = 0, onPlayers, onHome,
   onVenueSelect, venueSelected, developments = EMPTY_DEVELOPMENTS, bookings, landmark, onLandmarkSelect, online = false }: Props) {
+  const language = useLanguage();
   const dark = useSkinThemeName() === 'dark';
   const reducedMotion = useReducedMotion();
   const focused = useIsFocused();
@@ -85,6 +90,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
   const rebasePending = useRef(false);
   const wheelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressPressUntil = useRef(0);
+  const dragSample=useRef({x:0,y:0,time:0,vx:0,vy:0});
   const gesture = useRef({
     start: camera, anchor: { x: 0, y: 0 }, origin: { x: 0, y: 0 }, distance: 0, touches: 0, pinched: false,
   });
@@ -100,7 +106,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
     if (wheelTimer.current !== null) clearTimeout(wheelTimer.current);
     wheelTimer.current = null;
   }, []);
-  const moveCamera = useCallback((next: WorldCamera, commit = false) => {
+  const moveCamera = useCallback((next: WorldCamera, commit = false, immediate=false) => {
     const view = viewport.current;
     const constrained = constrainCamera(next, view);
     current.current = constrained;
@@ -118,6 +124,9 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
       paintFrame.current = null;
       paint(constrained);
       setCamera(previous => previous.x === constrained.x && previous.y === constrained.y && previous.zoom === constrained.zoom ? previous : constrained);
+    } else if(immediate){
+      if(paintFrame.current!==null)cancelAnimationFrame(paintFrame.current);
+      draw();
     } else if (paintFrame.current === null) {
       // Touch and wheel events can arrive faster than the display refresh rate.
       paintFrame.current = requestAnimationFrame(draw);
@@ -143,8 +152,8 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
       const next = constrainCamera({ ...start, x: start.x - velocityX * dt / cell, y: start.y - velocityY * dt / cell }, viewport.current);
       if (next.x === start.x) velocityX = 0;
       if (next.y === start.y) velocityY = 0;
-      moveCamera(next);
-      velocityX *= Math.exp(-dt / 160); velocityY *= Math.exp(-dt / 160);
+      moveCamera(next,false,true);
+      velocityX *= Math.exp(-dt / 210); velocityY *= Math.exp(-dt / 210);
       if (elapsed < 1100 && Math.hypot(velocityX, velocityY) > 0.02) animation.current = requestAnimationFrame(frame);
       else { animation.current = null; finish(); }
     };
@@ -161,7 +170,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
       if (!began) began = time;
       const progress = Math.min(1, (time - began) / 240), ease = 1 - Math.pow(1 - progress, 3);
       moveCamera({ x: start.x + (end.x - start.x) * ease, y: start.y + (end.y - start.y) * ease,
-        zoom: start.zoom + (end.zoom - start.zoom) * ease });
+        zoom: start.zoom + (end.zoom - start.zoom) * ease },false,true);
       if (progress < 1) animation.current = requestAnimationFrame(frame);
       else { animation.current = null; finish(); }
     };
@@ -184,6 +193,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
       stopAnimation();
       const touches = event.nativeEvent.touches;
       const multi = touches.length > 1;
+      if(Platform.OS==='web'){const node=surface.current as unknown as {getBoundingClientRect?:()=>{left:number;top:number}};const box=node?.getBoundingClientRect?.();if(box)pageOrigin.current={x:box.left,y:box.top};}
       gesture.current = {
         start: current.current,
         origin: { ...pageOrigin.current },
@@ -192,6 +202,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
         distance: multi ? Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY) : 0,
         touches: multi ? 2 : 1, pinched: multi,
       };
+      dragSample.current={...gesture.current.anchor,time:Date.now(),vx:0,vy:0};
       suppressPressUntil.current = Infinity;
     },
     onPanResponderMove: event => {
@@ -206,16 +217,18 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
       const g = gesture.current;
       if (count !== g.touches) {
         gesture.current = { start: current.current, anchor: point, origin: g.origin, distance, touches: count, pinched: g.pinched || count > 1 };
+        dragSample.current={...point,time:Date.now(),vx:0,vy:0};
         return;
       }
       const view = viewport.current;
+      dragSample.current=sampleMapDrag(dragSample.current,point,Date.now());
       const zoom = count > 1 ? g.start.zoom * distance / Math.max(1, g.distance) : g.start.zoom;
       moveCamera(cameraAtGesture(g.start, g.anchor, point, zoom, view.size, view));
     },
-    onPanResponderRelease: (_event, state) => {
+    onPanResponderRelease: () => {
       suppressPressUntil.current = Date.now() + 180;
       if (gesture.current.pinched) finish();
-      else glide(state.vx, state.vy);
+      else {const sample=dragSample.current,recent=Date.now()-sample.time<90;glide(recent?sample.vx:0,recent?sample.vy:0);}
       gesture.current.touches = 0;
     },
     onPanResponderTerminate: () => { suppressPressUntil.current = Date.now() + 180; finish(); gesture.current.touches = 0; },
@@ -231,7 +244,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
     stopAnimation(); finish(); onVenueSelect?.(id);
   }, [onVenueSelect, stopAnimation, finish]);
 
-  useEffect(() => { if (destination) jumpTo(destination); }, [destination?.seq, destination?.x, destination?.y, jumpTo]);
+  useEffect(() => { if (destination) jumpTo(destination); }, [destination, jumpTo]);
   useEffect(() => {
     const next = constrainCamera(current.current, viewport.current);
     if (next.zoom !== current.current.zoom) moveCamera(next, true);
@@ -278,13 +291,19 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
   const cell = WORLD_TILE * camera.zoom;
   const originX = width / 2 - camera.x * cell, originY = height / 2 - camera.y * cell;
   const palette = dark
-    ? { ground: '#16566C', line: '#438A99', water: '#388B9C', ink: '#F1F5F7', neutral: '#A3BAB9', panel: '#203C43' }
-    : { ground: '#2695BD', line: '#75CAD5', water: '#75CBCD', ink: '#24333D', neutral: '#657785', panel: '#FFFFFF' };
+    ? { ground: '#456853', line: '#839A80', water: '#608569', ink: '#F1F5F7', neutral: '#A3BAB9', panel: '#203C43' }
+    : { ground: '#98BE7D', line: '#80976A', water: '#B7D294', ink: '#24333D', neutral: '#657785', panel: '#FFFFFF' };
   const bounds = worldBounds(camera.x, camera.y, size.width, size.height, camera.zoom, padding);
   const visible = useMemo(() => filtered.filter(estate => estate.x >= bounds.min_x - 2 && estate.x <= bounds.max_x + 2
     && estate.y >= bounds.min_y - 2 && estate.y <= bounds.max_y + 2),
   [filtered, bounds.min_x, bounds.min_y, bounds.max_x, bounds.max_y]);
   const minimapBox = minimapViewport(camera, size);
+  const minimapSectors = useMemo(() => landscapeSectors({ min_x: 0, min_y: 0, max_x: WORLD_SIZE - 1, max_y: WORLD_SIZE - 1 }), []);
+  const markers = useMemo(() => [...visible].sort((a, b) => {
+    const priority = (estate: WorldEstate) => estate.player_code === selected ? 2 : estate.mine ? 1 : 0;
+    return priority(a) - priority(b) || a.y - b.y;
+  }), [visible, selected]);
+  const estateLayout=useMemo(()=>estateMapPresentation(visible,camera.zoom,selected),[visible,camera.zoom,selected]);
   const terrainCells = useMemo(() => {
     if (!showTerrain) return [];
     const cells: { x: number; y: number; terrain: ReturnType<typeof worldTerrain> }[] = [];
@@ -296,7 +315,10 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
   const matchesVisible = filtered.filter(e => estateMatchesLayer(e, layer)
     && Math.abs(e.x - camera.x) <= size.width / (cell * 2) && Math.abs(e.y - camera.y) <= size.height / (cell * 2)).length;
   const selectedOutsideLayer = layer !== 'all' && filtered.some(e => e.player_code === selected && !e.mine && !estateMatchesLayer(e, layer));
-  return <View {...directionProps('ltr', styles.root)} onLayout={e => {
+  const compactTools = size.height > 0 && size.height < 480;
+  const narrowCompactTools=compactTools&&size.width<600;
+  const [hudHeight,setHudHeight]=useState(86);
+  return <View testID="world-map" {...directionProps('ltr', styles.root)} onLayout={e => {
     const { width: w, height: h } = e.nativeEvent.layout;
     setSize(previous => previous.width === w && previous.height === h ? previous : { width: w, height: h });
   }}>
@@ -304,18 +326,20 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
     {size.width > 0 && <Animated.View style={[styles.layer, { left: -padding, top: -padding, width, height,
       transform: [{ translateX: translation.x }, { translateY: translation.y }, { scale: pinch }] }]}>
       <Svg width={width} height={height}>
-        <Defs><Pattern id="atlas-water" width={cell * 2} height={cell} patternUnits="userSpaceOnUse" x={originX} y={originY}>
-          <Rect width={cell * 2} height={cell} fill={palette.ground} />
-          <Path d={`M${cell * 0.2} ${cell * 0.3}q${cell * 0.15}-${cell * 0.07} ${cell * 0.3} 0M${cell * 1.1} ${cell * 0.7}q${cell * 0.2}-${cell * 0.08} ${cell * 0.4} 0`} stroke={palette.water} strokeWidth={2} opacity={0.65} fill="none" />
+        <Defs><Pattern id="atlas-ground" width={cell * 2} height={cell * 2} patternUnits="userSpaceOnUse" x={originX} y={originY}>
+          <Rect width={cell * 2} height={cell * 2} fill={palette.ground} />
+          <Path d={`M${cell * .2} ${cell * .35}l${-cell * .03} ${-cell * .06}m${cell * .03} ${cell * .06}l${cell * .04} ${-cell * .07}M${cell * 1.3} ${cell * 1.6}l${cell * .02} ${-cell * .06}`}
+            stroke={palette.water} strokeWidth={1.2} opacity={.55} fill="none" />
+          <Circle cx={cell * 1.6} cy={cell * .6} r={.9} fill={palette.line} opacity={.35} />
         </Pattern></Defs>
-        <Rect width={width} height={height} fill="url(#atlas-water)" />
-        <WorldAtlas originX={originX} originY={originY} cell={cell} home={home} estates={visible} venues={shownVenues} bounds={bounds} dark={dark} routes={showRoutes} />
+        <Rect width={width} height={height} fill="url(#atlas-ground)" />
+        <WorldAtlas originX={originX} originY={originY} cell={cell} home={home} estates={visible} occupiedEstates={estates} occupiedVenues={venues} venues={shownVenues} bounds={bounds} dark={dark} routes={showRoutes} />
         <G pointerEvents="none">
           {terrainCells.map(tile => <G key={`${tile.x}:${tile.y}`}>
             <Rect x={originX + (tile.x - 0.5) * cell} y={originY + (tile.y - 0.5) * cell} width={8 * cell} height={8 * cell}
               fill={TERRAIN_COLORS[tile.terrain]} fillOpacity={0.18} stroke={TERRAIN_COLORS[tile.terrain]} strokeOpacity={0.5} strokeWidth={1} />
             <SvgText x={originX + (tile.x + 3.5) * cell} y={originY + (tile.y + 3.5) * cell} textAnchor="middle"
-              fontSize={11} fontWeight="700" fill={palette.ink} stroke={palette.panel} strokeWidth={0.2}>{WORLD_TERRAIN[tile.terrain].name.toUpperCase()}</SvgText>
+              fontSize={11} fontWeight="700" fill={palette.ink} stroke={palette.panel} strokeWidth={0.2}>{t(WORLD_TERRAIN[tile.terrain].name).toUpperCase()}</SvgText>
           </G>)}
         </G>
         <Rect x={originX - cell / 2} y={originY - cell / 2} width={WORLD_SIZE * cell} height={WORLD_SIZE * cell}
@@ -327,9 +351,9 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
           return <G key={job.id}><Line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={2} strokeDasharray="5 6" />
             <MarchDot job={job} x1={x1} y1={y1} x2={x2} y2={y2} color={color} offset={serverOffset} /></G>;
         })}
-        {visible.map(estate => <EstateMarker key={estate.player_code} estate={estate}
+        {markers.map(estate => <EstateMarker key={estate.player_code} estate={estate}
           x={originX + estate.x * cell} y={originY + estate.y * cell} zoom={camera.zoom}
-          selected={selected === estate.player_code} compact={camera.zoom < 0.85 || visible.length > 60}
+          selected={selected === estate.player_code} presentation={estateLayout.get(estate.player_code)!}
           ink={palette.ink} neutral={palette.neutral} panel={palette.panel} onSelect={selectEstate} />)}
         {onVenueSelect && shownVenues.map(venue => <VenueMarker key={venue.id} venue={venue} x={originX + venue.x * cell} y={originY + venue.y * cell} zoom={camera.zoom}
           level={developments[venue.id]?.level ?? 0} active={!!developments[venue.id]?.project} hosting={bookings?.some(b => b.venue === venue.id) ?? false} selected={venueSelected === venue.id} dark={dark} onSelect={selectVenue} />)}
@@ -344,22 +368,26 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
         {landmark && landmarkPosition && <Pressable accessibilityRole="button" accessibilityLabel={`${landmark.name} alliance landmark`}
           onPress={() => { if (Date.now() >= suppressPressUntil.current) onLandmarkSelect?.(); }}
           style={{ position: 'absolute', left: originX + landmarkPosition.x * cell - 58, top: originY + landmarkPosition.y * cell - 55, width: 116, height: 116 }} />}
-        {visible.map(estate => {
-          const compact = (camera.zoom < 0.85 || visible.length > 60) && !estate.mine && selected !== estate.player_code;
+        {markers.map(estate => {
+          const layout=estateLayout.get(estate.player_code)!;
           return <Pressable key={estate.player_code} accessibilityRole="button"
-          accessibilityLabel={`${estate.username}, power ${estate.power}`} onPress={() => selectEstate(estate)}
-          style={{ position: 'absolute', left: originX + estate.x * cell - (compact ? 24 : 47), top: originY + estate.y * cell - (compact ? 30 : 58), width: compact ? 48 : 94, height: compact ? 54 : 116 }} />;
+          accessibilityLabel={`${estate.username}, ${t('{{v1}} power',{v1:Math.round(estate.power)})}`} onPress={() => selectEstate(estate)}
+          style={{ position: 'absolute', left: originX + estate.x * cell +layout.left, top: originY + estate.y * cell+layout.top, width:layout.width,height:layout.height }} />;
         })}
-        {onVenueSelect && shownVenues.map(venue => <Pressable key={venue.id} accessibilityRole="button" accessibilityLabel={WORLD_VENUES.find(v => v.id === venue.id)!.name}
+        {onVenueSelect && shownVenues.map(venue => <Pressable key={venue.id} accessibilityRole="button" accessibilityLabel={t(WORLD_VENUES.find(v => v.id === venue.id)!.name)}
           onPress={() => selectVenue(venue.id)} style={{ position: 'absolute', left: originX + venue.x * cell - 58, top: originY + venue.y * cell - 56, width: 116, height: 113 }} />)}
       </View>}
     </Animated.View>}
     </View>
-    <View style={[styles.sector, { backgroundColor: palette.panel, borderColor: palette.line }]} pointerEvents="none">
-      <Label localize size={9}><GameLocalizedMessage2 message={"SECTOR {{v1}}{{v2}}"} values={{v1: (String.fromCharCode(65 + Math.floor(camera.x / 16))), v2: (Math.floor(camera.y / 16) + 1)}} /></Label>
-      <Caption localize size={10}>{online ? <GameLocalizedMessage message={"{{v1}} loaded / {{v2}} in view"} values={{v1: (counts[layer]), v2: (matchesVisible)}} /> : 'Local empire'}</Caption>
+    <View testID="map-overview-strip" {...directionProps(language.rtl?'rtl':'ltr',[styles.overview,{right:compactTools&&!narrowCompactTools?128:12,backgroundColor:dark?'#183B30F2':'#F3F7EBF2',borderColor:dark?'#557B65':'#B0C1A7'}])}
+      onLayout={event=>setHudHeight(Math.round(event.nativeEvent.layout.height))}>
+      <View pointerEvents="none" style={styles.overviewHeading}>
+        <View style={styles.sectorName}><Compass size={14} color={dark?'#B8D1B8':'#53745E'}/><Label localize size={10} color={palette.ink}><GameLocalizedMessage2 message={"SECTOR {{v1}}{{v2}}"} values={{v1: (String.fromCharCode(65 + Math.floor(camera.x / 16))), v2: (Math.floor(camera.y / 16) + 1)}} /></Label></View>
+        <View style={styles.sectorName}><Eye size={12} color={dark?'#B8D1B8':'#53745E'}/><Caption localize size={11} color={palette.ink}>{online?<GameLocalizedMessage message="{{count}} in view" values={{count:matchesVisible}}/>:'Local empire'}</Caption></View>
+      </View>
+      <MapLayers active={layer} counts={counts} dark={dark} compact={size.width<380} onChange={key=>{setLayer(key);setPlacesOpen(false);setSettingsOpen(false);}}/>
     </View>
-    {!selected && !venueSelected && <View style={styles.minimap}>
+    {!selected && !venueSelected && layer === 'all' && <View style={styles.minimap}>
       <Pressable onPress={e => {
         let { locationX, locationY } = e.nativeEvent;
         if (Platform.OS === 'web') {
@@ -376,6 +404,11 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
       }} accessibilityLabel="World minimap" accessibilityRole="button">
       <Svg width={84} height={84} pointerEvents="none">
         <Rect width={84} height={84} rx={4} fill={palette.ground} stroke={palette.line} />
+        {minimapSectors.map(sector => <Rect key={`${sector.x}:${sector.y}`} x={sector.x / WORLD_SIZE * 84} y={sector.y / WORLD_SIZE * 84}
+          width={7} height={7} fillOpacity={.45} fill={sector.terrain === 'highlands' ? dark ? '#728379' : '#B9C6AB' : sector.terrain === 'urban' ? dark ? '#777B59' : '#C2C08C' : palette.ground} />)}
+        {ATLAS_RIVERS.map(center => <G key={center} transform={`translate(${center / WORLD_SIZE * 84},0) scale(${84 / (WORLD_SIZE * 72)})`}>
+          <Path d={atlasRiverPath(center, 0, WORLD_SIZE)} fill="none" stroke={dark ? '#6DA1AA' : '#4A9FAC'} strokeWidth={100} />
+        </G>)}
         {filtered.map(estate => <Circle key={estate.player_code} cx={(estate.x + 0.5) / WORLD_SIZE * 84}
           cy={(estate.y + 0.5) / WORLD_SIZE * 84} r={estate.mine ? 3 : 1.5} fill={estate.mine ? '#2EAC85' : estate.ally || estate.friend ? '#448FD0' : estate.raids ? '#D46666' : palette.neutral} />)}
         {shownVenues.map(v => <Circle key={v.id} cx={(v.x + 0.5) / WORLD_SIZE * 84} cy={(v.y + 0.5) / WORLD_SIZE * 84} r={1.5} fill="#EACA74" />)}
@@ -384,35 +417,39 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
       </Svg>
       </Pressable>
     </View>}
-    <View style={[styles.layers, { width: Math.max(0, Math.min(360, size.width - 80)) }]}><MapLayers active={layer} counts={counts} dark={dark}
-      onChange={key => { setLayer(key); setPlacesOpen(false); setSettingsOpen(false); }} /></View>
     {layer !== 'all' && !settingsOpen && !placesOpen && <View accessibilityLiveRegion="polite"
-      style={[styles.layerNotice, !selected && !venueSelected ? { bottom: 42 } : { top: 114 },
+      style={[styles.layerNotice, !selected && !venueSelected ? { bottom: 64 } : { top: hudHeight+32 },
         { width: Math.max(0, Math.min(300, size.width - 80)), backgroundColor: palette.panel, borderColor: palette.line }]}>
       <Label localize size={10}>{layer === 'allies' ? 'ALLIED ESTATES' : 'RAID-ENABLED RIVALS'}</Label>
       <Caption localize size={11}>{!counts[layer] ? <GameLocalizedMessage message={"No {{v1}} estates loaded."} values={{v1: (layer === 'allies' ? 'allied' : 'contested')}} />
         : <GameLocalizedMessage message={"{{v1}} in view / {{v2}} loaded"} values={{v1: (matchesVisible), v2: (counts[layer])}} />}</Caption>
       {!online && <Caption localize size={10}>Shared world unavailable in guest mode.</Caption>}
       {selectedOutsideLayer && <Caption localize size={10}>Selected estate kept visible.</Caption>}
+      {!counts[layer] && <Btn3D label="Show all estates" size="sm" material="teal" onPress={() => setLayer('all')} />}
       {counts[layer] > 0 && <Btn3D label="Locate matches" size="sm" material={layer === 'allies' ? 'blue' : 'red'}
         icon={<LocateFixed size={14} color="#FFFFFF" />} onPress={frameDistrict} />}
     </View>}
-    <View style={styles.controls}>
-      {onPlayers && <MapTool icon={<Users size={19} color="#FFFFFF" />} label="Browse player estates" material="blue" onPress={onPlayers} />}
-      {!!onVenueSelect && <MapTool icon={<MapPinned size={19} color="#FFFFFF" />} label="Explore venues" material="gold" active={placesOpen}
+    <View style={narrowCompactTools?styles.bottomTools:[styles.controls,{top:compactTools?12:hudHeight+24},compactTools&&styles.compactControls]}>
+      {onPlayers && <MapTool compact={narrowCompactTools} icon={<Users size={19} color="#FFFFFF" />} label="Browse player estates" material="blue" onPress={onPlayers} />}
+      {!!onVenueSelect && <MapTool compact={narrowCompactTools} icon={<MapPinned size={19} color="#49300A" />} label="Explore venues" material="gold" active={placesOpen}
         onPress={() => { setPlacesOpen(v => !v); setSettingsOpen(false); }} />}
-      <MapTool icon={<SlidersHorizontal size={19} color="#FFFFFF" />} label="Map settings" material="steel" active={settingsOpen}
+      <MapTool compact={narrowCompactTools} icon={<SlidersHorizontal size={19} color="#FFFFFF" />} label="Map settings" material="steel" active={settingsOpen}
         onPress={() => { setSettingsOpen(v => !v); setPlacesOpen(false); }} />
-      <MapTool icon={<LocateFixed size={19} color="#FFFFFF" />} label="Recenter on your estate"
-        material="teal" onPress={() => jumpTo(home)} />
+      <MapTool compact={narrowCompactTools} icon={<LocateFixed size={19} color="#FFFFFF" />} label="Recenter on your estate"
+        material="teal" onPress={() => onHome ? onHome() : jumpTo(home)} />
+      {narrowCompactTools&&<><MapTool compact icon={<Plus size={19} color="#FFFFFF" />} label="Zoom in" material="steel" disabled={camera.zoom>=maximumZoom} onPress={()=>zoomBy(.2)}/>
+        <MapTool compact icon={<Minus size={19} color="#FFFFFF" />} label="Zoom out" material="steel" disabled={camera.zoom<=minimumZoom} onPress={()=>zoomBy(-.2)}/></>}
+    </View>
+    {!narrowCompactTools&&<View style={styles.zoomControls}>
       <MapTool icon={<Plus size={19} color="#FFFFFF" />} label="Zoom in"
         material="steel" disabled={camera.zoom >= maximumZoom} onPress={() => zoomBy(0.2)} />
       <MapTool icon={<Minus size={19} color="#FFFFFF" />} label="Zoom out"
         material="steel" disabled={camera.zoom <= minimumZoom} onPress={() => zoomBy(-0.2)} />
-    </View>
-    {placesOpen && onVenueSelect && <View style={[styles.places, { backgroundColor: palette.panel, borderColor: palette.line }]}>
-      <View style={styles.panelHeading}><Label localize size={10}>DESTINATIONS</Label><IconBtn3D size={26} material="steel" accessibilityLabel="Close destinations"
+    </View>}
+    {placesOpen && onVenueSelect && <View style={[styles.places, {top:compactTools&&!narrowCompactTools?12:hudHeight+24,right:compactTools&&!narrowCompactTools?128:narrowCompactTools?12:66,maxHeight:Math.max(100,size.height-(compactTools&&!narrowCompactTools?24:hudHeight+36)-(narrowCompactTools?60:0)), backgroundColor: palette.panel, borderColor: palette.line }]}>
+      <View style={styles.panelHeading}><Label localize size={10}>DESTINATIONS</Label><IconBtn3D size={44} material="steel" accessibilityLabel="Close destinations"
         icon={<X size={13} color="#FFFFFF" />} onPress={() => setPlacesOpen(false)} /></View>
+      <ScrollView contentContainerStyle={{gap:8}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       {landmark && landmarkPosition && <Btn3D label="Alliance landmark" size="sm" material="gold" fullWidth
         onPress={() => { jumpTo(landmarkPosition); onLandmarkSelect?.(); setPlacesOpen(false); }} />}
       {WORLD_VENUES.map(rule => {
@@ -420,11 +457,12 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
         return <Btn3D key={rule.id} label={rule.name} icon={<Icon size={16} color="#FFFFFF" />} size="sm" material="teal" fullWidth disabled={!venue}
           onPress={() => { if (venue) { setLayer('all'); setShowVenues(true); jumpTo(venue); onVenueSelect(rule.id); setPlacesOpen(false); } }} />;
       })}
+      </ScrollView>
     </View>}
-    {settingsOpen && <View style={[styles.places, { maxHeight: Math.max(100, size.height - 24), backgroundColor: palette.panel, borderColor: palette.line }]}>
-      <View style={styles.panelHeading}><Label localize size={10}>MAP LAYERS</Label><IconBtn3D size={26} material="steel" accessibilityLabel="Close map settings"
+    {settingsOpen && <View style={[styles.places, {top:compactTools&&!narrowCompactTools?12:hudHeight+24,right:compactTools&&!narrowCompactTools?128:narrowCompactTools?12:66, maxHeight: Math.max(100, size.height - (compactTools&&!narrowCompactTools?24:hudHeight+36)-(narrowCompactTools?60:0)), backgroundColor: palette.panel, borderColor: palette.line }]}>
+      <View style={styles.panelHeading}><Label localize size={10}>MAP LAYERS</Label><IconBtn3D size={44} material="steel" accessibilityLabel="Close map settings"
         icon={<X size={13} color="#FFFFFF" />} onPress={() => setSettingsOpen(false)} /></View>
-      <ScrollView contentContainerStyle={{ gap: 5 }}>
+      <ScrollView contentContainerStyle={{ gap: 5 }} showsVerticalScrollIndicator={false}>
         <MapToggle label="Tactical terrain" checked={showTerrain} ink={palette.ink} onChange={() => setShowTerrain(v => !v)} />
         <MapToggle label="Mission & venue routes" checked={showRoutes} ink={palette.ink} onChange={() => setShowRoutes(v => !v)} />
         {!!onVenueSelect && <MapToggle label="Venue markers" checked={showVenues} ink={palette.ink} onChange={() => setShowVenues(v => !v)} />}
@@ -435,13 +473,16 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
           <View key={label} style={styles.legendRow}><View style={[styles.swatch, { backgroundColor: color }]} /><Caption localize size={10}>{label}</Caption></View>)}</View>
         <Btn3D label="Frame district" icon={<Maximize size={15} color="#FFFFFF" />} size="sm" material="blue" fullWidth
           onPress={() => { frameDistrict(); setSettingsOpen(false); }} />
+        <Btn3D label="Reset map view" size="sm" material="steel" fullWidth onPress={() => {
+          setLayer('all'); setShowTerrain(false); setShowRoutes(true); setShowVenues(true); setSettingsOpen(false); flyTo({...home,zoom:.8});
+        }} />
       </ScrollView>
     </View>}
-    {!selected && !venueSelected && <View pointerEvents="none" style={styles.coordinates}>
-      <Svg width={220} height={24}><Rect width={220} height={24} rx={4} fill={palette.panel} />
-        <SvgText x={110} y={16} fontSize={10} fontWeight="600" fill={palette.ink} textAnchor="middle">
-          {`X ${Math.round(camera.x)}  Y ${Math.round(camera.y)}  ${Math.round(camera.zoom * 100)}% | ${WORLD_TERRAIN[worldTerrain(Math.floor(camera.x), Math.floor(camera.y))].name}`}
-        </SvgText></Svg>
+    {!selected && !venueSelected && !narrowCompactTools && <View pointerEvents="none" style={styles.coordinates} testID="world-map-coordinates">
+      <View style={[styles.coordinateFace, { backgroundColor: palette.panel }]}>
+        <Caption size={10} color={palette.ink} style={{ writingDirection: 'ltr' }}>{`X ${Math.round(camera.x)}  Y ${Math.round(camera.y)}  /  ${Math.round(camera.zoom * 100)}%`}</Caption>
+        <Caption size={10} color={palette.ink} style={{ writingDirection: language.rtl ? 'rtl' : 'ltr' }}>{t(WORLD_TERRAIN[worldTerrain(Math.floor(camera.x), Math.floor(camera.y))].name)}</Caption>
+      </View>
     </View>}
   </View>;
 });
@@ -456,45 +497,48 @@ const MarchDot = memo(function MarchDot({ job, x1, y1, x2, y2, color, offset }: 
   return <Circle cx={x1 + (x2 - x1) * progress} cy={y1 + (y2 - y1) * progress} r={5} fill={color} stroke="#FFFFFF" strokeWidth={1} />;
 });
 
-const EstateMarker = memo(function EstateMarker({ estate, x, y, zoom, selected, compact, ink, neutral, panel, onSelect }: {
-  estate: WorldEstate; x: number; y: number; zoom: number; selected: boolean; compact: boolean;
+const EstateMarker = memo(function EstateMarker({ estate, x, y, selected, presentation, ink, neutral, panel, onSelect }: {
+  estate: WorldEstate; x: number; y: number; zoom: number; selected: boolean; presentation:EstateMapPresentation;
   ink: string; neutral: string; panel: string; onSelect: (estate: WorldEstate) => void;
 }) {
+  useLanguage();
   const color = estate.mine ? '#2EAC85' : estate.friend || estate.ally ? '#448FD0' : estate.raids ? '#D46666' : neutral;
   const architecture = useMemo(() => estateArchitecture(estate.properties), [estate.properties]);
   // RN Web replaces SVG groups with HTML buttons when accessibilityRole is set.
   const touch: Pick<GProps, 'onPress' | 'accessibilityLabel'> & { accessibilityRole?: 'button' } = Platform.OS === 'web' ? {} : { onPress: () => onSelect(estate),
-    accessibilityLabel: `${estate.username}, power ${estate.power}`, accessibilityRole: 'button' as const };
-  if (compact && !selected && !estate.mine) return <G transform={`translate(${x},${y})`}
-    {...touch}>
-    <Rect x={-24} y={-30} width={48} height={54} fill="transparent" />
-    <G transform="scale(.58)"><EstateArt architecture={architecture} accent={color} compact /></G>
-  </G>;
+    accessibilityLabel: `${estate.username}, ${t('{{v1}} power',{v1:Math.round(estate.power)})}`, accessibilityRole: 'button' as const };
+  const name=estateMapName(estate,selected?25:19),labelY=47*presentation.scale;
   return <G transform={`translate(${x},${y})`} {...touch}>
-    <Rect x={-47} y={-58} width={94} height={116} fill="transparent" />
-    <G transform={`scale(${Math.min(1.15, zoom)})`}>
-      {selected && <Ellipse cy={13} rx={43} ry={25} fill="none" stroke={color} strokeWidth={3} />}
+    <Rect x={presentation.left} y={presentation.top} width={presentation.width} height={presentation.height} fill="transparent" />
+    <G transform={`scale(${presentation.scale})`} testID={`estate-landmark-${estate.player_code}`}>
+      <Ellipse cy={18} rx={44} ry={27} fill={color} opacity={selected ? .2 : .08}/>
+      {selected && <Ellipse cy={18} rx={45} ry={27} fill="none" stroke={color} strokeWidth={2.5} />}
       <EstateArt architecture={architecture} accent={color} />
-      <Line x1={27} y1={-13} x2={27} y2={-45} stroke="#EBF4E8" strokeWidth={2} />
-      <Path d="M27-45L44-40L27-34Z" fill={color} />
-      {estate.mine && <Circle cx={27} cy={-49} r={4} fill="#EDD58A" />}
-      {!estate.raids && <Circle cx={-26} cy={-18} r={5} fill="#FFFFFF" stroke={color} strokeWidth={2} />}
+      <Line x1={27} y1={-13} x2={27} y2={-58} stroke="#EBF4E8" strokeWidth={2} />
+      <Path d="M27-58L46-52L27-43Z" fill={color} stroke="#EDF2DA" strokeWidth={.8}/>
+      {estate.mine && <Circle cx={27} cy={-63} r={4} fill="#EDD58A" stroke="#49675B" strokeWidth={1}/>}
+      {!estate.raids && <Path d="M-32-24L-26-27L-20-24V-18Q-21-13-26-10Q-31-13-32-18Z" fill="#F4FAF5" stroke={color} strokeWidth={1.5} />}
     </G>
-    {(zoom >= 0.85 || selected || estate.mine) && <G>
-      <Rect x={-47} y={34} width={94} height={29} rx={4} fill={panel} opacity={0.96} stroke={selected ? color : 'transparent'} />
-      <SvgText x={0} y={46} fill={ink} fontWeight={estate.mine ? '700' : '500'} fontSize={9} textAnchor="middle">{estate.mine ? 'Your empire' : estate.username.length > 14 ? `${estate.username.slice(0, 12)}..` : estate.username}</SvgText>
-      <SvgText x={0} y={58} fill={ink} opacity={0.72} fontSize={8} textAnchor="middle">{estate.power >= 1000 ? `${(estate.power / 1000).toFixed(1)}K` : Math.round(estate.power)} power</SvgText>
+    {presentation.label && <G pointerEvents="none">
+      <SvgText x={0} y={labelY} fill={ink} fontFamily="Nunito_800ExtraBold" fontWeight="800" fontSize={11} textAnchor="middle">{name}</SvgText>
+      {(selected||estate.mine)&&<SvgText x={0} y={labelY+13} fill={ink} opacity={.85} fontFamily="Nunito_700Bold" fontSize={9} textAnchor="middle">{t('{{v1}} power', { v1: estate.power >= 1000 ? `${(estate.power / 1000).toFixed(1)}K` : Math.round(estate.power) })}</SvgText>}
     </G>}
   </G>;
 });
 
 const styles = StyleSheet.create({
-  root: { flex: 1, minHeight: 0, overflow: 'hidden', ...(Platform.OS === 'web' ? { touchAction: 'none' } as object : {}) },
-  layer: { position: 'absolute' }, controls: { position: 'absolute', right: 12, top: 12, gap: 9 },
-  sector: { position: 'absolute', left: 12, top: 12, borderWidth: 1, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8, gap: 3 },
-  minimap: { position: 'absolute', left: 12, top: 114 },
-  layers: { position: 'absolute', left: 12, top: 64, maxWidth: '78%' },
-  coordinates: { position: 'absolute', left: 12, bottom: 10 },
+  // Hidden overflow can still be scrolled by browser focus, dragging the HUD offscreen.
+  root: { flex: 1, minHeight: 0, overflow: 'hidden', ...(Platform.OS === 'web' ? { touchAction: 'none', overflow: 'clip' } as object : {}) },
+  layer: { position: 'absolute',...(Platform.OS==='web'?{willChange:'transform',backfaceVisibility:'hidden'} as object:{}) }, controls: { position: 'absolute', right: 12, top: 12, gap: 9 },
+  zoomControls: { position: 'absolute', right: 12, bottom: 12, gap: 9 },
+  compactControls: { width: 105, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  bottomTools:{position:'absolute',bottom:12,left:12,right:12,flexDirection:'row',flexWrap:'nowrap',justifyContent:'flex-end',gap:6},
+  overview: { position: 'absolute', left: 12, top: 12,maxWidth:480, borderWidth: 1,borderBottomWidth:3, borderRadius: 8, padding:6,gap:6,shadowColor:'#173D2D',shadowOpacity:.16,shadowRadius:5,shadowOffset:{width:0,height:3},elevation:5 },
+  overviewHeading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,paddingHorizontal:5,paddingTop:3},
+  sectorName:{flexDirection:'row',alignItems:'center',gap:5,flexShrink:1,minWidth:0},
+  minimap: { position: 'absolute', left: 12, bottom: 68 },
+  coordinates: { position: 'absolute', left: 12, bottom: 10, maxWidth: '70%' },
+  coordinateFace: { paddingVertical: 6, paddingHorizontal: 9, borderRadius: 6, gap: 2 },
   places: { position: 'absolute', top: 12, right: 66, width: 220, maxWidth: '72%', padding: 8, gap: 8, borderWidth: 1, borderRadius: 8 },
   panelHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   layerNotice: { position: 'absolute', left: 12, padding: 8, gap: 4, borderWidth: 1, borderRadius: 6 },

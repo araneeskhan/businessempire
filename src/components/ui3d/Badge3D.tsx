@@ -54,7 +54,7 @@ function Badge3DBase({
         {
           height: size,
           minWidth: size,
-          borderRadius: size / 2,
+          borderRadius: Math.min(6, size / 3),
           paddingHorizontal: wide ? 6 : 0,
           borderColor: m.stroke,
         },

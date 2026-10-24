@@ -11,17 +11,13 @@ export const D = (value: number | string): Decimal => new Decimal(value);
 // bad value here used to take down the whole screen. Never throw; always
 // return a finite number.
 export const toNumberSafe = (d: unknown): number => {
-  if (d == null) return 0;
-  if (typeof d === 'number') return Number.isFinite(d) ? d : 0;
-  if (typeof d === 'string') {
-    const n = parseFloat(d);
-    return Number.isFinite(n) ? n : 0;
-  }
-  if (d instanceof Decimal) return d.toNumber();
-  if (typeof (d as { toNumber?: unknown }).toNumber === 'function') {
-    return (d as { toNumber: () => number }).toNumber();
-  }
-  return 0;
+  try {
+    const n = typeof d === 'number' ? d : typeof d === 'string' ? Number(d)
+      : d != null && typeof (d as { toNumber?: unknown }).toNumber === 'function'
+        ? (d as { toNumber: () => number }).toNumber() : 0;
+    if (typeof n !== 'number' || Number.isNaN(n)) return 0;
+    return Math.max(-Number.MAX_VALUE, Math.min(Number.MAX_VALUE, n));
+  } catch { return 0; }
 };
 
 /**
@@ -49,9 +45,13 @@ export const deserializeDecimal = (
   value: unknown,
   fallback: number = 0,
 ): Decimal => {
-  if (value instanceof Decimal) return value;
+  if (value instanceof Decimal && Number.isFinite(value.mantissa) && Number.isFinite(value.exponent)
+    && value.exponent < 9e15) return value;
   if (typeof value === 'string' || typeof value === 'number') {
-    try { return new Decimal(value); } catch { /* fall through */ }
+    try {
+      const rebuilt = new Decimal(value);
+      if (Number.isFinite(rebuilt.mantissa) && Number.isFinite(rebuilt.exponent) && rebuilt.exponent < 9e15) return rebuilt;
+    } catch { /* fall through */ }
   }
   // A Decimal-like from a different copy of the class (see above). Rebuild it
   // rather than throwing the balance away.
@@ -66,7 +66,7 @@ export const deserializeDecimal = (
   if (value != null && typeof (value as { toNumber?: unknown }).toNumber === 'function') {
     try {
       const rebuilt = new Decimal(String(value));
-      if (!Number.isNaN(rebuilt.mantissa)) return rebuilt;
+      if (Number.isFinite(rebuilt.mantissa) && Number.isFinite(rebuilt.exponent) && rebuilt.exponent < 9e15) return rebuilt;
     } catch { /* fall through */ }
   }
   return new Decimal(fallback);

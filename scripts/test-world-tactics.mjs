@@ -132,6 +132,18 @@ try {
   for (const name of migrations) await db.exec(await readFile(new URL(`../supabase/${name}`, import.meta.url), 'utf8'));
   assert.deepEqual((await db.query('select user_id,credits,supplies,troops,wounded,defense_reserve from world_private.accounts order by user_id')).rows, beforeReapply);
   pass('reapplying migrations preserves populated account balances, armies and reserves');
+  // Golden battle from the Army design: plains give armor a real 1.15 terrain factor.
+  await db.exec(`update world_private.accounts set x=10,y=10,weapons_level=0,armor_level=0 where user_id='${a}';
+    update world_private.accounts set x=13,y=14,fort_level=2,armor_level=0,defense_posture='balanced',
+      troops='{"infantry":60,"armor":10,"artillery":10,"spy":0}' where user_id='${b}';`);
+  const golden = await one(`insert into world_private.jobs(owner_id,target_id,kind,due_at,army,from_x,from_y,to_x,to_y,combat_version,stance,attack_multiplier)
+    values($1,$2,'raid',now()+interval '1 minute','{"infantry":80,"armor":20,"artillery":0,"spy":0}',10,10,13,14,3,'balanced',1) returning id`,[a,b]);
+  const result = (await one(`select world_private.resolve_combat(j,a,d) as result from world_private.jobs j
+    join world_private.accounts a on a.user_id=j.owner_id join world_private.accounts d on d.user_id=j.target_id where j.id=$1`,[golden.id])).result;
+  assert.equal(result.victory,true); assert.equal(result.attack_power,645); assert.equal(result.defense_power,588);
+  assert.deepEqual(result.casualties_a,{ infantry:16,armor:4,artillery:0,spy:0 });
+  assert.deepEqual(result.casualties_d,{ infantry:35,armor:6,artillery:6,spy:0 });
+  pass('design worked example matches the actual version-3 terrain-aware battle resolver');
   console.log(`${passed} SQL integration checks passed`);
 } catch (error) {
   console.error(error.message, error.detail ?? '', error.where ?? '');

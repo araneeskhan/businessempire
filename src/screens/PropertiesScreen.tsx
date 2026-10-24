@@ -1,6 +1,6 @@
 import React, { useState, useMemo, memo, useCallback, useRef, useEffect, RefObject } from 'react';
 import { useToast } from '../components/ui';
-import { View, StyleSheet, ScrollView, Pressable, Image } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Image, useWindowDimensions } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -25,6 +25,10 @@ import {
   materialForColor, inkOnDark, glyphOn, type MaterialName, type InkRole,
 } from '../components/ui3d';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { useGuidedView } from '../hooks/useGuidedView';
+import { Building2, List } from 'lucide-react-native';
+import { PropertyDistrict } from '../components/properties/PropertyDistrict';
+import type { PropertyLot } from '../data/propertyDistrict';
 
 
 // ×NEXT = buy exactly enough to reach the next milestone
@@ -60,6 +64,7 @@ const PropertyCard = memo(function PropertyCard({
   def, owned, count, buyCost, rawBuyCost, income, buyCount, multiCost, rawMultiCost, discountPct,
   enterprises, onPress, onBuy, outerRef, buyBtnRef,
 }: CardProps) {
+  const { guided } = useGuidedView();
   const purchase = useGameStore(s => s.pendingPropertyPurchases[def.id]);
   const repair = useGameStore(s => s.propertyRefurbishments[def.id]);
   const upgrade = useGameStore(s => s.propertyUpgrades[def.id]);
@@ -171,7 +176,7 @@ const PropertyCard = memo(function PropertyCard({
           {/* ── Stats ── */}
           <Well style={s.statsWell} contentStyle={s.statsRow}>
             <View style={s.statCol}>
-              <Label localize size={9}>Base net / sec</Label>
+              <Label localize size={9}>Base income / sec</Label>
               <ValueSm localize size={14} ink={isOwned ? 'good' : 'muted'}>
                 {isOwned ? fmt(income) : purchase ? 'Not active yet' : `${fmt(def.baseIncome)}/s`}
               </ValueSm>
@@ -200,7 +205,7 @@ const PropertyCard = memo(function PropertyCard({
           </Well>
 
           {/* ── Milestone ── */}
-          {isOwned && nextMile && (
+          {!guided && isOwned && nextMile && (
             <Bar3D
               value={milePct}
               material={material}
@@ -211,7 +216,7 @@ const PropertyCard = memo(function PropertyCard({
           )}
 
           {/* ── Condition & Ads ── */}
-          {isOwned && (() => {
+          {!guided && isOwned && (() => {
               const campaignEndsAt = activeAdCampaigns[def.id] || 0;
               const hasAd = campaignEndsAt > now;
               const adRemaining = Math.max(0, Math.ceil((campaignEndsAt - now) / 1000));
@@ -328,15 +333,20 @@ function PropertyIncomeStat() {
 }
 
 // ── Embeddable content (no SafeAreaView) ─────────────────────────────────────
-export const PropertiesContent = memo(function PropertiesContent() {
+export const PropertiesContent = memo(function PropertiesContent({ onBack, onHome }: { onBack?: () => void; onHome?: () => void } = {}) {
+  const { height: windowHeight } = useWindowDimensions();
   const toast = useToast();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [buyKey,     setBuyKey]     = useState<string>('x1');
+  const { guided } = useGuidedView();
+  const [allProperties, setAllProperties] = useState(false);
+  const [view, setView] = useState('district');
   const buyOpt   = BUY_OPTS.find(o => o.key === buyKey) ?? BUY_OPTS[0];
-  const buyCount = buyOpt.n;
+  const buyCount = guided ? 1 : buyOpt.n;
 
   const ownedProperties = useGameStore(s => s.ownedProperties);
-  const pendingUnits = useGameStore(s => Object.values(s.pendingPropertyPurchases).reduce((sum, job) => sum + job.quantity, 0));
+  const pendingPurchases = useGameStore(s => s.pendingPropertyPurchases);
+  const pendingUnits = Object.values(pendingPurchases).reduce((sum, job) => sum + job.quantity, 0);
   const repairsInProgress = useGameStore(s => Object.keys(s.propertyRefurbishments).length);
   const upgradesInProgress = useGameStore(s => Object.keys(s.propertyUpgrades).length);
   const enterprises         = useGameStore(s => s.enterprises);
@@ -369,6 +379,19 @@ export const PropertiesContent = memo(function PropertiesContent() {
   }, 0), [ownedProperties]);
 
   const totalDiscount = useGameStore(s => getActivePropertyDiscount(s));
+  const refurbishmentJobs = useGameStore(s => s.propertyRefurbishments);
+  const upgradeJobs = useGameStore(s => s.propertyUpgrades);
+  const districtLots = useMemo<PropertyLot[]>(() => PROPERTY_CATALOG.map(def => {
+    const property = ownedProperties[def.id];
+    const job = pendingPurchases[def.id] ?? refurbishmentJobs[def.id] ?? upgradeJobs[def.id];
+    return { id: def.id, name: def.name, tier: def.tier, count: property?.count ?? 0, level: property?.upgradeLevel ?? 0,
+      condition: property?.condition ?? 100, cost: Math.ceil((property?.nextCost ?? def.cost) * (1 - totalDiscount)),
+      income: property ? getPropertyBaseNetPerSecond(def, property, enterprises.includes(def.id)) : 0,
+      work: pendingPurchases[def.id] ? 'purchase' : refurbishmentJobs[def.id] ? 'refurbish' : upgradeJobs[def.id] ? 'upgrade' : 'none',
+      startedAt: job?.startedAt, completesAt: job?.completesAt };
+  }), [ownedProperties, totalDiscount, enterprises, pendingPurchases, refurbishmentJobs, upgradeJobs]);
+  const tutorialList = tutorialStep >= 0 && tutorialStep < 10;
+  const districtView = view === 'district' && !tutorialList;
 
   const multiCost = useCallback((id: string, n: number): { total: number; rawTotal: number } => {
     const def       = PROPERTY_CATALOG.find(p => p.id === id)!;
@@ -396,6 +419,9 @@ export const PropertiesContent = memo(function PropertiesContent() {
     const income = owned ? getPropertyBaseNetPerSecond(def, owned, enterprises.includes(def.id)) : 0;
     return { def, owned, count, buyCost, rawBuyCost, income };
   }), [ownedProperties, enterprises, totalDiscount]);
+  const visibleList = guided && !allProperties ? list.filter(item => item.count > 0
+    || !!pendingPurchases[item.def.id]
+    || list.filter(row => row.count === 0).slice(0, 2).includes(item)) : list;
 
   const handleBuy = useCallback((id: string, overrideCount?: number) => {
     const state = useGameStore.getState();
@@ -449,13 +475,19 @@ export const PropertiesContent = memo(function PropertiesContent() {
     );
   }, [buyCount, multiCost, tutorialStep, tutorialMoney, list, enterprises, handleSelect, handleBuy, totalDiscount]);
 
+  if (districtView) return <View style={s.root}>
+    <PropertyDistrict lots={districtLots} active={!selectedId} onSelect={handleSelect} onList={() => setView('list')} onBack={onBack} onHome={onHome} />
+    {!!selectedId && <PropertyDetailModal propertyId={selectedId} immersive onClose={() => setSelectedId(null)} />}
+  </View>;
+
   return (
-    <View style={s.root}>
+    <SafeAreaView edges={onBack ? ['top'] : []} style={[s.root, s.listRoot]}>
 
       {/* ── Header ── */}
       <View style={s.header}>
-        <Label localize>Real Estate</Label>
-        <T3D localize variant="display" size={26}>Properties</T3D>
+        {onBack && <IconBtn3D size={40} material="steel" accessibilityLabel="Back" icon={<Icons.chevronLeft size={18} color="#FFFFFF" />} onPress={onBack} />}
+        {!districtView && <><Label localize>Real Estate</Label><T3D localize variant="display" size={26}>Properties</T3D></>}
+        {guided && !districtView && <Caption localize size={12}>Buy a business, wait for it to open, then reinvest its income.</Caption>}
         {(pendingUnits > 0 || repairsInProgress > 0 || upgradesInProgress > 0) && (
           <Caption size={11} style={{ marginTop: 4 }}>
             {pendingUnits > 0 ? `${pendingUnits} ${pendingUnits === 1 ? 'unit' : 'units'} awaiting handover` : ''}
@@ -465,45 +497,51 @@ export const PropertiesContent = memo(function PropertiesContent() {
           </Caption>
         )}
 
-        <Tabs3D
+        {!tutorialList && <Tabs3D tabs={[
+          { key: 'district', label: '3D district', icon: <Building2 size={16} color={view === 'district' ? '#FFFFFF' : '#578174'} /> },
+          { key: 'list', label: 'List', icon: <List size={16} color={view === 'list' ? '#FFFFFF' : '#578174'} /> },
+        ]} active={view} onChange={setView} material="teal" />}
+        {!guided && !districtView && <Tabs3D
           tabs={BUY_OPTS.map(o => ({ key: o.key, label: o.label }))}
           active={buyKey}
           onChange={setBuyKey}
           material="gold"
           style={s.buySelector}
-        />
+        />}
 
-        <Panel padding={8}>
+        {(!districtView || windowHeight >= 600) && <View style={!districtView ? { padding: 8 } : undefined}>
           <View style={s.statsStrip}>
             <StatCell value={String(ownedTypes)}  label={`${totalProps} owned`} />
             <PropertyIncomeStat />
             <AffordableStat />
             <StatCell value={fmt(propValue)}      label="Prop value" ink="money" />
           </View>
-        </Panel>
+        </View>}
       </View>
 
       {/* ── List ── */}
       <FlashList
-        data={list}
+        data={visibleList}
         keyExtractor={item => item.def.id}
         contentContainerStyle={s.list}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View>
-            <LivingDistrictsPanel />
-            <MarketEventBanner />
+            {!guided && <><LivingDistrictsPanel /><MarketEventBanner /></>}
           </View>
         }
-        ListFooterComponent={<View style={s.bottomPad} />}
+        ListFooterComponent={<View style={s.bottomPad}>
+          {guided && <Btn3D label={allProperties ? 'Show fewer businesses' : 'Browse all businesses'}
+            material="teal" onPress={() => setAllProperties(!allProperties)} />}
+        </View>}
         renderItem={renderItem}
       />
 
       {/* Lazily mounted — a closed detail sheet should cost nothing. */}
       {!!selectedId && (
-        <PropertyDetailModal propertyId={selectedId} onClose={() => setSelectedId(null)} />
+        <PropertyDetailModal propertyId={selectedId} immersive={districtView} onClose={() => setSelectedId(null)} />
       )}
-    </View>
+    </SafeAreaView>
   );
 });
 
@@ -529,6 +567,7 @@ export default function PropertiesScreen() {
 const s = StyleSheet.create({
   safe: { flex: 1 },
   root: { flex: 1 },
+  listRoot: { width: '100%', maxWidth: 960, alignSelf: 'center' },
 
   header:      { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, gap: 8 },
   buySelector: { marginTop: 4 },

@@ -1,5 +1,5 @@
 import { worldTerrain, terrainPower, reserveIssue, intelligenceBounds } from './worldTactics';
-import { combatEstimate, missionQuote } from './worldMilitary';
+import { attackMultiplier, combatEstimate, defenseMultiplier, missionQuote, upgradeImpact } from './worldMilitary';
 import { battleDebrief, intelFreshness } from './battleDebrief';
 import { emptyWorldArmy, type WorldAccount, type WorldEstate, type WorldReport } from './world';
 
@@ -41,4 +41,17 @@ it('reads legacy intel and explains defender perspective and terrain', () => {
   expect(result.summary).toContain('defender'); expect(result.factors.join(' ')).toContain('Urban district');
   expect(result.advice).toContain('Enemy counters');
   expect(battleDebrief({ ...report, attack_power: 120 })!.summary).toContain('Rounded powers were level');
+});
+it('quotes current and next facility benefits without giving walls an attack bonus', () => {
+  const base = { ...account, barracks_level: 1, hospital_level: 1, fort_level: 1,
+    armor_level: 0, defense_posture: 'balanced' } as WorldAccount;
+  expect(upgradeImpact(base, 'barracks')).toEqual({ label: 'Roster capacity', current: '1000', next: '1250' });
+  expect(upgradeImpact(base, 'hospital')).toEqual({ label: 'Hospital beds', current: '200', next: '300' });
+  expect(upgradeImpact(base, 'fort')).toEqual({ label: 'Home defense modifier', current: 'x1.08', next: 'x1.16' });
+  expect(attackMultiplier({ ...base, fort_level: 5 }, 'balanced')).toBe(attackMultiplier(base, 'balanced'));
+  expect(defenseMultiplier({ ...base, fort_level: 5 })).toBeGreaterThan(defenseMultiplier(base));
+  expect(upgradeImpact(base, 'weapons')).toEqual({ label: 'Attack modifier', current: 'x1.00', next: 'x1.06' });
+  expect(upgradeImpact(base, 'logistics')).toEqual({ label: 'Travel multiplier', current: 'x1.00', next: 'x0.96' });
+  const capped = upgradeImpact({ ...base, barracks_level: 5 }, 'barracks');
+  expect(capped.next).toBe(capped.current);
 });

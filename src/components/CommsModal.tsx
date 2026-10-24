@@ -8,7 +8,10 @@ import { useSkinThemeName } from '../theme/skinTheme';
 import { useToast } from './ui';
 import { ToastPortal } from './ui/Toast';
 import { AvatarCircle } from './ProfileModal';
-import { Screen3D, Panel, Well, Btn3D, IconBtn3D, Tabs3D, Input3D, Caption, Label, Value, ValueSm } from './ui3d';
+import { Header3D, Panel, Well, Btn3D, IconBtn3D, Tabs3D, Input3D, Caption, Label, Value, ValueSm } from './ui3d';
+import {SearchField3D} from './ui3d/SearchField3D';
+import {DistrictScreen} from './town/DistrictScreen';
+import {X} from 'lucide-react-native';
 import { Icons } from '../theme/icons';
 import {
   blockSocialPlayer, listSocialFriends, listSocialPlayers, listSocialThreads,
@@ -101,8 +104,18 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
     }
   }, []);
 
+  const refreshMessages = useCallback(async (threadId: string) => {
+    const id = ++messageRequestId.current;
+    const rows = await readSocialMessages(threadId);
+    if (id !== messageRequestId.current) return;
+    setMessages([...rows].reverse());
+    await markSocialRead(threadId);
+    if (id !== messageRequestId.current) return;
+    setThreads(previous => previous.map(t => t.thread_id === threadId ? { ...t, unread_count: 0 } : t));
+  }, []);
+  const userId = user?.id;
   useEffect(() => {
-    if (!visible || !user) return;
+    if (!visible || !userId) return;
     let live = true;
     sessionId.current++;
     const id = ++requestId.current;
@@ -136,17 +149,9 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
       },
       e => { if (live) setError(e instanceof Error ? e.message : 'Community is unavailable.'); },
     ).finally(() => { if (live && id === requestId.current) setLoading(false); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
     return () => { live = false; sessionId.current++; requestId.current++; messageRequestId.current++; };
-  }, [visible, user?.id, initialQuery, initialContactCode]);
-
-  const refreshMessages = useCallback(async (threadId: string) => {
-    const id = ++messageRequestId.current;
-    const rows = await readSocialMessages(threadId);
-    if (id !== messageRequestId.current) return;
-    setMessages([...rows].reverse());
-    await markSocialRead(threadId);
-    setThreads(previous => previous.map(t => t.thread_id === threadId ? { ...t, unread_count: 0 } : t));
-  }, []);
+  }, [visible, userId, initialQuery, initialContactCode, refreshMessages]);
 
   const poll = useCallback(() => {
     if (polling.current) return;
@@ -256,15 +261,10 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <Screen3D edges={['top', 'bottom']}>
+      <DistrictScreen district="Portfolio" title="Community" hideHeader compact>
         {visible && user && section === 'chats' && <CommunityPolling onPoll={poll} />}
-        <View style={styles.header}>
-          <View style={styles.flex}>
-            <Value localize size={21}>Community</Value>
-            <Caption localize size={11}>{user ? <GameLocalizedMessage message={"{{v1}} · ID {{v2}}"} values={{v1: (playerName), v2: (code || 'loading')}} /> : 'Cloud account required'}</Caption>
-          </View>
-          <IconBtn3D icon={<Icons.close size={18} color="#FFFFFF" />} material="steel" size={36} accessibilityLabel="Close Community" onPress={onClose} />
-        </View>
+        <Header3D title="Community" actions={<IconBtn3D icon={<X size={18} color="#FFFFFF"/>} material="steel" shape="circle" size={40} accessibilityLabel="Close Community" onPress={onClose}/>}/>
+        <Caption localize size={12} style={{paddingHorizontal:16,paddingBottom:12}}>{user ? <GameLocalizedMessage message={"{{v1}} · ID {{v2}}"} values={{v1:playerName,v2:code||'loading'}}/> : 'Cloud account required'}</Caption>
 
         {!user ? (
           <View style={styles.guest}>
@@ -282,7 +282,7 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
               { key: 'chats', label: 'Chats', badge: threads.reduce((sum, t) => sum + t.unread_count, 0) || undefined },
             ]} active={section} onChange={key => openSection(key as Section)} style={styles.tabs} material="teal" />
             <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-            <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               {!!error && <Panel padding={10}><Caption size={11} ink="bad">{error}</Caption><Btn3D label="Retry" size="sm" material="blue" onPress={() => { mySocialCode().then(setCode).catch(() => {}); refreshLists().catch(() => {}); loadPlayers(searchTerm); }} /></Panel>}
 
               {contact && !showChat && (
@@ -316,11 +316,9 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
 
               {section === 'players' && !contact && <>
                 <View style={styles.searchRow}>
-                  <Well style={styles.flex} contentStyle={styles.searchWell}>
-                    <Input3D value={query} onChangeText={setQuery} onSubmitEditing={() => loadPlayers(query.trim())}
+                    <SearchField3D value={query} onChangeText={setQuery} onSubmitEditing={() => loadPlayers(query.trim())}
                       placeholder="Search name or player ID" autoCapitalize="none" autoCorrect={false}
-                      maxLength={40} accessibilityLabel="Search players" style={styles.searchInput} />
-                  </Well>
+                      maxLength={40} accessibilityLabel="Search players" style={styles.flex} loading={loading}/>
                   <Btn3D label="Search" material="blue" size="sm" onPress={() => loadPlayers(query.trim())} />
                 </View>
                 <View style={styles.sectionHead}><Label localize size={10}>{searchTerm ? 'SEARCH RESULTS' : 'ALL PLAYERS'}</Label><Caption localize size={10}><GameLocalizedMessage2 message={"{{v1}} shown"} values={{v1: (players.length)}} /></Caption></View>
@@ -389,7 +387,7 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
             </KeyboardAvoidingView>
           </>
         )}
-      </Screen3D>
+      </DistrictScreen>
       <ToastPortal />
     </Modal>
   );

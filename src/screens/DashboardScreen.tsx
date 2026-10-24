@@ -4,11 +4,12 @@ import {
   xpIntoLevel,
   xpLevelSpan,
 } from "../data/properties";
-import React, { useState, useCallback, useMemo, useRef, memo } from "react";
+import React, { useState, useCallback, useMemo, useRef, useEffect, memo } from "react";
+import { useSyncStore } from '../hooks/useCloudSync';
 import { useShallow } from "zustand/react/shallow";
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import { useScreenNow } from "../context/ClockContext";
-import { View, StyleSheet, ScrollView, Pressable, useWindowDimensions } from "react-native";
+import { BackHandler, View, StyleSheet, ScrollView, Pressable, useWindowDimensions } from "react-native";
 import { GameModal as Modal } from "../components/GameModal";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Globe, Menu } from "lucide-react-native";
@@ -29,6 +30,14 @@ import { DashboardVenues } from "../components/dashboard/DashboardVenues";
 import { DashboardRewards } from "../components/dashboard/DashboardRewards";
 import { DashboardMarkets } from "../components/dashboard/DashboardMarkets";
 import { DashboardSections, type DashboardSection } from "../components/dashboard/DashboardSections";
+import { TownHub } from '../components/dashboard/TownHub';
+import { TownHud } from '../components/dashboard/TownHud';
+import {TownSquareDistrict} from '../components/districts/CivicDistricts';
+import type { TownDestination } from '../data/town';
+import { IllustratedEmblem } from '../components/ui3d/IllustratedEmblem';
+import { GuideViewSwitch } from '../components/GuideViewSwitch';
+import { NextStepCard } from '../components/NextStepCard';
+import { useGuidedView } from '../hooks/useGuidedView';
 import { DashboardQuickActions } from "../components/dashboard/DashboardQuickActions";
 import { IncomeDrivers } from "../components/IncomeDrivers";
 import { VenuePanel } from "../components/world/VenuePanel";
@@ -459,6 +468,7 @@ function ActiveOperationsPanels() {
 
 export default function DashboardScreen() {
   useLanguage();
+  const { guided } = useGuidedView();
   /**
    * ── selectors ──────────────────────────────────────────────────────────────
    *
@@ -495,7 +505,22 @@ export default function DashboardScreen() {
 
   // ── UI state ───────────────────────────────────────────────────────────────
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
+  const squareView=route.params?.view==='square';
+  const townView = route.params?.view !== 'overview'&&!squareView;
+  useFocusEffect(useCallback(() => {
+    if (townView||squareView) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      navigation.setParams({ view: 'town' });
+      return true;
+    });
+    return () => subscription.remove();
+  }, [navigation, townView,squareView]));
   const [profileOpen, setProfileOpen] = useState(false);
+  const saveChoiceOpen = useSyncStore(s => s.choiceOpen);
+  useEffect(() => {
+    if (saveChoiceOpen) { setProfileOpen(false); setSettingsOpen(false); }
+  }, [saveChoiceOpen]);
   const [hasOpenedProfile, setHasOpenedProfile] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [commsOpen, setCommsOpen] = useState(false);
@@ -535,7 +560,7 @@ export default function DashboardScreen() {
   const goTab = useCallback(
     (tab: NotifTab, focus?: NotifFocus) => {
       setNotifPanelOpen(false);
-      if (tab === 'Dashboard') setDashboardSection('today');
+      if (tab === 'Dashboard') { setDashboardSection('today'); navigation.setParams({ view: 'overview' }); }
       if (focus) requestFocus({ tab, focus });
       navigation.navigate(tab);
     },
@@ -546,6 +571,10 @@ export default function DashboardScreen() {
     setOperationsPropertyId('');
     setOperationsSection(section);
   }, []);
+  const openTownBuilding = useCallback((destination: TownDestination) => {
+    if (destination === 'Overview') navigation.setParams({ view: 'square' });
+    else navigation.navigate(destination);
+  }, [navigation]);
   const openVenue = useCallback((id: VenueId, section: VenueSection = 'manage') => {
     setVenueSection(section);
     setVenueOpen(id);
@@ -575,9 +604,9 @@ export default function DashboardScreen() {
   const titleGlyph = getTitleGlyph(level);
 
   return (
-    <SafeAreaView style={s.safe} edges={["top"]}>
+    <SafeAreaView style={[s.safe, (townView||squareView) && { maxWidth: '100%' }]} edges={squareView?[]:["top"]}>
       {/* ══ HUD HEADER ══════════════════════════════════════════════════════ */}
-      <View style={s.headerWrap}>
+      {!townView&&!squareView && <View style={s.headerWrap}>
           <View style={s.hudRow}>
             {/* Avatar → profile */}
             {/* AvatarCircle is itself a 3D surface — don't nest it in a Slot3D. */}
@@ -623,7 +652,7 @@ export default function DashboardScreen() {
                 onPress={toggleSkinTheme}
               />
               <IconBtn3D
-                icon={<Icons.bell size={17} color="#FFFFFF" />}
+                icon={<IllustratedEmblem name="bell" size={28} />}
                 material={notifCount > 0 ? "gold" : "steel"}
                 size={36}
                 shape="squircle"
@@ -636,7 +665,7 @@ export default function DashboardScreen() {
                 }}
               />
               <IconBtn3D
-                icon={<Globe size={18} color="#FFFFFF" />}
+                icon={<IllustratedEmblem name="globe" size={27} />}
                 material="blue"
                 size={36}
                 shape="squircle"
@@ -668,9 +697,14 @@ export default function DashboardScreen() {
           />
           <Caption localize size={10}><GameLocalizedMessage2 message={"{{v1}} / {{v2}} XP"} values={{v1: (xpIntoLevel(xp)), v2: (xpLevelSpan(level))}} /></Caption>
           </View>
-      </View>
+      </View>}
 
-      <ScrollView
+      {townView ? <TownHub onOpen={openTownBuilding} onWorld={openWorldMap} header={<TownHud
+        name={empireNamee.trim()?empireName(empireNamee):translateLabel('My Empire')} avatarId={avatarId}
+        title={title} level={level} xp={xp} notifications={notifCount}
+        onProfile={()=>{haptics.tap();setHasOpenedProfile(true);setProfileOpen(true);}}
+        onNotifications={()=>{haptics.tap();setNotifPanelOpen(true);}}
+        onMenu={()=>{haptics.tap();setDrawerOpen(true);}} />} /> : squareView ? <TownSquareDistrict onVenue={openVenue} onChronicle={()=>goTab('Empire','city_people')} onRewards={()=>setSpinModalOpen(true)} onOverview={()=>navigation.setParams({view:'overview'})}/> : <ScrollView
         ref={dashboardScroll}
         style={s.scroll}
         contentContainerStyle={s.content}
@@ -688,13 +722,22 @@ export default function DashboardScreen() {
         />
 
 
+        <GuideViewSwitch />
+        <CloudConflictPanel />
+        <InvestigationAlert />
+        <RiskBrief />
+        {guided ? <>
+          <EventBrief onOpen={() => setEventsOpen(true)} />
+          <DashboardActivity pendingOnly onOpen={openDashboardDestination} />
+          <NextStepCard onExplore={() => goTab('Empire')} />
+          <DashboardRewards onSpin={() => setSpinModalOpen(true)} />
+          <ActiveGoalsCard claimedGoalIds={claimedGoalIds} />
+          <Btn3D label="Your businesses" material="blue" onPress={() => goTab('Empire', 'properties')} />
+        </> : <>
         <View onLayout={event => { sectionOffset.current = event.nativeEvent.layout.y; }}>
           <DashboardSections active={dashboardSection} onChange={changeDashboardSection} />
         </View>
         <DashboardQuickActions onOpen={openDashboardDestination} />
-        <CloudConflictPanel />
-        <InvestigationAlert />
-        <RiskBrief />
         <SurgeAlert />
 
         {dashboardSection === 'today' && <>
@@ -828,7 +871,8 @@ export default function DashboardScreen() {
           </Panel>
         )}
         </>}
-      </ScrollView>
+        </>}
+      </ScrollView>}
 
       {operationsSection && <OperationsModal initialSection={operationsSection} initialPropertyId={operationsPropertyId} onClose={() => setOperationsSection(null)} />}
       {venueOpen && <Modal3D visible title={WORLD_VENUES.find(v => v.id === venueOpen)?.name} maxWidth={600}
@@ -1096,6 +1140,7 @@ const ActiveGoalsCard = React.memo(function ActiveGoalsCard({
       .filter((g) => g.progress > 0)
       .sort((a, b) => Math.min(1, b.progress / b.targetValue) - Math.min(1, a.progress / a.targetValue))
       .slice(0, 3);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- This sampling key refreshes a getState() snapshot without subscribing the whole screen to every tick.
   }, [claimedGoalIds, now5s]);
 
   if (activeGoals.length === 0) return null;

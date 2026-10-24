@@ -24,7 +24,7 @@ export const WorldMilitaryBrief = memo(function WorldMilitaryBrief({ onOpen, onP
   // This is a cached briefing. Countdown rows are reserved for the live World session.
   const activeJobs = snapshot?.jobs.length ?? 0;
   const incoming = snapshot?.incoming.length ?? 0;
-  return <ScrollView contentContainerStyle={s.content}>
+  return <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
     <View style={s.row}><Shield size={28} color={ink.good} /><View style={s.flex}>
       <Label localize size={9}>VERIFIED MULTIPLAYER</Label><Value localize size={22}>War Room</Value>
       <Caption localize size={11}>{account ? <GameLocalizedMessage message={"{{v1}} / WORLD {{v2}}"} values={{v1: (account.player_code), v2: (account.world_id)}} /> : 'Establish your online command'}</Caption>

@@ -1,6 +1,6 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { DistrictScreen, DistrictStats } from '../components/town/DistrictScreen';
 import { useFocusEffect } from '@react-navigation/native';
 import { semantic, gold, accent, fmt } from '../theme/tokens';
 import { haptics } from '../theme/haptics';
@@ -8,14 +8,13 @@ import { Icons } from '../theme/icons';
 import { useGameStore } from '../store/gameStore';
 import { CONTRACT_SLOTS } from '../data/contracts';
 import { STOCK_CATALOG } from '../data/stocks';
-import { WAREHOUSE_TIERS } from '../data/industry';
 import { getPropertyBaseNetPerSecond, PROPERTY_CATALOG } from '../data/properties';
 import { MEGA_PROJECTS_LIST } from '../data/megaProjects';
 import { COLLECTIBLES_LIST } from '../data/collectibles';
 import { useFocusSection } from '../lib/navFocus';
 import { useSkinTheme } from '../theme/skinTheme';
 import {
-  Header3D, Panel, Well, Btn3D, Slot3D, IconBtn3D, Surface3D, Divider3D, resolveMaterial,
+  Panel, Well, Btn3D, Slot3D, IconBtn3D, Surface3D, Divider3D, resolveMaterial,
   T3D, Value, ValueSm, Caption, Label, Icon3D,
   inkOnDark, type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
@@ -35,23 +34,18 @@ import {
   HistoryContent,
 } from './FinanceScreen';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { useGuidedView } from '../hooks/useGuidedView';
+import { GuideViewSwitch } from '../components/GuideViewSwitch';
+import { AdvancedOptions } from '../components/AdvancedOptions';
+import { NextStepCard } from '../components/NextStepCard';
+import { EmpireCapital } from '../components/empire/EmpireCapital';
+import type { EmpireDestination } from '../data/empireCapital';
+import { INDUSTRY_FACILITIES } from '../data/industry';
+import { facilityStatus } from '../data/industryPlanning';
 
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-type EmpireSection =
-  | 'city'
-  | 'properties'
-  | 'transport'
-  | 'industry'
-  | 'megaprojects'
-  | 'collectibles'
-  | 'blackmarket'
-  | 'stocks'
-  | 'contracts'
-  | 'ventures'
-  | 'mergers'
-  | 'auction'
-  | 'history';
+type EmpireSection = EmpireDestination;
 
 // ─── Logical grouping ─────────────────────────────────────────────────────────
 const SECTOR_GROUPS: { label: string; sub: string; ids: EmpireSection[] }[] = [
@@ -200,10 +194,14 @@ const EMPIRE_FOCUS = new Set<string>([
 
 // ─── Main screen ─────────────────────────────────────────────────────────────
 const EmpireHubView = React.memo(function EmpireHubView({
-  onSelectSector,
+  onSelectSector,capital,onList,onCapital,onHome,
 }: {
   onSelectSector: (sector: EmpireSection) => void;
+  capital:boolean;onList:()=>void;onCapital:()=>void;onHome:()=>void;
 }) {
+  const { guided } = useGuidedView();
+  const cash=useGameStore(s=>s.money.toNumber());
+  const capacity=useGameStore(s=>s.getWarehouseCapacity());
   // ── Store selectors ──
   const incomePerSecond       = useGameStore(s => s.incomePerSecond);
   const transportIncomePerSec = useGameStore(s => s.transportIncomePerSec);
@@ -227,7 +225,6 @@ const EmpireHubView = React.memo(function EmpireHubView({
   const transactions          = useGameStore(s => s.transactions);
   const facilities            = useGameStore(s => s.facilities) ?? {};
   const warehouseStock        = useGameStore(s => s.warehouseStock) ?? {};
-  const warehouseTier         = useGameStore(s => s.warehouseTier) ?? 1;
   const megaProjects          = useGameStore(s => s.megaProjects) ?? {};
   const ownedCollectibles     = useGameStore(s => s.ownedCollectibles) ?? {};
   const getCloutPerks         = useGameStore(s => s.getCloutPerks);
@@ -248,7 +245,7 @@ const EmpireHubView = React.memo(function EmpireHubView({
   const activeFacCount = Object.values(facilities ?? {}).filter((f: any) => f?.active).length;
   const totalFacCount = Object.values(facilities ?? {}).length;
   const whUsed = Object.values(warehouseStock ?? {}).reduce((a: number, b: any) => a + (Number(b) || 0), 0);
-  const whCap = WAREHOUSE_TIERS.find(t => t.tier === warehouseTier)?.capacity ?? 500;
+  const whCap = capacity;
   const completedProjectsCount = Object.values(megaProjects ?? {}).filter(p => p?.status === 'completed').length;
   const constructingProjectsCount = Object.values(megaProjects ?? {}).filter(p => p?.status === 'constructing').length;
 
@@ -323,15 +320,19 @@ const EmpireHubView = React.memo(function EmpireHubView({
     ],
   };
 
+  if(capital)return <EmpireCapital destinations={SECTORS} stats={sectionStats} income={totalIPS} cash={cash} propertyCount={totalProps} projectCount={constructingProjectsCount+activeContracts.length+activeVentures.length} onEnter={onSelectSector} onList={onList} onHome={onHome}
+    working={{industry:INDUSTRY_FACILITIES.some(def=>facilityStatus(def,facilities[def.id],warehouseStock,whCap,whUsed)==='running'),transport:totalFleets>0,megaprojects:constructingProjectsCount>0}}/>;
   // ── Landing ────────────────────────────────────────────────────────────────
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
-      <Header3D eyebrow="Business Empire" title="Your Empire" />
+    <DistrictScreen district="Empire" eyebrow="Business Empire" title="Your Empire">
 
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+        <Btn3D label="Empire Capital" material="teal" onPress={onCapital}/>
+        <GuideViewSwitch />
+        {guided && <NextStepCard onExplore={() => onSelectSector('contracts')} />}
 
         {/* ══ HERO — total income ══════════════════════════════════════════ */}
-        <Panel padding={14} elevation="lg">
+        <View style={{paddingHorizontal:6,paddingVertical:8}}>
           <View style={s.heroLabelRow}>
             <Slot3D size={30} material="gold" icon={<Icons.money size={15} color="#FFFFFF" />} />
             <Label localize>Total Empire Income</Label>
@@ -344,19 +345,16 @@ const EmpireHubView = React.memo(function EmpireHubView({
             <T3D localize variant="value" size={15} ink="money">/sec</T3D>
           </View>
 
-          <View style={s.heroSplit}>
-            <Well style={s.flex1} contentStyle={s.heroCell}>
-              <Value localize size={15} ink="primary" numberOfLines={1} adjustsFontSizeToFit><GameLocalizedMessage message={"{{v1}}/s"} values={{v1: (fmt(propIPS))}} /></Value>
-              <Label localize size={9}>Property base net</Label>
-            </Well>
-            <Well style={s.flex1} contentStyle={s.heroCell}>
-              <Value localize size={15} ink="primary" numberOfLines={1} adjustsFontSizeToFit><GameLocalizedMessage message={"{{v1}}/s"} values={{v1: (fmt(transIPS))}} /></Value>
-              <Label localize size={9}>Transport</Label>
-            </Well>
-          </View>
-        </Panel>
+          <DistrictStats items={[{value:`${fmt(propIPS)}/s`,label:'Property base net'},{value:`${fmt(transIPS)}/s`,label:'Transport'}]} />
+        </View>
 
         {/* ══ Grouped sectors ══════════════════════════════════════════════ */}
+        {guided && <View style={s.sectorList}>
+          {SECTORS.filter(def => ['properties', ...(totalProps > 0 ? ['contracts', 'city'] : []), 'history'].includes(def.id)).map(def => (
+            <SectorCard key={def.id} def={def} stats={sectionStats[def.id]} onPress={() => onSelectSector(def.id)} />
+          ))}
+        </View>}
+        <AdvancedOptions key={guided ? 'guided' : 'full'} title="Explore more businesses" summary="Transport, factories, investments and more" initiallyOpen={!guided}>
         {SECTOR_GROUPS.map(group => (
           <View key={group.label} style={s.group}>
             <View style={s.groupHead}>
@@ -365,7 +363,7 @@ const EmpireHubView = React.memo(function EmpireHubView({
             </View>
 
             <View style={s.sectorList}>
-              {SECTORS.filter(def => group.ids.includes(def.id)).map(def => (
+              {SECTORS.filter(def => group.ids.includes(def.id) && (!guided || !['properties', ...(totalProps > 0 ? ['contracts', 'city'] : []), 'history'].includes(def.id))).map(def => (
                 <SectorCard
                   key={def.id}
                   def={def}
@@ -376,15 +374,28 @@ const EmpireHubView = React.memo(function EmpireHubView({
             </View>
           </View>
         ))}
+        </AdvancedOptions>
 
         <View style={s.bottomPad} />
       </ScrollView>
-    </SafeAreaView>
+    </DistrictScreen>
   );
 });
 
-export default function EmpireScreen() {
+export default function EmpireScreen({ navigation }: { navigation?: { setParams: (params: object) => void; navigate: (name: string, params?: object) => void } } = {}) {
   const [active, setActive] = useState<EmpireSection | null>(null);
+  const [cityEntry,setCityEntry]=useState<'people'|undefined>(undefined);
+  const [capital,setCapital]=useState(true);
+  const tutorialStep = useGameStore(s => s.tutorialStep);
+  const immersiveProperties = active === 'properties' && tutorialStep >= 10;
+  const immersiveTransport = active === 'transport';
+  const immersiveIndustry = active === 'industry';
+  const immersiveCity = active === 'city';
+  const immersive = immersiveProperties || immersiveTransport || immersiveIndustry || immersiveCity;
+  const immersiveCapital=active===null&&capital;
+  useEffect(()=>{if(active!=='city')setCityEntry(undefined);},[active]);
+  useEffect(() => { navigation?.setParams({ immersiveProperties, immersiveTransport, immersiveIndustry,immersiveCapital,immersiveCity }); }, [immersiveProperties, immersiveTransport, immersiveIndustry,immersiveCapital,immersiveCity, navigation]);
+  useEffect(() => { if (tutorialStep === 2) setActive('properties'); }, [tutorialStep]);
 
   useFocusEffect(useCallback(() => {
     return () => setActive(null);
@@ -395,19 +406,19 @@ export default function EmpireScreen() {
   // `NotifFocus` spans every tab: the values that are not sectors here belong
   // to Portfolio or Legal and must be ignored, not cast.
   useFocusSection('Empire', f => {
-    if (EMPIRE_FOCUS.has(f)) setActive(f as EmpireSection);
+    if(f==='city_people'){setCityEntry('people');setActive('city');}
+    else if (EMPIRE_FOCUS.has(f)){setCityEntry(undefined);setActive(f as EmpireSection);}
   });
 
   // ── Drill-down view ────────────────────────────────────────────────────────
   if (active !== null) {
     return (
-      <SafeAreaView style={s.safe} edges={['top']}>
-        <Header3D title={SECTION_LABELS[active]} onBack={() => setActive(null)} />
+      <DistrictScreen district="Empire" compact hideHeader={immersive} fullBleed={immersive} title={SECTION_LABELS[active]} onBack={() => setActive(null)}>
         <View style={s.flex1}>
-          {active === 'city' && <LivingCityContent onOpen={setActive} />}
-          {active === 'properties'   && <PropertiesContent />}
-          {active === 'transport'    && <TransportationContent />}
-          {active === 'industry'     && <IndustryContent />}
+          {active === 'city' && <LivingCityContent onOpen={setActive} initialTab={cityEntry}/>}
+          {active === 'properties'   && <PropertiesContent onBack={immersiveProperties ? () => setActive(null) : undefined} onHome={() => navigation?.navigate('Dashboard', { view: 'town' })} />}
+          {active === 'transport'    && <TransportationContent onBack={()=>setActive(null)} onHome={()=>navigation?.navigate('Dashboard',{view:'town'})}/>}
+          {active === 'industry'     && <IndustryContent onBack={()=>setActive(null)} onHome={()=>navigation?.navigate('Dashboard',{view:'town'})}/>}
           {active === 'megaprojects' && <MegaProjectsContent onOpenIndustry={() => setActive('industry')} />}
           {active === 'collectibles' && <CollectiblesContent />}
           {active === 'blackmarket'  && <BlackMarketContent />}
@@ -418,11 +429,12 @@ export default function EmpireScreen() {
           {active === 'auction'     && <AuctionContent />}
           {active === 'history'     && <HistoryContent />}
         </View>
-      </SafeAreaView>
+      </DistrictScreen>
     );
   }
 
-  return <EmpireHubView onSelectSector={setActive} />;
+  const hub=<EmpireHubView onSelectSector={setActive} capital={capital} onList={()=>setCapital(false)} onCapital={()=>setCapital(true)} onHome={()=>navigation?.navigate('Dashboard',{view:'town'})}/>;
+  return hub;
 }
 
 // ─── Sector card ──────────────────────────────────────────────────────────────

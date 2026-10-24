@@ -31,6 +31,7 @@ import { TAX_PERIOD_MS } from '../data/tax';
 import { normalizeFleetUpgradeJobs, normalizeFleetUpgradeReports } from '../data/fleetWork';
 import { normalizeRouteCampaigns, normalizeRouteShares } from '../data/transportOperations';
 import { normalizeCityLife } from '../data/cityLife';
+import { validateSaveRecords } from './saveValidation';
 
 function defaultElection(): Record<string, unknown> {
   const pair = CANDIDATE_PAIRS[0];
@@ -49,8 +50,14 @@ export function migrateSave(
   persisted: Record<string, unknown>,
   fromVersion: number,
 ): Record<string, unknown> {
+  if (!persisted || typeof persisted !== 'object' || Array.isArray(persisted)) {
+    throw new Error('The saved game is not a valid object. The original copy has been kept.');
+  }
   let s = { ...persisted };
   let v = fromVersion;
+  if (typeof fromVersion === 'number' && fromVersion > SAVE_VERSION) {
+    throw new Error('This save was created by a newer app version. Update the app before loading it.');
+  }
 
   // Treat a completely missing version as version 0 (pre-versioning saves).
   if (typeof v !== 'number' || isNaN(v)) v = 0;
@@ -296,6 +303,7 @@ export function migrateSave(
       if (typeof s.totalContractEarnings !== 'number') s.totalContractEarnings = 0;
     }
 
+    // falls through
     case v < 9: {
       // v8 → v9: Cassian Vale, the nemesis arc.
       //
@@ -320,6 +328,7 @@ export function migrateSave(
       if (typeof s.nemesisLastGateMetLogged !== 'boolean') s.nemesisLastGateMetLogged = false;
     }
 
+    // falls through
     case v < 10: {
       // v9 → v10: the weekly season ladder.
       //
@@ -474,6 +483,7 @@ export function migrateSave(
       if (!Array.isArray(s.unlockedSinks)) s.unlockedSinks = [];
     }
 
+    // falls through
     case v < 18: {
       // v17 -> v18: ad boosts.
       //
@@ -508,6 +518,7 @@ export function migrateSave(
       }
     }
 
+    // falls through
     case v < 19: {
       // v18 -> v19: levelling went from a flat 500 XP per level to a curve.
       //
@@ -941,13 +952,23 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
 }
 
 export function normalizeSaveFields(
-  persisted: Record<string, unknown>,
+  persisted: Record<string, unknown> | null | undefined,
   current: Record<string, unknown>,
 ): Record<string, unknown> {
+  persisted = persisted && typeof persisted === 'object' && !Array.isArray(persisted) ? persisted : {};
   // Saved data can replace gameplay fields, never store actions or runtime flags.
   const saved: Record<string, unknown> = {};
   for (const key of SAVE_KEYS) if (Object.prototype.hasOwnProperty.call(persisted, key)) saved[key] = persisted[key];
+  for (const field of ['money', 'totalEarned']) {
+    if (Object.prototype.hasOwnProperty.call(saved, field) && !Number.isFinite(deserializeDecimal(saved[field], NaN).mantissa)) {
+      throw new Error(`Saved ${field} is invalid. The original save has been kept.`);
+    }
+  }
   const merged: Record<string, unknown> = { ...current, ...saved };
+  for (const [key, fallback] of Object.entries(current)) {
+    if (typeof fallback === 'number' && (typeof merged[key] !== 'number' || !Number.isFinite(merged[key]))) merged[key] = fallback;
+    if ((typeof fallback === 'boolean' || typeof fallback === 'string') && typeof merged[key] !== typeof fallback) merged[key] = fallback;
+  }
   const taxDefaults: Record<string, unknown> = { taxBillAmount: 0, taxArrears: 0, totalTaxPaid: 0,
     taxStreak: 0, taxDueAt: Date.now() + TAX_PERIOD_MS, lastTaxGarnishAt: Date.now() };
   for (const [key, fallback] of Object.entries(taxDefaults)) {
@@ -971,5 +992,8 @@ export function normalizeSaveFields(
     }
   }
 
-  return ensureStateShape(merged);
+  const normalized = ensureStateShape(merged);
+  // Some migration unit callers supply a partial baseline; the live store always has these fields.
+  if (current.stockPrices && current.trainingQueue && current.ownedFleets) validateSaveRecords(normalized, ARRAY_FIELDS);
+  return normalized;
 }

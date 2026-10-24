@@ -2,6 +2,9 @@ import { migrateSave, normalizeSaveFields, SAVE_VERSION } from './saveMigration'
 import { Decimal } from '../lib/num';
 
 describe('migrateSave', () => {
+  it('does not downgrade saves from a newer app', () => {
+    expect(() => migrateSave({ money: '999' }, SAVE_VERSION + 1)).toThrow('newer app');
+  });
   it('stamps the current save version and fills v0 defaults on an empty save', () => {
     const result = migrateSave({}, 0);
     expect(result.saveVersion).toBe(SAVE_VERSION);
@@ -405,9 +408,12 @@ describe('normalizeSaveFields', () => {
     expect((result.money as Decimal).toString()).toBe('1e+400');
   });
 
-  it('still falls back to 5000 for a value that is not Decimal-like at all', () => {
-    const result = normalizeSaveFields({ money: { nope: true } }, current);
-    expect((result.money as Decimal).toNumber()).toBe(5000);
+  it('does not silently replace an unreadable saved balance with starting cash', () => {
+    expect(() => normalizeSaveFields({ money: { nope: true } }, current)).toThrow('original save');
+  });
+
+  it.each([null, undefined, NaN, Infinity, 'NaN', 'Infinity'])('preserves an explicitly corrupt wallet (%s) for recovery', money => {
+    expect(() => normalizeSaveFields({ money }, current)).toThrow('original save');
   });
 
   it('keeps the current value when persisted omits money but current has one', () => {

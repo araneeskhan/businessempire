@@ -34,7 +34,7 @@ import Svg, {
   Defs, LinearGradient, Stop, Rect, Circle, Ellipse, G, Path, Line,
 } from 'react-native-svg';
 import Animated, {
-  Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming,
+  cancelAnimation, Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming,
 } from 'react-native-reanimated';
 
 import { useGameStore, PROPERTY_CATALOG } from '../../store/gameStore';
@@ -289,7 +289,8 @@ function CoinPop({ pop, onDone }: { pop: Pop; onDone: (id: number) => void }) {
     p.value = withTiming(1, { duration: 950, easing: Easing.out(Easing.quad) }, finished => {
       if (finished) runOnJS(onDone)(pop.id);
     });
-  }, []);
+    return () => cancelAnimation(p);
+  }, [onDone, p, pop.id]);
 
   const style = useAnimatedStyle(() => ({
     opacity: p.value < 0.12 ? p.value / 0.12 : 1 - (p.value - 0.12) / 0.88,

@@ -59,6 +59,7 @@ export function StrategyPlanner() {
           - (bWait + b.cost / b.gain + (b.activationDelaySec ?? 0));
       });
     return { candidates: available, ledger: snapshot };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- This sampling key refreshes a getState() snapshot without subscribing the whole screen to every tick.
   }, [sampleAt]);
 
   const visibleCandidates = candidates.filter(c => filter === 'all'

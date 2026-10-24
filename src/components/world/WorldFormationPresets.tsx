@@ -21,6 +21,7 @@ export function WorldFormationPresets({ owner, army, available, onLoad }: { owne
       }
       setPresets(valid);
     }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
     return () => { epoch.current++; };
   }, [key]);
   const save = async () => {

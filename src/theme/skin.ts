@@ -1,7 +1,7 @@
 /**
  * Business Empire — 3D Game Skin  ("skin v1")
  * ────────────────────────────────────────────────────────────────────────────
- * Satin surfaces, restrained extrusion, and colorful game accents.
+ * Illustrated town skin: vellum ledgers, carved evergreen frames, and enamel accents.
  *
  * This file is PURELY presentational. It sits alongside `tokens.ts` (which stays
  * the source of truth for spacing / semantics / number formatting) and adds the
@@ -66,6 +66,7 @@ export interface Material {
   inkStrokeScale?: number;
   /** Drives which semantic ink palette descendants inherit. */
   tone: Tone;
+  finish?: 'vellum' | 'carved';
 }
 
 const mat = (m: Material) => m;
@@ -73,11 +74,11 @@ const mat = (m: Material) => m;
 export const materials = {
   // ── Primary action / headers ────────────────────────────────────────────
   blue: mat({
-    face: ['#5FA8F5', '#2F79D8'],
-    edge: '#1D57A8',
-    stroke: '#12386E',
+    face: ['#29667D', '#20546B'],
+    edge: '#17465E',
+    stroke: '#173D48',
     rim: 'rgba(255,255,255,0.45)',
-    gloss: 0.14,
+    gloss: 0.08,
     ink: '#FFFFFF',
     inkStroke: '#123A72',
     tone: 'dark',
@@ -85,22 +86,23 @@ export const materials = {
 
   // ── Panel body on the dark canvas ───────────────────────────────────────
   steel: mat({
-    face: ['#343D43', '#293137'],
-    edge: '#1B2329',
-    stroke: '#151D22',
+    face: ['#344A42', '#263A35'],
+    edge: '#182C27',
+    stroke: '#12251F',
     rim: 'rgba(255,255,255,0.16)',
     gloss: 0.06,
     ink: '#F4F7F8',
     inkStroke: '#11191E',
     inkStrokeScale: 0,
     tone: 'dark',
+    finish: 'carved',
   }),
 
   // ── Recessed wells, tracks, inset content areas ─────────────────────────
   well: mat({
-    face: ['#1D252B', '#263037'],
-    edge: '#46535D',
-    stroke: '#131C22',
+    face: ['#1B302B', '#263F37'],
+    edge: '#567164',
+    stroke: '#142820',
     rim: 'rgba(0,0,0,0.18)',
     gloss: 0,
     ink: '#D5DFE5',
@@ -111,21 +113,22 @@ export const materials = {
 
   // ── Light modal / dialog body ───────────────────────────────────────────
   paper: mat({
-    face: ['#F7FAFB', '#E8EEF1'],
-    edge: '#C3CFD5',
-    stroke: '#A7B9C3',
+    face: ['#FAFCF5', '#ECF0E4'],
+    edge: '#AAB59F',
+    stroke: '#7D8D75',
     rim: 'rgba(255,255,255,0.90)',
     gloss: 0.08,
     ink: '#24353F',
     inkStroke: 'rgba(255,255,255,0.85)',
     tone: 'light',
+    finish: 'vellum',
   }),
 
   // ── Light inset inside a paper panel ────────────────────────────────────
   paperWell: mat({
-    face: ['#E0E8ED', '#EDF3F6'],
-    edge: '#FFFFFF',
-    stroke: '#BDCDD6',
+    face: ['#E2E9DC', '#F0F4E8'],
+    edge: '#FFFAE9',
+    stroke: '#B4BBA1',
     rim: 'rgba(0,0,0,0.06)',
     gloss: 0,
     ink: '#344A57',
@@ -135,21 +138,21 @@ export const materials = {
 
   // ── Premium / currency / "the good one" ─────────────────────────────────
   gold: mat({
-    face: ['#FFD771', '#F0A81F'],
-    edge: '#C67A0C',
-    stroke: '#7A4405',
+    face: ['#F8CF6C', '#DFA035'],
+    edge: '#A46A1C',
+    stroke: '#694415',
     rim: 'rgba(255,255,255,0.62)',
     gloss: 0.18,
-    ink: '#FFFFFF',
-    inkStroke: '#8A4E06',
-    tone: 'dark',
+    ink: '#49300A',
+    inkStroke: '#FFF2CE',
+    tone: 'light',
   }),
 
   // ── Confirm / claim / positive ──────────────────────────────────────────
   green: mat({
-    face: ['#7EDC55', '#3FA524'],
-    edge: '#2A7A17',
-    stroke: '#13470A',
+    face: ['#3C7033', '#31632F'],
+    edge: '#2E6231',
+    stroke: '#214B28',
     rim: 'rgba(255,255,255,0.50)',
     gloss: 0.14,
     ink: '#FFFFFF',
@@ -159,9 +162,9 @@ export const materials = {
 
   // ── Destructive / heat / wanted ─────────────────────────────────────────
   red: mat({
-    face: ['#FF7C6E', '#E23B2E'],
-    edge: '#B3231A',
-    stroke: '#6E110C',
+    face: ['#A24635', '#8D352C'],
+    edge: '#8D352B',
+    stroke: '#632B24',
     rim: 'rgba(255,255,255,0.48)',
     gloss: 0.14,
     ink: '#FFFFFF',
@@ -171,9 +174,9 @@ export const materials = {
 
   // ── Crime / underground ─────────────────────────────────────────────────
   purple: mat({
-    face: ['#B98CF7', '#7C3AED'],
-    edge: '#5B21B6',
-    stroke: '#2F0C69',
+    face: ['#775382', '#5F3F6C'],
+    edge: '#543E60',
+    stroke: '#382B43',
     rim: 'rgba(255,255,255,0.45)',
     gloss: 0.14,
     ink: '#FFFFFF',
@@ -183,7 +186,7 @@ export const materials = {
 
   // ── Neutral / cancel / disabled-but-tappable ────────────────────────────
   slate: mat({
-    face: ['#718592', '#536A79'],
+    face: ['#4D6372', '#3E5261'],
     edge: '#3A4E5D',
     stroke: '#263A48',
     rim: 'rgba(255,255,255,0.24)',
@@ -220,9 +223,9 @@ export const materials = {
 
   // ── Teal / portfolio ────────────────────────────────────────────────────
   teal: mat({
-    face: ['#5EEAD4', '#14B8A6'],
-    edge: '#0D8478',
-    stroke: '#053F39',
+    face: ['#286D5D', '#1E5C50'],
+    edge: '#1D6253',
+    stroke: '#194336',
     rim: 'rgba(255,255,255,0.50)',
     gloss: 0.14,
     ink: '#FFFFFF',
@@ -237,14 +240,14 @@ export const materials = {
     stroke: '#7A3403',
     rim: 'rgba(255,255,255,0.52)',
     gloss: 0.14,
-    ink: '#FFFFFF',
-    inkStroke: '#7E3704',
-    tone: 'dark',
+    ink: '#4B2407',
+    inkStroke: '#FFF0D6',
+    tone: 'light',
   }),
 
   // ── Indigo / real estate ────────────────────────────────────────────────
   indigo: mat({
-    face: ['#909CFF', '#5B63E8'],
+    face: ['#4D57A1', '#3D468A'],
     edge: '#3E45B8',
     stroke: '#1E2470',
     rim: 'rgba(255,255,255,0.46)',
@@ -258,14 +261,15 @@ export const materials = {
   // On a light canvas, `paper` doesn't separate enough — a near-white face
   // with a strong blue outline is what reads as "raised" against sky blue.
   paperRaised: mat({
-    face: ['#FFFFFF', '#F0F5F7'],
-    edge: '#CCD8DE',
-    stroke: '#AABDC8',
+    face: ['#FFFFFF', '#F0F4EA'],
+    edge: '#B1BDA8',
+    stroke: '#90A086',
     rim: 'rgba(255,255,255,1)',
     gloss: 0.08,
     ink: '#24353F',
     inkStroke: 'rgba(255,255,255,0.92)',
     tone: 'light',
+    finish: 'vellum',
   }),
 
   // ── Pink / empire ───────────────────────────────────────────────────────
@@ -381,24 +385,24 @@ export interface CanvasSpec {
 
 /** Graphite canvas for the dark theme. */
 export const canvas: CanvasSpec = {
-  gradient: ['#2B363E', '#202A31', '#131C22'],
+  gradient: ['#293F38', '#1F332D', '#142720'],
   locations: [0, 0.42, 1],
   glow: '#C7E3ED',
   glowOpacity: 0.06,
   vignette: 'rgba(9,16,21,0.24)',
   scrim: 'rgba(9,16,21,0.76)',
-  textureOpacity: 0.18,
+  textureOpacity: 0.06,
 };
 
 /** Cool porcelain canvas, with enough separation from white panel faces. */
 export const canvasLight: CanvasSpec = {
-  gradient: ['#EEF4F6', '#DDE8ED', '#CBDCE4'],
+  gradient: ['#EAF1DE', '#DAE6D0', '#C2D4BC'],
   locations: [0, 0.5, 1],
   glow: '#FFFFFF',
   glowOpacity: 0.14,
-  vignette: 'rgba(59,86,103,0.07)',
+  vignette: 'rgba(47,79,53,0.09)',
   scrim: 'rgba(24,43,55,0.58)',
-  textureOpacity: 0.12,
+  textureOpacity: 0.045,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -445,7 +449,7 @@ export const strokeWidth = {
 /** Compact radii for controls and panels; dialogs keep a softer frame. */
 export const round = {
   chip: 6,
-  btn: 10,
+  btn: 6,
   btnSm: 8,
   panel: 8,
   panelLg: 12,
@@ -481,32 +485,31 @@ const tabular = ['tabular-nums'] as ['tabular-nums'];
  */
 export const type3d = {
   /** Screen titles — "Alliance", "Welcome Back" */
-  display: { fontFamily: face.bold, fontSize: 26, letterSpacing: 0, stroke: 1.5 },
+  display: { fontFamily: 'Nunito_900Black', fontSize: 26, letterSpacing: 0, stroke: 0 },
   /** Panel / modal titles */
-  title: { fontFamily: face.bold, fontSize: 20, letterSpacing: 0, stroke: 1 },
+  title: { fontFamily: 'Nunito_800ExtraBold', fontSize: 20, letterSpacing: 0, stroke: 0 },
   /** Section headers inside a panel */
-  heading: { fontFamily: face.bold, fontSize: 16, letterSpacing: 0, stroke: 0.75 },
+  heading: { fontFamily: 'Nunito_800ExtraBold', fontSize: 16, letterSpacing: 0, stroke: 0 },
   /** Button labels */
-  button: { fontFamily: face.bold, fontSize: 16, letterSpacing: 0, stroke: 1.25 },
-  buttonSm: { fontFamily: face.bold, fontSize: 13, letterSpacing: 0, stroke: 0 },
+  button: { fontFamily: 'Nunito_800ExtraBold', fontSize: 15, letterSpacing: 0, stroke: 0 },
+  buttonSm: { fontFamily: 'Nunito_800ExtraBold', fontSize: 13, letterSpacing: 0, stroke: 0 },
   /** Big numbers — money, counters */
-  hero: { fontFamily: face.bold, fontSize: 32, letterSpacing: 0, stroke: 1.5, fontVariant: tabular },
-  value: { fontFamily: face.bold, fontSize: 18, letterSpacing: 0, stroke: 0.75, fontVariant: tabular },
-  valueSm: { fontFamily: face.bold, fontSize: 14, letterSpacing: 0, stroke: 0, fontVariant: tabular },
+  hero: { fontFamily: 'Nunito_900Black', fontSize: 32, letterSpacing: 0, stroke: 0, fontVariant: tabular },
+  value: { fontFamily: 'Nunito_800ExtraBold', fontSize: 18, letterSpacing: 0, stroke: 0, fontVariant: tabular },
+  valueSm: { fontFamily: 'Nunito_800ExtraBold', fontSize: 14, letterSpacing: 0, stroke: 0, fontVariant: tabular },
   /** Body copy inside light panels — no stroke, it hurts legibility at size */
-  body: { fontFamily: face.medium, fontSize: 14, letterSpacing: 0, stroke: 0 },
-  bodyBold: { fontFamily: face.semiBold, fontSize: 14, letterSpacing: 0, stroke: 0 },
-  caption: { fontFamily: face.medium, fontSize: 12, letterSpacing: 0, stroke: 0 },
+  body: { fontFamily: 'Nunito_600SemiBold', fontSize: 14, letterSpacing: 0, stroke: 0 },
+  bodyBold: { fontFamily: 'Nunito_700Bold', fontSize: 14, letterSpacing: 0, stroke: 0 },
+  caption: { fontFamily: 'Nunito_600SemiBold', fontSize: 12, letterSpacing: 0, stroke: 0 },
   /** All-caps micro labels — "CONTRIBUTION REWARDS" */
   label: {
-    fontFamily: face.bold,
+    fontFamily: 'Nunito_800ExtraBold',
     fontSize: 11,
     letterSpacing: 0,
-    textTransform: 'uppercase' as const,
     stroke: 0,
   },
   /** Badge counters */
-  badge: { fontFamily: face.bold, fontSize: 11, letterSpacing: 0, stroke: 0, fontVariant: tabular },
+  badge: { fontFamily: 'Nunito_800ExtraBold', fontSize: 11, letterSpacing: 0, stroke: 0, fontVariant: tabular },
 } as const;
 
 export type TypeName = keyof typeof type3d;

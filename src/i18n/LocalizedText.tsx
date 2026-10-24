@@ -33,7 +33,7 @@ export const LocalizedText = forwardRef<React.ElementRef<typeof Text>, Localized
     const flat = StyleSheet.flatten(style);
     return <Text {...props} ref={ref} style={!localize ? style : [
       style,
-      localizedFont(language.code),
+      localizedFont(language.code,flat),
       language.rtl && { writingDirection: flat?.writingDirection ?? 'auto', textAlign: flat?.textAlign ?? 'right' },
     ]}>{content}</Text>;
   },

@@ -19,7 +19,6 @@ import * as ExpoHaptics from 'expo-haptics';
 function isEnabled(): boolean {
   try {
     // Dynamic require so this module can be loaded before the store is ready.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { useGameStore } = require('../store/gameStore');
     return useGameStore.getState().hapticsEnabled !== false;
   } catch {

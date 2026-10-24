@@ -50,6 +50,7 @@ const DISMISS_MS: Record<Severity, number | null> = {
 function ToastEntry({ item, onDismiss }: { item: ToastItem; onDismiss: () => void }) {
   const translateY = useRef(new Animated.Value(-80)).current;
   const opacity    = useRef(new Animated.Value(0)).current;
+  const dismissRef = useRef(onDismiss); dismissRef.current = onDismiss;
   const { severity, title, body } = item;
   const { bg, border: bd, accent, icon } = SEVERITY_COLORS[severity];
 
@@ -62,10 +63,10 @@ function ToastEntry({ item, onDismiss }: { item: ToastItem; onDismiss: () => voi
 
     const ms = DISMISS_MS[severity];
     if (ms !== null) {
-      const t = setTimeout(onDismiss, ms);
-      return () => clearTimeout(t);
+      const t = setTimeout(() => dismissRef.current(), ms);
+      return () => { clearTimeout(t); translateY.stopAnimation(); opacity.stopAnimation(); };
     }
-  }, []);
+  }, [severity, opacity, translateY]);
 
   return (
     <Animated.View style={[styles.toast, { backgroundColor: bg, borderColor: bd }, { transform: [{ translateY }], opacity }]}>

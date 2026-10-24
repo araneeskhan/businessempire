@@ -43,6 +43,7 @@ export const SENTRY_DSN = process.env.EXPO_PUBLIC_SENTRY_DSN ?? '';
  * take it back out.
  */
 const SENTRY_DEV_OPT_IN = process.env.EXPO_PUBLIC_SENTRY_DEV === '1';
+let initialized = false;
 
 /** True when a usable DSN is present. Says nothing about whether this BUILD
  *  reports — for that, use `isCrashReportingActive()`. */
@@ -60,7 +61,7 @@ export function isCrashReportingActive(): boolean {
 }
 
 export function initSentry() {
-  if (!isCrashReportingActive()) return;
+  if (initialized || !isCrashReportingActive()) return;
   Sentry.init({
     dsn: SENTRY_DSN,
     /**
@@ -102,6 +103,7 @@ export function initSentry() {
       return event;
     },
   });
+  initialized = true;
 }
 
 function isConsentGiven(): boolean {
@@ -113,14 +115,15 @@ function isConsentGiven(): boolean {
 }
 
 /** Wrap the root component so Sentry catches unhandled React errors. */
-export const SentryWrap = Sentry.wrap;
+export const SentryWrap: typeof Sentry.wrap = (component, options) =>
+  initialized ? Sentry.wrap(component, options) : component;
 
 /** Capture a caught exception with optional extra context. */
 export function captureException(
   err: unknown,
   context?: Record<string, unknown>,
 ) {
-  if (!isConsentGiven()) return;
+  if (!initialized || !isConsentGiven()) return;
   Sentry.withScope(scope => {
     if (context) scope.setExtras(context);
     Sentry.captureException(err);
@@ -132,7 +135,7 @@ export function addBreadcrumb(
   message: string,
   data?: Record<string, unknown>,
 ) {
-  if (!isConsentGiven()) return;
+  if (!initialized || !isConsentGiven()) return;
   Sentry.addBreadcrumb({ message, data, level: 'info' });
 }
 

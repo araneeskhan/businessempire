@@ -1,4 +1,7 @@
 import { createGameIcon, createImageGameIcon } from '../components/ui/GameIcon';
+import React from 'react';
+import { IllustratedEmblem } from '../components/ui3d/IllustratedEmblem';
+import type { EmblemName } from '../data/illustratedSkin';
 
 const iconMappings = {
   // ── Player attributes ──────────────────────────────────────────────────────
@@ -314,3 +317,16 @@ for (const [key, faName] of Object.entries(iconMappings)) {
 (Icons as any).portfolio = createImageGameIcon(require('../../assets/icons/icon_stocks.png'));
 (Icons as any).bag = createImageGameIcon(require('../../assets/icons/icon_bag.png'));
 (Icons as any).property = createImageGameIcon(require('../../assets/icons/icon_empire.png'));
+
+// Painted objects share one atlas; navigational arrows/close/status marks stay crisp vectors.
+const paintedIcons: Partial<Record<IconName, EmblemName>> = {
+  bell: 'bell', bellActive: 'bell', settings: 'gear', globe: 'globe', book: 'ledger',
+  coins: 'coins', money: 'coins', star: 'star', trophy: 'trophy', trophyPremium: 'trophy',
+  swords: 'swords', battle: 'swords', report: 'scroll', scroll: 'scroll', resilience: 'shield',
+  mail: 'mail', key: 'key', map: 'map',
+};
+for (const [key, name] of Object.entries(paintedIcons)) {
+  Icons[key as IconName] = function PaintedIcon({ size = 24, style }) {
+    return React.createElement(IllustratedEmblem, { name: name as EmblemName, size, style });
+  };
+}

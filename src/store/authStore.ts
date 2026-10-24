@@ -2,6 +2,7 @@ import { create }     from 'zustand';
 import { Session, User } from '@supabase/supabase-js';
 import AsyncStorage  from '@react-native-async-storage/async-storage';
 import { supabase }  from '../lib/supabase';
+import { throttledStorage } from './throttledStorage';
 
 const SUPABASE_URL         = 'https://jdufheeprissdcobwuuo.supabase.co';
 const DELETE_ACCOUNT_URL   = `${SUPABASE_URL}/functions/v1/delete-account`;
@@ -29,14 +30,14 @@ async function clearLocalData(): Promise<void> {
   // the state outright with the store's original defaults (with timestamps
   // re-stamped to now).
   // Dynamic import avoids the circular-dep warning at module load time.
-  try {
-    const { resetGameToFresh } = await import('./gameStore');
-    resetGameToFresh();
-  } catch { /* non-fatal — in-memory state stays until restart */ }
+  const { resetGameToFresh, useGameStore } = await import('./gameStore');
+  const original = useGameStore.getState();
+  resetGameToFresh();
   // Clear the persisted key too — resetGameToFresh's own set() call already
   // re-persists the fresh state, but belt-and-suspenders in case that write
   // hasn't flushed yet.
-  await AsyncStorage.removeItem('business-empire-v2').catch(() => {});
+  try { await throttledStorage.removeItem('business-empire-v2'); }
+  catch (error) { useGameStore.setState(original, true); throw error; }
   // Clear any onboarding / misc keys we may have written.
   await AsyncStorage.removeItem('onboarding_done').catch(() => {});
   // Guest mode is part of "who is playing on this device" — a wipe must clear
@@ -166,6 +167,7 @@ export const useAuthStore = create<AuthState>((set) => ({
    * because it never throws.
    */
   signOut: async (opts) => {
+    try {
     const uid = useAuthStore.getState().user?.id;
     if (uid && !opts?.force) {
       const { pushSave } = await import('../hooks/useCloudSync');
@@ -178,6 +180,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     await supabase.auth.signOut();
     set({ session: null, user: null, isGuest: false, guestSignInOpen: false, loading: false, passwordResetMode: false, authError: '' });
     return true;
+    } catch { return false; }
   },
 
   deleteAccount: async () => {

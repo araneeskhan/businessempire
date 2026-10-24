@@ -19,8 +19,7 @@
  *   6 = 'portfolio-highlight' — Portfolio's own sub-tab bar (Goals/Daily/Stats/Rivals/Trophies)
  *   7 = 'hq-tab'              — tap the HQ tab
  *   8 = 'hq-highlight'        — HQ's own sub-tab bar (Economy/C-Suite/R&D/Upgrades/Legacy)
- *   9 = 'crime-tab'           — closing step; Crime is locked until Lv 10, so this
- *                               just previews it rather than expecting a visit
+ *   9 = 'crime-tab'           — closing preview of jobs, training and risk
  *   ≥TUTORIAL_DONE = done
  *
  * Every step waits on the SAME ref-registration retry path (see the onRegister
@@ -50,6 +49,8 @@ import {
 } from '../../theme/tokens';
 import { duration }           from '../../theme/motion';
 import { LocalizedText as GameLocalizedText } from "../../i18n/LocalizedText";
+import { useGuidedView } from '../../hooks/useGuidedView';
+import { nextTutorialStep, tutorialStepAvailable } from '../../data/playerJourney';
 
 
 // ─── step catalogue ──────────────────────────────────────────────────────────
@@ -74,7 +75,7 @@ const STEPS: StepDef[] = [
     key:     'empire-tab',
     step:    1,
     title:   'Welcome to Business Empire',
-    body:    "Let's build your empire. Tap Empire below to see the properties you can buy.",
+    body:    'Open the Empire building to find your first property.',
     cta:     'Got it',
     prefer:  'above',
     padding: 6,
@@ -83,7 +84,7 @@ const STEPS: StepDef[] = [
     key:     'buy-first-property',
     step:    2,
     title:   'Buy your first property',
-    body:    'Tap the BUY button to start earning passive income. Every property ticks money into your pocket every second.',
+    body:    'Buy a property and wait for it to open. Income starts after the purchase finishes.',
     cta:     'Got it',
     prefer:  'above',
     padding: 12,
@@ -92,7 +93,7 @@ const STEPS: StepDef[] = [
     key:     'property-card',
     step:    3,
     title:   'Manage your property',
-    body:    'Tap any property card to open the detail view — hire managers, upgrade income, and unlock sub-businesses.',
+    body:    'Open a property to compare the cost and extra income before buying or upgrading.',
     cta:     'Next',
     prefer:  'below',
     padding: 8,
@@ -100,8 +101,8 @@ const STEPS: StepDef[] = [
   {
     key:     'sub-businesses',
     step:    4,
-    title:   'Sub-businesses = free income',
-    body:    'Each property has up to 5 sub-businesses. Level them up to multiply income without buying more properties.',
+    title:   'More business options',
+    body:    'Managers, repairs, tenants and income details',
     cta:     'Got it',
     prefer:  'above',
     padding: 8,
@@ -146,7 +147,7 @@ const STEPS: StepDef[] = [
     key:     'crime-tab',
     step:    9,
     title:   'One more thing…',
-    body:    'Crime unlocks at Level 10 — a whole underworld economy waiting once your empire grows. For now, go build!',
+    body:    'Train skills, then choose an unlocked job. Check success chance, energy cost and risk before starting.',
     cta:     "Let's go!",
     prefer:  'above',
     padding: 6,
@@ -180,11 +181,13 @@ function tooltipTop(rect: Rect, prefer: 'above' | 'below', tooltipH: number): nu
 
 export function CoachmarkOverlay() {
   const tutorialStep    = useGameStore(s => s.tutorialStep);
-  const advanceTutorial = useGameStore(s => s.advanceTutorial);
+  const { guided } = useGuidedView();
   const reducedMotion   = useGameStore(s => s.reducedMotion);
   const { getRef, setOnRegister } = useCoachmarkContext();
 
-  const currentStep = STEPS.find(s => s.step === tutorialStep) ?? null;
+  // Older saves can be midway through the long tour when Guided is selected.
+  // Do not spotlight controls that are folded away in the shorter experience.
+  const currentStep = tutorialStepAvailable(tutorialStep, guided) ? STEPS.find(s => s.step === tutorialStep) ?? null : null;
 
   const [rect, setRect]      = useState<Rect | null>(null);
   const [visible, setVisible] = useState(false);
@@ -246,7 +249,7 @@ export function CoachmarkOverlay() {
       if (measureTimer.current) clearTimeout(measureTimer.current);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tutorialStep]);
+  }, [currentStep]);
 
   // Keep currentStepRef in sync so the onRegister callback can read it without stale closure
   currentStepRef.current = currentStep;
@@ -276,14 +279,15 @@ export function CoachmarkOverlay() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleAdvance = useCallback(() => {
+  const finishStep = useCallback((skip: boolean) => {
     haptics.success();
     fadeOut(() => {
       setVisible(false);
       setRect(null);
-      advanceTutorial();
+      useGameStore.setState(state => ({ tutorialStep: nextTutorialStep(state.tutorialStep, guided, skip) }));
     });
-  }, [advanceTutorial, fadeOut]);
+  }, [guided, fadeOut]);
+  const handleAdvance = useCallback(() => finishStep(false), [finishStep]);
 
   if (!visible || !currentStep || !rect) return null;
 
@@ -343,7 +347,7 @@ export function CoachmarkOverlay() {
         <GameLocalizedText localize style={s.body}>{currentStep.body}</GameLocalizedText>
 
         <View style={s.ctaRow}>
-          <GameLocalizedText localize style={s.skip} onPress={handleAdvance} accessibilityRole="button" accessibilityLabel="Skip tutorial">Skip tutorial</GameLocalizedText>
+          <GameLocalizedText localize style={s.skip} onPress={() => finishStep(true)} accessibilityRole="button" accessibilityLabel="Skip tutorial">Skip tutorial</GameLocalizedText>
           <Pressable style={s.ctaBtn} onPress={handleAdvance} accessibilityRole="button" accessibilityLabel={currentStep.cta}>
             <GameLocalizedText localize style={s.ctaBtnText}>{currentStep.cta}</GameLocalizedText>
           </Pressable>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, ViewStyle, Image, ImageSourcePropType } from 'react-native';
-import { FontAwesome5 } from '@expo/vector-icons';
+import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 
 export interface GameIconProps {
   size?: number;

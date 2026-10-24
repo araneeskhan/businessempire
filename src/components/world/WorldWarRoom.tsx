@@ -2,20 +2,24 @@ import React, { memo, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View, useWindowDimensions } from 'react-native';
 import { ArrowDownLeft, ArrowUpRight, ArrowRight, Building2, Check, ChevronRight, Clock3, Crosshair, Eye, Flag,
   HeartPulse, LockKeyhole, Map, Minus, Plus, Shield, Swords, Wallet } from 'lucide-react-native';
-import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
-import { Btn3D, Icon3D, Input3D, Slot3D, Surface3D, TroopPortrait, Well, glyphOn, type MaterialName } from '../ui3d';
+import { Btn3D, Icon3D, Input3D, Slot3D, Surface3D, Well, glyphOn, type MaterialName } from '../ui3d';
 import { useScreenNow } from '../../context/ClockContext';
 import { useSkinThemeName } from '../../theme/skinTheme';
 import { fontFamily } from '../../theme/tokens';
 import { WORLD_UNITS, WORLD_UNIT_RULES, worldArmyCount, emptyWorldArmy, type WorldArmy, type WorldAccount, type WorldAction, type WorldJob,
   type WorldJournalEntry, type WorldUnit, type WorldUpgrade } from '../../data/world';
 import { defenseMultiplier, deploymentSlots, healingSlots, hospitalCapacity, rosterSummary, trainingQuote, trainingSlots,
-  upgradeQuote, WORLD_UNIT_UNLOCK, WORLD_UPGRADES } from '../../data/worldMilitary';
+  upgradeQuote, upgradeImpact, WORLD_UNIT_UNLOCK, WORLD_UPGRADES } from '../../data/worldMilitary';
 import { CommandButton, CommandCaption, CommandLabel, CommandPanel, CommandProgress, CommandTabs, CommandTitle,
   CommandValue, useCommandPalette } from './CommandUI';
 import { CommandBase } from './CommandBase';
 import { ArmySectionCard } from '../army/ArmySectionCard';
 import { WORLD_TERRAIN, worldTerrain } from '../../data/worldTactics';
+import { WorldUnitPortrait } from './WorldUnitPortrait';
+import { ArmyRoster, ArmyUnitDetails } from '../army/ArmyRoster';
+import { armyPriority } from '../../data/armyRoster';
+import { LocalizedMessage } from '../../i18n/LocalizedText';
+export { WorldUnitPortrait } from './WorldUnitPortrait';
 
 export type WarRoomSection = 'command' | 'training' | 'development' | 'medical' | 'treasury';
 export type MilitaryAction = (action: WorldAction, payload: Record<string, unknown>, title: string) => Promise<boolean>;
@@ -44,8 +48,10 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
   onOperations?: () => void; onSectionChange?: (section: WarRoomSection) => void; unreadReports?: number;
 }) {
   const [section, setSection] = useState<WarRoomSection>(initialSection);
-  useEffect(() => { setSection(initialSection); }, [initialSection, routeSeq]);
-  const openSection = (next: WarRoomSection) => { setSection(next); onSectionChange?.(next); };
+  const [selectedUnit, setSelectedUnit] = useState<WorldUnit | null>(null);
+  const [preferredUnit, setPreferredUnit] = useState<WorldUnit | null>(null);
+  useEffect(() => { setSection(initialSection); setSelectedUnit(null); }, [initialSection, routeSeq, account.player_code]);
+  const openSection = (next: WarRoomSection) => { setSelectedUnit(null); setSection(next); onSectionChange?.(next); };
   const palette = useCommandPalette();
   const dark = useSkinThemeName() === 'dark';
   const { width } = useWindowDimensions();
@@ -67,18 +73,25 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
   const readiness = fieldRoster ? Math.round(roster.ready / fieldRoster * 100) : 0;
   const nav = sections.map(item => ({ ...item, badge: item.key === 'training' ? trainings.length : item.key === 'medical'
     ? roster.wounded + roster.healing : item.key === 'development' ? projects.length : undefined }));
+  const priority = armyPriority(roster, incoming);
+  const unitOrder = preferredUnit ? [preferredUnit, ...WORLD_UNITS.filter(unit => unit !== preferredUnit)] : [...WORLD_UNITS];
   return <View style={s.flex}>
-    {section !== 'command' && <View style={s.navigation}><CommandTabs tabs={nav} active={section} material="blue" onChange={key => openSection(key as WarRoomSection)} /></View>}
-    <ScrollView key={section} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    {section !== 'command' && !selectedUnit && <View style={s.navigation}><CommandTabs tabs={nav} active={section} material="blue" onChange={key => openSection(key as WarRoomSection)} /></View>}
+    <ScrollView key={selectedUnit ?? section} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <View style={s.body}>
+        {selectedUnit ? <ArmyUnitDetails unit={selectedUnit} account={account} jobs={jobs} busy={busy}
+          onBack={() => setSelectedUnit(null)} onTrain={() => { setPreferredUnit(selectedUnit); openSection('training'); }}
+          onHeal={() => { setPreferredUnit(selectedUnit); openSection('medical'); }} onDevelop={() => openSection('development')} /> : <>
         {section === 'command' && <>
+          {incoming.length > 0 && <><SectionHeading title="Incoming operations" detail={incoming.length + ' approaching your estate'} icon={<Swords size={17} color={palette.bad} />} />
+            {incoming.map(job => <WorldOperation key={job.id} job={job} offset={offset} incoming />)}</>}
           <CommandPanel title="Garrison Overview" headerTone="blue" titleIcon={<Icon3D name="army" material="paper" size={20} flat />}>
           <View style={s.row}><View style={s.flex}><CommandLabel>WORLD {account.world_id} / {rank.toUpperCase()}</CommandLabel>
             <CommandCaption size={11}>{account.player_code} / Estate {account.x}:{account.y}</CommandCaption></View>
             <Status label={account.raids ? 'CONTESTED' : 'PROTECTED'} tone={account.raids ? 'warn' : 'good'} /></View>
           <Well contentStyle={[s.readiness, compact && s.readinessCompact]}>
             <View style={s.readinessCopy}><CommandLabel>READY POWER</CommandLabel><CommandValue size={28}>{militaryNumber(account.available_power)}</CommandValue>
-              <View style={s.row}><Shield size={14} color={palette.good} /><CommandCaption size={11}>Total force {militaryNumber(account.power)}</CommandCaption></View>
+              <View style={s.row}><Shield size={14} color={palette.good} /><CommandCaption localize size={11}><LocalizedMessage message="{{count}} living troops" values={{ count: militaryNumber(roster.living) }} /></CommandCaption></View>
               <View style={s.readinessBar}><CommandProgress value={readiness / 100} /><CommandCaption size={10}>{readiness}% of field roster ready</CommandCaption></View>
             </View><View style={[s.baseArt, compact && s.baseArtCompact]}><CommandBase dark={dark} /></View>
           </Well>
@@ -86,11 +99,14 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
             <Metric label="READY TROOPS" value={roster.ready} tone="good" /><Metric label="DEPLOYED" value={roster.deployed} />
             <Metric label="IN TRAINING" value={roster.training} /><Metric label="RECOVERY" value={roster.wounded + roster.healing} tone={roster.wounded ? 'warn' : 'primary'} />
           </View>
+          {priority !== 'map' && <CommandButton label={priority === 'incoming' ? 'Review fortifications' : priority === 'medical' ? 'Treat wounded'
+            : priority === 'training' ? 'View training queue' : priority === 'recruit' ? 'Recruit troops' : 'Tactical map'}
+            disabled={busy} onPress={() => priority === 'incoming' ? openSection('development') : priority === 'medical' ? openSection('medical')
+              : priority === 'training' || priority === 'recruit' ? openSection('training') : onMap()} />}
           <View style={s.actions}><CommandButton label="Tactical map" icon={<Map size={16} color="#FFFFFF" />} style={s.action} onPress={onMap} />
             <CommandButton label="Battle reports" tone="secondary" icon={<Swords size={16} color={palette.soft} />} style={s.action} onPress={onReports} /></View>
           </CommandPanel>
-          {incoming.length > 0 && <><SectionHeading title="Incoming operations" detail={incoming.length + ' approaching your estate'} icon={<Swords size={17} color={palette.bad} />} />
-            {incoming.map(job => <WorldOperation key={job.id} job={job} offset={offset} incoming />)}</>}
+          <ArmyRoster account={account} jobs={jobs} onSelect={setSelectedUnit} />
           <View style={s.sectors}>
             <ArmySectionCard title="Barracks" tag="Recruitment" description="Recruit troops and grow your ready force." glyph="helmet" material="blue"
               stats={[{ val: `Lv ${account.barracks_level}`, lbl: 'Barracks', ink: 'primary' },
@@ -117,15 +133,7 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
             {onOperations && <ArmySectionCard title="Joint Operations" tag="Alliances" description="Coordinate your army on shared military objectives." glyph="target" material="teal"
               stats={[]} onPress={onOperations} />}
           </View>
-          <SectionHeading title="Garrison" detail={militaryNumber(roster.total) + ' / ' + militaryNumber(roster.capacity) + ' roster capacity'}
-            action="Recruit" onPress={() => openSection('training')} />
-          <Well contentStyle={s.unitGrid}>
-            {WORLD_UNITS.map(unit => <Pressable key={unit} style={s.unitSummary} accessibilityRole="button"
-              accessibilityLabel={'Recruit ' + WORLD_UNIT_RULES[unit].name} onPress={() => openSection('training')}>
-              <WorldUnitPortrait unit={unit} size={52} /><CommandValue size={17}>{militaryNumber(account.troops[unit])}</CommandValue>
-              <CommandCaption size={10} numberOfLines={1}>{WORLD_UNIT_RULES[unit].name}</CommandCaption>
-            </Pressable>)}
-          </Well>
+          <SectionHeading title="Garrison" detail={militaryNumber(roster.total) + ' / ' + militaryNumber(roster.capacity) + ' roster capacity'} action="Recruit" onPress={() => openSection('training')} />
           <SectionHeading title="Active deployments" detail={deployments.length + ' / ' + deploymentSlots(account) + ' formations / 250 troops per formation'} />
           {deployments.length ? deployments.map(job => <WorldOperation key={job.id} job={job} offset={offset} busy={busy} onAction={onAction} />)
             : <EmptyState icon={<Crosshair size={24} color={palette.muted} />} title="All formations at home" detail="No active deployments." />}
@@ -156,7 +164,7 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
           <CommandCaption size={10} ink="muted">Training completes before troops and power join your garrison.</CommandCaption>
           {!!trainings.length && <><SectionHeading title="Recruitment queue" />{trainings.map(job => <WorldOperation key={job.id} job={job} offset={offset} />)}</>}
           <SectionHeading title="Unit selection" action="Expand barracks" onPress={() => openSection('development')} />
-          <View style={s.cardGrid}>{WORLD_UNITS.map(unit => <View key={unit} style={wide ? s.halfCard : s.fullCard}>
+          <View style={s.cardGrid}>{unitOrder.map(unit => <View key={unit} style={wide ? s.halfCard : s.fullCard}>
             <RecruitCard unit={unit} account={account} busy={busy} heal={false} queueFull={trainings.length >= trainingSlots(account)}
               capacityLeft={roster.capacity - roster.total} onAction={onAction} /></View>)}</View>
         </>}
@@ -178,7 +186,7 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
           <CommandCaption size={10}>Up to 70% of casualties admitted, specialists first. Overflow is permanently lost; treatment still occupies beds.</CommandCaption>
           {!!treatments.length && <><SectionHeading title="Treatment queue" />{treatments.map(job => <WorldOperation key={job.id} job={job} offset={offset} />)}</>}
           <SectionHeading title="Recovery ward" action="Expand hospital" onPress={() => openSection('development')} />
-          <View style={s.cardGrid}>{WORLD_UNITS.filter(unit => account.wounded[unit] > 0).map(unit => <View key={unit} style={wide ? s.halfCard : s.fullCard}>
+          <View style={s.cardGrid}>{unitOrder.filter(unit => account.wounded[unit] > 0).map(unit => <View key={unit} style={wide ? s.halfCard : s.fullCard}>
             <RecruitCard unit={unit} account={account} busy={busy} heal queueFull={treatments.length >= healingSlots(account)} capacityLeft={100} onAction={onAction} /></View>)}</View>
           {!roster.wounded && <EmptyState icon={<HeartPulse size={30} color={palette.good} />} title={roster.healing ? 'Recovery underway' : 'Garrison in good health'}
             detail={roster.healing ? roster.healing + ' troops receiving treatment.' : 'No troops awaiting care.'} />}
@@ -199,6 +207,7 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
             <CommandCaption size={11}>Victory: up to 500 credits or 8% of the defender's treasury, limited by survivors and carrying stance. Loot clears on return.</CommandCaption>
             <CommandCaption size={11}>Defeat: up to 250 credits or 4% of the attacker's available treasury paid to the defender, plus mobilization costs.</CommandCaption>
           </View>
+        </>}
         </>}
       </View>
     </ScrollView>
@@ -247,13 +256,14 @@ function Protection({ account, offset }: { account: WorldAccount; offset: number
   </View>;
 }
 export function WorldQuantity({ value, max, onChange, label = 'Troop quantity' }: { value: number; max: number; onChange: (n: number) => void; label?: string }) {
-  const limit = Number.isFinite(max) ? Math.max(0, Math.min(999, Math.floor(max))) : 0;
+  const limit = Number.isFinite(max) ? Math.max(0, Math.min(9999, Math.floor(max))) : 0;
+  const digits = Math.max(1, String(limit).length);
   const count = Number.isFinite(value) ? Math.max(0, Math.min(limit, Math.floor(value))) : 0;
   return <Well contentStyle={s.quantity}>
     <Pressable style={s.step} disabled={count <= 0} accessibilityState={{ disabled: count <= 0 }} onPress={() => onChange(Math.max(0, count - 1))}
       accessibilityLabel={'Decrease ' + label} accessibilityRole="button"><QuantityGlyph minus /></Pressable>
-    <Input3D value={String(count)} onChangeText={text => onChange(Math.min(limit, Number(text.replace(/[^0-9]/g, '').slice(0, 3)) || 0))}
-      selectTextOnFocus keyboardType="number-pad" accessibilityLabel={label} style={s.quantityInput} maxLength={3} />
+    <Input3D value={String(count)} onChangeText={text => onChange(Math.min(limit, Number(text.replace(/[^0-9]/g, '').slice(0, digits)) || 0))}
+      selectTextOnFocus keyboardType="number-pad" accessibilityLabel={label} style={s.quantityInput} maxLength={digits} />
     <Pressable style={s.step} disabled={count >= limit} accessibilityState={{ disabled: count >= limit }} onPress={() => onChange(Math.min(limit, count + 1))}
       accessibilityLabel={'Increase ' + label} accessibilityRole="button"><QuantityGlyph /></Pressable>
   </Well>;
@@ -296,6 +306,7 @@ const FacilityCard = memo(function FacilityCard({ upgrade, account, busy, occupi
 }) {
   const palette = useCommandPalette();
   const rule = WORLD_UPGRADES[upgrade]; const quote = upgradeQuote(account, upgrade); const done = quote.level >= 5;
+  const impact = upgradeImpact(account, upgrade);
   const reason = quote.locked ? 'Barracks level 2 required' : occupied ? 'Development slot occupied'
     : account.credits < quote.credits ? militaryNumber(quote.credits - account.credits) + ' more credits needed' : null;
   const accent = rule.research ? palette.warn : palette.blue;
@@ -306,6 +317,10 @@ const FacilityCard = memo(function FacilityCard({ upgrade, account, busy, occupi
       <View style={s.flex}><CommandValue size={15}>Level {quote.level} / 5</CommandValue></View>
       {done && <Check size={18} color={palette.good} />}</View>
     <CommandCaption size={11}>{rule.benefit}</CommandCaption>
+    <CommandCaption localize size={11}>{impact.label}</CommandCaption>
+    <View style={s.row}><CommandValue size={17}>{impact.current}</CommandValue>
+      {!done && <><ArrowRight size={16} color={palette.soft} /><CommandValue size={17} ink="good">{impact.next}</CommandValue></>}
+    </View>
     <View style={s.levels}>{[1, 2, 3, 4, 5].map(level => <View key={level} style={[s.level, { backgroundColor: level <= quote.level ? accent : palette.track }]} />)}</View>
     {!done && <><View style={s.row}><Wallet size={13} color={palette.muted} /><CommandValue size={13}>{militaryNumber(quote.credits)}</CommandValue>
       <View style={s.flex} /><Clock3 size={13} color={palette.muted} /><CommandCaption size={11}>{militaryTime(quote.seconds)}</CommandCaption></View>
@@ -367,23 +382,6 @@ const JournalRow = memo(function JournalRow({ entry }: { entry: WorldJournalEntr
       {entry.supplies_delta !== 0 && <CommandCaption size={9}>{entry.supplies_delta > 0 ? '+' : ''}{entry.supplies_delta} supplies</CommandCaption>}</View>
   </View>;
 });
-export const WorldUnitPortrait = memo(function WorldUnitPortrait({ unit, size = 48 }: { unit: WorldUnit; size?: number }) {
-  const palette = useCommandPalette();
-  if (unit === 'infantry' || unit === 'spy') return <TroopPortrait troop={unit} size={size} material={unit === 'spy' ? 'gold' : 'teal'} />;
-  return <Svg width={size} height={size} viewBox="0 0 64 64" accessibilityLabel={WORLD_UNIT_RULES[unit].name}>
-    <Circle cx="32" cy="32" r="30" fill={palette.inset} stroke={palette.border} />
-    <Ellipse cx="32" cy="51" rx="23" ry="5" fill={palette.primary} opacity="0.12" />
-    <G stroke="#375448" strokeWidth="1.5" strokeLinejoin="round">
-      {unit === 'armor' ? <><Rect x="10" y="38" width="44" height="12" rx="5" fill="#3E594B" /><Path d="M13 38 L21 29 H44 L52 38 Z" fill="#8BAC8D" />
-        <Path d="M23 29V22L32 17L44 23V30Z" fill="#AAC59D" /><Path d="M41 24 H59 V28 H41 Z" fill="#718D71" />
-        <Path d="M20 33H44" stroke="#D5DFBE" /><Circle cx="32" cy="24" r="3" fill="#617E66" />
-        {[18, 27, 36, 45].map(x => <Circle key={x} cx={x} cy="44" r="3" fill="#ACB6A4" stroke="#263F33" />)}</>
-        : <><Path d="M17 38 L36 29 L43 35 L24 45 Z" fill="#BEBC97" /><Path d="M33 29 L50 12 L56 18 L39 35 Z" fill="#90A59C" />
-          <Path d="M27 44 L49 51 M29 43 L12 51" fill="none" strokeWidth="4" stroke="#687D70" /><Circle cx="26" cy="43" r="9" fill="#425E52" />
-          <Circle cx="26" cy="43" r="4" fill="#B8C6B4" /><Path d="M46 17L52 22" stroke="#D3DCD0" strokeWidth="3" /></>}
-    </G>
-  </Svg>;
-});
 const s = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 }, navigation: { paddingTop: 6, paddingHorizontal: 14 }, content: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 36 }, body: { width: '100%', maxWidth: 760, alignSelf: 'center', gap: 12 },
   sectors: { gap: 12, paddingVertical: 4 },
@@ -398,9 +396,9 @@ const s = StyleSheet.create({
   cardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 }, halfCard: { width: '48%', flexGrow: 1, minWidth: 280 }, fullCard: { width: '100%' },
   status: { maxWidth: '42%' }, statusBody: { paddingHorizontal: 8, paddingVertical: 6 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54 },
-  quantity: { flexDirection: 'row', width: 120, height: 40 },
-  quantityInput: { width: 40, height: 40, textAlign: 'center', fontFamily: fontFamily.bold, fontSize: 14, padding: 0, letterSpacing: 0 },
-  step: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }, quantityRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 12, borderTopWidth: 1 },
+  quantity: { flexDirection: 'row', width: 132, height: 44 },
+  quantityInput: { width: 44, height: 44, textAlign: 'center', fontFamily: fontFamily.bold, fontSize: 14, padding: 0, letterSpacing: 0 },
+  step: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, quantityRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 12, borderTopWidth: 1 },
   presets: { flexDirection: 'row', justifyContent: 'flex-end', gap: 6 },
   quote: { flexDirection: 'row', gap: 8, padding: 10 },
   levels: { flexDirection: 'row', gap: 5 }, level: { flex: 1, height: 5, borderRadius: 2 }, operation: { marginBottom: 2 },

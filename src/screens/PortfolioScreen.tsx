@@ -1,9 +1,14 @@
 import { getPlayerLevel, getPropertyBaseNetPerSecond } from '../data/properties';
 import { OperatingMetrics } from '../components/OperatingMetrics';
+import { useGuidedView } from '../hooks/useGuidedView';
+import { AdvancedOptions } from '../components/AdvancedOptions';
+import { ProgressiveTabs } from '../components/ProgressiveTabs';
 import { VenueCapitalRecord } from '../components/world/VenuePanel';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { View, StyleSheet, ScrollView, ActivityIndicator, Animated, Pressable } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { DistrictScreen, DistrictStats } from '../components/town/DistrictScreen';
+import {PortfolioDistrict} from '../components/districts/ExecutiveDistricts';
+import {useFacilityBack,useFacilityRoute} from '../components/districts/FacilityDistrict';
 import {
   useGameStore, PROPERTY_CATALOG, ACHIEVEMENT_DEFS,
   SYNERGIES, STOCK_CATALOG, RIVAL_CATALOG, getRivalNW,
@@ -13,7 +18,7 @@ import { usePlayerName } from '../hooks/usePlayerProfile';
 import { currentPlayerName } from '../store/playerProfileStore';
 import { fetchLeaderboard, fetchMyRank, type LeaderboardRow } from '../hooks/useCloudSync';
 import {
-  ALL_GOALS, formatGoalAmount, getActiveGoals, getClaimableGoals, getGoalProgress,
+  ALL_GOALS, formatGoalAmount, getActiveGoals, getGuidedGoals, getClaimableGoals, getGoalProgress,
   getSystemGoals, getCurrentChapter, GOAL_CHAPTERS, GOAL_SYSTEMS, type GoalDef, type GoalSystem,
 } from '../data/goals';
 import type { ChallengeType } from '../data/challenges';
@@ -28,7 +33,7 @@ import { useToast } from '../components/ui';
 import { TIER_GLYPH } from '../components/glyphs';
 import { ChronicleTab } from '../components/ChronicleTab';
 import {
-  Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D,
+  Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D,
   Icon3D, glyphOn, AvatarCircle,
   T3D, Title, Value, ValueSm, BodyBold, Caption, Label,
   type MaterialName, type InkRole, type GlyphName,
@@ -390,17 +395,8 @@ const PortfolioHero = React.memo(function PortfolioHero() {
 
   return (
     <View style={s.heroWrap}>
-      <Panel padding={10} elevation="md">
-        <View style={s.heroRow}>
-          <Cell value={fmt(nw)}      label="Net Worth"  />
-          <Cell value={fmtIPS(ips)}  label="Per Sec"   ink="good"  />
-          {/* "Goals Done" clipped to "GOALS DO…" in a four-across tile row at
-              360dp — the label is uppercased, so it is wider than it reads in
-              source. One word fits; the tile's number already says "how many". */}
-          <Cell value={String(claimedGoalIds.length)} label="Goals" ink="money" />
-          <Cell value={String(unlockedAchs.length)}   label="Trophies"   ink="money" />
-        </View>
-      </Panel>
+      <DistrictStats items={[{value:fmt(nw),label:'Net Worth'},{value:fmtIPS(ips),label:'Per Sec',ink:'good'},
+        {value:String(claimedGoalIds.length),label:'Goals',ink:'money'},{value:String(unlockedAchs.length),label:'Trophies',ink:'money'}]} />
     </View>
   );
 });
@@ -436,12 +432,11 @@ const PortfolioTabsBar = React.memo(function PortfolioTabsBar({
 
   return (
     <View style={s.tabsWrap} ref={tabsRef}>
-      <Tabs3D
+      <ProgressiveTabs primary={['goals', 'challenges', 'stats']}
         tabs={tabItems}
         active={active}
         onChange={k => onChange(k as Tab)}
         material={ACCENT}
-        scrollable
       />
     </View>
   );
@@ -449,13 +444,20 @@ const PortfolioTabsBar = React.memo(function PortfolioTabsBar({
 
 // ── Root screen ──────────────────────────────────────────────────────────────
 export default function PortfolioScreen() {
+  const step=useGameStore(s=>s.tutorialStep);
+  const [districtOpen,setDistrictOpen]=useState(true);
+  const immersive=districtOpen&&(step===0||step>=10);
+  useFacilityRoute(immersive);
+  useFacilityBack(!districtOpen&&(step===0||step>=10),()=>setDistrictOpen(true));
+  const { guided } = useGuidedView();
   const [active, setActive] = useState<Tab>('goals');
-  useBannerPlacement(active === 'goals' ? 'portfolioGoals' : active === 'stats' ? 'portfolioStats'
+  useBannerPlacement(immersive?null:active === 'goals' ? 'portfolioGoals' : active === 'stats' ? 'portfolioStats'
     : active === 'ledger' ? 'portfolioLedger' : active === 'achievements' ? 'portfolioAchievements' : null);
   const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>(['goals']));
   const badges = usePortfolioBadges();
 
   const handleTabChange = useCallback((tab: Tab) => {
+    setDistrictOpen(false);
     setActive(tab);
     setVisitedTabs(prev => (prev.has(tab) ? prev : new Set(prev).add(tab)));
   }, []);
@@ -472,13 +474,13 @@ export default function PortfolioScreen() {
   const tabsRef = useRef<View>(null);
   useRegisterCoachmark('portfolio-highlight', tabsRef);
 
+  if(immersive)return <PortfolioDistrict badges={badges} onEnter={id=>{if(PORTFOLIO_FOCUS.has(id)||id==='achievements')handleTabChange(id as Tab);}} onList={()=>setDistrictOpen(false)}/>;
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
-      <Header3D eyebrow="Overview" title="Portfolio" />
+    <DistrictScreen district="Portfolio" eyebrow="Overview" title="Portfolio" onBack={step===0||step>=10?()=>setDistrictOpen(true):undefined}>
 
       <PortfolioHero />
 
-      {active === 'goals' && <View style={s.cueWrap}>
+      {active === 'goals' && (!guided || badges.challenges) && <View style={s.cueWrap}>
         <ActionCue
           eyebrow="NEXT MOVE"
           title={badges.challenges ? `${badges.challenges} daily reward${badges.challenges === 1 ? '' : 's'} ready`
@@ -532,7 +534,7 @@ export default function PortfolioScreen() {
           {visitedTabs.has('achievements') && <AchievementsTab active={active === 'achievements'} />}
         </ClockActivityProvider>
       </View>
-    </SafeAreaView>
+    </DistrictScreen>
   );
 }
 
@@ -757,6 +759,7 @@ const ChapterRoadmapPanel = React.memo(function ChapterRoadmapPanel({ claimedCou
 });
 
 const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: boolean }) {
+  const { guided } = useGuidedView();
   const claimed             = useGameStore(st => st.claimedGoalIds);
   const ownedProperties     = useGameStore(st => st.ownedProperties);
   const activeSynergies     = useGameStore(st => st.activeSynergies);
@@ -778,6 +781,7 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
 
   const progState = useMemo(() => {
     return goalProgressState(useGameStore.getState());
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- This sampling key refreshes a getState() snapshot without subscribing the whole screen to every tick.
   }, [claimed, ownedProperties, totalUpgradesDone, contractsCompleted, tick]);
 
   /*
@@ -794,7 +798,8 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
   */
   const claimable = useMemo(() => getClaimableGoals(claimed, progState), [claimed, progState]);
   const claimableIds = useMemo(() => new Set(claimable.map(g => g.id)), [claimable]);
-  const activeGoals = useMemo(() => getActiveGoals(claimed).filter(g => !claimableIds.has(g.id)), [claimed, claimableIds]);
+  const activeGoals = useMemo(() => (guided ? getGuidedGoals(claimed, progState) : getActiveGoals(claimed))
+    .filter(g => !claimableIds.has(g.id)), [guided, claimed, progState, claimableIds]);
 
   const displayedGoals = useMemo(() => {
     if (selectedSystem === 'all') return activeGoals;
@@ -809,12 +814,14 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
-      <ChapterRoadmapPanel claimedCount={claimed.length} />
+      <AdvancedOptions key={guided ? 'guided-chapters' : 'full-chapters'} title="Long-term progress" initiallyOpen={!guided}>
+        <ChapterRoadmapPanel claimedCount={claimed.length} />
+      </AdvancedOptions>
 
       <View style={s.tileRow}>
         <Cell icon="target"  value={String(activeGoals.length)} label="Active" />
         <Cell icon="star"    value={String(claimed.length)}     label="Completed" ink="good" />
-        <Cell icon="trophy"  value={String(ALL_GOALS.length)}   label="Total"     ink="money" />
+        {!guided && <Cell icon="trophy" value={String(ALL_GOALS.length)} label="Total" ink="money" />}
       </View>
 
       {claimable.length > 0 && (
@@ -850,6 +857,7 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
           difficulty and, on a fresh save, break ties by declaration order — so
           without this, Transport / Army / Crime / Banking goals stay invisible
           no matter how many exist. See getSystemGoals(). */}
+      <AdvancedOptions key={guided ? 'guided-goals' : 'full-goals'} title="Goals in other areas" initiallyOpen={!guided}>
       <SystemGoalStrip claimed={claimed} progState={progState} />
 
       {/* Category Filter Pills */}
@@ -874,6 +882,7 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
           );
         })}
       </ScrollView>
+      </AdvancedOptions>
 
       {displayedGoals.length === 0 ? (
         <Panel padding={20}>
@@ -891,6 +900,7 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
         displayedGoals.map(goal => <GoalCard key={goal.id} goal={goal} cur={getGoalProgress(goal, progState)} />)
       )}
 
+      <AdvancedOptions key={guided ? 'guided-synergy' : 'full-synergy'} title="Business combinations" initiallyOpen={!guided}>
       <T3D localize variant="heading" size={15} style={s.sectionGap}>Synergies</T3D>
 
       {SYNERGIES.map(syn => (
@@ -901,6 +911,7 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
           expiresAt={activeSynergies[syn.id] ?? 0}
         />
       ))}
+      </AdvancedOptions>
 
       <View style={s.bottomPad} />
     </ScrollView>
@@ -994,7 +1005,7 @@ const ChallengesTab = React.memo(function ChallengesTab({ active = true }: { act
   const refreshChallenges     = useGameStore(st => st.refreshDailyChallenges);
   const toast = useToast();
 
-  useEffect(() => { refreshChallenges(); }, []);
+  useEffect(() => { refreshChallenges(); }, [refreshChallenges]);
 
   // Lazy refresh snapshot every 2s when active, pausing when inactive
   const [snap, setSnap] = useState<ChallengeSnapshot>(getChallengeSnapshotFromStore);
@@ -1387,7 +1398,7 @@ const RivalsTab = React.memo(function RivalsTab({ active = true }: { active?: bo
         setCloudFetched(true);
         // Player wasn't in the top-100 window — look up their real global
         // rank instead of just silently appending them to a 101-row list.
-        const currentUsername = user ? currentPlayerName() : null;
+        const currentUsername = useAuthStore.getState().user ? currentPlayerName() : null;
         const inWindow = currentUsername ? rows.some(r => r.username === currentUsername) : false;
         const currentNW = useGameStore.getState().netWorth();
         if (!error && rows.length > 0 && !inWindow && currentUsername && currentNW > 0) {

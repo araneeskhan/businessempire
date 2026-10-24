@@ -12,9 +12,8 @@
  */
 
 import React from 'react';
-import { View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Surface3D, Well, NanoTexture } from './Surface3D';
+import { View, StyleSheet, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { Surface3D, Well } from './Surface3D';
 import { SurfaceProvider, useSurface } from './SurfaceContext';
 import { T3D } from './T3D';
 import {
@@ -45,6 +44,8 @@ export interface PanelProps {
   elevation?: keyof typeof cast;
   style?: StyleProp<ViewStyle>;
   bodyStyle?: StyleProp<ViewStyle>;
+  ornament?: boolean;
+  onHeaderLayout?: (event: LayoutChangeEvent) => void;
 }
 
 function PanelBase({
@@ -56,12 +57,14 @@ function PanelBase({
   headerTone,
   radius = R.panel,
   depth = DEPTH.md,
-  stroke = SW.lg,
+  stroke = SW.sm,
   padding = 14,
   flush = false,
   elevation = 'md',
   style,
   bodyStyle,
+  ornament=false,
+  onHeaderLayout,
 }: PanelProps) {
   const theme = useSkinTheme();
   const body = resolveMaterial(tone ?? theme.panel);
@@ -80,40 +83,20 @@ function PanelBase({
       // as a seam right under the header.
       gloss={hasHeader ? 0 : undefined}
       rim={!hasHeader}
-      hardwareTexture={true}
       texture
+      ornament={ornament}
       contentStyle={s.face}
     >
       {hasHeader && (
-        <View style={[s.header, { borderBottomColor: isPaper ? 'rgba(0,0,0,0.10)' : 'rgba(0,0,0,0.28)' }]}>
-          <LinearGradient
-            colors={header.face}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-          <NanoTexture opacity={0.08} />
-          <LinearGradient
-            colors={[`rgba(255,255,255,${header.gloss})`, 'rgba(255,255,255,0)']}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={[StyleSheet.absoluteFill, { bottom: '45%' }]}
-            pointerEvents="none"
-          />
-          <View pointerEvents="none" style={[s.headerRim, { borderTopColor: header.rim }]} />
-
-          {/* The band is a different material from the body, so it publishes
-              its own surface — a title on a gold header inks differently from
-              the body text below it. */}
-          <SurfaceProvider material={header}>
-            {titleIcon}
+        <View onLayout={onHeaderLayout} style={[s.header, { borderBottomColor: isPaper ? 'rgba(53,77,48,0.12)' : 'rgba(218,231,208,0.12)' }]}>
+          <View pointerEvents="none" style={[s.accent,{backgroundColor:header.face[1]}]} />
+            {titleIcon&&<View style={[s.headerIcon,{backgroundColor:header.edge}]}><SurfaceProvider material={header}>{titleIcon}</SurfaceProvider></View>}
             {!!title && (
-              <T3D localize variant="title" size={16} numberOfLines={2} containerStyle={s.titleFlex} style={s.titleText}>
+              <T3D localize accessibilityRole="header" variant="title" size={16} numberOfLines={2} containerStyle={s.titleFlex} style={s.titleText}>
                 {title}
               </T3D>
             )}
             <View style={s.headerRight}>{titleRight}</View>
-          </SurfaceProvider>
         </View>
       )}
 
@@ -168,6 +151,8 @@ const s = StyleSheet.create({
     borderTopWidth: 1,
   },
   titleFlex: { flex: 1, minWidth: 0 },
+  accent:{position:'absolute',start:0,top:10,bottom:10,width:3,borderTopEndRadius:2,borderBottomEndRadius:2},
+  headerIcon:{width:30,height:30,borderRadius:6,alignItems:'center',justifyContent:'center'},
   titleText: { flexShrink: 1 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   row: { paddingHorizontal: 14, paddingVertical: 11 },

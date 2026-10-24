@@ -7,7 +7,7 @@
  *   3. Keep all Android config in one auditable place.
  *
  * USAGE:
- *   Local dev / preview:    expo start / eas build   (BUILD_NUMBER defaults to 11)
+ *   Local dev / preview:    expo start / eas build   (BUILD_NUMBER defaults to 12)
  *   CI release build:       BUILD_NUMBER=42 eas build -p android --profile production
  *
  * The static app.json is no longer used after this file exists. Delete or keep it
@@ -18,8 +18,8 @@ import type { ExpoConfig, ConfigContext } from 'expo/config';
 
 // Auto-increment strategy:
 //   CI pipeline sets BUILD_NUMBER=<github run number or monotonic counter>.
-//   Local dev: defaults to 11. Keep the production EAS profile in sync.
-const BUILD_NUMBER = parseInt(process.env.BUILD_NUMBER ?? '11', 10);
+//   Local dev: defaults to 12. Keep the production EAS profile in sync.
+const BUILD_NUMBER = parseInt(process.env.BUILD_NUMBER ?? '12', 10);
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -47,7 +47,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
                                          // command fails with an owner mismatch — being
                                          // logged in as a member of that org is not
                                          // enough on its own.
-  version:      '1.0.9',                 // Semantic version — bump manually per release
+  version:      '1.0.10',                // Semantic version — bump manually per release
   description:  'Build your empire from street hustler to global tycoon.',
 
   // ─── Display ───────────────────────────────────────────────────────────────
@@ -116,7 +116,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     //                        background-music playback (no recording). We suppress
     //                        expo-av's auto-inject below.
     //   READ/WRITE_EXTERNAL_STORAGE — NOT requested; no file access needed.
-    //   POST_NOTIFICATIONS — NOT requested; no push notifications yet.
+    //   POST_NOTIFICATIONS — requested with consent for on-device game reminders.
     //   ACCESS_FINE_LOCATION       — NOT requested; no location features.
     //
     // Explicit allowlist suppresses any permissions auto-injected by SDKs whose
@@ -142,6 +142,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // that pauses audio when minimized (staysActiveInBackground: false), foreground
     // playback is never used and causes Google Play policy compliance rejections.
     blockedPermissions: [
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
       'android.permission.RECORD_AUDIO',
       'android.permission.MODIFY_AUDIO_SETTINGS',
       'android.permission.FOREGROUND_SERVICE',

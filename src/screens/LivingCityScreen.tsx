@@ -26,6 +26,13 @@ import { fmt } from '../theme/tokens';
 import type { ActionResult } from '../data/empireOperations';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import { AdvancedOptions } from '../components/AdvancedOptions';
+import { ProgressiveTabs } from '../components/ProgressiveTabs';
+import { FeatureGuide } from '../components/FeatureGuide';
+import { useGuidedView } from '../hooks/useGuidedView';
+import {LivingCityDistrict} from '../components/districts/CivicDistricts';
+import {useFacilityBack} from '../components/districts/FacilityDistrict';
+import {DistrictScreen} from '../components/town/DistrictScreen';
 
 
 
@@ -39,9 +46,20 @@ function CityJobProgress({ job, label }: { job: CityJob; label: string }) {
   return <View style={s.stack}><View style={s.row}><Label localize size={10}>{label}</Label><Caption localize>{left ? <GameLocalizedMessage2 message={"{{v1}}m {{v2}}s"} values={{v1: (Math.floor(left / 60)), v2: (left % 60)}} /> : 'Completing...'}</Caption></View>
     <Bar3D value={(now - job.startedAt) / (job.dueAt - job.startedAt)} material="teal" height={8} /></View>;
 }
-export function LivingCityContent({ onOpen }: { onOpen: (destination: CityDestination) => void }) {
+export function LivingCityContent({onOpen,initialTab}:{onOpen:(destination:CityDestination)=>void;initialTab?:CityTab}){
+  const [entry,setEntry]=useState<{district:DistrictId;tab:CityTab}|null>(()=>initialTab?{district:'civic_quarter',tab:initialTab}:null);
+  useFacilityBack(!!entry,()=>setEntry(null));
+  if(!entry)return <LivingCityDistrict onList={()=>setEntry({district:'civic_quarter',tab:'districts'})} onEnter={id=>{
+    const district=LIVING_DISTRICTS.find(row=>row.id===id);
+    if(district){if(!districtOwnedCount(useGameStore.getState().ownedProperties,district.id)){onOpen('properties');return;}setEntry({district:district.id,tab:'districts'});}
+    else if(id==='people'||id==='supply'||id==='legacy')setEntry({district:'civic_quarter',tab:id});
+  }}/>;
+  return <DistrictScreen district="Empire" title="Living City" compact onBack={()=>setEntry(null)}><LivingCityDesk onOpen={onOpen} initialDistrict={entry.district} initialTab={entry.tab}/></DistrictScreen>;
+}
+export function LivingCityDesk({ onOpen,initialDistrict='civic_quarter',initialTab='districts' }: { onOpen: (destination: CityDestination) => void;initialDistrict?:DistrictId;initialTab?:CityTab }) {
+  const { guided } = useGuidedView();
   const compact = useWindowDimensions().width < 420;
-  const [tab, setTab] = useState<CityTab>('districts'), [selected, setSelected] = useState<DistrictId>('civic_quarter');
+  const [tab, setTab] = useState<CityTab>(initialTab), [selected, setSelected] = useState<DistrictId>(initialDistrict);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null), [operations, setOperations] = useState(false);
   const [commerceConfirmation, setCommerceConfirmation] = useState<CommerceConfirmation | null>(null);
   const commerceOwner = useAuthStore(s => s.user?.id);
@@ -57,12 +75,16 @@ export function LivingCityContent({ onOpen }: { onOpen: (destination: CityDestin
   };
   const identity = state.life.districts[selected] ?? freshCityDistrict(), name = cityDistrictName(state.life, selected);
   return <View style={s.fill}>
-    <View style={s.tabBar}><Tabs3D tabs={[{ key: 'districts', label: 'City', icon: compact ? undefined : <Building2 size={14} color={ink.primary} /> },
+    <View style={s.tabBar}><ProgressiveTabs primary={['districts', 'people']} tabs={[{ key: 'districts', label: 'City', icon: compact ? undefined : <Building2 size={14} color={ink.primary} /> },
       { key: 'people', label: 'People', icon: compact ? undefined : <Users size={14} color={ink.primary} /> }, { key: 'supply', label: 'Supply', icon: compact ? undefined : <Truck size={14} color={ink.primary} /> },
       { key: 'legacy', label: 'Legacy', icon: compact ? undefined : <Sparkles size={14} color={ink.primary} /> }]} active={tab} onChange={key => setTab(key as CityTab)} material="teal" /></View>
     <ScrollView key={tab} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <View style={s.body}>
       {tab === 'districts' && <>
+        {guided && <>
+          <FeatureGuide message="Your properties shape each district. Meet a contact for a small story decision; district plans can wait." />
+          <CityNextMove district={selected} onPeople={() => setTab('people')} onProperties={() => onOpen('properties')} />
+        </>}
         <LivingCityScene owned={state.owned} life={state.life} selected={selected} onSelect={setSelected} freightActive={state.freight} rivalDistrict={state.rivalDistrict} />
         <View style={s.districtRail}>{LIVING_DISTRICTS.map(d => <Btn3D key={d.id} size="sm" material={selected === d.id ? 'teal' : 'steel'}
           label={cityDistrictName(state.life, d.id)} sublabel={`${districtOwnedCount(state.owned, d.id)} properties`} style={s.districtChoice}
@@ -71,10 +93,12 @@ export function LivingCityContent({ onOpen }: { onOpen: (destination: CityDestin
           <Caption localize>{identity.plan ? <GameLocalizedMessage translateValues={["v1"]} message={"{{v1}} / Level {{v2}}"} values={{v1: (CITY_PLANS[identity.plan].name), v2: (identity.level)}} /> : 'Open masterplan'}</Caption></View>
           <IconBtn3D icon={<Paintbrush size={17} color="#FFFFFF" />} accessibilityLabel="Customize district" size={36}
             disabled={!districtOwnedCount(state.owned, selected)} onPress={() => setCustomizing({ district: selected, name: identity.name, style: identity.style })} /></View>
-        <CityNextMove district={selected} onPeople={() => setTab('people')} onProperties={() => onOpen('properties')} />
+        {!guided && <CityNextMove district={selected} onPeople={() => setTab('people')} onProperties={() => onOpen('properties')} />}
         <DistrictDesk key={selected} district={selected} onConfirm={setConfirmation} onOpen={onOpen} />
-        <RivalStrategyDesk onOperations={() => setOperations(true)} />
-        <LivingDistrictsPanel />
+        <AdvancedOptions key={guided ? 'guided' : 'full'} title="District reports" initiallyOpen={!guided} forceOpen={!!state.rivalDistrict}>
+          <RivalStrategyDesk onOperations={() => setOperations(true)} />
+          <LivingDistrictsPanel />
+        </AdvancedOptions>
       </>}
       {tab === 'people' && <PeopleDesk district={selected} onConfirm={setConfirmation} />}
       {tab === 'supply' && <SupplyDesk onOpen={onOpen} onFreight={() => setOperations(true)} onCommerceConfirm={setCommerceConfirmation} />}
@@ -115,6 +139,7 @@ const CityNextMove = memo(function CityNextMove({ district, onPeople, onProperti
   </View>;
 });
 const DistrictDesk = memo(function DistrictDesk({ district, onConfirm, onOpen }: { district: DistrictId; onConfirm: (value: Confirmation) => void; onOpen: (destination: CityDestination) => void }) {
+  const { guided } = useGuidedView();
   const ink = useInk(), now = useScreenNow(5000);
   const state = useGameStore(useShallow(s => ({ life: s.cityLife, owned: s.ownedProperties, stock: s.warehouseStock, cash: s.money,
     local: s.livingDistricts[district], pressure: s.rivalStrategy.pressure[district] ?? 0, research: s.completedResearch.length })));
@@ -127,6 +152,7 @@ const DistrictDesk = memo(function DistrictDesk({ district, onConfirm, onOpen }:
     <View style={s.metrics}>{DISTRICT_METRICS.map(metric => <View style={s.metric} key={metric}><View style={s.row}><Label localize size={9}>{metric}</Label><ValueSm size={12} ink={local[metric] < 40 ? 'bad' : 'primary'}>{Math.round(local[metric])}%</ValueSm></View>
       <Bar3D value={local[metric] / 100} material={local[metric] < 40 ? 'red' : 'teal'} height={6} /></View>)}</View>
     {!!identity.planning && <CityJobProgress job={identity.planning} label={`${CITY_PLANS[identity.planning.plan].name} construction`} />}
+    <AdvancedOptions key={guided ? 'guided' : 'full'} title="District development" summary="Long-term plans that need money and materials" initiallyOpen={!guided}>
     <View style={s.row}><ValueSm localize size={16}>District masterplan</ValueSm><Caption localize size={11}>{identity.plan ? <GameLocalizedMessage translateValues={["v1"]} message={"{{v1}} / {{v2}} of 3"} values={{v1: (CITY_PLANS[identity.plan].name), v2: (identity.level)}} /> : 'No plan commissioned'}</Caption></View>
     <View style={s.planChoices}>{(Object.keys(CITY_PLANS) as CityPlanId[]).map(plan => <Pressable key={plan} accessibilityRole="tab" accessibilityLabel={`Review ${CITY_PLANS[plan].name} plan`}
       accessibilityState={{ selected: reviewedPlan === plan }} onPress={() => setReviewedPlan(plan)} style={[s.planChoice, { borderColor: reviewedPlan === plan ? ink.good : `${ink.muted}66` }]}>
@@ -151,6 +177,7 @@ const DistrictDesk = memo(function DistrictDesk({ district, onConfirm, onOpen }:
         {!!missing && !completed && <Btn3D label="Source materials" material="steel" size="sm" onPress={() => onOpen('industry')} />}
       </View>;
     })}
+    </AdvancedOptions>
     <View style={s.section}><View style={s.row}><HeartHandshake size={20} color={ink.good} /><ValueSm localize size={16} style={s.flex}>The comeback crew</ValueSm></View>
       {identity.recovery ? <CityJobProgress job={identity.recovery} label="Recovery work" /> : <>
         <Caption localize size={12}>{recoveryEligible ? 'A district setback has opened a recovery contract.' : 'District stable / No recovery contract needed'}</Caption>

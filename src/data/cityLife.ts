@@ -142,6 +142,7 @@ export function normalizeCityLife(raw: unknown): CityLife {
   if (!object(raw)) return out;
   if (object(raw.districts)) for (const d of LIVING_DISTRICTS) {
     const v = raw.districts[d.id]; if (!object(v)) continue;
+    // eslint-disable-next-line no-control-regex -- Remove control characters from saved names.
     const next = freshCityDistrict(); next.name = typeof v.name === 'string' ? v.name.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 32) : '';
     next.style = CITY_STYLES.some(s => s.id === v.style) ? v.style : 'garden';
     if (Object.prototype.hasOwnProperty.call(CITY_PLANS, v.plan) && integer(v.level, 3) && v.level > 0) { next.plan = v.plan; next.level = v.level; }

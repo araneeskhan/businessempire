@@ -3,13 +3,14 @@ import { View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuthStore } from '../store/authStore';
 import { supabase } from '../lib/supabase';
-import { useGameStore } from '../store/gameStore';
+import { getFreshGameState, useGameStore } from '../store/gameStore';
 import { extractGameSave } from '../store/saveSchema';
 import { normalizeSaveFields, migrateSave } from '../store/saveMigration';
 import { pullSave, pushSave } from '../hooks/useCloudSync';
 import { Btn3D, Caption, ValueSm } from './ui3d';
 import { useToast } from './ui';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { settleOfflineEarnings } from '../hooks/useOfflineEarnings';
 
 
 interface Recovery { revision: number; created_at: string; save_data: Record<string, unknown>; }
@@ -34,7 +35,9 @@ export function SaveRecoveryPanel() {
       if (useAuthStore.getState().user?.id !== userId) return;
       const migrated = migrateSave(snapshot.save_data, Number(snapshot.save_data.saveVersion) || 0);
       migrated.saveOwnerId = userId;
-      useGameStore.setState(normalizeSaveFields(migrated, useGameStore.getState() as unknown as Record<string, unknown>) as any, true);
+      const baseline = { ...useGameStore.getState(), ...extractGameSave(getFreshGameState()) } as unknown as Record<string, unknown>;
+      useGameStore.setState(normalizeSaveFields(migrated, baseline) as any, true);
+      settleOfflineEarnings();
       const saved = await pushSave(userId);
       toast.show({ variant: saved ? 'success' : 'warning', title: saved ? 'Previous progress restored' : 'Restored locally; cloud save needs attention' });
     } catch (e) { toast.show({ variant: 'warning', title: 'Restore unavailable', subtitle: e instanceof Error ? e.message : 'Reconnect and retry' }); }

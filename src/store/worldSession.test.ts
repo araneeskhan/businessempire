@@ -3,13 +3,13 @@ import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { useWorldSession } from '../hooks/useWorldSession';
 import { useAuthStore } from './authStore';
 import { useWorldInbox } from './worldStore';
-import { commandWorld, readWorld, worldRequestId } from '../lib/world';
+import { commandWorld, enrollWorldEstate, readWorld, worldRequestId } from '../lib/world';
 import { emptyWorldArmy, type WorldAccount, type WorldSnapshot } from '../data/world';
 import { WORLD_MILITARY_VERSION } from '../data/worldMilitary';
 
 jest.mock('./authStore', () => ({ useAuthStore: require('zustand').create(() => ({ user: { id: 'alice' } })) }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
-jest.mock('../lib/world', () => ({ readWorld: jest.fn(), commandWorld: jest.fn(), enterWorld: jest.fn(),
+jest.mock('../lib/world', () => ({ readWorld: jest.fn(), enrollWorldEstate: jest.fn(), commandWorld: jest.fn(), enterWorld: jest.fn(),
   worldRequestId: jest.fn(), WorldUnavailableError: class extends Error {} }));
 
 const T0 = Date.UTC(2026, 9, 2, 12);
@@ -35,6 +35,7 @@ beforeEach(() => {
   useWorldInbox.setState({ userId: null, snapshot: null, readThrough: '', serverOffset: 0 });
   (readWorld as jest.Mock).mockReset().mockResolvedValue(snapshot(0, 10));
   (commandWorld as jest.Mock).mockReset().mockResolvedValue({});
+  (enrollWorldEstate as jest.Mock).mockReset().mockResolvedValue(null);
   (worldRequestId as jest.Mock).mockReturnValue('request-1');
   quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -44,6 +45,12 @@ afterEach(async () => {
 });
 
 describe('Army and map session integration', () => {
+  it('automatically enrolls a signed-in player whose first snapshot has no estate',async()=>{
+    (readWorld as jest.Mock).mockResolvedValueOnce({...snapshot(0,0),account:null}).mockResolvedValue(snapshot(1,30));
+    await act(async()=>{renderer=TestRenderer.create(React.createElement(Probe,{name:'map'}));});
+    expect(enrollWorldEstate).toHaveBeenCalledTimes(1);
+    expect(sessions.get('map')!.snapshot?.account?.troops.infantry).toBe(30);
+  });
   it('keeps old-server snapshots readable but blocks tactical commands', async () => {
     (readWorld as jest.Mock).mockResolvedValue({ ...snapshot(0, 10), military_version: 2 });
     await act(async () => { renderer = TestRenderer.create(tree()); });

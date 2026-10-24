@@ -44,6 +44,8 @@ import React from 'react';
 import { View, type ViewStyle } from 'react-native';
 import Svg, { G, Path, Rect, Circle, Ellipse, Polygon, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { resolveMaterial, type MaterialName, type Material } from '../../theme/skin';
+import { GLYPH_EMBLEMS } from '../../data/illustratedSkin';
+import { IllustratedEmblem } from './IllustratedEmblem';
 
 /** Authoring grid. Every glyph is drawn in these units. */
 const VB = 32;
@@ -1052,6 +1054,9 @@ export function Icon3D({ name, size = 26, material = 'slate', flat = false, styl
   // single global id namespace, so a shared id would make every icon on screen
   // resolve to whichever one mounted first.
   const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
+  const emblem = GLYPH_EMBLEMS[name];
+  // Tiny directional/status glyphs stay vector-sharp; larger game objects use painted art.
+  if (emblem && size >= 22) return <IllustratedEmblem name={emblem} size={size} style={style} />;
   const faceId = `i3f${uid}`;
   const glossId = `i3g${uid}`;
 

@@ -1,6 +1,6 @@
 import {
   ALL_GOALS, GOAL_SYSTEMS, formatGoalAmount, getActiveGoals, getClaimableGoals,
-  getGoalProgress, getSystemGoals, isMoneyGoal,
+  getGoalProgress, getGuidedGoals, getSystemGoals, isMoneyGoal,
   type GoalDef, type GoalProgressState,
 } from './goals';
 
@@ -14,6 +14,29 @@ const ALL_TARGET_TYPES: GoalDef['targetType'][] = [
   'crimeEarnings', 'infamy', 'territoryCount',
   'vaultBalance', 'researchCount', 'prestigeCount',
 ];
+
+describe('guided objectives', () => {
+  it('chooses nearby goals across different metrics instead of distant income tiers', () => {
+    const goals = getGuidedGoals(['earn_5k', 'nw_10k'], { propertyCount: 4, incomePerSecond: 82, totalEarned: 60000, netWorth: 65000, upgradeCount: 1 });
+    expect(goals.map(g => g.id)).toEqual(['ips_100', 'props_5', 'nw_100k']);
+    expect(new Set(goals.map(g => g.targetType)).size).toBe(goals.length);
+  });
+  it('leaves completed rewards to the claimable list without changing either input', () => {
+    const claimed = ['earn_5k'];
+    const progress = { totalEarned: 60000, propertyCount: 5 };
+    const before = JSON.stringify({ claimed, progress });
+    const goals = getGuidedGoals(claimed, progress);
+    expect(goals.some(g => g.id === 'props_5' || g.id === 'earn_50k' || g.id === 'earn_5k')).toBe(false);
+    expect(getClaimableGoals(claimed, progress).map(g => g.id)).toEqual(expect.arrayContaining(['props_5', 'earn_50k']));
+    expect(JSON.stringify({ claimed, progress })).toBe(before);
+  });
+  it('continues into other systems when the core objectives are exhausted', () => {
+    const basic = ['propertyCount', 'upgradeCount', 'ips', 'totalEarned', 'netWorth'];
+    const claimed = ALL_GOALS.filter(g => basic.includes(g.targetType)).map(g => g.id);
+    expect(getGuidedGoals(claimed, {})).toHaveLength(3);
+    expect(getGuidedGoals(ALL_GOALS.map(g => g.id), {})).toEqual([]);
+  });
+});
 
 describe('goal coverage', () => {
   // The defect this suite exists for: goals covered only Loop 1 and stocks,

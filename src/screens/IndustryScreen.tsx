@@ -1,6 +1,7 @@
 import React, { memo, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { ArrowRight, Boxes, Factory, LockKeyhole, Package, ShoppingCart, Truck, Warehouse } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, Boxes, Factory, LockKeyhole, Map, Package, ShoppingCart, Truck, Warehouse } from 'lucide-react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../store/gameStore';
 import { getPlayerLevel } from '../data/properties';
@@ -9,20 +10,34 @@ import { facilityStatus, industryRestockPlan, industryRouteBenefit } from '../da
 import { DeskButton, DeskCaption, DeskLabel, DeskPanel, DeskProgress, DeskTabs, DeskTitle, DeskValue, useDeskPalette } from '../components/ui/ManagementUI';
 import { ConfirmDialog, useToast } from '../components/ui';
 import { IndustryPlant } from '../components/IndustryPlant';
-import { Btn3D, Well } from '../components/ui3d';
+import { Btn3D, IconBtn3D, Modal3D, T3D, Well } from '../components/ui3d';
+import { IndustryDistrict, type IndustryManagementTab } from '../components/industry/IndustryDistrict';
 import { OperationsModal } from '../components/EmpireOperations';
 import { fmt } from '../theme/tokens';
 import { MegaProjectsContent } from './MegaProjectsScreen';
 import { AdRescueButton } from '../components/AdRescueButton';
 import { useBannerPlacement } from '../hooks/useBannerPlacement';
+import { FeatureGuide } from '../components/FeatureGuide';
 
 type IndustryTab = 'factories' | 'warehouse' | 'projects';
 type WarehouseSale = { good: FinishedGoodId; qty: number };
 const routeNames: Record<OutputRoute, string> = { export: 'Export', domestic: 'Domestic', military: 'Military' };
 const statusNames = { unbuilt: 'UNBUILT', paused: 'PAUSED', inputs: 'NEEDS INPUTS', storage: 'STORAGE BLOCKED', running: 'PRODUCING' };
 
-export function IndustryContent() {
-  const [tab, setTab] = useState<IndustryTab>('factories'), [filter, setFilter] = useState('all'), [freight, setFreight] = useState(false);
+export function IndustryContent({onBack,onHome}:{onBack?:()=>void;onHome?:()=>void}={}) {
+  const [management,setManagement]=useState<IndustryManagementTab|null>(null),[selected,setSelected]=useState<string|null>(null),[freight,setFreight]=useState(false);
+  const exportBonus=useGameStore(s=>s.getMegaProjectBuffs().exportPriceBonusPct??0),def=INDUSTRY_FACILITIES.find(site=>site.id===selected);
+  if(management)return <SafeAreaView style={s.flex} edges={['top']}><View style={s.managementHeader}><IconBtn3D size={40} material="steel" accessibilityLabel="Back" icon={<ArrowLeft size={19} color="#F2E7BF"/>} onPress={()=>setManagement(null)}/><T3D localize variant="heading" size={20} containerStyle={s.flex}>Heavy Industry</T3D><IconBtn3D size={40} material="teal" accessibilityLabel="3D hub" icon={<Map size={19} color="#F2E7BF"/>} onPress={()=>setManagement(null)}/></View><IndustryManagementContent key={management} initialTab={management}/></SafeAreaView>;
+  return <View style={s.flex}><IndustryDistrict active={!selected&&!freight} onOpenFactory={setSelected} onManage={setManagement} onFreight={()=>setFreight(true)} onBack={onBack} onHome={onHome}/>
+    {!!def&&<Modal3D visible onClose={()=>setSelected(null)} title={def.name} headerTone={def.material} scrollable maxWidth={460}>
+      <FacilityCard def={def} exportBonus={exportBonus} embedded/>
+      <Btn3D label="Open warehouse" material="teal" onPress={()=>{setSelected(null);setManagement('warehouse');}}/>
+    </Modal3D>}
+    {freight&&<OperationsModal initialSection="deliveries" onClose={()=>setFreight(false)}/>}
+  </View>;
+}
+export function IndustryManagementContent({initialTab='factories'}:{initialTab?:IndustryTab}={}) {
+  const [tab, setTab] = useState<IndustryTab>(initialTab), [filter, setFilter] = useState('all'), [freight, setFreight] = useState(false);
   useBannerPlacement(tab === 'warehouse' ? 'warehouse' : null);
   const [sale, setSale] = useState<WarehouseSale | null>(null), toast = useToast();
   const palette = useDeskPalette();
@@ -40,6 +55,7 @@ export function IndustryContent() {
     </View>
     {tab === 'projects' ? <MegaProjectsContent onOpenIndustry={() => setTab('factories')} /> : <ScrollView key={tab} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <View style={s.body}>
+        <FeatureGuide message="Open a factory. Buy its required materials in the warehouse. Choose where its goods go." />
         <DeskPanel title={tab === 'factories' ? 'Heavy Industry' : 'Central Warehouse'} headerTone="gold" titleIcon={<Factory size={20} color="#FFFFFF" />}>
         <View style={s.row}><View style={s.flex}><DeskTitle size={18}>{tab === 'factories' ? 'Production network' : 'Storage & supply'}</DeskTitle>
           <DeskCaption size={11}>{tab === 'factories' ? owned.length + ' commissioned / Tycoon level ' + level : 'Tier ' + state.tier + ' / ' + WAREHOUSE_TIERS.length}</DeskCaption></View>
@@ -98,7 +114,7 @@ const RestockDesk = memo(function RestockDesk() {
     }} />
   </DeskPanel>;
 });
-const FacilityCard = memo(function FacilityCard({ def, exportBonus }: { def: FacilityDef; exportBonus: number }) {
+const FacilityCard = memo(function FacilityCard({ def, exportBonus, embedded=false }: { def: FacilityDef; exportBonus: number; embedded?:boolean }) {
   const palette = useDeskPalette(), toast = useToast();
   const state = useGameStore(useShallow(s => ({ facility: s.facilities[def.id], playerLevel: getPlayerLevel(s.xp),
     inputStock: s.facilities[def.id] ? s.warehouseStock[def.inputMaterial] ?? 0 : 0,
@@ -115,7 +131,7 @@ const FacilityCard = memo(function FacilityCard({ def, exportBonus }: { def: Fac
     toast.show(ok ? { variant: 'success', title: def.name + (upgrade ? ' upgraded' : ' commissioned'), subtitle: 'Level ' + (upgrade ? level + 1 : 1) + ' / Inputs scale with capacity' }
       : { variant: 'warning', title: 'Facility order not completed', subtitle: 'Check current funds and unlock requirements' });
   };
-  return <DeskPanel title={def.name} headerTone={blocked ? 'red' : facility ? 'blue' : 'slate'}>
+  const content=<>
     <View style={s.row}><View style={[s.siteIcon, { backgroundColor: palette.inset }]}>{unlocked ? <Factory size={23} color={facility ? palette.blue : palette.soft} /> : <LockKeyhole size={21} color={palette.muted} />}</View>
       <View style={s.flex}><DeskCaption size={11}>{facility ? 'LEVEL ' + level + ' / ' + statusNames[status] : unlocked ? 'AVAILABLE TO COMMISSION' : 'UNLOCKS AT LEVEL ' + def.unlockLevel}</DeskCaption></View>
       {facility && <Switch accessibilityLabel={'Operate ' + def.name} value={facility.active} trackColor={{ false: palette.track, true: '#247B59' }} thumbColor="#FFFFFF"
@@ -147,7 +163,8 @@ const FacilityCard = memo(function FacilityCard({ def, exportBonus }: { def: Fac
         <DeskButton label={facility ? 'Upgrade' : 'Construct'} icon={<PlusIcon />} disabled={!canAfford} onPress={() => act(!!facility)} /></View>
       {!canAfford && Number.isFinite(cost) && <DeskCaption size={10} ink="warn">More capital required</DeskCaption>}
     </>}
-  </DeskPanel>;
+  </>;
+  return embedded?<View style={s.facilityBody}>{content}</View>:<DeskPanel title={def.name} headerTone={blocked?'red':facility?'blue':'slate'}>{content}</DeskPanel>;
 });
 function PlusIcon() { return <Factory size={15} color="#FFFFFF" />; }
 const WarehouseDesk = memo(function WarehouseDesk({ onRequestSale }: { onRequestSale: (sale: WarehouseSale) => void }) {
@@ -187,6 +204,7 @@ const WarehouseDesk = memo(function WarehouseDesk({ onRequestSale }: { onRequest
   </>;
 });
 const s = StyleSheet.create({ flex: { flex: 1, minWidth: 0 }, content: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 36 }, body: { maxWidth: 900, width: '100%', alignSelf: 'center', gap: 10 },
+  managementHeader:{flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:12,paddingVertical:8},facilityBody:{gap:10},
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 }, heading: { flexDirection: 'row', alignItems: 'center', gap: 10, justifyContent: 'space-between', flexWrap: 'wrap' },
   tabBar: { paddingHorizontal: 14, paddingTop: 6 }, art: { width: '40%', maxWidth: 200 }, metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, metric: { flexBasis: '45%', flexGrow: 1, minWidth: 0 }, metricBody: { padding: 10, gap: 4 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, action: { flexGrow: 1, flexBasis: 100 }, presets: { flexDirection: 'row', gap: 6 },

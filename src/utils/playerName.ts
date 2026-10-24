@@ -24,6 +24,7 @@ export const EMPIRE_NAME_MAX = 28;
 export const PLAYER_BIO_MAX = 80;
 
 export function normalizeIdentityName(value: string): string {
+  // eslint-disable-next-line no-control-regex -- Strip controls and bidi overrides from identity input.
   return value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().replace(/\s+/g, ' ');
 }
 
@@ -40,6 +41,7 @@ export function empireNameError(value: string): string | null {
 }
 
 export function normalizePlayerBio(value: string): string {
+  // eslint-disable-next-line no-control-regex -- Strip controls and bidi overrides from identity input.
   return Array.from(value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim()).slice(0, PLAYER_BIO_MAX).join('');
 }
 

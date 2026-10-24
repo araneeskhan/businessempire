@@ -114,7 +114,7 @@ export function useGameLoop() {
 
   const tickCountRef = useRef(0);
   const intervalRef  = useRef<ReturnType<typeof setInterval> | null>(null);
-  const isActiveRef  = useRef(true); // tracks whether app is in foreground
+  const isActiveRef  = useRef(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
 
   const startLoop = () => {
     if (intervalRef.current) return;
@@ -220,7 +220,7 @@ export function useGameLoop() {
   };
 
   useEffect(() => {
-    startLoop();
+    if (isActiveRef.current) startLoop();
 
     const handleAppStateChange = (nextState: AppStateStatus) => {
       if (nextState === 'active') {
@@ -235,6 +235,7 @@ export function useGameLoop() {
         actionsRef.current.expireCeoEvent();
         startLoop();
       } else {
+        if (!isActiveRef.current) return;
         isActiveRef.current = false;
         stopLoop();
         // Push a final tick to record the correct lastTickTime before backgrounding

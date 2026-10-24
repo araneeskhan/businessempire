@@ -60,6 +60,8 @@ type State = {
 };
 
 export class ErrorBoundary extends Component<Props, State> {
+  private copyTimer: ReturnType<typeof setTimeout> | null = null;
+  componentWillUnmount() { if (this.copyTimer) clearTimeout(this.copyTimer); }
   state: State = {
     error: null,
     info: null,
@@ -120,7 +122,8 @@ export class ErrorBoundary extends Component<Props, State> {
     try {
       Clipboard.setString(payload);
       this.setState({ copied: true });
-      setTimeout(() => this.setState({ copied: false }), 2500);
+      if (this.copyTimer) clearTimeout(this.copyTimer);
+      this.copyTimer = setTimeout(() => this.setState({ copied: false }), 2500);
     } catch {
       // Ignore clipboard write failure
     }

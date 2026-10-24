@@ -1,23 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, AppState } from 'react-native';
+import { Alert, View, StyleSheet, AppState } from 'react-native';
+import { LocalSaveFailure } from './src/components/LocalSaveFailure';
+import { useHydrationStore } from './src/store/gameStore';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { enableFreeze, enableScreens } from 'react-native-screens';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import {
-  Fredoka_400Regular,
-  Fredoka_500Medium,
-  Fredoka_600SemiBold,
-  Fredoka_700Bold,
-} from '@expo-google-fonts/fredoka';
-import {
-  Nunito_400Regular,
-  Nunito_600SemiBold,
-  Nunito_700Bold,
-  Nunito_800ExtraBold,
-  Nunito_900Black,
-} from '@expo-google-fonts/nunito';
+import { Fredoka_400Regular } from '@expo-google-fonts/fredoka/400Regular';
+import { Fredoka_500Medium } from '@expo-google-fonts/fredoka/500Medium';
+import { Fredoka_600SemiBold } from '@expo-google-fonts/fredoka/600SemiBold';
+import { Fredoka_700Bold } from '@expo-google-fonts/fredoka/700Bold';
+import { Nunito_400Regular } from '@expo-google-fonts/nunito/400Regular';
+import { Nunito_600SemiBold } from '@expo-google-fonts/nunito/600SemiBold';
+import { Nunito_700Bold } from '@expo-google-fonts/nunito/700Bold';
+import { Nunito_800ExtraBold } from '@expo-google-fonts/nunito/800ExtraBold';
+import { Nunito_900Black } from '@expo-google-fonts/nunito/900Black';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
@@ -32,6 +30,10 @@ import { OfflineEarningsModal }  from './src/components/OfflineEarningsModal';
 import { DailyBonusModal }       from './src/components/DailyBonusModal';
 import { DailySpinModal }        from './src/components/DailySpinModal';
 import { GuestUpgradeModal }     from './src/components/GuestUpgradeModal';
+import { CloudSaveChoiceModal } from './src/components/CloudSaveChoiceModal';
+import { GameUpdateModal } from './src/components/GameUpdateModal';
+import { useGameUpdates } from './src/hooks/useGameUpdates';
+import { useBannerState } from './src/hooks/useBannerPlacement';
 import { LevelUpModal }          from './src/components/LevelUpModal';
 import TabNavigator              from './src/navigation/TabNavigator';
 import AuthScreen                from './src/screens/AuthScreen';
@@ -40,8 +42,9 @@ import OnboardingScreen          from './src/screens/OnboardingScreen';
 import { useGameLoop }           from './src/hooks/useGameLoop';
 import { useOfflineEarnings }    from './src/hooks/useOfflineEarnings';
 import { useAdPresentation } from './src/hooks/useAdPresentation';
-import { useCloudSync }          from './src/hooks/useCloudSync';
+import { useCloudSync, useSyncStore } from './src/hooks/useCloudSync';
 import { usePlayerProfileSync } from './src/hooks/usePlayerProfile';
+import { useWorldRegistration } from './src/hooks/useWorldRegistration';
 import { useGameStore }          from './src/store/gameStore';
 import { useAuthStore }          from './src/store/authStore';
 import { supabase }              from './src/lib/supabase';
@@ -56,6 +59,7 @@ import { initAnalytics, trackAppOpen, track }    from './src/lib/analytics';
 import { initAudio, playMusic, pauseMusic }      from './src/lib/audio';
 import {
   ensureAndroidChannel,
+  initializeGameNotifications,
   scheduleAllNotifications,
   cancelAllGameNotifications,
 } from './src/lib/notify';
@@ -137,6 +141,7 @@ const CLOUD_PROMPT_KEY = 'cloud_prompt_shown';
 // that platform had no code path at all.
 function GameRoot() {
   usePlayerProfileSync();
+  useWorldRegistration();
   useGameLoop();
   useOfflineEarnings();
   useCloudSync();
@@ -144,7 +149,7 @@ function GameRoot() {
   // ── Session tracking + notifications ─────────────────────────────────────
   const sessionStartRef = useRef(Date.now());
   useEffect(() => {
-    ensureAndroidChannel();
+    void ensureAndroidChannel().catch(error => console.warn('[Notifications] Channel unavailable:', error));
     initAudio().then(() => playMusic());
 
     const sub = AppState.addEventListener('change', nextState => {
@@ -153,10 +158,10 @@ function GameRoot() {
           session_length_s: Math.round((Date.now() - sessionStartRef.current) / 1000),
         });
         sessionStartRef.current = Date.now();
-        scheduleAllNotifications();
+        void scheduleAllNotifications().catch(error => console.warn('[Notifications] Scheduling unavailable:', error));
         pauseMusic();
       } else if (nextState === 'active') {
-        cancelAllGameNotifications();
+        void cancelAllGameNotifications().catch(error => console.warn('[Notifications] Cancellation unavailable:', error));
         playMusic();
       }
     });
@@ -171,11 +176,17 @@ function GameRoot() {
   const tutorialStep = useGameStore(s => s.tutorialStep);
   const isGuest = useAuthStore(s => s.isGuest);
   const adPhase = useAdPresentation();
+  const update = useGameUpdates();
+  const bannerState = useBannerState();
+  const updatePending = update.phase === 'available' || update.phase === 'ready';
   const [foreground, setForeground] = useState(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
   const [dailyPending, setDailyPending] = useState(false);
   const [spinPending, setSpinPending] = useState(false);
   const [cloudPromptPending, setCloudPromptPending] = useState(false);
-  type Prompt = 'level' | 'offline' | 'daily' | 'spin' | 'cloud';
+  const saveChoiceOpen = useSyncStore(s => s.choiceOpen && !!s.conflict);
+  const notificationsEnabled = useGameStore(s => s.notificationsEnabled);
+  const notificationChecked = useRef(false);
+  type Prompt = 'level' | 'offline' | 'daily' | 'spin' | 'cloud' | 'saveChoice' | 'update' | 'notifications';
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const queued = useRef(false);
 
@@ -208,23 +219,35 @@ function GameRoot() {
       || prompt === 'level' && pendingLevelUp <= 0
       || prompt === 'daily' && !dailyPending
       || prompt === 'spin' && !spinPending
-      || prompt === 'cloud' && (!cloudPromptPending || !isGuest)) {
+      || prompt === 'cloud' && (!cloudPromptPending || !isGuest)
+      || prompt === 'saveChoice' && !saveChoiceOpen
+      || prompt === 'update' && !updatePending) {
       setPrompt(null);
     }
-  }, [prompt, offlineEarnings, pendingLevelUp, dailyPending, spinPending, cloudPromptPending, isGuest]);
+  }, [prompt, offlineEarnings, pendingLevelUp, dailyPending, spinPending, cloudPromptPending, isGuest, saveChoiceOpen, updatePending]);
   useEffect(() => {
     if (!hasHydrated || prompt || !foreground || adPhase !== 'idle') return;
     const optionalReady = tutorialStep === 0 || tutorialStep >= TUTORIAL_DONE;
-    const nextPrompt: Prompt | null = pendingLevelUp > 0 ? 'level'
+    const nextPrompt: Prompt | null = saveChoiceOpen ? 'saveChoice'
+      : pendingLevelUp > 0 ? 'level'
       : offlineEarnings !== null && offlineEarnings > 0 ? 'offline'
       : !optionalReady ? null
       : dailyPending ? 'daily'
       : spinPending ? 'spin'
-      : cloudPromptPending && isGuest ? 'cloud' : null;
+      : cloudPromptPending && isGuest ? 'cloud'
+      : updatePending && bannerState.blockers.size === 0 ? 'update'
+      : notificationsEnabled && !notificationChecked.current && bannerState.blockers.size === 0 ? 'notifications' : null;
     if (!nextPrompt) return;
     const timer = setTimeout(() => setPrompt(nextPrompt), 800);
     return () => clearTimeout(timer);
-  }, [hasHydrated, prompt, foreground, adPhase, pendingLevelUp, offlineEarnings, tutorialStep, dailyPending, spinPending, cloudPromptPending, isGuest]);
+  }, [hasHydrated, prompt, foreground, adPhase, pendingLevelUp, offlineEarnings, tutorialStep, dailyPending, spinPending, cloudPromptPending, isGuest, saveChoiceOpen, updatePending, bannerState.blockers.size, notificationsEnabled]);
+  useEffect(() => {
+    if (prompt !== 'notifications') return;
+    notificationChecked.current = true;
+    let active = true;
+    void initializeGameNotifications().finally(() => { if (active) setPrompt(null); });
+    return () => { active = false; };
+  }, [prompt]);
   useEffect(() => {
     if (prompt === 'spin') useGameStore.getState().markDailySpinPrompted();
   }, [prompt]);
@@ -246,6 +269,8 @@ function GameRoot() {
     <>
       <TabNavigator />
       <AchievementToast />
+      <CloudSaveChoiceModal visible={prompt === 'saveChoice'} />
+      <GameUpdateModal visible={prompt === 'update' && foreground && adPhase === 'idle' && !update.busy} state={update} />
       <LevelUpModal enabled={prompt === 'level'} />
       <OfflineEarningsModal enabled={prompt === 'offline'} />
       <DailyBonusModal visible={prompt === 'daily'} onClose={() => setDailyPending(false)} />
@@ -257,7 +282,7 @@ function GameRoot() {
 }
 
 function App() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontsError] = useFonts({
     Fredoka_400Regular,
     Fredoka_500Medium,
     Fredoka_600SemiBold,
@@ -277,6 +302,8 @@ function App() {
   const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null);
   const skinName = useSkinThemeName();
   const language = useLanguageState();
+  const gameHydrated = useGameStore(s => s._hasHydrated);
+  const hydrationError = useHydrationStore(s => s.error);
   const rtl = languageInfo(language.code).rtl;
 
   useEffect(() => {
@@ -310,10 +337,14 @@ function App() {
       subscription.unsubscribe();
       linkSub.remove();
     };
-  }, []);
+  }, [setSession]);
 
   const handleOnboardingDone = async () => {
-    await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
+    try { await AsyncStorage.setItem(ONBOARDING_KEY, 'true'); }
+    catch {
+      Alert.alert('Setup could not be saved', 'Free some device storage and try again. Your progress has not been reset.');
+      return;
+    }
     setOnboardingDone(true);
     track('onboarding_complete');
     // Kick off tutorial step 1 — spotlight the Empire tab to start the new-player tour
@@ -336,9 +367,10 @@ function App() {
 
   /** What the launch is genuinely waiting on — printed by <LoadingScreen/>. */
   const gates: LaunchGates = {
-    fonts:   fontsLoaded,
+    // A missing font must not trap an otherwise healthy save behind the splash.
+    fonts:   fontsLoaded || !!fontsError,
     session: !loading,
-    save:    onboardingDone !== null,
+    save:    onboardingDone !== null && gameHydrated,
   };
   const gatesOpen = gates.fonts && gates.session && gates.save && language.ready;
 
@@ -405,7 +437,7 @@ function App() {
           element at all and the bar kept whatever the OS last set. */}
       <StatusBar style={statusStyle} backgroundColor="transparent" translucent />
       <View {...directionProps(rtl ? 'rtl' : 'ltr', styles.root)}>
-        {!appReady ? (
+        {hydrationError ? <LocalSaveFailure /> : !appReady ? (
           <LoadingScreen gates={gates} />
         ) : !onboardingDone ? (
           <OnboardingScreen onDone={handleOnboardingDone} />

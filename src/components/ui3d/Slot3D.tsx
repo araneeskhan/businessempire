@@ -60,7 +60,7 @@ function Slot3DBase({
   testID,
 }: Slot3DProps) {
   const m = resolveMaterial(material ?? RARITY_MATERIAL[rarity]);
-  const radius = Math.min(12, Math.round(size * 0.2));
+  const radius = Math.min(8, Math.round(size * 0.18));
 
   const inner = (
     <View style={[{ width: size }, style]}>
@@ -85,7 +85,7 @@ function Slot3DBase({
             s.faceClip,
             {
               borderRadius: radius,
-              borderColor: selected ? '#FFFFFF' : m.stroke,
+              borderColor: selected ? '#C49740' : m.stroke,
               borderWidth: selected ? 2 : 1.5,
             },
           ]}

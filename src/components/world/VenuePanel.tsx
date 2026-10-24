@@ -40,7 +40,7 @@ export const VenuePanel = memo(function VenuePanel({ id, onClose, initialSection
     const result = action(); toast.show({ variant: result.ok ? 'success' : 'warning', title: result.ok ? title : result.reason ?? 'Action unavailable', dismissAfter: 1500 });
   };
   const project = venue.project;
-  return <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+  return <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
     <View style={s.row}><View style={s.art}><Svg width={96} height={90} viewBox="-50 -53 100 95"><VenueArt id={id} /></Svg></View>
       <View style={s.flex}><Label localize size={9}><GameLocalizedMessage message={"LOCAL DISTRICT VENUE / LEVEL {{v1}}"} values={{v1: (venue.level)}} /></Label><Value localize size={19}>{rule.name}</Value><Caption localize size={11}>{rule.detail}</Caption></View>
       <IconBtn3D size={32} icon={<X size={16} color="#FFFFFF" />} accessibilityLabel="Close venue" material="steel" onPress={onClose} /></View>

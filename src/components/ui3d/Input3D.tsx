@@ -17,8 +17,8 @@
  * that is what publishes the material. Outside any 3D surface the context
  * defaults to `steel`, i.e. the dark canvas.
  */
-import React from 'react';
-import { TextInput, Platform, type TextInputProps } from 'react-native';
+import React, { useState } from 'react';
+import { TextInput, Platform, StyleSheet, type TextInputProps } from 'react-native';
 import { useInk } from './SurfaceContext';
 import type { InkRole } from '../../theme/skin';
 import { localizedFont, translateLabel, useLanguage } from '../../i18n';
@@ -26,23 +26,29 @@ import { localizedFont, translateLabel, useLanguage } from '../../i18n';
 export interface Input3DProps extends TextInputProps {
   /** Semantic ink for the typed text. Say what it MEANS, not what colour it is. */
   ink?: InkRole;
+  /** Composite controls can draw one focus ring around their entire frame. */
+  focusOutline?: boolean;
 }
 
-export function Input3D({ ink = 'primary', style, ...rest }: Input3DProps) {
+export function Input3D({ ink = 'primary', focusOutline = true, style, ...rest }: Input3DProps) {
   const palette = useInk();
   const language = useLanguage();
+  const [focused,setFocused]=useState(false);
   const literalDirection = rest.keyboardType === 'email-address' || rest.keyboardType === 'numeric' || rest.secureTextEntry;
   return (
     <TextInput
       placeholderTextColor={palette.muted}
       {...rest}
+      onFocus={event=>{setFocused(true);rest.onFocus?.(event);}}
+      onBlur={event=>{setFocused(false);rest.onBlur?.(event);}}
       placeholder={rest.placeholder ? translateLabel(rest.placeholder) : undefined}
       accessibilityLabel={rest.accessibilityLabel ? translateLabel(rest.accessibilityLabel) : undefined}
       style={[
         Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0, borderWidth: 0 } as any) : undefined,
-        style,
+        {fontFamily:'Nunito_600SemiBold',fontSize:16},style,
+        Platform.OS==='web'&&focused&&focusOutline?({outlineStyle:'solid',outlineWidth:2,outlineColor:palette.money,outlineOffset:3}as any):undefined,
         { color: palette[ink] },
-        localizedFont(language.code),
+        localizedFont(language.code,{fontFamily:'Nunito_600SemiBold',...StyleSheet.flatten(style)}),
         { writingDirection: literalDirection ? 'ltr' : language.rtl ? 'rtl' : 'auto', textAlign: literalDirection ? 'left' : language.rtl ? 'right' : 'left' },
       ]}
     />

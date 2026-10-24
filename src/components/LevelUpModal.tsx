@@ -1,6 +1,8 @@
 import React, { useCallback, useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from 'react-native-reanimated';
+import { useAnimationActivity } from '../hooks/useAnimationActivity';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import Svg, { Defs, RadialGradient, Stop, Circle, Path, G } from 'react-native-svg';
 
 import { Modal3D } from './ui3d/Modal3D';
@@ -130,11 +132,14 @@ export function LevelUpModal({ enabled = true }: { enabled?: boolean }) {
  */
 function Sunburst() {
   const spin = useSharedValue(0);
+  const active = useAnimationActivity(), reduced = useReducedMotion();
   React.useEffect(() => {
+    if (!active || reduced) { cancelAnimation(spin); return; }
     spin.value = withRepeat(
       withTiming(1, { duration: 24_000, easing: Easing.linear }), -1, false,
     );
-  }, [spin]);
+    return () => cancelAnimation(spin);
+  }, [spin, active, reduced]);
 
   const style = useAnimatedStyle(() => ({
     transform: [{ rotate: `${spin.value * 360}deg` }],

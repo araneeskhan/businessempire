@@ -6,9 +6,9 @@
  * — scaling a bevelled shape distorts the bevel and reads as cheap.
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, View, StyleSheet, Platform, type StyleProp, type ViewStyle, type TextStyle } from 'react-native';
-import { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import { cancelAnimation, useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { Surface3D } from './Surface3D';
 import { T3D } from './T3D';
 import {
@@ -28,6 +28,7 @@ import {
 import { haptics } from '../../theme/haptics';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useSkinTheme } from '../../theme/skinTheme';
+import { useButtonFocus } from '../../hooks/useButtonFocus';
 import { translateLabel, useLanguage } from '../../i18n';
 
 export type Btn3DSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -118,8 +119,11 @@ function Btn3DBase({
   const theme = useSkinTheme();
   const m = resolveMaterial(inactive ? (theme.name === 'light' ? materials.dimLight : materials.dim) : material);
   const reduced = useReducedMotion();
+  const { focusVisible, focusProps } = useButtonFocus();
+  const [hovered,setHovered]=useState(false);
 
   const y = useSharedValue(0);
+  useEffect(() => () => cancelAnimation(y), [y]);
   const faceStyle = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
 
   const onPressIn = useCallback(() => {
@@ -141,6 +145,8 @@ function Btn3DBase({
       onLongPress={disabled ? undefined : onLongPress}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
+      {...focusProps}
+      onHoverIn={()=>setHovered(true)} onHoverOut={()=>setHovered(false)}
       // Defer the depress so dragging over a card in a list never triggers it.
       unstable_pressDelay={PRESS_DELAY_MS}
       android_ripple={
@@ -156,9 +162,12 @@ function Btn3DBase({
       accessibilityRole={nestsInteractive ? undefined : 'button'}
       accessibilityState={{ disabled }}
       accessibilityLabel={(accessibilityLabel ?? label) ? translateLabel((accessibilityLabel ?? label)!) : undefined}
+      hitSlop={block?0:{top:Math.max(0,(44-spec.height)/2),bottom:Math.max(0,(44-spec.height)/2),left:0,right:0}}
       style={[
         fullWidth ? s.stretch : s.shrink,
+        { borderRadius: spec.radius },
         style,
+        Platform.OS==='web'&&focusVisible&&!disabled&&{outlineStyle:'solid',outlineWidth:2,outlineColor:'#C39843',outlineOffset:3}as any,
       ]}
     >
       <Surface3D
@@ -167,17 +176,18 @@ function Btn3DBase({
         depth={spec.depth}
         stroke={spec.stroke}
         faceStyle={faceStyle}
+        gloss={m.tone==='dark'?Math.min(.12,m.gloss+((hovered&&!inactive)? .04:0)):undefined}
         grow={false}
         style={[cast.sm, glowColor ? glowOf(glowColor, 0.6) : null]}
         contentStyle={[
           s.content,
           block
             ? { minHeight: spec.height, paddingHorizontal: spec.padH, paddingVertical: spec.gap + 4, gap: spec.gap }
-            : { height: spec.height, paddingHorizontal: spec.padH, gap: spec.gap },
+            : { minHeight: spec.height, paddingHorizontal: spec.padH,paddingVertical:sublabel?6:8,gap: spec.gap },
           contentStyle,
         ]}
       >
-        {icon}
+        {!!icon&&<View style={s.adornment} pointerEvents="none">{icon}</View>}
         {children ??
           (label !== undefined && (
             // Colours come from the surface Surface3D publishes — no hex here.
@@ -186,13 +196,13 @@ function Btn3DBase({
                 {label}
               </T3D>
               {!!sublabel && (
-                <T3D localize variant="caption" size={spec.subSize} stroke={0} shadow={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} containerStyle={s.labelLine} style={[s.labelText, s.sublabel]}>
+                <T3D localize variant="caption" size={spec.subSize} stroke={0} shadow={false} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} containerStyle={s.labelLine} style={[s.labelText, s.sublabel]}>
                   {sublabel}
                 </T3D>
               )}
             </View>
           ))}
-        {trailing}
+        {!!trailing&&<View style={s.adornment} pointerEvents="box-none">{trailing}</View>}
       </Surface3D>
     </Pressable>
   );
@@ -205,9 +215,11 @@ const s = StyleSheet.create({
   },
   shrink: {
     alignSelf: 'flex-start',
+    minWidth:0,maxWidth:'100%',
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
   },
   content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  adornment:{flexShrink:0,alignItems:'center',justifyContent:'center'},
   labels: { alignItems: 'center', justifyContent: 'center', flexShrink: 1, minWidth: 0, maxWidth: '100%' },
   labelLine: { alignSelf: 'stretch', minWidth: 0, maxWidth: '100%' },
   labelText: { textAlign: 'center' },

@@ -10,6 +10,7 @@ import { BOARDROOM_CATALOG } from '../../data/boardrooms';
 import { maxAffordableStock, shortClosingQuote, shortOpeningQuote, stockQuota, STOCK_DIVIDEND_INTERVAL_MS, STOCK_FEE, type StockOrderSide } from '../../data/stockTrading';
 import { useScreenNow } from '../../context/ClockContext';
 import { BoardroomModal } from '../BoardroomModal';
+import {SearchField3D} from '../ui3d/SearchField3D';
 import {
   Bar3D, Btn3D, Caption, Chip3D, Icon3D, IconBtn3D, Input3D, Label, Modal3D, Panel,
   Slot3D, Surface3D, SurfaceProvider, Tabs3D, Value, ValueSm, Well,
@@ -88,7 +89,7 @@ export const StocksDesk = memo(function StocksDesk() {
       <Tabs3D tabs={MARKET_FILTERS.map(tab => ({ ...tab, badge: tab.key === 'owned' ? owned.length : tab.key === 'shorts' ? Object.keys(state.shorts).length : undefined }))}
         active={filter} onChange={key => setFilter(key as MarketFilter)} scrollable material="blue" />
       <View style={s.toolbar}>
-        <Well style={s.flex} contentStyle={s.search}><StockSearch query={query} onChange={setQuery} /></Well>
+        <StockSearch query={query} onChange={setQuery} />
         <IconBtn3D material="blue" size={44} shape="squircle" icon={<ArrowUpDown size={18} color={resolveMaterial('blue').ink} />}
           accessibilityLabel="Sort stocks" onPress={() => { Keyboard.dismiss(); setSortOpen(true); }} />
       </View>
@@ -126,14 +127,8 @@ const MarketCash = memo(function MarketCash() {
 });
 
 function StockSearch({ query, onChange }: { query: string; onChange: (value: string) => void }) {
-  const ink = useInk();
-  return <><Search size={18} color={ink.muted} />
-    <Input3D value={query} onChangeText={onChange} maxLength={60} placeholder="Search companies"
-      autoCorrect={false} accessibilityLabel="Search ticker, company or sector" style={s.input} />
-    {!!query && <Pressable onPress={() => onChange('')} hitSlop={8} style={s.searchClear} accessibilityRole="button" accessibilityLabel="Clear stock search">
-      <X size={17} color={ink.primary} />
-    </Pressable>}
-  </>;
+  return <SearchField3D value={query} onChangeText={onChange} maxLength={60} placeholder="Search companies"
+    accessibilityLabel="Search ticker, company or sector" clearLabel="Clear stock search" style={s.flex}/>;
 }
 
 function Metric({ label, value, tone = 'primary', glyph, featured = false }: {

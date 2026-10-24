@@ -21,7 +21,8 @@ import { translateLabel, useLanguage } from '../../i18n';
 import { View, Switch, StyleSheet, Pressable, type ViewStyle } from 'react-native';
 import { haptics } from '../../theme/haptics';
 import { Icons, type IconName } from '../../theme/icons';
-import { Slot3D, Body, Caption, ValueSm, materialForColor, inkOnDark } from '../ui3d';
+import { Slot3D, Body, Caption, ValueSm, materialForColor } from '../ui3d';
+import { useInk, useSurface } from '../ui3d/SurfaceContext';
 
 // ─── types ────────────────────────────────────────────────────────────────────
 
@@ -57,6 +58,7 @@ export function SettingsRow({
   rightSlot, onPress, style, isFirst, icon, iconColor,
 }: SettingsRowProps) {
   const language = useLanguage();
+  const ink=useInk(),surface=useSurface();
 
   const isPressable = !!(onPress || rightSlot?.type === 'chevron');
 
@@ -77,7 +79,7 @@ export function SettingsRow({
   const Ic = icon ? Icons[icon] : null;
 
   const inner = (
-    <View style={[s.row, !isFirst && s.separator, disabled && s.dimmed, style]}>
+    <View style={[s.row, !isFirst && [s.separator,{borderTopColor:surface.tone==='light'?'rgba(52,76,44,0.12)':'rgba(229,241,219,0.12)'}], disabled && s.dimmed, style]}>
       {Ic && (
         <Slot3D
           size={36}
@@ -106,7 +108,7 @@ export function SettingsRow({
         <ValueSm size={13} ink="soft" numberOfLines={1}>{rightSlot.text}</ValueSm>
       )}
       {rightSlot?.type === 'chevron' && (
-        <View style={language.rtl ? { transform: [{ scaleX: -1 }] } : undefined}><Icons.chevronRight size={20} color={inkOnDark.muted} /></View>
+        <View style={language.rtl ? { transform: [{ scaleX: -1 }] } : undefined}><Icons.chevronRight size={20} color={ink.muted} /></View>
       )}
     </View>
   );

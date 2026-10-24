@@ -11,6 +11,8 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Animated, StyleSheet, ViewStyle } from 'react-native';
 import { radius as radiusTokens, space, border } from '../../theme/tokens';
+import { useAnimationActivity } from '../../hooks/useAnimationActivity';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 interface SkeletonProps {
   width?: number | `${number}%`;
@@ -26,15 +28,19 @@ export function Skeleton({
   style,
 }: SkeletonProps) {
   const shimmer = useRef(new Animated.Value(0)).current;
+  const active = useAnimationActivity(), reduced = useReducedMotion();
 
   useEffect(() => {
-    Animated.loop(
+    if (!active || reduced) { shimmer.setValue(0); return; }
+    const animation = Animated.loop(
       Animated.sequence([
         Animated.timing(shimmer, { toValue: 1, duration: 900, useNativeDriver: true }),
         Animated.timing(shimmer, { toValue: 0, duration: 900, useNativeDriver: true }),
       ]),
-    ).start();
-  }, []);
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [active, reduced, shimmer]);
 
   const opacity = shimmer.interpolate({
     inputRange: [0, 1],

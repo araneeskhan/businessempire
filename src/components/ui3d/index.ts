@@ -61,6 +61,8 @@ export type { Modal3DProps } from './Modal3D';
 
 export { Input3D } from './Input3D';
 export type { Input3DProps } from './Input3D';
+export {SearchField3D} from './SearchField3D';
+export type {SearchField3DProps} from './SearchField3D';
 
 export {
   T3D,

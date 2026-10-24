@@ -510,6 +510,7 @@ function AnalystRecommendations() {
   const discountActive = discountExpiry > now;
   // Rebuild expensive candidate gains on ownership/rule changes, not cash ticks.
   const candidates = useMemo(() => analystCandidates(useGameStore.getState()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- The stable store method reads getState(); these state references deliberately invalidate its cached result.
     [ownedProperties, ownedFleets, purchasedUpgrades, hiredAdvisors, marketEvent,
       purchases, improvements, repairs, research, activeBoosts, prestigeUpgrades, regions,
       enterprises, phase, discountExpiry, discount, liveRules, discountActive, fleetWork, seizedFleets]);

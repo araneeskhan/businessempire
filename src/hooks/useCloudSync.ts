@@ -4,15 +4,17 @@ import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { supabase } from '../lib/supabase';
 import { useAuthStore } from '../store/authStore';
-import { useGameStore } from '../store/gameStore';
+import { getFreshGameState, useGameStore } from '../store/gameStore';
 import { migrateSave, normalizeSaveFields, ensureStateShape, SAVE_VERSION } from '../store/saveMigration';
 import { showToastImperative } from '../components/ui';
 import { shieldUntil } from '../data/shield';
+import { settleOfflineEarnings } from './useOfflineEarnings';
 
 // ── Sync status store ─────────────────────────────────────────────────────────
 export interface CloudConflict { userId: string; revision: number; updatedAt: string; save: Record<string, unknown>; }
 interface SyncState {
   conflict: CloudConflict | null;
+  choiceOpen: boolean;
   status: 'idle' | 'saving' | 'loading' | 'saved' | 'error';
   lastSaved: Date | null;
   setStatus: (s: SyncState['status']) => void;
@@ -20,6 +22,7 @@ interface SyncState {
 }
 export const useSyncStore = create<SyncState>(set => ({
   conflict: null,
+  choiceOpen: false,
   status:    'idle',
   lastSaved: null,
   setStatus:   (status)    => set({ status }),
@@ -83,11 +86,13 @@ async function backupCopies(id: string, cloud: Record<string, unknown>) {
 }
 function loadProgress(save: Record<string, unknown>) {
   const migrated = migrateSave(save, typeof save.saveVersion === 'number' ? save.saveVersion : 0);
-  const current = useGameStore.getState() as unknown as Record<string, unknown>;
+  const current = { ...useGameStore.getState(), ...extractGameSave(getFreshGameState()) } as unknown as Record<string, unknown>;
   migrated.saveOwnerId = useAuthStore.getState().user?.id ?? null;
   useGameStore.setState(ensureStateShape(normalizeSaveFields(migrated, current)) as any, true);
+  settleOfflineEarnings();
 }
 export async function pushSave(userId: string): Promise<boolean> {
+  if (useGameStore.getState()._hasHydrated === false) return false;
   if (!ownsSession(userId) || pushing || choosing || pulls.has(userId) || useSyncStore.getState().conflict || !revisions.has(userId)) return false;
   const owner = useGameStore.getState().saveOwnerId;
   if (owner && owner !== userId) return false;
@@ -105,7 +110,7 @@ export async function pushSave(userId: string): Promise<boolean> {
     if (error) throw error;
     if (!ownsSession(userId)) return false;
     if (data.conflict) {
-      useSyncStore.setState({ status: 'error', conflict: { userId, revision: data.revision, updatedAt: data.updated_at, save: data.save_data } });
+      useSyncStore.setState({ status: 'error', choiceOpen: true, conflict: { userId, revision: data.revision, updatedAt: data.updated_at, save: data.save_data } });
       return false;
     }
     revisions.set(userId, data.revision);
@@ -120,6 +125,7 @@ export async function pushSave(userId: string): Promise<boolean> {
 }
 export async function pullSave(userId: string, options: { prompt?: boolean } = {}): Promise<PullResult> {
   if (!ownsSession(userId)) return 'no_cloud';
+  if (useGameStore.getState()._hasHydrated === false) return 'busy';
   if (pushing || choosing) return 'busy';
   const existing = pulls.get(userId);
   if (existing) return existing;
@@ -150,7 +156,7 @@ async function readSave(userId: string, prompt: boolean): Promise<PullResult> {
       useSyncStore.setState({ status: 'saved', lastSaved: new Date(data.updated_at) });
       return 'kept_local';
     }
-    useSyncStore.setState({ status: 'idle', conflict: { userId, revision, updatedAt: data.updated_at, save: data.save_data } });
+    useSyncStore.setState({ status: 'idle', choiceOpen: true, conflict: { userId, revision, updatedAt: data.updated_at, save: data.save_data } });
     return 'conflict';
   } catch {
     if (ownsSession(userId)) useSyncStore.setState({ status: 'error' });
@@ -171,15 +177,21 @@ export async function resolveCloudConflict(source: 'local' | 'cloud'): Promise<b
     }
     await backupCopies(conflict.userId, data.save_data);
     if (!ownsSession(conflict.userId)) return false;
-    if (source === 'cloud') loadProgress(data.save_data);
-    else useGameStore.setState({ saveOwnerId: conflict.userId });
     revisions.set(conflict.userId, conflict.revision);
     await AsyncStorage.setItem(revisionKey(conflict.userId), String(conflict.revision));
     if (!ownsSession(conflict.userId)) return false;
-    useSyncStore.setState({ conflict: null, status: source === 'cloud' ? 'saved' : 'idle', lastSaved: new Date(data.updated_at) });
+    if (source === 'cloud') loadProgress(data.save_data);
+    else useGameStore.setState({ saveOwnerId: conflict.userId });
+    useSyncStore.setState({ conflict: null, choiceOpen: false, status: source === 'cloud' ? 'saved' : 'idle', lastSaved: new Date(data.updated_at) });
   } catch { return false; }
   finally { choosing = false; }
-  return source === 'cloud' ? true : pushSave(conflict.userId);
+  if (source === 'cloud') return true;
+  const saved = await pushSave(conflict.userId);
+  // An unsuccessful upload is not a completed choice. Keep recovery and retry visible.
+  if (!saved && ownsSession(conflict.userId) && !useSyncStore.getState().conflict) {
+    useSyncStore.setState({ conflict, choiceOpen: true, status: 'error' });
+  }
+  return saved;
 }
 
 // ── Leaderboard ───────────────────────────────────────────────────────────────
@@ -232,40 +244,45 @@ export async function fetchLeaderboard(): Promise<{ rows: LeaderboardRow[]; erro
  * Returns null on failure so callers can fall back to not showing a rank.
  */
 export async function fetchMyRank(netWorth: number): Promise<number | null> {
+  try {
+  if (!Number.isFinite(netWorth)) return null;
   const { count, error } = await supabase
     .from('leaderboard')
     .select('*', { count: 'exact', head: true })
     .gt('net_worth', netWorth);
   if (error || count === null) return null;
   return count + 1;
+  } catch { return null; }
 }
 
 // ── Hook: wires up auto-sync ──────────────────────────────────────────────────
 export function useCloudSync() {
   const user  = useAuthStore(s => s.user);
+  const userId = user?.id;
+  const hydrated = useGameStore(s => s._hasHydrated);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    useSyncStore.setState({ conflict: null, status: 'idle', lastSaved: null });
-    if (!user) return;
+    useSyncStore.setState({ conflict: null, choiceOpen: false, status: 'idle', lastSaved: null });
+    if (!userId || !hydrated) return;
 
     // Pull on login / re-auth
-    pullSave(user.id).then(result => {
+    pullSave(userId).then(result => {
       // Claim local guest progress immediately for a new account, not five minutes later.
-      if (result === 'no_cloud' && ownsSession(user.id)) pushSave(user.id).then(notifyAutoPushResult);
+      if (result === 'no_cloud' && ownsSession(userId)) pushSave(userId).then(notifyAutoPushResult);
     });
 
     // Push every 5 minutes
-    timer.current = setInterval(() => { pushSave(user.id).then(notifyAutoPushResult); }, 5 * 60 * 1000);
+    timer.current = setInterval(() => { pushSave(userId).then(notifyAutoPushResult); }, 5 * 60 * 1000);
 
     // Push when app goes to background
     const sub = AppState.addEventListener('change', state => {
-      if (state === 'background' || state === 'inactive') pushSave(user.id).then(notifyAutoPushResult);
+      if (state === 'background' || state === 'inactive') pushSave(userId).then(notifyAutoPushResult);
     });
 
     return () => {
       if (timer.current) clearInterval(timer.current);
       sub.remove();
     };
-  }, [user?.id]);
+  }, [userId, hydrated]);
 }

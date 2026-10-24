@@ -29,7 +29,7 @@ export const OperatingMetrics = memo(function OperatingMetrics() {
   return <View style={{ gap: 10, paddingVertical: 12 }}><Label localize>Operating exposure</Label>
     <ValueSm localize><GameLocalizedMessage message={"{{v1}} / hr property operating baseline"} values={{v1: (fmt(baseline * 3600))}} /></ValueSm>
     <Caption localize><GameLocalizedMessage message={"{{v1}}% occupied / {{v2}} active lease portfolios"} values={{v1: (units ? Math.round(occupied / units * 100) : 0), v2: (activeLeases)}} /></Caption>
-    <Caption localize ink={concentration > 0.65 ? 'warn' : 'primary'}><GameLocalizedMessage message={"{{v1}} / {{v2}}% of property operating income"} values={{v1: (largestName || 'No property exposure'), v2: (Math.round(concentration * 100))}} /></Caption>
+    <Caption localize ink={concentration > 0.65 ? 'warn' : 'primary'}><GameLocalizedMessage message={"{{v1}} / {{v2}}% of property operating income"} values={{v1: (largestName || 'No property exposure'), v2: (Math.round(concentration * 100))}} translateValues={['v1']} /></Caption>
     <Bar3D value={concentration} material={concentration > 0.65 ? 'gold' : 'teal'} height={5} />
     <Caption localize><GameLocalizedMessage message={"Outstanding liabilities {{v1}}"} values={{v1: (fmt(legalDebt + (arrears ?? 0) + loans.reduce((sum, loan) => sum + loan.totalDue, 0)))}} /></Caption>
     <Caption localize>Operating baseline excludes empire-wide and temporary modifiers.</Caption>

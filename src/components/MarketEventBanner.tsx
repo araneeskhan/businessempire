@@ -132,7 +132,7 @@ function MarketEventBannerImpl() {
       prevEventId.current = null;
       Animated.timing(slideAnim, { toValue: -100, duration: 250, useNativeDriver: true }).start();
     }
-  }, [marketEvent?.def.id]);
+  }, [marketEvent, slideAnim]);
 
   if (!marketEvent) return null;
 

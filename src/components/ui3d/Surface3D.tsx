@@ -47,7 +47,7 @@ export const NanoTexture = React.memo(function NanoTexture({ opacity = 0.12 }: {
         fadeDuration={0}
         accessible={false}
         importantForAccessibility="no-hide-descendants"
-        style={[StyleSheet.absoluteFill, { opacity }]}
+        style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', opacity }]}
       />
     </View>
   );
@@ -73,6 +73,8 @@ export interface Surface3DProps {
   rim?: boolean;
   /** Static micro-grain for larger surfaces; small controls stay lightweight. */
   texture?: boolean;
+  /** Reserve corner hardware for genuinely framed tools and dialogs. */
+  ornament?: boolean;
   /**
    * Let the face grow to fill leftover space in a bounded ancestor (a Panel
    * forwarding `style={{flex:1}}` for a full-screen hero card). Defaults to
@@ -101,6 +103,7 @@ function Surface3DBase({
   gloss,
   rim = true,
   texture = false,
+  ornament = false,
   grow = true,
   hardwareTexture = false,
   children,
@@ -146,7 +149,10 @@ function Surface3DBase({
           style={StyleSheet.absoluteFill}
         />
 
-        {texture && <NanoTexture opacity={m.tone === 'light' ? 0.10 : 0.15} />}
+        {texture && <NanoTexture opacity={m.tone === 'light' ? 0.035 : 0.055} />}
+        {ornament && m.finish && <View pointerEvents="none" style={[s.inlay, {
+          borderColor: m.finish === 'vellum' ? 'rgba(125,118,79,0.26)' : 'rgba(215,193,123,0.25)',
+        }]} />}
 
         {glossStrength > 0 && (
           <LinearGradient
@@ -169,6 +175,8 @@ function Surface3DBase({
                 borderTopColor: m.rim,
                 borderLeftWidth: StyleSheet.hairlineWidth,
                 borderLeftColor: m.tone === 'light' ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.05)',
+                borderRightWidth:1,borderRightColor:m.tone==='light'?'rgba(67,88,59,0.08)':'rgba(0,0,0,0.16)',
+                borderBottomWidth:1,borderBottomColor:m.tone==='light'?'rgba(67,88,59,0.16)':'rgba(0,0,0,0.25)',
               },
             ]}
           />
@@ -177,6 +185,11 @@ function Surface3DBase({
         <View collapsable={true} style={[{ flexGrow: grow ? 1 : 0, flexShrink: 1, flexBasis: 'auto' }, contentStyle]}>
           <SurfaceProvider material={m}>{children}</SurfaceProvider>
         </View>
+        {ornament && m.finish && <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {(['tl', 'tr', 'bl', 'br'] as const).map(corner => <View key={corner} style={[s.stud, s[corner], {
+            backgroundColor: m.tone === 'light' ? '#C4AC6B' : '#B5A06B', borderColor: m.tone === 'light' ? '#8C845D' : '#594F32',
+          }]} />)}
+        </View>}
       </Animated.View>
     </View>
   );
@@ -249,6 +262,11 @@ function WellBase({
 
 export const Well = React.memo(WellBase);
 
+const s = StyleSheet.create({
+  inlay: { position: 'absolute', top: 4, left: 4, right: 4, bottom: 4, borderWidth: 1, borderRadius: 4 },
+  stud: { position: 'absolute', width: 4, height: 4, borderWidth: 1, borderRadius: 2 },
+  tl: { top: 5, left: 5 }, tr: { top: 5, right: 5 }, bl: { bottom: 5, left: 5 }, br: { bottom: 5, right: 5 },
+});
 
 /** Memoised — pure given its props, and instantiated many times per screen. */
 export const Surface3D = React.memo(Surface3DBase);

@@ -34,6 +34,7 @@
  */
 
 import * as Notifications from 'expo-notifications';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform, Linking } from 'react-native';
 import { useGameStore, getPlayerLevel } from '../store/gameStore';
 import { TROOP_BY_ID } from '../data/troops';
@@ -79,15 +80,43 @@ export async function ensureAndroidChannel() {
  */
 export async function requestNotificationPermission(): Promise<boolean> {
   if (!NOTIFICATIONS_AVAILABLE) return false;
-  const { status: existing } = await Notifications.getPermissionsAsync();
-  if (existing === 'granted') return true;
-  if (existing === 'denied') {
-    // System-level denied — can't prompt again, send user to OS settings.
-    await Linking.openSettings().catch(() => {});
+  try {
+    // Android 13 needs a channel before requesting notification permission.
+    await ensureAndroidChannel();
+    const { status, canAskAgain } = await Notifications.getPermissionsAsync();
+    if (status === 'granted') return true;
+    if (canAskAgain === false) {
+      await Linking.openSettings().catch(() => {});
+      return false;
+    }
+    return (await Notifications.requestPermissionsAsync()).status === 'granted';
+  } catch (error) {
+    console.warn('[Notifications] Permission unavailable:', error);
     return false;
   }
-  const { status } = await Notifications.requestPermissionsAsync();
-  return status === 'granted';
+}
+
+const PERMISSION_PROMPT_KEY = 'game-notification-permission-requested-v1';
+let initialization: Promise<void> | null = null;
+
+/** Ask once after startup dialogs; never override an existing in-game opt-out. */
+export function initializeGameNotifications(): Promise<void> {
+  if (!NOTIFICATIONS_AVAILABLE || !useGameStore.getState().notificationsEnabled) return Promise.resolve();
+  if (initialization) return initialization;
+  initialization = (async () => {
+    try {
+      await ensureAndroidChannel();
+      const permission = await Notifications.getPermissionsAsync();
+      if (permission.status !== 'undetermined' || permission.canAskAgain === false) return;
+      if (await AsyncStorage.getItem(PERMISSION_PROMPT_KEY)) return;
+      if (!useGameStore.getState().notificationsEnabled) return;
+      await AsyncStorage.setItem(PERMISSION_PROMPT_KEY, 'true');
+      await Notifications.requestPermissionsAsync();
+    } catch (error) {
+      console.warn('[Notifications] Initialization unavailable:', error);
+    }
+  })().finally(() => { initialization = null; });
+  return initialization;
 }
 
 // ─── Core schedule/cancel helpers ────────────────────────────────────────────
@@ -102,7 +131,8 @@ async function scheduleAt(
 ): Promise<void> {
   if (!NOTIFICATIONS_AVAILABLE) return;
   const leadMs = fireAtMs - Date.now();
-  if (leadMs < MIN_LEAD_MS) return;   // already past or too close
+  if (!Number.isFinite(fireAtMs) || leadMs < MIN_LEAD_MS) return;
+  if (!useGameStore.getState().notificationsEnabled) return;
 
   // Cancel any existing notification with the same id before re-scheduling
   await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
@@ -113,11 +143,11 @@ async function scheduleAt(
       title,
       body,
       sound: true,
-      ...(Platform.OS === 'android' && { channelId: CHANNEL_ID }),
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date: new Date(fireAtMs),
+      channelId: CHANNEL_ID,
     },
   });
 }
@@ -151,7 +181,7 @@ export async function cancelAllGameNotifications() {
 
 /**
  * Call this when AppState changes to 'background' or 'inactive'.
- * Reads current game state and schedules up to 4 local notifications.
+ * Reads current game state and schedules reminders for eligible active systems.
  */
 export async function scheduleAllNotifications(): Promise<void> {
   if (!NOTIFICATIONS_AVAILABLE) return;
@@ -159,6 +189,7 @@ export async function scheduleAllNotifications(): Promise<void> {
   if (!gs.notificationsEnabled) return;
 
   await ensureAndroidChannel();
+  if ((await Notifications.getPermissionsAsync()).status !== 'granted') return;
 
   const now = Date.now();
 

@@ -57,8 +57,8 @@ export function AchievementToast() {
       ]).start(() => dismiss());
     }, 3500);
 
-    return () => clearTimeout(timerRef.current);
-  }, [achievement?.id]);
+    return () => { clearTimeout(timerRef.current); translateY.stopAnimation(); opacity.stopAnimation(); scale.stopAnimation(); };
+  }, [achievement, dismiss, translateY, opacity, scale]);
 
   if (!achievement) return null;
 

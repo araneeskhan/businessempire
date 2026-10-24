@@ -14,6 +14,10 @@ import { FleetWorkProgress, FleetWorkshopResult } from '../components/FleetWorkP
 import { AdRescueButton } from '../components/AdRescueButton';
 import { fuelDeliveryQuote } from '../data/adBoosts';
 import { useBannerPlacement } from '../hooks/useBannerPlacement';
+import { FeatureGuide } from '../components/FeatureGuide';
+import { ProgressiveTabs } from '../components/ProgressiveTabs';
+import { TransportDistrict, type TransportManagementTab } from '../components/transport/TransportDistrict';
+import { ArrowLeft, Map } from 'lucide-react-native';
 import type { OperationDef } from '../data/operations';
 import { fmt, fmtTime } from '../theme/tokens';
 import { Icons } from '../theme/icons';
@@ -24,7 +28,7 @@ import { engagementFleetBusy } from '../data/empireEngagement';
 import { ControlNetworkBrief } from '../components/ControlNetwork';
 import { ActionCue } from '../components/ActionCue';
 import {
-  Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Modal3D, Icon3D, Divider3D,
+  Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Modal3D, Icon3D, IconBtn3D, Divider3D,
   FleetVehicleArt,
   T3D, Value, ValueSm, Body, Caption, Label,
   materialForColor, inkOnDark, glyphOn, useSurface, INK_MATERIAL,
@@ -495,6 +499,7 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
   const work = useGameStore(s => s.fleetUpgradeJobs[fleetId ?? '']);
   const committed = useGameStore(s => !!fleetId && engagementFleetBusy(s, fleetId));
   const isSeized = useGameStore(s => !!fleetId && s.seizedFleets.includes(fleetId));
+  const regionCount = useGameStore(s => s.unlockedRegions.length);
   const discount = useGameStore(s => fleetCostDiscount(s.hiredAdvisors, s.completedResearch, s.activeBoosts));
   const toast = useToast();
 
@@ -508,7 +513,8 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
 
   const material   = materialForColor(CATEGORY_COLOR[fleet.category], 'blue');
   const buyCost    = calcFleetCost(fleet, owned) * (1 - discount);
-  const canAfford  = money >= buyCost;
+  const locked = regionCount < fleet.requiresRegions;
+  const canAfford  = !locked && money >= buyCost;
   const incPerUnit = fleet.baseIncome * (fleet.upgradeMultipliers[level] ?? 1);
   // Must match transportationSlice's cost exactly, or the button shows a price
   // the purchase then refuses. Both go through the same helper for that reason.
@@ -589,6 +595,7 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
       )}
 
       <FleetWorkProgress fleetId={fleetId} />
+      {locked && <Caption localize size={12} ink="warn">Unlock additional regions</Caption>}
 
       <Btn3D
         label={isOwned ? 'Buy Another Unit' : 'Acquire Fleet'}
@@ -597,6 +604,7 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
         size="md"
         fullWidth
         muted={!canAfford}
+        disabled={locked}
         glow={canAfford}
         haptic="success"
         onPress={() => {
@@ -1709,19 +1717,18 @@ const RegionsTab = memo(function RegionsTab() {
 // ═══════════════════════════════════════════════════════════════════════════════
 // SHELL
 // ═══════════════════════════════════════════════════════════════════════════════
-function TransportTabs() {
-  const [activeTab, setActiveTab] = useState<SubTab>('overview');
+function TransportTabs({initialTab='overview'}:{initialTab?:SubTab}={}) {
+  const [activeTab, setActiveTab] = useState<SubTab>(initialTab);
   useBannerPlacement(activeTab === 'overview' ? 'transportOverview' : activeTab === 'regions' ? 'transportRegions' : null);
   return (
     <View style={s.flex1}>
       <HeroBar />
       <View style={s.tabsWrap}>
-        <Tabs3D
+        <ProgressiveTabs primary={['overview', 'fleet', 'routes']}
           tabs={SUB_TABS}
           active={activeTab}
           onChange={k => setActiveTab(k as SubTab)}
           material={TRANSPORT_ACCENT}
-          scrollable
         />
       </View>
       <View style={s.flex1}>
@@ -1738,11 +1745,19 @@ function TransportTabs() {
 }
 
 /** Embedded inside EmpireScreen drill-down (back header provided by EmpireScreen). */
-export function TransportationContent() {
+export function TransportationContent({onBack,onHome}:{onBack?:()=>void;onHome?:()=>void}={}) {
+  const [management,setManagement]=useState<TransportManagementTab|null>(null);
+  const [selectedFleet,setSelectedFleet]=useState<string|null>(null);
+  if (!management) return <View style={s.flex1}>
+    <TransportDistrict active={!selectedFleet} onOpenFleet={setSelectedFleet} onManage={setManagement} onBack={onBack} onHome={onHome}/>
+    {selectedFleet&&<FleetDetailModal fleetId={selectedFleet} onClose={()=>setSelectedFleet(null)}/>}
+  </View>;
   return (
-    <View style={s.flex1}>
-      <TransportTabs />
-    </View>
+    <SafeAreaView style={s.flex1} edges={['top']}>
+      <View style={s.managementHeader}><IconBtn3D size={40} material="steel" accessibilityLabel="Back" icon={<ArrowLeft size={19} color="#F2E7BF"/>} onPress={()=>setManagement(null)}/><T3D localize variant="heading" size={20} containerStyle={s.shrink}>Transportation</T3D><IconBtn3D size={40} material="teal" accessibilityLabel="3D hub" icon={<Map size={19} color="#F2E7BF"/>} onPress={()=>setManagement(null)}/></View>
+      <FeatureGuide message="Buy a vehicle. Keep fuel in reserve. Add routes when your fleet is ready." />
+      <TransportTabs key={management} initialTab={management}/>
+    </SafeAreaView>
   );
 }
 
@@ -1806,12 +1821,7 @@ const HubsTab = memo(function HubsTab() {
 
 /** Standalone screen — not registered in the tab bar, kept for direct navigation. */
 export default function TransportationScreen() {
-  return (
-    <SafeAreaView style={s.safe} edges={['top']}>
-      <Header3D eyebrow="Logistics" title="Transportation" />
-      <TransportTabs />
-    </SafeAreaView>
-  );
+  return <TransportationContent/>;
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
@@ -1824,6 +1834,7 @@ const s = StyleSheet.create({
   heroWrap: { paddingHorizontal: 12, paddingBottom: 8 },
   heroRow:  { flexDirection: 'row', alignItems: 'center', gap: 12 },
   tabsWrap: { paddingHorizontal: 12, paddingBottom: 4 },
+  managementHeader:{flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:12,paddingVertical:8},
 
   cell:    { alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4, gap: 2 },
   tileRow: { flexDirection: 'row', gap: 8 },

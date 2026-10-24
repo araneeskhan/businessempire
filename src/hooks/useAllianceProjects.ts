@@ -33,6 +33,7 @@ export function useAllianceProjects(enabled = true) {
     void refresh();
     const timer = setInterval(() => { if (AppState.currentState === 'active' && !unavailable.current) void refresh(); }, 30_000);
     const subscription = AppState.addEventListener('change', value => { if (value === 'active' && !unavailable.current) void refresh(); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
     return () => { generation.current++; clearInterval(timer); subscription.remove(); };
   }, [owner, focused, enabled, refresh]);
   return { data, error, loading, refresh, offset };

@@ -1,5 +1,5 @@
 import React, { memo, useState, useCallback, useMemo, useRef } from "react";
-import { View, StyleSheet, ScrollView, Pressable } from "react-native";
+import { View, StyleSheet, ScrollView, Pressable,useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useGameStore } from "../store/gameStore";
 import { useScreenNow } from "../context/ClockContext";
@@ -415,6 +415,7 @@ const VipAuctionWaiting = memo(function VipAuctionWaiting() {
 });
 
 export const CollectiblesContent = memo(function CollectiblesContent() {
+  const narrow=useWindowDimensions().width<380;
   const ownedCollectibles = useGameStore((s) => s.ownedCollectibles || {});
   const activeVipAuction = useGameStore((s) => s.activeVipAuction);
   const money = useGameStore((s) => s.money);
@@ -446,6 +447,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
           pacDonationDiscountPct: 0,
           takeoverDiscountPct: 0,
         };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- The stable store method reads getState(); these state references deliberately invalidate its cached result.
   }, [getCloutPerks, ownedCollectibles]);
 
   // Aggregate stats
@@ -559,8 +561,8 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
     >
       {/* ── Trophy Room Hero Overview ── */}
       <Panel padding={14} elevation="lg" headerTone="purple">
-        <View style={s.rowBetween}>
-          <View style={s.row}>
+        <View style={[s.rowBetween,{flexWrap:'wrap'}]}>
+          <View style={[s.row,s.vaultHeading]}>
             <Slot3D
               size={44}
               material="purple"
@@ -569,10 +571,10 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
               }
             />
             <View style={s.shrink}>
-              <T3D localize variant="heading" size={15} numberOfLines={1}>
+              <T3D localize variant="heading" size={15} numberOfLines={2}>
                 Alternative Asset Vaults
               </T3D>
-              <Caption localize size={11} numberOfLines={1}>
+              <Caption localize size={11} numberOfLines={2}>
                 Trophy collectibles & sovereign prestige reserves
               </Caption>
             </View>
@@ -586,7 +588,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
         {/* ⚠️ `ownedCount` WAS COMPUTED AND NEVER RENDERED — the one number
              telling the player how far through the collection they are. */}
         <View style={s.tileRow}>
-          <Well style={s.flex1} contentStyle={s.cell}>
+          <Well style={[s.flex1,narrow&&s.vaultTile]} contentStyle={s.cell}>
             <Value size={15} ink="good" numberOfLines={1} adjustsFontSizeToFit>
               {fmt(totalAppraisal)}
             </Value>
@@ -594,13 +596,13 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
               Appraised Vault
             </Label>
           </Well>
-          <Well style={s.flex1} contentStyle={s.cell}>
+          <Well style={[s.flex1,narrow&&s.vaultTile]} contentStyle={s.cell}>
             <Value localize size={15} ink="bad" numberOfLines={1} adjustsFontSizeToFit><GameLocalizedMessage2 message={"-{{v1}}/hr"} values={{v1: (fmt(totalUpkeep))}} /></Value>
             <Label localize size={9} ink="primary" align="center" numberOfLines={1}>
               Hourly Upkeep
             </Label>
           </Well>
-          <Well style={s.flex1} contentStyle={s.cell}>
+          <Well style={[s.flex1,narrow&&s.vaultTile]} contentStyle={s.cell}>
             <Value size={15} ink="money" numberOfLines={1} adjustsFontSizeToFit>
               {cloutInfo.totalClout}
             </Value>
@@ -608,7 +610,7 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
               Prestige Clout
             </Label>
           </Well>
-          <Well style={s.flex1} contentStyle={s.cell}>
+          <Well style={[s.flex1,narrow&&s.vaultTile]} contentStyle={s.cell}>
             <Value size={15} numberOfLines={1} adjustsFontSizeToFit>
               {ownedCount}/{COLLECTIBLES_LIST.length}
             </Value>
@@ -867,6 +869,7 @@ const s = StyleSheet.create({
   safe: { flex: 1 },
   content: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
   flex1: { flex: 1 },
+  vaultTile:{flexBasis:'40%'},vaultHeading:{flexGrow:1,flexBasis:230,minWidth:0},
   shrink: { flex: 1, minWidth: 0 },
 
   row: { flexDirection: "row", alignItems: "center", gap: 11 },

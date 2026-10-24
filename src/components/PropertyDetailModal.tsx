@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { View, StyleSheet, Image } from 'react-native';
+import { View, StyleSheet, Image, useWindowDimensions } from 'react-native';
 import { useRegisterCoachmark } from '../context/CoachmarkContext';
 import {
   useGameStore, PROPERTY_CATALOG,
@@ -29,12 +29,17 @@ import {
 } from './ui3d';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import { useGuidedView } from '../hooks/useGuidedView';
+import { AdvancedOptions } from './AdvancedOptions';
+import { t } from '../i18n';
+import { PropertyPreview } from './properties/PropertyPreview';
 
 
 
 interface Props {
   propertyId: string | null;
   onClose: () => void;
+  immersive?: boolean;
 }
 
 // ── Baseline property yield before global and timed modifiers ──
@@ -80,7 +85,10 @@ function formatETA(seconds: number): string {
   return `${Math.ceil(seconds / 86400)}d`;
 }
 
-export function PropertyDetailModal({ propertyId, onClose }: Props) {
+export function PropertyDetailModal({ propertyId, onClose, immersive = false }: Props) {
+  const window=useWindowDimensions(),inlineActions=window.width>=600&&window.height<600;
+  const { guided } = useGuidedView();
+  const tutorialStep = useGameStore(s => s.tutorialStep);
   const [confirmSell, setConfirmSell] = useState<{id: string, qty: number} | null>(null);
   const toast = useToast();
   const money              = useGameStore(s => s.money);
@@ -184,6 +192,7 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
   };
   const nextUnitIncome = getPropertyBaseNetPerSecond(def, nextOwned, isEnterprise) - (bd?.total ?? 0);
   const roiSeconds = nextUnitIncome > 0 ? buyCost / nextUnitIncome : Infinity;
+  const upgradeGain = owned ? getPropertyBaseNetPerSecond(def, { ...owned, upgradeLevel: owned.upgradeLevel + 1 }, isEnterprise) - (bd?.total ?? 0) : 0;
 
   const reportAction = (action: () => boolean, success: string, failure: string) => {
     toast.show(action()
@@ -201,6 +210,12 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
       return;
     }
     reportAction(() => runAdCampaign(def.id, goal), `${goal === 'flash' ? 'Flash sale' : 'Brand campaign'} launched`, 'Campaign declined');
+  };
+  const startRefurbishment = () => {
+    const ok = refurbishProperty(def.id);
+    const job = useGameStore.getState().propertyRefurbishments[def.id];
+    toast.show(ok && job ? { variant: 'success', title: 'Refurbishment started', subtitle: `${(job.completesAt - job.startedAt) / 1000}s until final inspection` }
+      : { variant: 'error', title: 'Refurbishment declined', subtitle: 'Check cash, condition and active work' });
   };
 
   // Each property tier carries its own identity colour in the catalog.
@@ -231,10 +246,11 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
       scrollable
       maxWidth={440}
       footer={
-        <View style={s.actions}>
+        <View style={[s.actions,inlineActions&&{flexDirection:'row',alignItems:'stretch'}]}>
+          <View style={inlineActions?{flex:1,minWidth:0}:undefined}>
           <Btn3D
-            label={purchase ? 'Buying...' : repair ? 'Repairs underway' : upgrade ? 'Improvements underway' : owned ? 'Buy Unit' : 'Acquire'}
-            sublabel={purchase ? `${purchase.quantity} units pending handover` : repair ? 'Available after refurbishment' : upgrade ? 'Available after improvements' : `${formatMoney(buyCost)} · ${propertyPurchaseDurationMs(def.id, !owned || owned.count < 1) / 1000}s closing`}
+            label={purchase ? 'Buying...' : repair ? 'Repairs underway' : upgrade ? 'Improvements underway' : owned ? 'Buy another' : 'Buy business'}
+            sublabel={purchase ? t('{{v1}} units pending handover',{v1:purchase.quantity}) : repair ? 'Available after refurbishment' : upgrade ? 'Available after improvements' : t('{{cost}} · {{seconds}}s',{cost:formatMoney(buyCost),seconds:propertyPurchaseDurationMs(def.id,!owned||owned.count<1)/1000})}
             material={material}
             size="md"
             fullWidth
@@ -245,14 +261,16 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
             onPress={() => {
               const ok = buyProperty(def.id);
               const job = useGameStore.getState().pendingPropertyPurchases[def.id];
-              toast.show(ok && job ? { variant: 'success', title: 'Closing started', subtitle: `${def.name} · ${(job.completesAt - job.startedAt) / 1000}s until handover` }
+              toast.show(ok && job ? { variant: 'success', title: 'Closing started', subtitle: `${t(def.name)} · ${t('Ready in {{seconds}} seconds',{seconds:(job.completesAt-job.startedAt)/1000})}` }
                 : { variant: 'error', title: 'Purchase declined', subtitle: 'Check cash and current property work' });
             }}
           />
+          </View>
           {owned && (
+            <View style={inlineActions?{flex:1,minWidth:0}:undefined}>
             <Btn3D
               label={upgrade ? 'Upgrading...' : 'Upgrade'}
-              sublabel={upgrade ? 'Commissioning in progress' : `${formatMoney(upgradeCost)} / ${propertyUpgradeDurationMs(def.id, owned.upgradeLevel) / 1000}s`}
+              sublabel={upgrade ? 'Commissioning in progress' : t('{{cost}} · {{seconds}}s',{cost:formatMoney(upgradeCost),seconds:propertyUpgradeDurationMs(def.id,owned.upgradeLevel)/1000})}
               material="blue"
               size="md"
               fullWidth
@@ -261,28 +279,20 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
               haptic="none"
               onPress={() => reportAction(() => upgradeProperty(def.id), `${def.name} improvements started`, 'Upgrade declined')}
             />
-          )}
-          {owned && !owned.hasManager && (
-            <Btn3D
-              label="Hire Manager"
-              sublabel={formatMoney(def.managerCost)}
-              material="green"
-              size="md"
-              fullWidth
-              muted={!canHireManager}
-              haptic="none"
-              onPress={() => reportAction(() => hireManager(def.id), 'Manager hired', 'Hiring declined')}
-            />
+            </View>
           )}
         </View>
       }
     >
       <PropertyWorkProgress propertyId={def.id} />
+      {immersive && <PropertyPreview lot={{ id: def.id, name: def.name, tier: def.tier, count, level: owned?.upgradeLevel ?? 0,
+        condition: owned?.condition ?? 100, cost: buyCost, income: totalIncome,
+        work: purchase ? 'purchase' : repair ? 'refurbish' : upgrade ? 'upgrade' : 'none' }} />}
       {/* ── Hero ── */}
       <View style={s.hero}>
-        <Surface3D
+        {!immersive && <Surface3D
           material={material}
-          radius={16}
+          radius={8}
           depth={4}
           stroke={2.5}
           grow={false}
@@ -295,13 +305,13 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
                 size={34}
                 material={glyphOn(material)}
               />}
-        </Surface3D>
+        </Surface3D>}
 
         <View style={s.shrink}>
-          <Label>{def.tier.replace('_', ' ')}</Label>
+          <Label localize>Real Estate</Label>
           {owned ? (
             <View style={s.pillRow}>
-              <Pill label={`×${owned.count}`} material={material} />
+              <Pill label={t('{{v1}} owned',{v1:owned.count})} material={material} />
               <Pill label={`LV ${owned.upgradeLevel + 1}`} material="blue" />
               {owned.hasManager && <Pill label="Auto" material="green" />}
               {isEnterprise && <Pill label="2×" material="gold" />}
@@ -313,12 +323,33 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
       </View>
 
       <Well contentStyle={s.incomeWell}>
-        <Label localize>Base Net / s</Label>
+        <Label localize>Base income / sec</Label>
         <T3D variant="hero" size={28} ink="money" numberOfLines={1} adjustsFontSizeToFit>
           {formatMoney(totalIncome)}
         </T3D>
         {subIncome > 0 && <Caption localize size={11}><GameLocalizedMessage2 message={"Includes {{v1}}/s from sub-businesses"} values={{v1: (formatMoney(subIncome))}} /></Caption>}
       </Well>
+
+      {immersive && owned && <View style={{ gap: 8 }} testID="property-quick-refurbish">
+        <View style={s.rowBetween}><Label localize>Condition</Label><ValueSm size={13}>{Math.floor(owned.condition ?? 100)}%</ValueSm></View>
+        <Bar3D value={(owned.condition ?? 100) / 100} material={(owned.condition ?? 100) < 50 ? 'red' : 'green'} height={9} />
+        <Btn3D label={repair ? 'Refurbishing...' : 'Refurbish'} sublabel={t('{{cost}} · {{seconds}}s',{cost:formatMoney(refurbishCost),seconds:refurbishmentDurationMs(owned.condition??100,def.id)/1000})}
+          material="gold" size="sm" fullWidth disabled={busy || (owned.condition ?? 100) >= 100} muted={!canRefurbish} onPress={startRefurbishment} />
+      </View>}
+
+      <View style={{ gap: 8 }}>
+        <T3D localize variant="heading" size={15}>Before you decide</T3D>
+        <Caption>{t('Buy: {{cost}} for +{{income}}/s base income', { cost: formatMoney(buyCost), income: formatMoney(nextUnitIncome) })}</Caption>
+        <Caption>{t('Ready in {{seconds}} seconds', { seconds: propertyPurchaseDurationMs(def.id, !owned?.count) / 1000 })}</Caption>
+        {!!owned?.count && <Caption>{t('Upgrade: {{cost}} for +{{income}}/s base income', { cost: formatMoney(upgradeCost), income: formatMoney(upgradeGain) })}</Caption>}
+        <Caption localize size={11}>Base income includes upkeep. Economy, taxes and bonuses change your final earnings.</Caption>
+      </View>
+
+      <AdvancedOptions title="More business options" summary="Managers, repairs, tenants and income details"
+        initiallyOpen={!guided} forceOpen={!guided && tutorialStep === 4}>
+      {owned && !owned.hasManager && <Btn3D label="Hire Manager" sublabel={formatMoney(def.managerCost)}
+        material="green" fullWidth muted={!canHireManager} haptic="none"
+        onPress={() => reportAction(() => hireManager(def.id), 'Manager hired', 'Hiring declined')} />}
 
       {/* ── Milestone ── */}
       {owned && nextMile && (
@@ -438,12 +469,7 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
               disabled={busy}
               muted={!canRefurbish || (owned.condition ?? 100) >= 100}
               haptic="none"
-              onPress={() => {
-                const ok = refurbishProperty(def.id);
-                const job = useGameStore.getState().propertyRefurbishments[def.id];
-                toast.show(ok && job ? { variant: 'success', title: 'Refurbishment started', subtitle: `${(job.completesAt - job.startedAt) / 1000}s until final inspection` }
-                  : { variant: 'error', title: 'Refurbishment declined', subtitle: 'Check cash, condition and active work' });
-              }}
+              onPress={startRefurbishment}
               style={{ marginTop: 12 }}
             />
             <Divider3D height={24} />
@@ -617,6 +643,7 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
           )}
         </View>
       )}
+      </AdvancedOptions>
       {confirmSell && (
         <ConfirmDialog
           visible={true}
@@ -642,7 +669,7 @@ export function PropertyDetailModal({ propertyId, onClose }: Props) {
 function Pill({ label, material }: { label: string; material: MaterialName }) {
   return (
     <Surface3D material={material} radius={8} depth={2} stroke={1.5} grow={false} contentStyle={s.pill}>
-      <T3D variant="label" size={9} stroke={0}>{label}</T3D>
+      <T3D localize variant="label" size={10} stroke={0}>{label}</T3D>
     </Surface3D>
   );
 }

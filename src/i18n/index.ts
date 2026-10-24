@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { Platform } from 'react-native';
+import { Platform,type TextStyle } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import i18next, { type TOptions } from 'i18next';
 import { catalogs } from './catalog';
@@ -10,7 +10,8 @@ import { createTemplateMatcher } from './templateTranslation';
 export const LANGUAGE_STORAGE_KEY = 'business-empire-language';
 const engine = i18next.createInstance();
 void engine.init({ lng: 'en', fallbackLng: 'en', initAsync: false,
-  resources: Object.fromEntries(Object.entries(catalogs).map(([code, translation]) => [code, { translation: code === 'en' ? { ...sourceMessages, ...translation } : translation }])),
+  // i18next merges lazy resources in place; keep the authored catalogs independent.
+  resources: Object.fromEntries(Object.entries(catalogs).map(([code, translation]) => [code, { translation: code === 'en' ? { ...sourceMessages, ...translation } : { ...translation } }])),
   keySeparator: false, nsSeparator: false, interpolation: { escapeValue: false, skipOnVariables: true }, returnEmptyString: false,
 });
 const loaded = new Set<LanguageCode>(['en']);
@@ -105,6 +106,9 @@ export function translateLabel(value: string): string {
   return result;
 }
 
-export function localizedFont(code: LanguageCode): { fontFamily?: string; letterSpacing: number } | undefined {
-  return languageInfo(code).systemFont ? { fontFamily: Platform.OS === 'ios' ? 'System' : 'sans-serif', letterSpacing: 0 } : undefined;
+export function localizedFont(code: LanguageCode,source?:TextStyle): Pick<TextStyle,'fontFamily'|'letterSpacing'|'fontWeight'> | undefined {
+  if(!languageInfo(code).systemFont)return undefined;
+  // The Latin font encodes its weight in the family name; preserve it in script fallbacks.
+  const weight=source?.fontWeight??source?.fontFamily?.match(/Nunito_(\d00)/)?.[1]as TextStyle['fontWeight'];
+  return {fontFamily:Platform.OS==='ios'?'System':'sans-serif',letterSpacing:0,...(weight?{fontWeight:weight}:{})};
 }

@@ -78,7 +78,7 @@ export function ProfileIdentityEditor({
           {!!saveStatus && <Caption localize size={11} ink="warn" style={styles.saveStatus} accessibilityLiveRegion="polite">{saveStatus}</Caption>}
           <View style={styles.footerActions}>
             <Btn3D label="Cancel" icon={<X size={16} color="#FFFFFF" />} material="slate" size="md"
-              style={styles.action} onPress={close} />
+              style={styles.action} contentStyle={styles.compactAction} labelStyle={{fontSize:13}} onPress={close} />
             <Btn3D label="Save Changes" icon={<Check size={16} color="#FFFFFF" />} material="green" size="md"
               style={styles.saveAction} disabled={!canSave} onPress={() => { Keyboard.dismiss(); onSave(); }} />
           </View>
@@ -98,12 +98,13 @@ const styles = StyleSheet.create({
   field: { gap: 6 },
   fieldHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   inputWell: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10, minHeight: 48 },
-  input: { flex: 1, minWidth: 0, fontFamily: 'Fredoka_500Medium', fontSize: 15, padding: 0 },
+  input: { flex: 1, minWidth: 0, fontFamily: 'Nunito_600SemiBold', fontSize: 16, padding: 0 },
   bioWell: { alignItems: 'flex-start' },
   bioInput: { minHeight: 72, textAlignVertical: 'top' },
   footer: { paddingTop: 10, paddingHorizontal: 16 },
   saveStatus: { width: '100%', maxWidth: 688, alignSelf: 'center', marginBottom: 8 },
   footerActions: { width: '100%', maxWidth: 688, alignSelf: 'center', flexDirection: 'row', gap: 10 },
   action: { flex: 1, minWidth: 0 },
+  compactAction:{paddingHorizontal:8,gap:5},
   saveAction: { flex: 2, minWidth: 0 },
 });

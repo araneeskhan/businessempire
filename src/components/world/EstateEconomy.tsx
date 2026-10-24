@@ -8,15 +8,15 @@ import type { WorldEstate } from '../../data/world';
 import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
 
 
-export const EstateEconomy = memo(function EstateEconomy({ estate, offset }: { estate: WorldEstate; offset: number }) {
+export const EstateEconomy = memo(function EstateEconomy({ estate, offset,compact=false }: { estate: WorldEstate; offset: number;compact?:boolean }) {
   const money = useGameStore(s => estate.mine ? s.money : null);
   const now = useScreenNow(10_000) + offset;
   const synced = Date.parse(estate.synced_at ?? '');
   return <View style={s.root}>
     <View style={s.row}><View style={s.metric}><Label localize size={8}>{estate.mine ? 'EMPIRE NET WORTH' : 'PUBLIC NET WORTH'}</Label>
-      <ValueSm size={18}>{publishedWealth(estate.mine ? useGameStore.getState().netWorth() : estate.net_worth)}</ValueSm></View>
+      <ValueSm size={compact?15:18} numberOfLines={1} adjustsFontSizeToFit>{publishedWealth(estate.mine ? useGameStore.getState().netWorth() : estate.net_worth)}</ValueSm></View>
       <View style={s.metric}><Label localize size={8}>{estate.mine ? 'BUSINESS CASH' : 'LIFETIME EARNED'}</Label>
-        <ValueSm size={18}>{publishedWealth(money?.toString() ?? estate.total_earned)}</ValueSm></View></View>
+        <ValueSm size={compact?15:18} numberOfLines={1} adjustsFontSizeToFit>{publishedWealth(money?.toString() ?? estate.total_earned)}</ValueSm></View></View>
     {!estate.mine && <Caption localize size={9}><GameLocalizedMessage message={"{{v1}} / Not military credits"} values={{v1: (Number.isFinite(synced) ? `Cloud record / ${new Date(synced).toLocaleString()}` : 'No public economy record synced yet')}} /></Caption>}
     {recentlyActive(estate, now) && <Caption localize size={10} ink="good">Recently active in World</Caption>}
     {!!estate.prestige_count && <Caption localize size={10}><GameLocalizedMessage message={"Prestige {{v1}}"} values={{v1: (estate.prestige_count)}} /></Caption>}

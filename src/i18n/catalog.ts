@@ -1,10 +1,30 @@
 import { LANGUAGES, type LanguageCode } from './languages';
 import { DASHBOARD_TRANSLATIONS } from './dashboardCatalog';
+import { GUIDANCE_TRANSLATIONS } from './guidanceCatalog';
+import { ARMY_TRANSLATIONS } from './armyCatalog';
+import { TOWN_TRANSLATIONS } from './townCatalog';
+import { PROPERTY_DISTRICT_TRANSLATIONS } from './propertyDistrictCatalog';
+import { TRANSPORT_DISTRICT_TRANSLATIONS } from './transportDistrictCatalog';
+import { INDUSTRY_DISTRICT_TRANSLATIONS } from './industryDistrictCatalog';
+import { CAPITAL_TRANSLATIONS } from './capitalCatalog';
+import { OPERATIONAL_DISTRICT_TRANSLATIONS } from './operationalDistrictCatalog';
+import {PROFILE_TRANSLATIONS} from './profileCatalog';
+import { UPDATE_TRANSLATIONS } from './updateCatalog';
 
 // English source, Spanish, French, Brazilian Portuguese, Simplified Chinese,
 // Italian, Turkish, Arabic, Hindi, Urdu. Keep each row complete.
 type TranslationRow = readonly [string, string, string, string, string, string, string, string, string, string];
 export const UI_TRANSLATIONS: readonly TranslationRow[] = [
+  ...UPDATE_TRANSLATIONS,
+  ...GUIDANCE_TRANSLATIONS,
+  ...ARMY_TRANSLATIONS,
+  ...TOWN_TRANSLATIONS,
+  ...PROPERTY_DISTRICT_TRANSLATIONS,
+  ...TRANSPORT_DISTRICT_TRANSLATIONS,
+  ...INDUSTRY_DISTRICT_TRANSLATIONS,
+  ...CAPITAL_TRANSLATIONS,
+  ...OPERATIONAL_DISTRICT_TRANSLATIONS,
+  ...PROFILE_TRANSLATIONS,
   ['Up to {{v1}} gallons', 'Hasta {{v1}} galones', 'Jusqu’à {{v1}} gallons', 'Até {{v1}} galões', '最多{{v1}}加仑', 'Fino a {{v1}} galloni', 'En fazla {{v1}} galon', 'حتى {{v1}} غالون', 'अधिकतम {{v1}} गैलन', 'زیادہ سے زیادہ {{v1}} گیلن'],
   ['Scales with your fleet, up to 50,000 gallons.', 'Se adapta a tu flota, hasta 50.000 galones.', 'Adapté à votre flotte, jusqu’à 50 000 gallons.', 'Escala com sua frota, até 50.000 galões.', '根据车队规模增加，最多50,000加仑。', 'Si adatta alla flotta, fino a 50.000 galloni.', 'Filona göre artar, en fazla 50.000 galon.', 'يتناسب مع حجم أسطولك، حتى 50,000 غالون.', 'बेड़े के आकार के अनुसार, अधिकतम 50,000 गैलन।', 'بیڑے کے حجم کے مطابق، زیادہ سے زیادہ 50,000 گیلن۔'],
   ['Transport / Fuel', 'Transporte / Combustible', 'Transport / Carburant', 'Transporte / Combustível', '运输 / 燃油', 'Trasporti / Carburante', 'Ulaşım / Yakıt', 'النقل / الوقود', 'परिवहन / ईंधन', 'نقل و حمل / ایندھن'],

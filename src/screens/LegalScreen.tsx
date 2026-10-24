@@ -1,6 +1,12 @@
 import React, { useState, memo, useCallback, useMemo } from "react";
+import { useGuidedView } from '../hooks/useGuidedView';
+import { AdvancedOptions } from '../components/AdvancedOptions';
+import { ProgressiveTabs } from '../components/ProgressiveTabs';
+import { FeatureGuide } from '../components/FeatureGuide';
 import { View, StyleSheet, ScrollView, Pressable } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { DistrictScreen } from '../components/town/DistrictScreen';
+import { LegalDistrict } from '../components/districts/DistrictBriefs';
+import { useFacilityBack,useFacilityRoute } from '../components/districts/FacilityDistrict';
 import { useScreenNow, ClockActivityProvider } from "../context/ClockContext";
 import { OperationsBrief } from '../components/EmpireOperations';
 import { CaseworkBoard, RiskBrief } from "../components/RiskDesk";
@@ -21,7 +27,6 @@ import { fmt, fmtTime } from "../theme/tokens";
 import { haptics } from "../theme/haptics";
 import { useToast, EmojiIcon } from "../components/ui";
 import {
-  Header3D,
   Tabs3D,
   Panel,
   Well,
@@ -466,6 +471,7 @@ const TIER_ROWS: {
 ];
 
 const OverviewTab = memo(function OverviewTab() {
+  const { guided } = useGuidedView();
   const toast = useToast();
   const govTrust = useGameStore((st) => st.govTrust);
   const taxBillAmount = useGameStore((st) => st.taxBillAmount);
@@ -516,7 +522,6 @@ const OverviewTab = memo(function OverviewTab() {
     >
       {/* ── Audit banner ── */}
       <RiskBrief />
-      <OperationsBrief section="stories" />
       {auditActive && (
         <AuditBanner
           auditEndsAt={auditEndsAt}
@@ -525,8 +530,12 @@ const OverviewTab = memo(function OverviewTab() {
         />
       )}
 
+      {guided && <><FeatureGuide message="Keep enough cash for taxes. Automatic filing pays at the deadline; unpaid amounts become debt." /><TaxOffice /></>}
+      <AdvancedOptions key={guided ? 'guided-trust' : 'full-trust'} title="Trust and financial details" initiallyOpen={!guided} forceOpen={auditActive || suspicion >= 60}>
+      <OperationsBrief section="stories" />
+
       {/* ── Trust hero ── */}
-      <Panel padding={14} headerTone={statusMaterial} elevation="lg">
+      <View style={{paddingHorizontal:6,paddingVertical:10}}>
         <View style={s.heroRow}>
           <View style={s.shrink}>
             <View style={s.eyebrowRow}>
@@ -578,7 +587,7 @@ const OverviewTab = memo(function OverviewTab() {
             Compliant
           </Label>
         </View>
-      </Panel>
+      </View>
 
       {/* ── Quick stats ── */}
       <View style={s.tileRow}>
@@ -694,14 +703,18 @@ const OverviewTab = memo(function OverviewTab() {
         </Panel>
       )}
 
+      </AdvancedOptions>
       {/* ── Tax compliance ── */}
+      {!guided && <>
       <T3D localize variant="heading" size={15} style={s.sectionHead}>
         Tax Compliance
       </T3D>
 
       <TaxOffice />
+      </>}
 
       {/* ── PR donations ── */}
+      <AdvancedOptions key={guided ? 'guided-options' : 'full-options'} title="Optional donations and trust bonuses" initiallyOpen={!guided}>
       <View style={s.sectionRow}>
         <T3D localize variant="heading" size={15} containerStyle={s.shrink}>
           Public Relations
@@ -755,6 +768,7 @@ const OverviewTab = memo(function OverviewTab() {
           </Panel>
         );
       })}
+      </AdvancedOptions>
 
       <View style={s.bottomPad} />
     </ScrollView>
@@ -1623,6 +1637,10 @@ const AlertsTab = memo(function AlertsTab() {
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function LegalScreen() {
+  const [districtOpen,setDistrictOpen]=useState(true);
+  useFacilityRoute(districtOpen);
+  useFacilityBack(!districtOpen,()=>setDistrictOpen(true));
+  const { guided } = useGuidedView();
   const [tab, setTab] = useState<LegalTab>("overview");
   const [visitedTabs, setVisitedTabs] = useState<Set<LegalTab>>(
     () => new Set<LegalTab>(["overview"])
@@ -1638,7 +1656,7 @@ export default function LegalScreen() {
   // The garnishment warning lands on Overview, an unread alert on Alerts, the
   // audit on Vault — the three things that notification could have meant.
   useFocusSection("Legal", (f) => {
-    if (LEGAL_FOCUS.has(f)) handleTabChange(f as LegalTab);
+    if (LEGAL_FOCUS.has(f)) {handleTabChange(f as LegalTab);setDistrictOpen(false);}
   });
   const openCase = useGameStore((st) => st.activeLegalCase);
   const legalDebt = useGameStore((st) => st.legalDebt);
@@ -1664,14 +1682,15 @@ export default function LegalScreen() {
     },
   ];
 
+  if(districtOpen)return <LegalDistrict onEnter={id=>{handleTabChange(id as LegalTab);setDistrictOpen(false);}} onList={()=>{handleTabChange('overview');setDistrictOpen(false);}}/>;
   return (
-    <SafeAreaView style={s.safe} edges={["top"]}>
-      <Header3D
+    <DistrictScreen district="Legal"
         eyebrow={`Trust ${govTrust}/100 · ${status.label}`}
-        title="Legal Affairs"
-      />
+        title={tab==='overview'?'Legal Affairs':tabs.find(row=>row.key===tab)?.label??'Legal Affairs'}
+        onBack={()=>setDistrictOpen(true)}
+      >
 
-      {tab === 'overview' && <View style={s.cueWrap}>
+      {tab === 'overview' && (!guided || openCase || legalDebt > 0 || auditActive || alertCount > 0) && <View style={s.cueWrap}>
         <ActionCue
           eyebrow="LEGAL DESK"
           title={openCase || legalDebt > 0 ? 'Casework needs your attention' : auditActive ? 'Active audit'
@@ -1692,12 +1711,11 @@ export default function LegalScreen() {
       </View>}
 
       <View style={s.tabsWrap}>
-        <Tabs3D
+        <ProgressiveTabs primary={['overview', 'casework', 'alerts']}
           tabs={tabs}
           active={tab}
           onChange={(k) => handleTabChange(k as LegalTab)}
           material={LEGAL_ACCENT}
-          scrollable
         />
       </View>
 
@@ -1722,7 +1740,7 @@ export default function LegalScreen() {
       <View style={[s.tabPane, tab !== "alerts" && s.hidden]}>
         <ClockActivityProvider active={tab === 'alerts'}>{visitedTabs.has("alerts") && <AlertsTab />}</ClockActivityProvider>
       </View>
-    </SafeAreaView>
+    </DistrictScreen>
   );
 }
 

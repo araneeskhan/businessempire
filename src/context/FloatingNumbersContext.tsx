@@ -16,6 +16,7 @@ import React, { createContext, useContext, useState, useCallback } from 'react';
 import { StyleSheet, View, Dimensions } from 'react-native';
 import { T3D } from '../components/ui3d';
 import Animated, {
+  cancelAnimation,
   useSharedValue,
   useAnimatedStyle,
   withTiming,
@@ -93,6 +94,8 @@ const FloatBubble = React.memo(function FloatBubble({
         }),
       ),
     );
+    return () => { cancelAnimation(translateY); cancelAnimation(opacity); };
+    // The bubble is a one-shot; its identity and completion callback are fixed at mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

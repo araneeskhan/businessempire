@@ -1,8 +1,10 @@
-import { getPlayerLevel, xpLevelPct, xpToNextLevel, xpIntoLevel, xpLevelSpan } from '../data/properties';
+import { getPlayerLevel, xpLevelPct, xpToNextLevel, xpIntoLevel } from '../data/properties';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { View, StyleSheet, ScrollView, Pressable, Keyboard } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Keyboard, useWindowDimensions } from 'react-native';
 import { GameModal as Modal } from "./GameModal";
-import { Pencil } from 'lucide-react-native';
+import { Pencil,Settings,LogOut,RotateCcw,X,UserRound,KeyRound,UserRoundPen,CloudUpload,Trophy } from 'lucide-react-native';
+import { DistrictScreen } from './town/DistrictScreen';
+import { t,useLanguage } from '../i18n';
 import { OperationsRecord } from './EmpireOperations';
 import { SaveRecoveryPanel } from './SaveRecoveryPanel';
 import { CloudConflictPanel } from './CloudConflictPanel';
@@ -12,8 +14,6 @@ import { EventCareerPanel, ProfileFinancialOverview, ProfileIncomeHour, ProfileC
 import { WorldBrief } from './world/WorldBrief';
 import { ProfileIdentityEditor } from './ProfileIdentityEditor';
 import SettingsScreen from '../screens/SettingsScreen';
-import { LinearGradient } from 'expo-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   useGameStore, resetGameToFresh, ACHIEVEMENT_DEFS, LOAN_TIERS,
 } from '../store/gameStore';
@@ -28,12 +28,12 @@ import { LeaderboardModal } from './LeaderboardModal';
 import { ActionCue } from './ActionCue';
 import { useToast, ToastPortal } from './ui';
 import {
-  CanvasBackdrop, Header3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D,
+  Header3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D,
   Icon3D, AvatarEmblem, T3D, Value, ValueSm, Caption, Label, SurfaceProvider, Tabs3D, glyphOn,
   materialForColor, resolveMaterial,
   type MaterialName, type InkRole, type GlyphName,
 } from './ui3d';
-import { useSkinTheme, useSkinThemeName } from '../theme/skinTheme';
+import { useSkinTheme } from '../theme/skinTheme';
 import { useScreenNow } from '../context/ClockContext';
 import { haptics } from '../theme/haptics';
 import { Icons } from '../theme/icons';
@@ -96,11 +96,13 @@ const Cell = React.memo(function Cell({ glyph, material, value, label, ink = 'pr
   glyph: GlyphName; material: MaterialName; value: string; label: string; ink?: InkRole;
 }) {
   return (
-    <Well style={s.cellWrap} contentStyle={s.cell}>
-      <Icon3D name={glyph} size={22} material={material} />
-      <Value size={15} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
-      <Label localize size={10} align="center" numberOfLines={2}>{label}</Label>
-    </Well>
+    <View style={[s.cellWrap,s.cell]}>
+      <Icon3D name={glyph} size={28} material={material} />
+      <View style={s.shrink}>
+        <Value size={17} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
+        <Caption localize size={11} numberOfLines={2}>{label}</Caption>
+      </View>
+    </View>
   );
 });
 
@@ -146,13 +148,15 @@ const InModalConfirmDialog = React.memo(function InModalConfirmDialog({
   onCancel: () => void;
   busy?: boolean;
 }) {
+  const window=useWindowDimensions();
   if (!visible) return null;
   const mat: MaterialName = variant === 'danger' ? 'red' : 'orange';
 
   return (
-    <View style={s.inModalScrim}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={busy ? undefined : onCancel} />
-      <Panel style={s.inModalCard} padding={16} elevation="lg">
+    <View style={s.inModalScrim} accessibilityViewIsModal onAccessibilityEscape={busy?undefined:onCancel}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Cancel')} style={StyleSheet.absoluteFill} onPress={busy ? undefined : onCancel} />
+      <ScrollView style={[s.inModalCard,{maxHeight:window.height-64}]} contentContainerStyle={{paddingBottom:8}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <Panel padding={16} elevation="lg">
         <View style={s.inModalHeader}>
           <Slot3D size={38} material={mat} icon={<Icon3D name="warning" size={19} material={glyphOn(mat)} />} />
           <View style={s.shrink}>
@@ -165,6 +169,7 @@ const InModalConfirmDialog = React.memo(function InModalConfirmDialog({
           <Btn3D label={busy ? 'Please wait...' : confirmLabel} material={mat} size="sm" style={s.flex1} disabled={busy} onPress={onConfirm} />
         </View>
       </Panel>
+      </ScrollView>
     </View>
   );
 });
@@ -435,6 +440,7 @@ const LoansSection = React.memo(function LoansSection({
 // MAIN MODAL
 // ─────────────────────────────────────────────────────────────────────────────
 function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderboard, onOpenEvents, onOpenWorld }: Props) {
+  useLanguage();
   // Phase 1 (instant 0ms mount): ID card + quick actions + financial overview
   // Phase 2 (at 60ms): remaining scrollable sections below the fold
   const [ready, setReady] = useState(false);
@@ -476,9 +482,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   useEffect(() => { scrollRef.current?.scrollTo({ y: 0, animated: false }); }, [profileTab]);
   const openEvents = () => onOpenEvents ? onOpenEvents() : setEventsOpen(true);
 
-  const { canvas, panel: cardMaterial } = useSkinTheme();
-  const skinThemeName = useSkinThemeName();
-  const isDark = skinThemeName === 'dark';
+  const { panel: cardMaterial } = useSkinTheme();
 
   const toast   = useToast();
   const user    = useAuthStore(s => s.user);
@@ -486,6 +490,8 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   const openGuestSignIn = useAuthStore(s => s.openGuestSignIn);
   const syncStatus = useSyncStore(s => s.status);
   const hasCloudConflict = useSyncStore(s => !!user && s.conflict?.userId === user.id);
+  const saveChoiceOpen = useSyncStore(s => s.choiceOpen);
+  useEffect(() => { if (saveChoiceOpen) onClose(); }, [saveChoiceOpen, onClose]);
   const cloudBusy = syncStatus === 'saving' || syncStatus === 'loading';
   const accountBusy = savingCloud || authBusy || cloudBusy;
 
@@ -573,7 +579,6 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   const playerName      = usePlayerName();
 
   const av    = getAvatar(avatarId);
-  const avMat = resolveMaterial(av.material);
   const profileChanged = normalizeIdentityName(draftName) !== shownEmpireName
     || normalizePlayerBio(draftBio) !== playerBio || getAvatar(draftAvatar).id !== av.id;
   const canSaveProfile = profileChanged && !empireNameError(draftName) && !accountBusy && !hasCloudConflict;
@@ -685,11 +690,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
         else onClose();
       }}>
         <ToastPortal />
-        <View style={[s.root, { backgroundColor: canvas.gradient[1] }]}>
-          <CanvasBackdrop canvas={canvas} />
-
-          <SurfaceProvider material={cardMaterial}>
-          <SafeAreaView style={s.safe} edges={['top']}>
+        <DistrictScreen district="Portfolio" title="Profile" hideHeader compact style={s.profilePage}>
             <View style={s.flex1} pointerEvents={editingProfile ? 'none' : 'auto'}
               accessibilityElementsHidden={editingProfile} importantForAccessibility={editingProfile ? 'no-hide-descendants' : 'auto'}>
             <Header3D
@@ -697,15 +698,19 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
               eyebrow="Your Empire"
               style={s.pageWidth}
               actions={
+                <>
+                <IconBtn3D icon={<Settings size={18} color="#FFFFFF"/>} material="steel" shape="circle" size={38}
+                  accessibilityLabel="Settings" disabled={authBusy} onPress={()=>onOpenSettings?onOpenSettings():setSettingsOpen(true)}/>
                 <IconBtn3D
-                  icon={<Icon3D name="close" size={15} material={isDark ? 'paper' : 'steel'} />}
-                  material={cardMaterial}
+                  icon={<X size={18} color="#FFFFFF" />}
+                  material="steel"
                   size={40}
-                  shape="squircle"
+                  shape="circle"
                   accessibilityLabel="Close"
                   disabled={authBusy}
                   onPress={onClose}
                 />
+                </>
               }
             />
 
@@ -716,36 +721,13 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
             <ScrollView ref={scrollRef} style={s.flex1} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
 
               {/* ══ ID CARD ═════════════════════════════════════════════════════ */}
-              <Panel flush elevation="lg">
-                <View style={[s.idBanner, { borderBottomColor: avMat.stroke }]}>
-                  <LinearGradient
-                    colors={avMat.face}
-                    start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-                    style={StyleSheet.absoluteFill}
-                  />
-                  <LinearGradient
-                    colors={[`rgba(255,255,255,${avMat.gloss})`, 'rgba(255,255,255,0)']}
-                    start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
-                    style={[StyleSheet.absoluteFill, { bottom: '45%' }]}
-                    pointerEvents="none"
-                  />
-                  <View pointerEvents="none" style={[s.bannerRim, { borderTopColor: avMat.rim }]} />
-                  <SurfaceProvider material={avMat}>
-                    <View style={s.bannerRow}>
-                      <Icon3D name="crown" size={13} material={avMat.tone === 'light' ? 'steel' : 'paper'} flat />
-                      <T3D localize variant="label" size={10} stroke={0} numberOfLines={1}>
-                        {currentTitle.title}
-                      </T3D>
-                    </View>
-                  </SurfaceProvider>
-                </View>
-
+              <View style={s.identitySection} testID="profile-identity-section">
                 <View style={s.idBody}>
                   <View style={s.idTop}>
                     <View style={s.avatarWrap}>
-                      <Pressable onPress={openEdit} accessibilityRole="button" accessibilityLabel="Edit profile"
+                      <Pressable onPress={openEdit} accessibilityRole="button" accessibilityLabel={t('Edit profile')}
                         disabled={accountBusy || hasCloudConflict} accessibilityState={{ disabled: accountBusy || hasCloudConflict }}>
-                      <AvatarCircle avatarId={avatarId} size={84} />
+                      <AvatarCircle avatarId={avatarId} size={profileTab==='overview'?88:60} />
                       </Pressable>
                       <View style={s.lvBadge} pointerEvents="none">
                         <Surface3D material="gold" radius={10} depth={2} stroke={2} grow={false}
@@ -767,25 +749,26 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                     </View>
 
                     <View style={s.idInfo}>
-                      <Value size={18} numberOfLines={2}>{shownEmpireName}</Value>
+                      <Value size={profileTab==='overview'?24:20} numberOfLines={2}>{shownEmpireName}</Value>
+                      <View style={s.bannerRow}><Icon3D name="crown" size={15} material="gold" flat/><Caption localize size={12} ink="money" numberOfLines={2} style={s.titleCopy}>{currentTitle.title}</Caption></View>
                       {!!playerName && playerName !== shownEmpireName && (
-                        <Caption size={12} numberOfLines={1}>{playerName}</Caption>
+                        <Caption localize={!user} size={12} numberOfLines={1}>{playerName}</Caption>
                       )}
-                      {!!playerBio && <Caption size={12} numberOfLines={2}>{playerBio}</Caption>}
+                      {profileTab==='overview'&&!!playerBio && <Caption size={12} numberOfLines={3}>{playerBio}</Caption>}
 
                       <View style={s.badgeRow}>
-                        <Chip label={av.label} glyph={av.glyph as GlyphName} material={av.material} />
+                        <Caption localize size={11}>{av.label}</Caption>
                       </View>
                     </View>
                   </View>
 
-                  <View style={s.xpLabels}>
+                  {profileTab==='overview'&&<><View style={s.xpLabels}>
                     <Label localize size={10}><GameLocalizedMessage2 message={"XP {{v1}}"} values={{v1: (xpIntoLevel(xp))}} /></Label>
                     <Label localize size={10}><GameLocalizedMessage2 message={"{{v1}} to Lv {{v2}}"} values={{v1: (xpToNext), v2: (level + 1)}} /></Label>
                   </View>
-                  <Bar3D value={xpPct} material="gold" height={18} label={`${xpIntoLevel(xp)} / ${xpLevelSpan(level)}`} />
+                  <Bar3D value={xpPct} material="gold" height={8} /></>}
                 </View>
-              </Panel>
+              </View>
 
               {profileTab === 'overview' && <ActionCue
                 eyebrow="EMPIRE MOMENT"
@@ -812,29 +795,29 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                   <Btn3D
                     label={savingCloud || syncStatus === 'saving' ? 'Saving...' : syncStatus === 'loading' ? 'Syncing...' : 'Save to Cloud'}
                     material="green" size="md" fullWidth disabled={accountBusy || hasCloudConflict}
-                    icon={<Icons.savings size={16} color="#FFFFFF" />}
+                    icon={<CloudUpload size={18} color="#FFFFFF" />}
                     onPress={handleCloudSave}
                   />
                 ) : (
                   <>
                     <Btn3D label="Create Account" material="green" size="md" fullWidth
-                      icon={<Icons.user size={16} color="#FFFFFF" />}
+                      icon={<UserRound size={18} color="#FFFFFF" />}
                       onPress={() => setUpgradeOpen(true)} />
                     <Btn3D label="Sign In" sublabel="Use an existing account" material="blue" size="md" fullWidth
-                      icon={<Icons.key size={16} color="#FFFFFF" />}
+                      icon={<KeyRound size={18} color="#FFFFFF" />}
                       onPress={() => { onClose(); openGuestSignIn(); }} />
                   </>
                 )}
 
                 <View style={s.actionRow}>
                   <Btn3D label="Edit Profile" material="blue" size="md" style={s.accountAction} disabled={accountBusy || hasCloudConflict}
-                    icon={<Icons.editProfile size={16} color="#FFFFFF" />} onPress={openEdit} />
+                    icon={<UserRoundPen size={18} color="#FFFFFF" />} onPress={openEdit} />
 
                   <Btn3D
                     label={user ? 'Sign Out' : 'Back to Empire'}
                     material={user ? 'red' : 'steel'}
                     size="md" style={s.accountAction} disabled={accountBusy || hasCloudConflict}
-                    icon={<Icons.logout size={16} color="#FFFFFF" />}
+                    icon={<LogOut size={16} color="#FFFFFF" />}
                     onPress={() => {
                       if (user) setSignOutDialog(true);
                       else onClose();
@@ -1033,7 +1016,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                       material="gold"
                       size="sm"
                       style={s.accountAction}
-                      icon={<Icon3D name="trophy" size={14} material="gold" />}
+                      icon={<Trophy size={16} color="#FFFFFF" />}
                       onPress={() => {
                         if (onOpenLeaderboard) {
                           onOpenLeaderboard();
@@ -1043,10 +1026,10 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                       }}
                     />
                     <Btn3D label="Settings" material="blue" size="sm" style={s.accountAction} disabled={authBusy}
-                      icon={<Icons.settings size={14} color="#FFFFFF" />}
+                      icon={<Settings size={16} color="#FFFFFF" />}
                       onPress={() => onOpenSettings ? onOpenSettings() : setSettingsOpen(true)} />
                     <Btn3D label="Restart Empire" material="red" size="sm" style={s.accountAction} disabled={accountBusy || hasCloudConflict}
-                      icon={<Icons.refresh size={14} color="#FFFFFF" />}
+                      icon={<RotateCcw size={16} color="#FFFFFF" />}
                       haptic="heavy" onPress={() => setConfirmResetOpen(true)} />
                   </View>
                   </>}
@@ -1085,9 +1068,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
       />
 
 
-          </SafeAreaView>
-          </SurfaceProvider>
-        </View>
+        </DistrictScreen>
       </Modal>
 
       {/* Modal dialogs only mounted when actively opened */}
@@ -1130,6 +1111,7 @@ const VerifiedMilitaryRecord = React.memo(function VerifiedMilitaryRecord({ user
 const s = StyleSheet.create({
   root:    { flex: 1 },
   safe:    { flex: 1 },
+  profilePage:{maxWidth:'100%'},
   pageWidth: { width: '100%', maxWidth: 720, alignSelf: 'center' },
   tabs: { marginHorizontal: 12, marginBottom: 10 },
   content: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 12, paddingTop: 4, gap: 12, paddingBottom: 40 },
@@ -1142,7 +1124,9 @@ const s = StyleSheet.create({
   idBanner:  { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderBottomWidth: 2 },
   bannerRim: { ...StyleSheet.absoluteFillObject, borderTopWidth: 1.5 },
   bannerRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  idBody:    { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
+  identitySection:{paddingHorizontal:4,paddingTop:8,paddingBottom:18,gap:10},
+  titleCopy:{flexShrink:1},
+  idBody:    { paddingHorizontal: 6, paddingTop: 6, paddingBottom: 4 },
   idTop:     { flexDirection: 'row', alignItems: 'center', gap: 14 },
   avatarWrap: { marginTop: 0 },
   idInfo:    { flex: 1, minWidth: 0, gap: 3 },
@@ -1167,7 +1151,7 @@ const s = StyleSheet.create({
   // Grid cells
   grid:       { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   cellWrap:   { flexGrow: 1, flexBasis: '46%', minWidth: 128 },
-  cell:       { alignItems: 'center', minHeight: 96, paddingVertical: 12, paddingHorizontal: 8, gap: 5 },
+  cell:       {flexDirection:'row',alignItems:'center',minHeight:76,paddingVertical:12,paddingHorizontal:6,gap:10},
 
   // 3D Trophy Showcase Styles
   trophyGrid: {

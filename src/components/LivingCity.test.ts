@@ -1,7 +1,7 @@
 import React from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { ScrollView } from 'react-native';
-import { LivingCityContent } from '../screens/LivingCityScreen';
+import { LivingCityDesk as LivingCityContent,LivingCityContent as LivingCityHub } from '../screens/LivingCityScreen';
 import type { GameState } from '../store/types';
 import { D } from '../lib/num';
 import { freshCityLife } from '../data/cityLife';
@@ -9,6 +9,11 @@ import type { CommerceSnapshot } from '../data/commerce';
 
 const mockNow = Date.UTC(2026, 9, 13, 12), mockToast = { show: jest.fn() }, mockNavigate = jest.fn();
 let mockState: GameState;
+let mockGuided = false;
+jest.mock('../hooks/useGuidedView', () => ({ useGuidedView: () => ({ guided: mockGuided }) }));
+jest.mock('./districts/FacilityDistrict',()=>({useFacilityBack:jest.fn()}));
+jest.mock('./districts/CivicDistricts',()=>{const React=require('react'),{View}=require('react-native');return{LivingCityDistrict:(props:any)=>React.createElement(View,{...props,testID:'living-city-hub'})};});
+jest.mock('./town/DistrictScreen',()=>{const React=require('react'),{View}=require('react-native');return{DistrictScreen:(props:any)=>React.createElement(View,{...props,testID:'living-city-desk-shell'},props.children)};});
 let mockCommerceData: CommerceSnapshot | null = null;
 const mockCommerceCommand = jest.fn();
 jest.mock('../store/gameStore', () => ({ useGameStore: Object.assign((selector: (s: GameState) => unknown) => selector(mockState), { getState: () => mockState }) }));
@@ -33,19 +38,20 @@ jest.mock('./ui3d', () => {
   const text = (props: any) => React.createElement(Text, props, props.children);
   const button = (props: any) => React.createElement(Pressable, { ...props, accessibilityLabel: props.accessibilityLabel ?? props.label }, props.children ?? React.createElement(Text, {}, props.label));
   return { Panel: (props: any) => React.createElement(View, {}, props.children), Well: (props: any) => React.createElement(View, {}, props.children),
-    ValueSm: text, Caption: text, Label: text, Bar3D: () => null, Btn3D: button, IconBtn3D: button,
+    T3D: text, ValueSm: text, Caption: text, Label: text, Bar3D: () => null, Btn3D: button, IconBtn3D: button,
     Input3D: (props: any) => React.createElement(TextInput, props), useInk: () => ({ primary: '#33444B', good: '#329C78', muted: '#88999C', warn: '#DDB751' }),
     Modal3D: (props: any) => props.visible ? React.createElement(View, { ...props, testID: 'customization' }, props.children) : null,
     Tabs3D: (props: any) => React.createElement(View, {}, props.tabs.map((tab: any) => React.createElement(Pressable,
       { key: tab.key, accessibilityLabel: tab.label, onPress: () => props.onChange(tab.key) }, React.createElement(Text, {}, tab.label)))) };
 });
-jest.mock('lucide-react-native', () => Object.fromEntries(['ArrowLeftRight', 'Boxes', 'ChevronDown', 'ChevronLeft', 'Clock3', 'History', 'RefreshCw', 'ShieldCheck', 'Building2', 'Check', 'ChevronRight', 'Factory', 'FlaskConical', 'HeartHandshake', 'Newspaper', 'Paintbrush', 'Shield', 'Sparkles', 'Truck', 'Users'].map(name => [name, () => null])));
+jest.mock('lucide-react-native', () => Object.fromEntries(['ArrowLeftRight', 'Boxes', 'ChevronDown', 'ChevronUp', 'ChevronLeft', 'Clock3', 'History', 'RefreshCw', 'ShieldCheck', 'Building2', 'Check', 'ChevronRight', 'Factory', 'FlaskConical', 'HeartHandshake', 'Lightbulb', 'Newspaper', 'Paintbrush', 'Shield', 'Sparkles', 'Truck', 'Users'].map(name => [name, () => null])));
 
 let renderer: ReactTestRenderer | undefined, quiet: jest.SpyInstance;
 const button = (label: string) => renderer!.root.findAll(node => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function')[0];
 const confirmation = () => renderer!.root.findAll(node => node.props.testID === 'city-confirmation')[0];
 async function render(onOpen = jest.fn()) { await act(async () => { renderer = TestRenderer.create(React.createElement(LivingCityContent, { onOpen })); }); return onOpen; }
 beforeEach(() => {
+  mockGuided = false;
   jest.clearAllMocks(); quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
   mockCommerceData = null;
   const initial = jest.requireActual('../store/gameStore').useGameStore.getInitialState() as GameState;
@@ -112,4 +118,33 @@ it('opens the next chronicle decision without mutating the campaign', async () =
   await render(); await act(async () => button('Open next city decision').props.onPress());
   expect(button('Choose Train apprentices')).toBeDefined();
   expect(mockState.chooseCityStory).not.toHaveBeenCalled();
+});
+
+it('puts the story first in guided view and keeps development available without committing it', async () => {
+  mockGuided = true;
+  await render();
+  expect(button('People')).toBeDefined();
+  expect(button('Commission Community masterplan')).toBeUndefined();
+  expect(button('Supply')).toBeUndefined();
+  await act(async () => button('District development').props.onPress());
+  expect(button('Commission Community masterplan')).toBeDefined();
+  expect(mockState.commissionCityPlan).not.toHaveBeenCalled();
+  await act(async () => button('More sections').props.onPress());
+  expect(button('Supply')).toBeDefined();
+  await act(async () => button('Supply').props.onPress());
+  expect(button('Factories')).toBeDefined();
+});
+it('opens city management from the 3D hub and returns without changing progress',async()=>{
+  const open=jest.fn();await act(async()=>{renderer=TestRenderer.create(React.createElement(LivingCityHub,{onOpen:open}));});
+  let hub=renderer!.root.findAll(node=>node.props.testID==='living-city-hub')[0];
+  await act(async()=>hub.props.onEnter('financial_hub'));expect(open).toHaveBeenCalledWith('properties');
+  await act(async()=>hub.props.onEnter('civic_quarter'));expect(button('Commission Community masterplan')).toBeDefined();
+  expect(mockState.commissionCityPlan).not.toHaveBeenCalled();
+  const shell=renderer!.root.findAll(node=>node.props.testID==='living-city-desk-shell')[0];await act(async()=>shell.props.onBack());
+  hub=renderer!.root.findAll(node=>node.props.testID==='living-city-hub')[0];expect(hub).toBeDefined();
+  await act(async()=>hub.props.onEnter('people'));expect(button('Choose Train apprentices')).toBeDefined();expect(mockState.chooseCityStory).not.toHaveBeenCalled();
+});
+it('opens a town-square chronicle link directly in People',async()=>{
+  await act(async()=>{renderer=TestRenderer.create(React.createElement(LivingCityHub,{onOpen:jest.fn(),initialTab:'people'}));});
+  expect(button('Choose Train apprentices')).toBeDefined();expect(mockState.chooseCityStory).not.toHaveBeenCalled();
 });

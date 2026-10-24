@@ -24,8 +24,9 @@ jest.mock('./CheckEmailModal', () => {
 jest.mock('./ui3d', () => {
   const React = require('react'), { View, Text, TextInput, Pressable } = require('react-native');
   const text = (props: any) => React.createElement(Text, props, props.children);
-  const button = (props: any) => React.createElement(Pressable, { ...props, accessibilityLabel: props.label }, React.createElement(Text, {}, props.label));
-  return { Panel: View, Well: View, Slot3D: () => null, Icon3D: () => null, Btn3D: button, Input3D: TextInput,
+  const button = (props: any) => React.createElement(Pressable, { ...props, accessibilityLabel: props.accessibilityLabel??props.label }, React.createElement(Text, {}, props.label));
+  return { Panel: View, Well: View, Slot3D: () => null, Icon3D: () => null, Btn3D: button,IconBtn3D:button, Input3D: TextInput,
+    inkFor:require('../theme/skin').inkFor,resolveMaterial:require('../theme/skin').resolveMaterial,
     T3D: text, Value: text, ValueSm: text, Caption: text, Label: text, glyphOn: () => 'paper', useInk: () => ({ muted: '#555', money: '#080', bad: '#900' }),
     Tabs3D: (props: any) => React.createElement(View, {}, props.tabs.map((tab: any) => React.createElement(Pressable,
       { key: tab.key, accessibilityLabel: `Tab ${tab.label}`, onPress: () => props.onChange(tab.key) }, React.createElement(Text, {}, tab.label)))) };

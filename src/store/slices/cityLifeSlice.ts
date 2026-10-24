@@ -21,6 +21,7 @@ export const createCityLifeSlice: StateCreator<GameState, [], [], CityLifeSlice>
   customizeCityDistrict: (district, name, style) => {
     if (!known(district) || typeof name !== 'string' || !CITY_STYLES.some(s => s.id === style)) return fail('Choose a valid district and architecture');
     const clean = name.trim();
+    // eslint-disable-next-line no-control-regex -- Control characters are invalid identity input.
     if (clean.length > 32 || /[\u0000-\u001F\u007F]/.test(clean)) return fail('Use a district name up to 32 characters');
     const s = get(); if (!districtOwnedCount(s.ownedProperties, district)) return fail('Acquire a property in this district first');
     const current = s.cityLife.districts[district] ?? freshCityDistrict();

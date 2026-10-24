@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { useAuthStore } from '../store/authStore';
-import { commandWorld, enterWorld, readWorld, WorldUnavailableError, worldRequestId } from '../lib/world';
+import { commandWorld, enrollWorldEstate, enterWorld, readWorld, WorldUnavailableError, worldRequestId } from '../lib/world';
 import type { WorldAction, WorldSnapshot } from '../data/world';
 import { normalizeWorldSnapshot, WORLD_MILITARY_VERSION } from '../data/worldMilitary';
 import { loadWorldInbox, publishWorldInbox, useWorldInbox } from '../store/worldStore';
@@ -35,7 +35,11 @@ export function useWorldSession() {
     if (!userId || reading.current) return;
     const ticket = epoch.current;
     reading.current = true;
-    try { const data = await readWorld(); if (ticket === epoch.current) accept(data); }
+    try {
+      let data = await readWorld();
+      if (!data.account && ticket === epoch.current) { await enrollWorldEstate(); data = await readWorld(); }
+      if (ticket === epoch.current) accept(data);
+    }
     catch (e) {
       if (ticket === epoch.current) {
         setError(e instanceof Error ? e.message : 'World connection unavailable');
@@ -53,6 +57,7 @@ export function useWorldSession() {
     const ticket = epoch.current;
     setLoading(true);
     void refresh().finally(() => { if (live) setLoading(false); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
     return () => { live = false; if (epoch.current === ticket) epoch.current++; };
   }, [userId, refresh]);
 

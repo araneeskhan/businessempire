@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Check, ChevronDown, Languages } from 'lucide-react-native';
-import { Btn3D, Header3D, Modal3D } from './ui3d';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { GameBackground } from './ui/GameBackground';
+import { Btn3D, Modal3D } from './ui3d';
 import { t, useLanguageState } from '../i18n';
 import { languageInfo } from '../i18n/languages';
 import { GameLanguageSelector } from './GameLanguageSelector';
 import { directionProps } from '../i18n/layoutDirection';
+import { DistrictScreen } from './town/DistrictScreen';
 
 export function LanguageOptions({ onSelected, maxGridHeight }: { onSelected?: () => void; maxGridHeight?: number }) {
   return <GameLanguageSelector onSelected={onSelected} maxGridHeight={maxGridHeight} />;
@@ -16,12 +15,11 @@ export function LanguageOptions({ onSelected, maxGridHeight }: { onSelected?: ()
 /** Settings is already a native modal, so use its existing drill-down pattern. */
 export function LanguageSettings({ onBack }: { onBack: () => void }) {
   const state = useLanguageState();
-  return <GameBackground><SafeAreaView {...directionProps(languageInfo(state.code).rtl ? 'rtl' : 'ltr', s.screen)}>
-    <Header3D title="Language" onBack={state.saving ? undefined : onBack} />
-    <View style={s.options}><LanguageOptions /></View>
+  return <DistrictScreen district="HQ" compact title="Language" onBack={state.saving ? undefined : onBack} style={directionProps(languageInfo(state.code).rtl?'rtl':'ltr',s.screen).style}>
+    <View style={s.options}><GameLanguageSelector layout="rows" /></View>
     <View style={s.footer}><Btn3D label="Done" material="green" fullWidth disabled={state.saving}
       icon={<Check size={18} color="#FFFFFF" />} onPress={onBack} /></View>
-  </SafeAreaView></GameBackground>;
+  </DistrictScreen>;
 }
 
 export function LanguagePicker({ compact = false }: { compact?: boolean }) {

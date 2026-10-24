@@ -5,6 +5,9 @@
 /android/
 /ios/
 /node_modules/
+/modules/**/android/build/
+/modules/**/android/.gradle/
+/modules/**/android/.cxx/
 
 # Private operator credentials are never needed by the app or cloud build.
 google-service-account.json

@@ -36,6 +36,7 @@ export function useCommerce(good: CommerceGood | null, page: number) {
     const ticket = generation.current;
     if (owner) void commerceQueue.pending(owner).then(r => { if (ticket === generation.current) setPending(r); })
       .catch(e => { if (ticket === generation.current) setError(e instanceof Error ? e.message : 'Pending operation unavailable'); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
     return () => { generation.current++; };
   }, [owner, good, page]);
   useEffect(() => { if (AppState.currentState === 'active') void refresh(); }, [refresh, clock]);

@@ -2,6 +2,7 @@ import { WORLD_UNIT_RULES, WORLD_UNITS, worldArmyCount, worldArmyPower, worldTra
   type WorldAccount, type WorldArmy, type WorldEstate, type WorldJob, type WorldSnapshot, type WorldStance, type WorldUnit, type WorldUpgrade } from './world';
 
 import { terrainPower, worldTerrain, WORLD_TERRAIN, type WorldTerrain } from './worldTactics';
+import { armyRoster } from './armyRoster';
 
 export const WORLD_MILITARY_VERSION = 3;
 export const WORLD_STANCES: Record<WorldStance, { label: string; attack: number; casualties: number; haul: number; supplies: number }> = {
@@ -41,13 +42,22 @@ export function upgradeQuote(a: WorldAccount, key: WorldUpgrade) {
   return { level, next: level + 1, credits: rule.baseCost * factor * factor, seconds: rule.seconds * factor,
     locked: rule.research && a.barracks_level < 2 };
 }
+export function upgradeImpact(a: WorldAccount, key: WorldUpgrade) {
+  const rule = WORLD_UPGRADES[key], level = Number(a[rule.field]);
+  const after = { ...a, [rule.field]: Math.min(5, level + 1) };
+  const factor = (value: number) => 'x' + value.toFixed(2);
+  switch (key) {
+    case 'barracks': return { label: 'Roster capacity', current: String(troopCapacity(a)), next: String(troopCapacity(after)) };
+    case 'hospital': return { label: 'Hospital beds', current: String(hospitalCapacity(a)), next: String(hospitalCapacity(after)) };
+    case 'fort': case 'armor': return { label: 'Home defense modifier', current: factor(defenseMultiplier(a)), next: factor(defenseMultiplier(after)) };
+    case 'weapons': return { label: 'Attack modifier', current: factor(attackMultiplier(a,'balanced')), next: factor(attackMultiplier(after,'balanced')) };
+    case 'logistics': return { label: 'Travel multiplier', current: factor(1 - a.logistics_level * 0.04), next: factor(1 - after.logistics_level * 0.04) };
+  }
+}
 export function rosterSummary(a: WorldAccount, jobs: WorldJob[]) {
-  const countJobs = (kind: WorldJob['kind']) => jobs.filter(j => j.kind === kind).reduce((sum, j) => sum + worldArmyCount(j.army), 0);
-  const ready = worldArmyCount(a.troops); const wounded = worldArmyCount(a.wounded);
-  const training = countJobs('train'); const healing = countJobs('heal');
-  const deployed = jobs.filter(j => ['raid', 'duel', 'spy', 'objective'].includes(j.kind)).reduce((sum, j) => sum + worldArmyCount(j.army), 0);
-  return { ready, wounded, training, healing, deployed, total: ready + wounded + training + healing + deployed,
-    beds: wounded + healing, capacity: troopCapacity(a) };
+  const roster = armyRoster(a, jobs);
+  return { ...roster, deployed: roster.marching, total: roster.capacityUsed,
+    beds: roster.wounded + roster.healing, capacity: troopCapacity(a) };
 }
 export function missionQuote(a: WorldAccount, target: WorldEstate, army: WorldArmy, kind: 'raid' | 'duel' | 'spy', stance: WorldStance) {
   const seconds = worldTravelSeconds(a, target); const count = worldArmyCount(army);

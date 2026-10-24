@@ -228,6 +228,7 @@ const TabItem = React.memo(function TabItem({
   onSelect: (key: string, name: string, focused: boolean) => void;
 }) {
   useLanguage();
+  const label = locked ? (lockLabel ?? 'LOCKED') : translateLabel(spec.label);
   const reduced = useReducedMotion();
   const bar = resolveMaterial(useSkinTheme().bar);
 
@@ -301,26 +302,19 @@ const TabItem = React.memo(function TabItem({
 
         {/* Labels live on the bar itself, so they ink against `steel`. */}
         <SurfaceProvider material={bar}>
-          {/* `adjustsFontSizeToFit`: at 360dp the seven items are ~49px wide,
-              but "Portfolio" needs 59px at 9.5px — measured, it clipped to
-              "Portfoli…". Every other label fits, so scaling down only the one
-              that overflows beats shrinking the whole ramp. `minimumFontScale`
-              floors it at ~7.6px so a future long label degrades instead of
-              vanishing. NOTE: this is a native-only Text behaviour — on
-              react-native-web it is inert, so the label still ellipsises in a
-              browser. Android is the shipping target. */}
+          {/* Compact long labels on web too, where native text fitting is inert. */}
           <T3D
             localize
             variant="label"
-            size={9.5}
+            size={label.length > 7 ? 8 : 9.5}
             ink={focused && !locked ? 'primary' : 'soft'}
             stroke={0}
             numberOfLines={1}
             adjustsFontSizeToFit
-            minimumFontScale={0.8}
+            minimumFontScale={label.length > 7 ? 0.95 : 0.8}
             style={s.label}
           >
-            {locked ? (lockLabel ?? 'LOCKED') : spec.label}
+            {label}
           </T3D>
         </SurfaceProvider>
       </Animated.View>

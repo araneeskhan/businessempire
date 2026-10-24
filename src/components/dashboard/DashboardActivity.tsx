@@ -13,7 +13,7 @@ import { translateLabel, useLanguage } from '../../i18n';
 import { LocalizedMessage } from '../../i18n/LocalizedText';
 
 type DeskTab = 'decisions' | 'underway' | 'results';
-export const DashboardActivity = memo(function DashboardActivity({ onOpen }: { onOpen: (destination: DashboardDestination) => void }) {
+export const DashboardActivity = memo(function DashboardActivity({ onOpen, pendingOnly = false }: { onOpen: (destination: DashboardDestination) => void; pendingOnly?: boolean }) {
   const source = useGameStore(useShallow(dashboardSource));
   const now = useScreenNow(5000);
   const activity = useMemo(() => selectDashboardActivity(source, now), [source, now]);
@@ -27,6 +27,12 @@ export const DashboardActivity = memo(function DashboardActivity({ onOpen }: { o
   const currentPage = Math.min(page, pages - 1);
   const visible = expanded ? entries.slice(currentPage * 6, (currentPage + 1) * 6) : entries.slice(0, 3);
   const hasProperties = Object.values(source.ownedProperties).some(p => p.count > 0);
+  if (pendingOnly) return activity.decisions.length ? <View style={s.section}>
+    <ValueSm localize size={16}>Decisions</ValueSm>
+    <Panel padding={0}>{activity.decisions.map((entry, i) => <Panel.Row key={entry.id} first={i === 0}>
+      <ActivityRow entry={entry} onOpen={onOpen} />
+    </Panel.Row>)}</Panel>
+  </View> : null;
   return <View style={s.section}>
     <View style={s.heading}>
       <View style={s.flex}><Label localize size={10}>OPERATIONS</Label><ValueSm localize size={18}>The daily desk</ValueSm></View>

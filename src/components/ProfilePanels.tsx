@@ -15,10 +15,12 @@ import { Panel, Well, Btn3D, Icon3D, Bar3D, Value, ValueSm, Caption, Label } fro
 import { useToast } from './ui';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import {t,useLanguage} from '../i18n';
 
 
 
 export const ProfileFinancialOverview = memo(function ProfileFinancialOverview() {
+  useLanguage();
   const netWorth = useGameStore(s => s.netWorth());
   const ips = useGameStore(s => s.incomePerSecond().toNumber());
   const streak = useGameStore(s => s.dailyStreak);
@@ -28,7 +30,7 @@ export const ProfileFinancialOverview = memo(function ProfileFinancialOverview()
     <View style={styles.grid}>
       <Stat value={fmt(netWorth)} label="Net worth" />
       <Stat value={fmtIPS(ips)} label="Net income / sec" />
-      <Stat value={`${streak} ${streak === 1 ? 'day' : 'days'}`} label="Daily streak" />
+      <Stat value={t(streak===1?'{{v1}} day':'{{v1}} days',{v1:streak})} label="Daily streak" />
       <EmpireAge />
     </View>
     <OperatingMetrics />
@@ -37,17 +39,18 @@ export const ProfileFinancialOverview = memo(function ProfileFinancialOverview()
 });
 
 function Stat({ value, label }: { value: string; label: string }) {
-  return <Well style={styles.stat} contentStyle={styles.statContent}>
-    <Value size={18} numberOfLines={1} adjustsFontSizeToFit>{value}</Value><Label localize size={10} numberOfLines={2}>{label}</Label>
-  </Well>;
+  return <View style={[styles.stat,styles.statContent]}>
+    <Value localize size={18} numberOfLines={1} adjustsFontSizeToFit>{value}</Value><Label localize size={10} numberOfLines={2}>{label}</Label>
+  </View>;
 }
 function EmpireAge() {
+  useLanguage();
   const started = useGameStore(s => s.gameStartTime);
   const now = useScreenNow(60_000);
   if (!Number.isFinite(started) || started <= 0) return <Stat value="--" label="Empire age" />;
   const minutes = Math.max(0, Math.floor((Math.max(started, now) - started) / 60_000));
-  const value = minutes >= 1440 ? `${Math.floor(minutes / 1440)}d ${Math.floor(minutes / 60) % 24}h`
-    : minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
+  const value = minutes >= 1440 ? t('{{v1}}d {{v2}}h',{v1:Math.floor(minutes/1440),v2:Math.floor(minutes/60)%24})
+    : minutes >= 60 ? t('{{v1}}h {{v2}}m',{v1:Math.floor(minutes/60),v2:minutes%60}) : t('{{v1}} min',{v1:minutes});
   return <Stat value={value} label="Empire age" />;
 }
 
@@ -91,9 +94,10 @@ export const ProfileConnectionPanel = memo(function ProfileConnectionPanel() {
   const joinedLabel = Number.isFinite(joined.getTime())
     ? joined.toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' }) : '--';
   const emailConfirmed = profile?.emailConfirmed ?? !!user?.email_confirmed_at;
+  const userId = user?.id;
   useEffect(() => {
-    if (user) void loadPlayerProfile(user.id);
-  }, [user?.id]);
+    if (userId) void loadPlayerProfile(userId);
+  }, [userId]);
   return <Panel title="Player Account" titleIcon={<Icon3D name="user" material="paper" size={18} flat />}
     headerTone="blue" padding={14} bodyStyle={styles.accountBody}>
     <View style={styles.between}>

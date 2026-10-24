@@ -1,7 +1,12 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { FeatureGuide } from '../components/FeatureGuide';
+import { AdvancedOptions } from '../components/AdvancedOptions';
+import { useGuidedView } from '../hooks/useGuidedView';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { DistrictScreen, DistrictStats } from '../components/town/DistrictScreen';
+import { LocalArmyDistrict,OnlineArmyDistrict } from '../components/districts/DistrictBriefs';
+import { useFacilityBack,useFacilityRoute } from '../components/districts/FacilityDistrict';
 import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { useGameStore } from '../store/gameStore';
@@ -21,7 +26,7 @@ import { useToast } from '../components/ui';
 import { resolveMaterial } from '../theme/skin';
 import { useSkinTheme } from '../theme/skinTheme';
 import {
-  Header3D, Tabs3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Modal3D, Divider3D,
+  Tabs3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Modal3D, Divider3D,
   Icon3D, HeroPortrait, TroopPortrait, T3D, Value, ValueSm, Caption, Label, glyphOn,
   type MaterialName, type InkRole, type GlyphName, type PortraitFlourish,
 } from '../components/ui3d';
@@ -405,11 +410,12 @@ function Countdown({
   return <Caption size={size} ink={ink} numberOfLines={1}>{prefix}{fmtDuration(target - now)}</Caption>;
 }
 
-function Cell({ value, label, ink = 'primary' }: { value: string; label: string; ink?: InkRole }) {
+function Cell({ value, label, ink = 'primary', wrapLabel = false }: { value: string; label: string; ink?: InkRole; wrapLabel?: boolean }) {
   return (
     <Well style={s.flex1} contentStyle={s.cell}>
       <Value size={15} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
-      <Label localize size={9} align="center" numberOfLines={1}>{label}</Label>
+      <Label localize size={wrapLabel ? 8 : 9} align="center" numberOfLines={wrapLabel ? 2 : 1}
+        containerStyle={wrapLabel ? { minHeight: 22, justifyContent: 'center', alignSelf: 'stretch' } : undefined}>{label}</Label>
     </Well>
   );
 }
@@ -893,7 +899,7 @@ function ArmyIntroModal() {
       footer={<Btn3D label="Let's go!" material="orange" size="lg" fullWidth glow onPress={dismiss} />}
     >
       <Caption localize size={12} style={s.mt8}>
-        A fifth loop on top of your empire: train troops, raid rivals, and loot their cash.
+        Train troops, care for the wounded, and prepare your next campaign.
       </Caption>
       {SECTIONS.map(def => (
         <View key={def.id} style={[s.row, s.mt10]}>
@@ -921,16 +927,8 @@ function ArmyHero() {
 
   return (
     <View style={s.heroWrap}>
-      <Panel padding={10}>
-        <View style={s.heroRow}>
-          <Cell value={fmtN(armyPower())} label="Local power" ink="warn" />
-          {/* No "/cap" — there is no ceiling on total troops held, only on the
-              size of a single training batch (see Barracks). */}
-          <Cell value={fmtN(troopsInBarracks())} label="Local troops" />
-          <Cell value={fmtN(Math.floor(supplies))} label="Local supplies" ink="money" />
-          <Cell value={`${net >= 0 ? '+' : ''}${net.toFixed(1)}/s`} label="Net supply" ink={netInk} />
-        </View>
-      </Panel>
+      <DistrictStats items={[{value:fmtN(armyPower()),label:'Local power',ink:'warn'},{value:fmtN(troopsInBarracks()),label:'Local troops'},
+        {value:fmtN(Math.floor(supplies)),label:'Local supplies',ink:'money'},{value:`${net>=0?'+':''}${net.toFixed(1)}/s`,label:'Net supply',ink:netInk}]} />
     </View>
   );
 }
@@ -1974,6 +1972,7 @@ function TargetsTab({ targets, ghostsLoading, campaign = false, onScout }: {
   const ownedHeroes = useGameStore(st => st.ownedHeroes);
   const heroXp = useGameStore(st => st.heroXp);
   const facilities = useGameStore(st => st.facilities);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- The structural signature contains every scene flag; counters must not rebuild the scene.
   const combatMods = useMemo(() => ownSideMods(false), [ownSideMods, researchLevels,
     activeHeroes, ownedHeroes, heroXp, facilities]);
   const now = useScreenNow(5_000);
@@ -2285,7 +2284,7 @@ function AttackPlanner({
   const shielded = useGameStore(st => st.isShielded)();
   const researchLevels = useGameStore(st => st.militaryResearchLevels);
   const garrisonLeft = COMBAT_CLASSES.reduce((sum, id) => sum + Math.max(0, (troops[id] ?? 0) - force[id]), 0);
-  const combatMods = attackStanceMods(mods, stance);
+  const combatMods = useMemo(() => attackStanceMods(mods, stance), [mods, stance]);
   const enemyMods = WARLORD_BY_ID[target.id]?.enemyMods ?? NO_MODS;
   const armyPresets = useGameStore(st => st.armyPresets) ?? {};
   const saveArmyPreset = useGameStore(st => st.saveArmyPreset);
@@ -2335,8 +2334,7 @@ function AttackPlanner({
       expectedLosses: Math.round(losses / TRIALS),
       expectedHaul: Math.round(haul / TRIALS),
     };
-  }, [force, hasIntel, mods.attackMult, mods.healthMult, mods.defenseMult, mods.rangeMult, mods.speedMult,
-    stance, target.army, target.id, target.lootPool, total]);
+  }, [force, hasIntel, combatMods, enemyMods, target.army, target.id, target.lootPool, total]);
 
   // The "which class should I bring" answer now lives in data/warRoom.ts as
   // `bestCounter`, so the TARGET CARD can show it too — advice that only
@@ -3206,7 +3204,7 @@ function VersusBanner({
       <Surface3D material="red" radius={12} depth={3} stroke={2} grow={false}
         style={s.vsHalf} contentStyle={s.vsHalfInner}>
         <Slot3D size={48} material={enemyMaterial} icon={<Icon3D name={enemyGlyph} size={23} material={enemyMaterial} />} />
-        <ValueSm size={12} align="center" numberOfLines={1}>{enemyName}</ValueSm>
+        <ValueSm size={12} align="center" numberOfLines={2}>{enemyName}</ValueSm>
         <ValueSm localize size={11} ink={enemyLost > 0 ? 'good' : 'soft'} align="center">
           {enemyLost > 0 ? `−${fmtN(enemyLost)}` : 'No losses'}
         </ValueSm>
@@ -3247,9 +3245,9 @@ function ReportModal({ report, onClose }: { report: BattleReport; onClose: () =>
           material={report.kind === 'defense' ? 'orange' : report.kind === 'spy' ? 'purple' : 'slate'}
         />
         <View style={s.shrink}>
-          <ValueSm size={12} numberOfLines={1}>{report.targetName}</ValueSm>
+          <ValueSm size={13} numberOfLines={2}>{report.targetName}</ValueSm>
+          <Caption size={10} ink="soft">{fmtStamp(report.t)}</Caption>
         </View>
-        <Caption size={10} ink="soft">{fmtStamp(report.t)}</Caption>
       </Well>
 
       {report.kind !== 'spy' && (
@@ -3275,8 +3273,8 @@ function ReportModal({ report, onClose }: { report: BattleReport; onClose: () =>
             <View style={s.compareHead}>
               <Caption localize size={10} ink="soft" align="center" style={s.compareCell}>YOU</Caption>
               <View style={s.compareLabelCell} />
-              <Caption size={10} ink="soft" align="center" style={s.compareCell} numberOfLines={1}>
-                {report.targetName.toUpperCase()}
+              <Caption localize size={10} ink="soft" align="center" style={s.compareCell} numberOfLines={2}>
+                Enemy
               </Caption>
             </View>
             <CompareRow label="Committed" own={ownSent} enemy={enemySent} alt />
@@ -4439,9 +4437,10 @@ function SectionCard({ def, stats, badge, nextUp, onPress }: {
     nextUp={nextUp ? <NextUp at={nextUp.at} verb={nextUp.verb} /> : undefined} onPress={onPress} />;
 }
 
-function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit }: {
-  initialFocus?: NotifFocus; routeSeq?: number; legacy?: boolean; onExit?: () => void;
+function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit,entryFacility }: {
+  initialFocus?: NotifFocus; routeSeq?: number; legacy?: boolean; onExit?: () => void;entryFacility?:'command'|'walls'|'supplies';
 }) {
+  const { guided } = useGuidedView();
   const [active, setActive] = useState<Section | null>(null);
   const [warOpen, setWarOpen] = useState<{ tab: WarTab; seq: number }>(
     { tab: 'campaigns', seq: 0 },
@@ -4584,8 +4583,7 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit }:
   // ── Drill-down ────────────────────────────────────────────────────────────
   if (active !== null) {
     return (
-      <SafeAreaView style={s.safe} edges={['top']}>
-        <Header3D title={legacy ? `Offline ${SECTION_LABEL[active]}` : SECTION_LABEL[active]} onBack={() => setActive(null)} />
+      <DistrictScreen district="Army" compact title={legacy ? `Offline ${SECTION_LABEL[active]}` : SECTION_LABEL[active]} onBack={() => {if(onExit&&!legacy)onExit();else setActive(null);}}>
         <View style={s.flex1}>
           {active === 'barracks' && <BarracksSection />}
           {active === 'hospital' && <HospitalSection />}
@@ -4593,25 +4591,33 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit }:
           {active === 'research' && <ResearchSection />}
           {active === 'heroes'   && <HeroesSection />}
         </View>
-      </SafeAreaView>
+      </DistrictScreen>
     );
   }
 
+  if(entryFacility)return <DistrictScreen district="Army" compact title={entryFacility==='walls'?'Defenses':entryFacility==='supplies'?'Supply Depot':'Army Command'} eyebrow="Military Compound" onBack={onExit}>
+    <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+      <ArmyHero/><StarvationBanner/><ShieldBanner/>
+      <ArmyCommandDesk onOpen={destination=>{if(destination==='campaigns'||destination==='spy'||destination==='reports'){setWarOpen(p=>({tab:destination,seq:p.seq+1}));setActive('war');}else setActive(destination);}}/>
+    </ScrollView>
+  </DistrictScreen>;
   // ── Landing ───────────────────────────────────────────────────────────────
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
-      <Header3D eyebrow={legacy ? 'PRESERVED OFFLINE PROGRESS' : 'Military'} title={legacy ? 'Offline Campaign Command' : 'Army Command'} onBack={onExit} />
+    <DistrictScreen district="Army" eyebrow={legacy ? 'PRESERVED OFFLINE PROGRESS' : 'Military'} title={legacy ? 'Offline Campaign Command' : 'Army Command'} onBack={onExit}>
       <ArmyIntroModal />
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
-        <ControlNetworkBrief compact />
         <ArmyHero />
         <ShieldBanner />
         <StarvationBanner />
+        <FeatureGuide message="Train a small force first. Scout before a raid, keep supplies available and treat wounded troops afterward." />
+        <AdvancedOptions key={guided ? 'guided-command' : 'full-command'} title="Command details" initiallyOpen={!guided}>
+        <ControlNetworkBrief compact />
         <ArmyCommandDesk onOpen={destination => {
           if (destination === 'campaigns' || destination === 'spy' || destination === 'reports') {
             setWarOpen(p => ({ tab: destination, seq: p.seq + 1 })); setActive('war');
           } else setActive(destination);
         }} />
+        </AdvancedOptions>
         <ActionCue
           eyebrow="COMMAND BOARD"
           title={unread > 0 ? `${unread} new field report${unread === 1 ? '' : 's'}`
@@ -4653,7 +4659,7 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit }:
             }} />
         </View>
         <View style={s.sectorList}>
-          {SECTIONS.map(def => (
+          {SECTIONS.filter(def => !guided || !['research', 'heroes'].includes(def.id)).map(def => (
             <SectionCard
               key={def.id}
               def={def}
@@ -4663,14 +4669,24 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit }:
               onPress={() => setActive(def.id)}
             />
           ))}
+          {guided && <AdvancedOptions title="Command and research" forceOpen={!!activeResearch}>
+            {SECTIONS.filter(def => ['research', 'heroes'].includes(def.id)).map(def => (
+              <SectionCard key={def.id} def={def} stats={stats[def.id]} badge={badges[def.id]}
+                nextUp={nextUp[def.id]} onPress={() => setActive(def.id)} />
+            ))}
+          </AdvancedOptions>}
         </View>
         <View style={s.bottomPad} />
       </ScrollView>
-    </SafeAreaView>
+    </DistrictScreen>
   );
 }
 
 export default function ArmyScreen() {
+  const [districtOpen,setDistrictOpen]=useState(true),[mapOpen,setMapOpen]=useState(false);
+  const [localFacility,setLocalFacility]=useState<'command'|'walls'|'supplies'>();
+  useFacilityRoute(districtOpen);
+  useFacilityBack(!districtOpen,()=>setDistrictOpen(true));
   const userId = useAuthStore(s => s.user?.id);
   const [destination, setDestination] = useState<ArmyDestination>(ARMY_HOME);
   const [sequence, setSequence] = useState(0);
@@ -4680,10 +4696,13 @@ export default function ArmyScreen() {
   const [contact, setContact] = useState<string | null>(null);
   const [targetCode, setTargetCode] = useState('');
   useEffect(() => {
+    setDistrictOpen(true);setMapOpen(false);setLocalFacility(undefined);
     setLegacy(false); setDestination(ARMY_HOME); setLocalFocus(undefined);
     setTargetCode(''); setContact(null); setProfileOpen(false);
   }, [userId]);
   useFocusSection('Army', focus => {
+    setLocalFacility(undefined);
+    setDistrictOpen(false);
     setSequence(n => n + 1);
     const offline = offlineArmySection(focus);
     if (userId && (offline || focus === 'campaigns' || focus === 'heroes')) {
@@ -4694,15 +4713,26 @@ export default function ArmyScreen() {
       : focus === 'world_training' ? 'barracks' : focus === 'world_medical' ? 'hospital'
         : focus === 'world_development' ? 'research' : undefined : focus);
   });
+  const openFacility=(id:string)=>{
+    if(id==='gate'&&!userId){setMapOpen(true);return;}
+    setLegacy(false);setLocalFacility(!userId&&(id==='command'||id==='walls'||id==='supplies')?id:undefined);setSequence(n=>n+1);
+    if(userId){setDestination(id==='gate'?{...ARMY_HOME,tab:'map'}:id==='barracks'?{...ARMY_HOME,section:'training'}:id==='hospital'?{...ARMY_HOME,section:'medical'}:id==='research'||id==='walls'?{...ARMY_HOME,section:'development'}:id==='supplies'?{...ARMY_HOME,section:'treasury'}:ARMY_HOME);}
+    else setLocalFocus(id==='command'||id==='walls'||id==='supplies'?undefined:id as NotifFocus);
+    setDistrictOpen(false);
+  };
+  const openList=()=>{setLegacy(false);setLocalFacility(undefined);setDestination(ARMY_HOME);setLocalFocus(undefined);setSequence(n=>n+1);setDistrictOpen(false);};
   return <>
-    {!userId || legacy ? <LocalArmyScreen initialFocus={localFocus} routeSeq={sequence} legacy={!!userId}
-      onExit={userId ? () => { setLegacy(false); setDestination(ARMY_HOME); } : undefined} />
+    {districtOpen ? userId?<OnlineArmyDistrict onEnter={openFacility} onList={openList}/>:<LocalArmyDistrict onEnter={openFacility} onList={openList}/>
+      : !userId || legacy ? <LocalArmyScreen initialFocus={localFocus} routeSeq={sequence} legacy={!!userId} entryFacility={!userId?localFacility:undefined}
+      onExit={() => { setLegacy(false); setDestination(ARMY_HOME);setDistrictOpen(true); }} />
       : <WorldCommand embedded initialTab={destination.tab} initialWarSection={destination.section} initialPlayerCode={targetCode} routeSeq={sequence}
         onClose={() => {}} onContact={setContact} onOpenProfile={() => setProfileOpen(true)}
+        onOpenHub={()=>setDistrictOpen(true)}
         onOpenLegacy={() => { setLocalFocus(undefined); setLegacy(true); }} />}
-    {profileOpen && <ProfileModal visible onClose={() => setProfileOpen(false)} onOpenWorld={() => { setProfileOpen(false); setLegacy(false); setDestination({ ...ARMY_HOME, tab: 'map' }); setSequence(n => n + 1); }} />}
+    {mapOpen&&<WorldModal initialTab="map" onClose={()=>setMapOpen(false)} onContact={code=>{setMapOpen(false);setContact(code);}} onOpenProfile={()=>setProfileOpen(true)}/>}
+    {profileOpen && <ProfileModal visible onClose={() => setProfileOpen(false)} onOpenWorld={() => { setProfileOpen(false);setMapOpen(false);setDistrictOpen(false); setLegacy(false); setDestination({ ...ARMY_HOME, tab: 'map' }); setSequence(n => n + 1); }} />}
     {contact !== null && <CommsModal visible initialQuery={contact} initialContactCode={contact} onClose={() => setContact(null)}
-      onOpenWorld={code => { setContact(null); setTargetCode(code); setDestination({ ...ARMY_HOME, tab: 'map' }); setSequence(n => n + 1); }} />}
+      onOpenWorld={code => { setContact(null);setDistrictOpen(false); setTargetCode(code); setDestination({ ...ARMY_HOME, tab: 'map' }); setSequence(n => n + 1); }} />}
   </>;
 }
 

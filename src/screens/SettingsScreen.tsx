@@ -20,7 +20,7 @@ import React, { useState, useCallback } from 'react';
 import {
   ScrollView, StyleSheet, View, ActivityIndicator, Linking, Text
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { DistrictScreen } from '../components/town/DistrictScreen';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { useGameStore, resetGameToFresh }  from '../store/gameStore';
@@ -29,10 +29,9 @@ import { useSyncStore, pushSave, pullSave } from '../hooks/useCloudSync';
 import { CloudConflictPanel } from '../components/CloudConflictPanel';
 
 import { ConfirmDialog, useToast } from '../components/ui';
-import { GameBackground } from '../components/ui/GameBackground';
 import { SettingsRow }     from '../components/ui/SettingsRow';
 import { SettingsSection } from '../components/ui/SettingsSection';
-import { Header3D, Panel, Slot3D, Chip3D, Btn3D, Value, Caption } from '../components/ui3d';
+import { Panel, Slot3D, Chip3D, Btn3D, Value, Caption } from '../components/ui3d';
 import LegalDocumentScreen, { type LegalDocKind } from './LegalDocumentScreen';
 import { SUPPORT_EMAIL } from '../data/legalDocs';
 import { GoldCoinsModal } from '../components/GoldCoinsModal';
@@ -49,6 +48,7 @@ import { setMusicActive } from '../lib/audio';
 import { LanguageSettings } from '../components/LanguagePicker';
 import { t, useLanguage } from '../i18n';
 import { directionProps } from '../i18n/layoutDirection';
+import { GuideViewSwitch } from '../components/GuideViewSwitch';
 
 // ─── constants ────────────────────────────────────────────────────────────────
 
@@ -68,7 +68,6 @@ function appVersion(): string {
   // The try/require pattern compiles without type declarations and degrades
   // gracefully to '1.0.0' in the rare case the module isn't available.
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const C = require('expo-constants').default;
     const v = C?.expoConfig?.version ?? '1.0.0';
     const b = C?.expoConfig?.extra?.buildNumber;
@@ -308,9 +307,7 @@ export default function SettingsScreen({ onBack }: Props) {
   if (languageOpen) return <LanguageSettings onBack={() => setLanguageOpen(false)} />;
 
   return (
-    <GameBackground>
-    <SafeAreaView {...directionProps(language.rtl ? 'rtl' : 'ltr', s.safe)} edges={['top']}>
-      <Header3D eyebrow="Game" title="Settings" onBack={onBack} />
+    <DistrictScreen district="HQ" compact eyebrow="Game" title="Settings" onBack={onBack} style={directionProps(language.rtl?'rtl':'ltr',s.safe).style}>
 
       {/* Global loading overlay while deleting */}
       {deleting && (
@@ -369,6 +366,7 @@ export default function SettingsScreen({ onBack }: Props) {
 
         {/* ── 2. Gameplay ── */}
         <SettingsSection title="Gameplay">
+          <GuideViewSwitch />
           <SettingsRow
             isFirst
             label="Haptic Feedback"
@@ -673,8 +671,7 @@ export default function SettingsScreen({ onBack }: Props) {
         onConfirm={handleEraseLocal}
         onCancel={() => setEraseDialog(false)}
       />
-    </SafeAreaView>
-    </GameBackground>
+    </DistrictScreen>
   );
 }
 

@@ -31,7 +31,7 @@ export function OfflineEarningsModal({ enabled = true }: { enabled?: boolean }) 
 
   useEffect(() => {
     if (earnings === null) setDoubled(false);
-  }, [earnings === null]);
+  }, [earnings]);
   useEffect(() => {
     if (!visible) return;
     haptics.success();

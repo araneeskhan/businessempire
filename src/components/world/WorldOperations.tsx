@@ -43,6 +43,7 @@ export function WorldOperations({ account, refreshWorld }: { account: WorldAccou
     void refresh();
     const timer = setInterval(() => { if (AppState.currentState === 'active' && !unavailable.current) void refresh(); }, 15_000);
     const sub = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
     return () => { live.current++; clearInterval(timer); sub.remove(); };
   }, [userId, focused, refresh]);
   const command = async (action: AllianceAction, payload: Record<string, unknown>, title: string) => {
@@ -73,7 +74,7 @@ export function WorldOperations({ account, refreshWorld }: { account: WorldAccou
   };
   const power = selected ? objectivePower(selected.kind, army, account) : 0;
   const supplyCost = Math.max(5, Math.ceil(worldArmyCount(army) * (1 - account.logistics_level * 0.05)));
-  return <><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+  return <><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
     <View style={s.row}><Value localize size={18} style={s.flex}>Joint operations</Value><IconBtn3D icon={<RefreshCw size={16} color="#FFFFFF" />} accessibilityLabel="Refresh joint operations" size={34} onPress={() => { unavailable.current = false; void refresh(); }} /></View>
     <Tabs3D scrollable tabs={[{ key: 'objectives', label: 'Objectives' }, { key: 'alliance', label: 'Alliance' }, { key: 'projects', label: 'Legacy' }, { key: 'chat', label: 'Chat' }]} active={tab} onChange={setTab} />
     {tab === 'projects' && <AllianceProjectPanel account={account} role={data?.alliance?.role} refreshWorld={refreshWorld} onObjectives={() => setTab('objectives')} />}

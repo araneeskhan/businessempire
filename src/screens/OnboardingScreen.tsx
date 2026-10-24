@@ -51,14 +51,14 @@ const SLIDES: Slide[] = [
   {
     glyph: 'trending',
     title: 'Passive Income, 24/7',
-    body: "Every property you own generates cash every second — even when you're offline. Upgrade, hire managers, and watch the money roll in.",
+    body: 'Income is collected automatically. Upgrades increase earnings; offline income is reduced.',
     material: 'teal',
     tags: ['Auto-collect', 'Managers', 'Upgrades', 'Milestones'],
   },
   {
     glyph: 'sparkle',
-    title: 'Stocks, Mergers & More',
-    body: 'Trade stocks, merge properties into income-boosting enterprises, run black market deals, and climb the leaderboard.',
+    title: 'Grow at your own pace',
+    body: 'Start with properties. Try transport, factories and other systems when you are ready.',
     material: 'gold',
     tags: ['Contracts', 'Ventures', 'Black Market', 'Auctions'],
   },

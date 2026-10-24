@@ -59,7 +59,8 @@ export function AppBottomSheet({
         }),
       ]).start();
     }
-  }, [visible]);
+    return () => { translateY.stopAnimation(); backdrop.stopAnimation(); };
+  }, [visible, translateY, backdrop]);
 
   function animateClose(cb: () => void) {
     Animated.parallel([

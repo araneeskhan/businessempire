@@ -34,7 +34,8 @@ export function ProgressBar({ progress, color, label, value, thin, style, animat
     } else {
       widthAnim.setValue(clamp);
     }
-  }, [clamp]);
+    return () => widthAnim.stopAnimation();
+  }, [clamp, animated, widthAnim]);
 
   const fillColor = color ?? (
     clamp >= 1 ? semantic.success :

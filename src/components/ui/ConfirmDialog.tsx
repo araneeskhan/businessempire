@@ -15,7 +15,10 @@
  * spring animations on the UI thread, and never locks the Android window manager.
  */
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, Pressable } from 'react-native';
+import { X } from 'lucide-react-native';
+import { BackHandler, View, StyleSheet, Pressable,ScrollView,useWindowDimensions } from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {t,useLanguage} from '../../i18n';
 import Animated, {
   useSharedValue, useAnimatedStyle, withSpring, withTiming, Easing,
 } from 'react-native-reanimated';
@@ -56,11 +59,18 @@ export function ConfirmDialog({
   variant = 'danger',
 }: ConfirmDialogProps) {
   const reduced = useReducedMotion();
+  useLanguage();
+  const window=useWindowDimensions(),insets=useSafeAreaInsets();
   const { canvas } = useSkinTheme();
   const p = useSharedValue(0);
 
   const [mounted, setMounted] = useState(visible);
   useBannerBlocker(visible || mounted, true);
+  useEffect(() => {
+    if (!visible) return;
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => { onCancel(); return true; });
+    return () => listener.remove();
+  }, [visible, onCancel]);
 
   useEffect(() => {
     if (visible) {
@@ -100,7 +110,7 @@ export function ConfirmDialog({
   const IconComp = variant === 'danger' ? Icons.error : Icons.warning;
 
   return (
-    <View style={s.overlayRoot} pointerEvents={visible ? 'auto' : 'none'}>
+    <View style={s.overlayRoot} pointerEvents={visible ? 'auto' : 'none'} accessibilityViewIsModal onAccessibilityEscape={onCancel}>
       <Animated.View
         style={[StyleSheet.absoluteFill, { backgroundColor: canvas.scrim }, scrimStyle]}
       >
@@ -108,11 +118,12 @@ export function ConfirmDialog({
           style={StyleSheet.absoluteFill}
           onPress={onCancel}
           accessibilityRole="button"
-          accessibilityLabel="Cancel"
+          accessibilityLabel={t('Cancel')}
         />
       </Animated.View>
 
-      <Animated.View style={[s.panelWrap, panelStyle]} pointerEvents="box-none">
+      <Animated.View style={[s.panelWrap, {maxHeight:window.height-insets.top-insets.bottom-40},panelStyle]} pointerEvents="box-none">
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingBottom:8}} showsVerticalScrollIndicator={false}>
         <Panel
           title={title}
           titleIcon={<IconComp size={18} color="#FFFFFF" />}
@@ -121,10 +132,11 @@ export function ConfirmDialog({
           flush
           titleRight={
             <IconBtn3D
-              icon={<T3D variant="button" size={16}>✕</T3D>}
+              icon={<X size={17} color="#FFFFFF" />}
               onPress={onCancel}
-              material="blue"
-              size={30}
+              material="steel"
+              size={36}
+              shape="circle"
               depth={3}
               accessibilityLabel="Cancel"
             />
@@ -143,6 +155,7 @@ export function ConfirmDialog({
             </View>
           </View>
         </Panel>
+        </ScrollView>
       </Animated.View>
     </View>
   );

@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native';
 import { MegaProjectCard } from './MegaProjectCard';
 import { MEGA_PROJECTS_CATALOG, type MegaProjectState } from '../../data/megaProjects';
 import { D } from '../../lib/num';
+import { resolveMaterial, themes } from '../../theme/skin';
 
 const NOW = Date.UTC(2026, 9, 3, 12), def = MEGA_PROJECTS_CATALOG.deepwater_cargo_port;
 let mockTheme = 'light';
@@ -82,7 +83,7 @@ it('renders frozen construction and disables unaffordable blockade responses', a
 it.each(['light', 'dark'])('uses readable %s surfaces and phase-scaled benefits', async theme => {
   mockTheme = theme; mockState.megaProjects = { [def.id]: { id: def.id, status: 'unstarted', currentStage: 1 } };
   await render(); expect(text()).toContain('- 8.3%');
-  const color = theme === 'light' ? '#FFFFFF' : '#343D43';
+  const color = resolveMaterial(themes[theme as 'light' | 'dark'].panel).face[0];
   expect(renderer!.root.findAll(n => n.props.style && StyleSheet.flatten(n.props.style)?.backgroundColor === color).length).toBeGreaterThan(0);
   expect(mockState.startProjectStage).not.toHaveBeenCalled();
 });

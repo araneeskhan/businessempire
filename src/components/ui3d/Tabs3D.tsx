@@ -11,9 +11,9 @@
  * their content instead of splitting the width evenly.
  */
 
-import React from 'react';
+import React,{useCallback,useEffect,useRef} from 'react';
 import { View, Pressable, ScrollView, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
-import { Surface3D, Well } from './Surface3D';
+import { Surface3D } from './Surface3D';
 import { SurfaceProvider, useSurface } from './SurfaceContext';
 import { Badge3D } from './Badge3D';
 import { Icon3D, type GlyphName } from './Icon3D';
@@ -22,6 +22,8 @@ import { resolveMaterial, type Material, type MaterialName } from '../../theme/s
 import { useSkinTheme } from '../../theme/skinTheme';
 import { haptics } from '../../theme/haptics';
 import { translateLabel, useLanguage } from '../../i18n';
+import {useReducedMotion} from '../../hooks/useReducedMotion';
+import {directionProps} from '../../i18n/layoutDirection';
 
 export interface Tab3DItem {
   key: string;
@@ -51,6 +53,7 @@ export interface Tabs3DProps {
   onChange: (key: string) => void;
   /** Material for the raised active segment. */
   material?: MaterialName | Material;
+  trackMaterial?: MaterialName | Material;
   scrollable?: boolean;
   height?: number;
   style?: StyleProp<ViewStyle>;
@@ -64,11 +67,17 @@ export function Tabs3D({
   scrollable = false,
   height = 44,
   style,
+  trackMaterial: trackOverride,
 }: Tabs3DProps) {
   const theme = useSkinTheme();
+  const language=useLanguage(),reduced=useReducedMotion();
+  const scroll=useRef<ScrollView>(null),viewport=useRef(0),layouts=useRef<Record<string,{x:number;width:number}>>({});
+  // A destination opened from a building or notification must remain visible in its tab strip.
+  const reveal=useCallback(()=>{const box=layouts.current[active];if(scrollable&&box&&viewport.current>0)scroll.current?.scrollTo({x:Math.max(0,box.x-(viewport.current-box.width)/2),animated:!reduced});},[active,scrollable,reduced]);
+  useEffect(()=>{reveal();},[reveal]);
   const ambient = useSurface();
-  const track = resolveMaterial(ambient.tone === 'light' ? 'paperWell' : theme.well);
-  const trackHeight = Math.max(40, height);
+  const track = resolveMaterial(trackOverride ?? (ambient.tone === 'light' ? 'paperWell' : theme.well));
+  const trackHeight = Math.max(48, height);
 
   const segments = tabs.map(tab => (
     <Segment
@@ -77,8 +86,9 @@ export function Tabs3D({
       active={tab.key === active}
       material={material}
       trackMaterial={track}
-      height={trackHeight - 10}
+      height={trackHeight - 4}
       grow={!scrollable}
+      onLayout={box=>{layouts.current[tab.key]=box;if(tab.key===active)reveal();}}
       onPress={() => {
         if (tab.key === active) return;
         haptics.tap();
@@ -88,24 +98,28 @@ export function Tabs3D({
   ));
 
   return (
-    <Well material={track} radius={8} style={style} contentStyle={[s.track, { minHeight: trackHeight - 2 }]}>
+    <View style={[s.track, { minHeight: trackHeight },style]}>
       {scrollable ? (
         <ScrollView
+          {...directionProps('ltr')}
+          ref={scroll}
           horizontal
+          onLayout={event=>{viewport.current=event.nativeEvent.layout.width;reveal();}}
+          onContentSizeChange={reveal}
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={s.scrollContent}
+          contentContainerStyle={[s.scrollContent,language.rtl&&{flexDirection:'row-reverse'}]}
         >
           {segments}
         </ScrollView>
       ) : (
         segments
       )}
-    </Well>
+    </View>
   );
 }
 
 function Segment({
-  tab, active, material, trackMaterial, height, grow, onPress,
+  tab, active, material, trackMaterial, height, grow, onPress,onLayout,
 }: {
   tab: Tab3DItem;
   active: boolean;
@@ -114,10 +128,11 @@ function Segment({
   height: number;
   grow: boolean;
   onPress: () => void;
+  onLayout:(box:{x:number;width:number})=>void;
 }) {
-  useLanguage();
+  const language=useLanguage();
   const content = (
-    <View style={[s.segContent, (tab.glyph || tab.icon) ? s.segContentIcon : null, { height: height - 4 }]}>
+    <View style={[s.segContent, (tab.glyph || tab.icon) ? s.segContentIcon : null, { minHeight: height - 4 },language.rtl&&{flexDirection:'row-reverse'}]}>
       {tab.icon}
       {tab.glyph && (
         // The same two materials the outer tab bar uses, for the same reason:
@@ -138,7 +153,7 @@ function Segment({
         size={12}
         ink={active ? 'primary' : 'soft'}
         stroke={active ? undefined : 0}
-        numberOfLines={1}
+        numberOfLines={2}
         adjustsFontSizeToFit
         minimumFontScale={0.85}
         style={s.label}
@@ -152,7 +167,8 @@ function Segment({
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [grow ? s.segGrow : s.segAuto, { height }, pressed && !active && s.pressed]}
+      onLayout={event=>onLayout(event.nativeEvent.layout)}
+      style={({ pressed }) => [grow ? s.segGrow : s.segAuto, { minHeight:height }, pressed && !active && s.pressed]}
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
       accessibilityLabel={translateLabel(tab.label)}
@@ -180,14 +196,14 @@ const s = StyleSheet.create({
   track: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 4,
+    paddingVertical: 3,
     gap: 4,
   },
-  scrollContent: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  scrollContent: { flexDirection: 'row', alignItems: 'center', gap: 4,flexGrow:1 },
   segGrow: { flex: 1, minWidth: 0, justifyContent: 'center' },
   segAuto: { alignSelf: 'stretch', justifyContent: 'center' },
   pressed: { opacity: 0.7 },
-  label: { flexShrink: 1 },
+  label: { flexShrink: 1,textAlign:'center' },
   segInner: { alignItems: 'center', justifyContent: 'center' },
   segContent: {
     flexDirection: 'row',

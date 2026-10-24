@@ -11,13 +11,17 @@ import { shakeDurations } from '../theme/motion';
 import { CheckEmailModal } from './CheckEmailModal';
 import { looksLikeEmail } from '../lib/authLink';
 import { authErrorMessage, registerPlayer, signInWithGoogle } from '../lib/authFlow';
-import { Btn3D } from './ui3d';
+import { Btn3D,IconBtn3D,inkFor,resolveMaterial } from './ui3d';
+import {useSkinTheme} from '../theme/skinTheme';
+import {UserRound,Building2,Mail,KeyRound,X,Eye,EyeOff} from 'lucide-react-native';
 import { localizedFont, translateLabel, useLanguage } from '../i18n';
 import { directionProps } from '../i18n/layoutDirection';
 
 function Copy({ children, style, ...rest }: TextProps) {
   const language = useLanguage();
-  return <Text {...rest} style={[style, localizedFont(language.code), { writingDirection: 'auto' }]}>
+  const theme=useSkinTheme(),ink=inkFor(resolveMaterial(theme.panel).tone),oldColor=StyleSheet.flatten(style)?.color;
+  const color=oldColor==='#FFFFFF'?'#FFFFFF':oldColor==='#94A3B8'?ink.muted:oldColor==='#64748B'||oldColor==='#475569'?ink.soft:ink.primary;
+  return <Text {...rest} style={[style, localizedFont(language.code,StyleSheet.flatten(style)), { color,letterSpacing:0,writingDirection: 'auto' }]}>
     {typeof children === 'string' ? translateLabel(children) : children}
   </Text>;
 }
@@ -29,6 +33,7 @@ interface Props {
 
 export function GuestUpgradeModal({ visible, onClose }: Props) {
   const language = useLanguage();
+  const theme=useSkinTheme(),material=resolveMaterial(theme.panel);
   const [username,  setUsername]  = useState('');
   const [empire, setEmpire] = useState(() => empireName(useGameStore.getState().empireNamee));
   const [email,     setEmail]     = useState('');
@@ -132,38 +137,36 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
       {/* See the native-window rule in ui/Toast.tsx. */}
       <ToastPortal />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="height">
-        <View {...directionProps(language.rtl ? 'rtl' : 'ltr', s.root)}>
+        <View {...directionProps(language.rtl ? 'rtl' : 'ltr', [s.root,{backgroundColor:theme.canvas.scrim}])}>
           
-          <View style={s.card}>
-            <View style={s.headerBar}>
+          <View style={[s.card,{backgroundColor:material.face[0],borderColor:material.stroke,borderBottomColor:material.edge}]}>
+            <View style={[s.headerBar,{backgroundColor:resolveMaterial('blue').face[1]}]}>
               <Copy style={s.headerTitle}>LINK ACCOUNT</Copy>
             </View>
 
             <View style={s.header}>
               <View style={s.headerLeft}>
                 <View style={s.iconWrap}>
-                  <Icons.user size={24} color="#7CB3E8" />
+                  <UserRound size={24} color={theme.name==='dark'?'#C6DCCB':'#35594A'} />
                 </View>
-                <View>
+                <View style={{flex:1,minWidth:0}}>
                   <Copy style={s.title}>Save to Cloud</Copy>
                   <Copy style={s.subtitle}>Never lose your empire</Copy>
                 </View>
               </View>
-              <Pressable onPress={handleClose} disabled={loading} hitSlop={10} style={s.closeIconWell}
-                accessibilityRole="button" accessibilityLabel="Continue as Guest" accessibilityState={{ disabled: loading }}>
-                <Icons.close size={18} color="#94A3B8" />
-              </Pressable>
+              <IconBtn3D onPress={handleClose} disabled={loading} size={36} shape="circle" material="steel"
+                accessibilityLabel="Continue as Guest" icon={<X size={18} color="#FFFFFF"/>}/>
             </View>
 
             <View style={s.accountActions}>
               <Btn3D label="Sign In" material="blue" fullWidth disabled={loading}
-                icon={<Icons.key size={16} color="#FFFFFF" />} onPress={handleSignIn} />
+                icon={<KeyRound size={18} color="#FFFFFF" />} onPress={handleSignIn} />
               <Btn3D label={googleBusy ? 'Opening Google...' : 'Continue with Google'} material="paper" fullWidth disabled={loading}
                 icon={<Icons.google size={18} />} onPress={handleGoogle} />
             </View>
 
             <ScrollView style={s.scroll} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag" showsVerticalScrollIndicator>
+              keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
 
               <View style={s.benefitsCard}>
                 {[
@@ -209,9 +212,8 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
                 onChange={setPassword}
                 secureTextEntry={!showPass}
                 rightEl={
-                  <Pressable onPress={() => setShowPass(v => !v)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Toggle password visibility">
-                    {showPass ? <Icons.eyeOff size={18} color="#94A3B8" /> : <Icons.eye size={18} color="#94A3B8" />}
-                  </Pressable>
+                  <IconBtn3D onPress={()=>setShowPass(v=>!v)} size={30} material="steel" shape="circle" accessibilityLabel="Toggle password visibility"
+                    icon={showPass?<EyeOff size={16} color="#FFFFFF"/>:<Eye size={16} color="#FFFFFF"/>}/>
                 }
               />
 
@@ -223,6 +225,8 @@ export function GuestUpgradeModal({ visible, onClose }: Props) {
                     label={loading ? "PLEASE WAIT..." : "CREATE ACCOUNT"}
                     onPress={handleSubmit}
                     color="green"
+                    fullWidth
+                    disabled={loading}
                   />
                 </View>
               </Animated.View>
@@ -261,15 +265,16 @@ function InputField({
 }) {
   const [focused, setFocused] = useState(false);
   const language = useLanguage();
+  const theme=useSkinTheme(),well=resolveMaterial(theme.well),ink=inkFor(well.tone);
   const literal = icon === 'key' || keyboardType === 'email-address';
-  const IconComp = Icons[icon] as any;
+  const IconComp = ({user:UserRound,briefcase:Building2,mail:Mail,key:KeyRound} as Record<string,typeof UserRound>)[icon]??Icons[icon] as any;
   return (
-    <View style={[inf.wrap, focused && inf.wrapFocused]}>
-      <IconComp size={16} color={focused ? '#F59E0B' : '#94A3B8'} />
+    <View style={[inf.wrap,{backgroundColor:well.face[0],borderColor:focused?'#B89145':well.stroke}]}>
+      <IconComp size={18} color={ink.soft} />
       <TextInput
-        style={[inf.input, localizedFont(language.code), { writingDirection: literal ? 'ltr' : 'auto', textAlign: literal ? 'left' : language.rtl ? 'right' : 'left' }]}
+        style={[inf.input, localizedFont(language.code), { color:ink.primary,writingDirection: literal ? 'ltr' : 'auto', textAlign: literal ? 'left' : language.rtl ? 'right' : 'left' }]}
         placeholder={translateLabel(placeholder)}
-        placeholderTextColor="#94A3B8"
+        placeholderTextColor={ink.muted}
         value={value}
         onChangeText={onChange}
         secureTextEntry={secureTextEntry}
@@ -290,7 +295,7 @@ function InputField({
 const inf = StyleSheet.create({
   wrap: {
     flexDirection: 'row', alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     borderWidth: 2,
     borderColor: 'transparent',
     borderTopColor: '#1E293B',
@@ -304,7 +309,7 @@ const inf = StyleSheet.create({
     marginBottom: 8,
   },
   wrapFocused: { borderTopColor: '#F59E0B', borderLeftColor: '#F59E0B' },
-  input: { flex: 1, fontFamily: 'Nunito_600SemiBold', fontSize: 14, color: '#1E293B', paddingVertical: 2 },
+  input: { flex: 1,minWidth:0, fontFamily: 'Nunito_600SemiBold', fontSize: 16, paddingVertical: 2 },
 });
 
 const s = StyleSheet.create({
@@ -315,7 +320,7 @@ const s = StyleSheet.create({
   
   card: {
     backgroundColor: '#FFF5E4',
-    borderRadius: 16,
+    borderRadius: 8,
     borderWidth: 1.5,
     borderColor: '#1E293B',
     borderBottomWidth: 4,
@@ -346,7 +351,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16,
   },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12,flex:1,minWidth:0 },
   iconWrap: {
     width: 48, height: 48, borderRadius: 24,
     backgroundColor: '#7CB3E818',
@@ -363,17 +368,13 @@ const s = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingBottom: 24 },
 
   benefitsCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    borderWidth: 1.5, borderColor: '#E2E8F0',
-    borderBottomWidth: 4, borderBottomColor: '#CBD5E1',
-    padding: 16,
+    paddingVertical: 12,
     gap: 12,
     marginBottom: 20,
   },
   benefitRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   benefitIconWell: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#7CB3E818', alignItems: 'center', justifyContent: 'center' },
-  benefitText: { fontFamily: 'Nunito_600SemiBold', color: '#475569', fontSize: 13 },
+  benefitText: { fontFamily: 'Nunito_600SemiBold', color: '#475569', fontSize: 13,flex:1,minWidth:0,lineHeight:19 },
 
   sectionLabel: {
     fontFamily: 'Nunito_800ExtraBold', color: '#94A3B8',

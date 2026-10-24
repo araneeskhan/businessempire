@@ -50,9 +50,11 @@ function TurboBoostCardImpl() {
   const [nudge, setNudge] = useState(0);
   const onExpire = useCallback(() => setNudge(n => n + 1), []);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- The expiry nudge deliberately invalidates this Date.now() snapshot.
   const active = useMemo(() => until > Date.now(), [until, nudge]);
   const atCeiling = useMemo(
     () => until - Date.now() >= TURBO_MAX_MS - TURBO_GRANT_MS,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- The expiry nudge deliberately invalidates this Date.now() snapshot.
     [until, nudge],
   );
 

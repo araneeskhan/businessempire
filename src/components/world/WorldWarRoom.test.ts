@@ -3,6 +3,7 @@ import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { StyleSheet, TextInput } from 'react-native';
 import { WorldQuantity, WorldWarRoom, type WarRoomSection } from './WorldWarRoom';
 import type { WorldAccount, WorldJob } from '../../data/world';
+import { resolveMaterial, themes } from '../../theme/skin';
 
 let mockTheme = 'light';
 jest.mock('../../theme/skinTheme', () => ({ useSkinThemeName: () => mockTheme,
@@ -31,7 +32,7 @@ jest.mock('../ui3d', () => {
 jest.mock('./CommandBase', () => ({ CommandBase: () => null }));
 jest.mock('lucide-react-native', () => {
   const icons: Record<string, () => null> = {};
-  for (const name of ['ArrowDownLeft', 'ArrowUpRight', 'ArrowRight', 'Building2', 'Check', 'ChevronRight', 'Clock3', 'Crosshair', 'Eye',
+  for (const name of ['ArrowLeft', 'ArrowDownLeft', 'ArrowUpRight', 'ArrowRight', 'Building2', 'Check', 'ChevronRight', 'Clock3', 'Crosshair', 'Eye',
     'Flag', 'HeartPulse', 'LockKeyhole', 'Map', 'Minus', 'Plus', 'Shield', 'Swords', 'Wallet']) icons[name] = () => null;
   return icons;
 });
@@ -156,7 +157,7 @@ it('retains facility unlocks and the single-project restriction', async () => {
 it('renders different light and dark surfaces without changing army values', async () => {
   const handlers = props();
   await act(async () => { renderer = TestRenderer.create(React.createElement(WorldWarRoom, handlers)); });
-  const root = () => renderer!.root.findAll(n => n.props.style && StyleSheet.flatten(n.props.style)?.backgroundColor === (mockTheme === 'light' ? '#FFFFFF' : '#343D43'));
+  const root = () => renderer!.root.findAll(n => n.props.style && StyleSheet.flatten(n.props.style)?.backgroundColor === resolveMaterial(themes[mockTheme as 'light' | 'dark'].panel).face[0]);
   expect(root().length).toBeGreaterThan(0);
   expect(button('Barracks').props.material).toBe('paperRaised');
   mockTheme = 'dark';
@@ -176,4 +177,22 @@ it('bounds shared troop input to a valid integer even with invalid limits', asyn
   expect(input().props.value).toBe('0'); expect(button('Increase Troop quantity').props.disabled).toBe(true);
   await act(async () => renderer!.update(React.createElement(WorldQuantity, { value: NaN, max: Infinity, onChange })));
   expect(input().props.value).toBe('0');
+  await act(async () => renderer!.update(React.createElement(WorldQuantity, { value: 1000, max: 2000, onChange })));
+  await act(async () => input().props.onChangeText('2000'));
+  expect(onChange).toHaveBeenLastCalledWith(2000); expect(input().props.maxLength).toBe(4);
+});
+it('opens true troop states and recruitment from a detail view without issuing a command', async () => {
+  const handlers = { ...props(), onSectionChange: jest.fn(), jobs: [job('training'),{ ...job('healing'),kind: 'heal' as const }] };
+  await act(async () => { renderer = TestRenderer.create(React.createElement(WorldWarRoom, handlers)); });
+  await act(async () => button('Inspect Infantry').props.onPress());
+  expect(text()).toContain('Troop states'); expect(text()).toContain('Battle contribution');
+  expect(text()).toContain('Loot capacity per survivor'); expect(text()).not.toContain('Critical');
+  expect(handlers.onAction).not.toHaveBeenCalled();
+  await act(async () => button('Back to army').props.onPress());
+  expect(text()).toContain('Army roster');
+  await act(async () => button('Inspect Armor').props.onPress());
+  expect(text()).toContain('Unlocks at barracks level 2');
+  await act(async () => button('Expand barracks').props.onPress());
+  expect(handlers.onSectionChange).toHaveBeenCalledWith('development'); expect(text()).toContain('Base development');
+  expect(handlers.onAction).not.toHaveBeenCalled();
 });

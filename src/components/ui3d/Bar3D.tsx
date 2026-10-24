@@ -7,12 +7,13 @@
 
 import React, { useEffect } from 'react';
 import { View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useSharedValue, useAnimatedStyle, withTiming, Easing } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { T3D } from './T3D';
 import { SurfaceProvider, useSurface } from './SurfaceContext';
 import { resolveMaterial, type Material, type MaterialName } from '../../theme/skin';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useAnimationActivity } from '../../hooks/useAnimationActivity';
 import { useSkinTheme } from '../../theme/skinTheme';
 
 export interface Bar3DProps {
@@ -43,7 +44,7 @@ function Bar3DBase({
   label,
   leading,
   trailing,
-  animate = true,
+  animate = false,
   ticks,
   style,
 }: Bar3DProps) {
@@ -51,20 +52,7 @@ function Bar3DBase({
   const theme = useSkinTheme();
   const ambient = useSurface();
   const bed = resolveMaterial(track ?? (ambient.tone === 'light' ? 'paperWell' : theme.well));
-  const reduced = useReducedMotion();
   const pct = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
-
-  const w = useSharedValue(pct);
-  useEffect(() => {
-    w.value = animate && !reduced
-      ? withTiming(pct, { duration: 420, easing: Easing.out(Easing.cubic) })
-      : pct;
-  }, [pct, animate, reduced, w]);
-
-  // scaleX, NOT width. Width is a layout property — Reanimated cannot keep it
-  // on the UI thread, so animating it triggers a full layout pass on every
-  // frame. With several bars re-animating each tick that was layout thrash.
-  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: w.value }] }));
 
   const radius = Math.min(height / 2, 6);
 
@@ -86,7 +74,7 @@ function Bar3DBase({
       />
 
       {/* Fill */}
-      <Animated.View style={[s.fillWrap, fillStyle]}>
+      <BarFill value={pct} animate={animate}>
         <LinearGradient
           colors={fill.face}
           start={{ x: 0.5, y: 0 }}
@@ -100,7 +88,7 @@ function Bar3DBase({
           style={[StyleSheet.absoluteFill, { bottom: '50%' }]}
           pointerEvents="none"
         />
-      </Animated.View>
+      </BarFill>
 
       {/* Ticks */}
       {ticks?.map(t => (
@@ -131,6 +119,22 @@ function Bar3DBase({
       </View>
     </View>
   );
+}
+
+function BarFill({ value, animate, children }: { value: number; animate: boolean; children: React.ReactNode }) {
+  return animate ? <AnimatedFill value={value}>{children}</AnimatedFill>
+    : <View style={[s.fillWrap, { transform: [{ scaleX: value }] }]}>{children}</View>;
+}
+
+function AnimatedFill({ value, children }: { value: number; children: React.ReactNode }) {
+  const reduced = useReducedMotion(), active = useAnimationActivity();
+  const width = useSharedValue(value);
+  useEffect(() => {
+    width.value = active && !reduced ? withTiming(value, { duration: 240, easing: Easing.out(Easing.cubic) }) : value;
+    return () => cancelAnimation(width);
+  }, [value, active, reduced, width]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: width.value }] }));
+  return <Animated.View style={[s.fillWrap, style]}>{children}</Animated.View>;
 }
 
 const s = StyleSheet.create({

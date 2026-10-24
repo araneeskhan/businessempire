@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
-import { throttledStorage } from './throttledStorage';
+import { persist } from 'zustand/middleware';
+import { throttledJSONStorage } from './throttledStorage';
 import { SUB_BUSINESS_CATALOG, getSubBusinessBaseGrossPerSecond, type OwnedSubBusiness } from '../data/subBusinesses';
 import { SYNERGIES } from '../data/synergies';
 import { SAVE_VERSION, migrateSave, normalizeSaveFields, ensureStateShape } from './saveMigration';
@@ -194,6 +194,8 @@ export function calcOfflineIncome(
   return base * globalMult * prestigeMultiplier * synergyMult * seconds;
 }
 
+export const useHydrationStore = create<{ error: string | null }>(() => ({ error: null }));
+
 export const useGameStore = create<GameState>()(
   persist(
     (set, get, api) => ({
@@ -260,11 +262,10 @@ export const useGameStore = create<GameState>()(
         try {
           return migrateSave(persistedState as Record<string, unknown>, fromVersion);
         } catch {
-          // Unrecoverable — return empty object; merge() will fill all defaults.
-          return {};
+          throw new Error('The saved game could not be migrated. The original copy has been kept.');
         }
       },
-      storage: createJSONStorage(() => throttledStorage),
+      storage: throttledJSONStorage,
       partialize: extractGameSave,
       merge: (persisted: any, current: any) => {
         // Null-safety + Decimal round-trip live in normalizeSaveFields() so
@@ -277,11 +278,16 @@ export const useGameStore = create<GameState>()(
         // `unknown` project-wide.
         return normalizeSaveFields(persisted, current) as any;
       },
-      onRehydrateStorage: () => (state) => {
+      onRehydrateStorage: () => (state, error) => {
+        if (error) {
+          useHydrationStore.setState({ error: error instanceof Error ? error.message : 'Saved progress could not be read.' });
+          return;
+        }
         if (state) {
           useGameStore.setState(ensureStateShape(state as any));
         }
         state?.setHasHydrated(true);
+        useHydrationStore.setState({ error: null });
       },
     }
   )
@@ -300,10 +306,10 @@ export const useGameStore = create<GameState>()(
  * the captured initial state's timestamps are frozen at app boot, which could
  * otherwise misfire an "offline earnings" calc on the very first tick.
  */
-export function resetGameToFresh(): void {
+export function getFreshGameState(): GameState {
   const fresh = useGameStore.getInitialState();
   const now = Date.now();
-  useGameStore.setState({
+  return {
     ...fresh,
     // Rebuild these explicitly rather than trusting fresh.money/.totalEarned.
     // getInitialState() is captured once at module load and held in a closure
@@ -341,7 +347,11 @@ export function resetGameToFresh(): void {
     lastFrontIncomeAt: now,
     lastDistrictTickAt: now,
     lastIndustryTick: now, lastOperationsAt: now,
-  }, true);
+  };
+}
+
+export function resetGameToFresh(): void {
+  useGameStore.setState({ ...getFreshGameState(), _hasHydrated: true }, true);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

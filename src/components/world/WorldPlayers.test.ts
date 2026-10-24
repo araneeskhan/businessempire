@@ -1,10 +1,10 @@
 import React from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { WorldPlayers } from './WorldPlayers';
-import { readWorldPlayers, WorldUnavailableError } from '../../lib/world';
+import { readAtlasPlayers, readWorldPlayers, WorldUnavailableError } from '../../lib/world';
 import type { WorldEstate, WorldPlayerPage } from '../../data/world';
 
-jest.mock('../../lib/world', () => ({ readWorldPlayers: jest.fn(), WorldUnavailableError: class extends Error {} }));
+jest.mock('../../lib/world', () => ({ readAtlasPlayers: jest.fn(), readWorldPlayers: jest.fn(), WorldUnavailableError: class extends Error {} }));
 jest.mock('../../context/ClockContext', () => ({ useScreenNow: () => Date.UTC(2026, 9, 3, 12) }));
 jest.mock('./EstateArt', () => ({ EstateArt: () => null }));
 jest.mock('react-native-svg', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => children }));
@@ -85,4 +85,15 @@ it('shows deployment errors and an honest empty state rather than fabricated pla
   await act(async () => press('Refresh player estates'));
   expect(text()).toContain('No other estates yet');
   expect(text()).not.toContain('Bob');
+});
+it('browses every world with server cursors without filtering out foreign estates',async()=>{
+  const foreign={...estate('Bob'),world_id:2},cursor={world_id:2,x:25,y:60};
+  (readAtlasPlayers as jest.Mock).mockResolvedValueOnce({estates:[foreign],has_more:true,scope:'global',next_cursor:cursor})
+    .mockResolvedValue({estates:[{...estate('Carol'),world_id:3}],has_more:false,scope:'global',next_cursor:null});
+  const handlers={...props(),global:true};
+  await act(async()=>{renderer=TestRenderer.create(React.createElement(WorldPlayers,handlers));});
+  expect(text()).toContain('All worlds');expect(text()).toContain('Bob');
+  await act(async()=>press("Visit Bob's empire"));expect(handlers.onSelect).toHaveBeenCalledWith(foreign);
+  await act(async()=>press('Next player page'));
+  expect(readAtlasPlayers).toHaveBeenLastCalledWith(cursor,24);expect(text()).toContain('Carol');
 });

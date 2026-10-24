@@ -63,6 +63,8 @@ export interface WorldSnapshot {
 }
 export interface WorldRegion { estates: WorldEstate[]; truncated: boolean; }
 export interface WorldPlayerPage { estates: WorldEstate[]; has_more: boolean; }
+export interface WorldAtlasCursor { world_id: number; x: number; y: number; }
+export interface WorldAtlasPage extends WorldPlayerPage { scope: 'global' | 'world'; next_cursor: WorldAtlasCursor | null; }
 export type WorldAction = 'train' | 'heal' | 'raid' | 'duel' | 'spy' | 'defense' | 'settings' | 'appearance' | 'upgrade' | 'doctrine' | 'reserve' | 'recall';
 export type WorldUpgrade = 'barracks' | 'hospital' | 'fort' | 'weapons' | 'armor' | 'logistics';
 export type WorldStance = 'balanced' | 'assault' | 'cautious';

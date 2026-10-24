@@ -28,6 +28,7 @@ export function AllianceProjectPanel({ account, role, refreshWorld, onObjectives
   const [tab, setTab] = useState('project'), ink = useInk(), toast = useToast(), clock = useScreenNow(5000);
   const now = clock + offset;
   const live = useRef(0), sending = useRef(false), pending = useRef<{ signature: string; payload: Record<string, unknown>; id: string } | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
   useEffect(() => { live.current++; sending.current = false; pending.current = null; setBusy(false); setContribution(null); return () => { live.current++; }; }, [owner]);
   const command = async (action: AllianceProjectAction, payload: Record<string, unknown>) => {
     if (!owner || sending.current) return;

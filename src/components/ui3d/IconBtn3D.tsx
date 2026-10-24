@@ -3,9 +3,9 @@
  * The close ✕, the + on a resource chip, the 🔍 magnifiers, tool tiles.
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { Pressable, StyleSheet, View, Platform, type StyleProp, type ViewStyle } from 'react-native';
-import { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import { cancelAnimation, useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { Surface3D } from './Surface3D';
 import { Badge3D } from './Badge3D';
 import {
@@ -15,6 +15,7 @@ import {
 import { haptics } from '../../theme/haptics';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useSkinTheme } from '../../theme/skinTheme';
+import { useButtonFocus } from '../../hooks/useButtonFocus';
 import { translateLabel, useLanguage } from '../../i18n';
 
 export interface IconBtn3DProps {
@@ -43,7 +44,7 @@ export function IconBtn3D({
   onPress,
   material = 'blue',
   size = 40,
-  shape = 'circle',
+  shape = 'squircle',
   depth = 3,
   stroke = 1.25,
   disabled = false,
@@ -59,9 +60,11 @@ export function IconBtn3D({
   const theme = useSkinTheme();
   const m = resolveMaterial(disabled ? (theme.name === 'light' ? materials.dimLight : materials.dim) : material);
   const reduced = useReducedMotion();
-  const radius = shape === 'circle' ? size / 2 : Math.round(size * 0.3);
+  const { focusVisible, focusProps } = useButtonFocus();
+  const radius = shape === 'circle' ? size / 2 : Math.min(8, Math.round(size * 0.18));
 
   const y = useSharedValue(0);
+  useEffect(() => () => cancelAnimation(y), [y]);
   const faceStyle = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
 
   const onPressIn = useCallback(() => {
@@ -128,13 +131,16 @@ export function IconBtn3D({
       onPress={disabled ? undefined : onPress}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
+      {...focusProps}
+      hitSlop={Math.max(0,(44-size)/2)}
+      {...(Platform.OS==='web'&&accessibilityLabel?{title:translateLabel(accessibilityLabel)}:{})}
       // Defer the depress so dragging over a card in a list never triggers it.
       unstable_pressDelay={PRESS_DELAY_MS}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ? translateLabel(accessibilityLabel) : undefined}
       accessibilityState={{ disabled }}
-      style={[s.wrap, style]}
+      style={[s.wrap, { borderRadius: radius }, style,Platform.OS==='web'&&focusVisible&&!disabled&&{outlineStyle:'solid',outlineWidth:2,outlineColor:'#C39843',outlineOffset:3}as any]}
     >
       {body}
     </Pressable>

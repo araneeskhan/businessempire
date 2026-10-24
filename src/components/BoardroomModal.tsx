@@ -1,12 +1,11 @@
 import React, { memo } from 'react';
-import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
-import { GameModal as Modal } from "./GameModal";
+import { View, StyleSheet } from 'react-native';
 import { useGameStore } from '../store/gameStore';
 import {
   BOARDROOM_CATALOG, DIVIDEND_POLICIES, type DividendPolicy, type BoardroomDef,
 } from '../data/boardrooms';
 import {
-  Panel, Well, Btn3D, Slot3D, Bar3D, Icon3D, Surface3D, Tabs3D,
+  Modal3D, Well, Btn3D, Slot3D, Bar3D, Icon3D, Surface3D, Tabs3D,
   T3D, Value, ValueSm, Caption, Label,
   type MaterialName,
 } from '../components/ui3d';
@@ -14,6 +13,7 @@ import { useToast } from '../components/ui';
 import { fmt } from '../theme/tokens';
 import { fireMoment } from '../utils/fireMoment';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import {t,useLanguage} from '../i18n';
 
 
 function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
@@ -30,6 +30,7 @@ interface BoardroomModalProps {
 }
 
 export const BoardroomModal = memo(function BoardroomModal({ stockId, onClose }: BoardroomModalProps) {
+  useLanguage();
   const stockPrices = useGameStore(s => s.stockPrices);
   const stockHoldings = useGameStore(s => s.stockHoldings);
   const boardrooms = useGameStore(s => s.boardrooms || {});
@@ -56,16 +57,12 @@ export const BoardroomModal = memo(function BoardroomModal({ stockId, onClose }:
   const estCostTo51 = sharesNeeded * currPrice;
 
   return (
-    <Modal visible={!!stockId} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={s.overlay} onPress={onClose}>
-        <Pressable style={s.modalContainer} onPress={e => e.stopPropagation()}>
-          <Panel
-            padding={16}
+          <Modal3D visible onClose={onClose} scrollable maxWidth={460} maxBodyHeight={600}
             headerTone={isChairman ? 'gold' : def.material}
-            title={`${def.stockId} Corporate Boardroom`}
+            title={t('{{v1}} Corporate Boardroom',{v1:def.stockId})}
             titleIcon={<Icon3D name="crown" size={20} material={isChairman ? 'gold' : 'slate'} flat />}
           >
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.content}>
+            <View style={s.content}>
               {/* Ownership Status Row */}
               <View style={s.rowBetween}>
                 <View style={s.row}>
@@ -190,17 +187,12 @@ export const BoardroomModal = memo(function BoardroomModal({ stockId, onClose }:
               )}
 
               <Btn3D label="Close" material="slate" size="sm" fullWidth style={s.mt10} onPress={onClose} />
-            </ScrollView>
-          </Panel>
-        </Pressable>
-      </Pressable>
-    </Modal>
+            </View>
+          </Modal3D>
   );
 });
 
 const s = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: 16 },
-  modalContainer: { width: '100%', maxWidth: 440, maxHeight: '90%' },
   content: { gap: 10, paddingBottom: 10 },
   shrink: { flex: 1, minWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },

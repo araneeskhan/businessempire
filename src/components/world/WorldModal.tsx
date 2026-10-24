@@ -2,6 +2,9 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { ActivityIndicator, AppState, FlatList, Image, Keyboard, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GameModal as Modal } from "../GameModal";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { DistrictScreen } from '../town/DistrictScreen';
+import { AdvancedOptions } from '../AdvancedOptions';
+import {SearchField3D} from '../ui3d/SearchField3D';
 import { Archive, Check, ChevronDown, ChevronUp, Crosshair, Eye, Flag, HeartPulse, MessageCircle, Package, RefreshCw, Search, Shield, Swords, UserPlus, Wallet, X } from 'lucide-react-native';
 import { Screen3D, Header3D, Btn3D, IconBtn3D, Tabs3D, Well, Caption, Label, Value, ValueSm, Input3D, Modal3D } from '../ui3d';
 import { ToastPortal } from '../ui/Toast';
@@ -14,7 +17,7 @@ import { useSkinThemeName } from '../../theme/skinTheme';
 import { useScreenNow, ClockActivityProvider } from '../../context/ClockContext';
 import { useIsFocused } from '@react-navigation/native';
 import { PROPERTY_CATALOG } from '../../data/properties';
-import { commandWorld, readWorldRegion, searchWorld, worldRequestId } from '../../lib/world';
+import { commandWorld, readAtlasRegion, searchAtlas, worldRequestId } from '../../lib/world';
 import { requestSocialFriend } from '../../lib/comms';
 import { inkFor } from '../../theme/skin';
 import { readWorldReports, useWorldInbox } from '../../store/worldStore';
@@ -40,6 +43,7 @@ import Svg from 'react-native-svg';
 import { CommandButton, CommandCaption, CommandLabel, CommandPanel, CommandTitle, CommandValue, useCommandPalette } from './CommandUI';
 import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../../i18n/LocalizedText";
+import {t,useLanguage} from '../../i18n';
 
 
 
@@ -58,22 +62,25 @@ interface WorldCommandProps {
   onClose: () => void; onContact: (code: string) => void; onOpenProfile?: () => void; initialTab?: Tab;
   initialPlayerCode?: string; initialWarSection?: WarRoomSection; routeSeq?: number; embedded?: boolean;
   onOpenArmy?: (tab: Tab, section?: WarRoomSection) => void; onOpenLegacy?: () => void;
+  onOpenHub?: () => void;
 }
 export const WorldModal = memo(function WorldModal(props: WorldCommandProps) {
+  const { initialTab, initialWarSection, onClose } = props;
   const navigateArmy = useArmyNavigation();
   const openArmy = props.onOpenArmy ?? navigateArmy;
   const redirected = useRef(false);
   useEffect(() => {
-    if (!redirected.current && props.initialTab && props.initialTab !== 'map') {
-      redirected.current = true; props.onClose(); openArmy(props.initialTab, props.initialWarSection);
+    if (!redirected.current && initialTab && initialTab !== 'map') {
+      redirected.current = true; onClose(); openArmy(initialTab, initialWarSection);
     }
-  }, [props.initialTab, props.initialWarSection, props.onClose, openArmy]);
+  }, [initialTab, initialWarSection, onClose, openArmy]);
   if (props.initialTab && props.initialTab !== 'map') return null;
   return <Modal visible animationType="slide" statusBarTranslucent onRequestClose={props.onClose}><WorldCommand {...props} onOpenArmy={openArmy} /></Modal>;
 });
 export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onOpenProfile, initialTab = 'map',
-  initialPlayerCode = '', initialWarSection = 'command', routeSeq = 0, embedded = false, onOpenArmy, onOpenLegacy }: WorldCommandProps) {
-  const session = useWorldSession();
+  initialPlayerCode = '', initialWarSection = 'command', routeSeq = 0, embedded = false, onOpenArmy, onOpenLegacy,onOpenHub }: WorldCommandProps) {
+  const language=useLanguage(),session = useWorldSession();
+  const refreshSession = session.refresh;
   const focused = useIsFocused();
   const { snapshot, busy, loading, userId, unavailable, error, serverOffset } = session;
   const account = snapshot?.account ?? null;
@@ -99,6 +106,10 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   const [mapPaneHeight, setMapPaneHeight] = useState(Math.max(100, height - 160));
   const [bounds, setBounds] = useState<WorldBounds | null>(null);
   const [estates, setEstates] = useState<WorldEstate[]>([]);
+  const [viewWorldId, setViewWorldId] = useState<number | null>(null);
+  const mapWorldId = viewWorldId ?? account?.world_id ?? 0;
+  const accountCode = account?.player_code, accountWorld = account?.world_id;
+  const atHomeWorld = !account || mapWorldId === account.world_id;
   const [regionError, setRegionError] = useState('');
   const [truncated, setTruncated] = useState(false);
   const [selected, setSelected] = useState<WorldEstate | null>(null);
@@ -129,10 +140,11 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   const cosmeticPublished = useRef('');
   const announced = useRef<{ owner: string; ids: Set<string> } | null>(null);
   const remoteCosmeticKey = account?.properties.join(',') ?? '';
-  const localEstate = useMemo<WorldEstate>(() => ({ player_code: 'LOCAL', username: empireName || 'Your Empire',
-    empire_name: empireName || 'Your Empire', avatar_id: 'don', world_id: 0, x: 48, y: 48,
+  const localEstate = useMemo<WorldEstate>(() => ({ player_code: 'LOCAL', username: empireName || t('Your empire'),
+    empire_name: empireName || t('Your empire'), avatar_id: 'don', world_id: 0, x: 48, y: 48,
     power: localPower, wealth_tier: 'Local empire', properties: cosmeticTypes, mine: true, friend: false,
-    raids: false, duels: false, shield_until: '' }), [empireName, cosmeticTypes, localPower]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- The translator reads global language; changing language must invalidate these labels.
+    raids: false, duels: false, shield_until: '' }), [empireName, cosmeticTypes, localPower,language.code]);
   const home = useMemo(() => ({ x: account?.x ?? 48, y: account?.y ?? 48 }), [account?.x, account?.y]);
   const ownEstate = useMemo<WorldEstate>(() => account ? {
     ...localEstate, ...estates.find(e => e.player_code === account.player_code), mine: true,
@@ -153,25 +165,26 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
 
   useEffect(() => {
     live.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
     return () => { live.current = false; regionTicket.current++; searchTicket.current++; };
   }, []);
   useEffect(() => {
-    setEstates([]); setSelected(null); setMission(null); setResults([]); setConfirmation(null); setVenueSelected(null); setPlayersOpen(false);
+    setEstates([]); setViewWorldId(null); setSelected(null); setMission(null); setResults([]); setConfirmation(null); setVenueSelected(null); setPlayersOpen(false);
     setSkylineError(''); cosmeticAttempt.current = 0; cosmeticPublished.current = '';
     announced.current = null;
     setRequestedFriends([]); visitRequested.current = '';
     regionTicket.current++; searchTicket.current++;
   }, [userId]);
   useEffect(() => {
-    if (account) setDestination({ ...home, seq: Date.now() });
-  }, [account?.player_code, home]);
+    if (accountCode) setDestination({ ...home, seq: Date.now() });
+  }, [accountCode, home]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', state => setForeground(state === 'active'));
     return () => sub.remove();
   }, []);
   useEffect(() => {
     if (tab === 'reports' && userId && snapshot?.reports.length && active) readWorldReports(userId, snapshot.server_now);
-  }, [tab, userId, snapshot?.server_now, active]);
+  }, [tab, userId, snapshot?.server_now, snapshot?.reports.length, active]);
   useEffect(() => {
     if (!snapshot || !userId) return;
     const previous = announced.current;
@@ -185,50 +198,53 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
       subtitle: fresh.length === 1 ? report.detail : 'Open the dispatch archive', dismissAfter: 1500 });
   }, [snapshot, userId, active, tab, toast]);
   useEffect(() => {
-    if (!account || !active || remoteCosmeticKey === cosmeticKey || cosmeticPublished.current === `${userId}:${cosmeticKey}`) return;
+    if (!accountCode || !active || remoteCosmeticKey === cosmeticKey || cosmeticPublished.current === `${userId}:${cosmeticKey}`) return;
     let publishing = true;
     const timer = setTimeout(async () => {
       cosmeticAttempt.current = Date.now();
       try {
         await commandWorld('appearance', { properties: cosmeticTypes, requested_at: new Date(Date.now() + serverOffset).toISOString() }, worldRequestId());
         if (!publishing) return;
-        cosmeticPublished.current = `${userId}:${cosmeticKey}`; setSkylineError(''); void session.refresh();
+        cosmeticPublished.current = `${userId}:${cosmeticKey}`; setSkylineError(''); void refreshSession();
       } catch { if (publishing) setSkylineError('Skyline sync pending. Your properties are unchanged.'); }
     }, Math.max(700, 61_000 - (Date.now() - cosmeticAttempt.current)));
     return () => { publishing = false; clearTimeout(timer); };
-  }, [account?.player_code, cosmeticKey, remoteCosmeticKey, active, userId, serverOffset, session.refresh, cosmeticTypes]);
+  }, [accountCode, cosmeticKey, remoteCosmeticKey, active, userId, serverOffset, refreshSession, cosmeticTypes]);
   const onRegion = useCallback((next: WorldBounds) => setBounds(previous => sameBounds(previous, next) ? previous : next), []);
   useEffect(() => {
-    if (!account || !bounds || tab !== 'map' || !active) return;
+    if (!accountCode || !bounds || tab !== 'map' || !active) return;
     const ticket = ++regionTicket.current;
     const timer = setTimeout(() => {
-      readWorldRegion(account.world_id, bounds).then(region => {
+      readAtlasRegion(mapWorldId, bounds).then(region => {
         if (ticket !== regionTicket.current) return;
         setEstates(region.estates); setTruncated(region.truncated); setRegionError('');
         setSelected(current => current && !current.mine ? region.estates.find(e => e.player_code === current.player_code) ?? current : current);
       }).catch(e => { if (ticket === regionTicket.current) setRegionError(e instanceof Error ? e.message : 'Region unavailable'); });
     }, 250);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
     return () => { clearTimeout(timer); regionTicket.current++; };
-  }, [account?.world_id, bounds, tab, active, snapshot?.server_now]);
+  }, [accountCode, accountWorld, mapWorldId, bounds, tab, active, snapshot?.server_now]);
   useEffect(() => {
     const ticket = ++searchTicket.current;
-    if (!account || !active || tab !== 'map' || query.trim().length < 2) { setResults([]); setSearchError(''); setSearching(false); return; }
+    if (!accountCode || !active || tab !== 'map' || query.trim().length < 2) { setResults([]); setSearchError(''); setSearching(false); return; }
+    setResults([]); setSearchError('');
     setSearching(true);
     const timer = setTimeout(() => {
-      searchWorld(query).then(rows => {
+      searchAtlas(query).then(rows => {
         if (ticket === searchTicket.current) {
-          setResults(rows); setSearchError(rows.length ? '' : 'No matching estates in this world.');
+          setResults(rows); setSearchError(rows.length ? '' : 'No matching player estates.');
           const visit = rows.find(row => row.player_code === initialPlayerCode);
           if (visit && visitRequested.current !== initialPlayerCode) {
-            visitRequested.current = initialPlayerCode; setSelected(visit); setMission(null);
+            visitRequested.current = initialPlayerCode; setViewWorldId(visit.world_id); setSelected(visit); setMission(null);
             setDestination({ x: visit.x, y: visit.y, seq: Date.now() }); setQuery('');
           }
         }
       }).catch(e => { if (ticket === searchTicket.current) setSearchError(e instanceof Error ? e.message : 'Search unavailable'); })
         .finally(() => { if (ticket === searchTicket.current) setSearching(false); });
     }, 450);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
     return () => { clearTimeout(timer); searchTicket.current++; };
-  }, [query, account?.world_id, tab, initialPlayerCode, active]);
+  }, [query, accountCode, accountWorld, tab, initialPlayerCode, active]);
 
   const perform = async (action: WorldAction, payload: Record<string, unknown>, title: string) => {
     Keyboard.dismiss();
@@ -239,12 +255,13 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
     else if (session.getCommandError()) toast.show({ variant: 'warning', title: 'Action unavailable', subtitle: session.getCommandError() });
     return ok;
   };
-  const pick = useCallback((estate: WorldEstate) => { setSelected(estate); setMission(null); setVenueSelected(null); setPlayersOpen(false); }, []);
+  const pick = useCallback((estate: WorldEstate) => { setViewWorldId(estate.world_id || null); setSelected(estate); setMission(null); setVenueSelected(null); setPlayersOpen(false); }, []);
+  const returnHome = () => { setViewWorldId(null); setSelected(null); setVenueSelected(null); setMission(null); setDestination({ ...home,seq: Date.now() }); };
   const pickVenue = useCallback((id: VenueId) => { setVenueSelected(id); setSelected(null); setMission(null); setPlayersOpen(false); }, []);
   const displayedEstates = useMemo(() => account
-    ? [ownEstate, ...(selected && !selected.mine ? [selected] : []),
-      ...estates.filter(e => e.player_code !== account.player_code && e.player_code !== selected?.player_code)].slice(0, 120)
-    : [localEstate], [account, estates, ownEstate, selected, localEstate]);
+    ? [...(atHomeWorld ? [ownEstate] : []), ...(selected && !selected.mine && selected.world_id === mapWorldId ? [selected] : []),
+      ...estates.filter(e => e.world_id === mapWorldId && e.player_code !== account.player_code && e.player_code !== selected?.player_code)].slice(0, 120)
+    : [localEstate], [account, estates, ownEstate, selected, localEstate,atHomeWorld,mapWorldId]);
   const picked = selected?.mine ? ownEstate : selected;
   const targetDeployed = !!picked && jobs.some(job => job.target_code === picked.player_code && ['raid', 'duel', 'spy', 'objective'].includes(job.kind));
   const serverReady = snapshot?.military_version === WORLD_MILITARY_VERSION;
@@ -263,14 +280,14 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
     });
   }, [account, mission]);
   const beginMission = (kind: MissionKind) => {
-    if (!account) return;
+    if (!account || !picked || picked.world_id !== account.world_id) return;
     const initial = emptyWorldArmy();
     if (kind === 'spy') initial.spy = Math.min(3, account.troops.spy);
     else { initial.infantry = Math.min(30, account.troops.infantry); initial.armor = Math.min(5, account.troops.armor); initial.artillery = Math.min(5, account.troops.artillery); }
     setArmy(initial); setStance('balanced'); setMission(kind);
   };
   const sendMission = () => {
-    if (!picked || !account || !mission) return;
+    if (!picked || !account || !mission || picked.world_id !== account.world_id) return;
     const request = { target_code: picked.player_code, army, stance };
     if (mission === 'raid') {
       Keyboard.dismiss();
@@ -296,10 +313,10 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
 
   return (
     <ClockActivityProvider active={active}>
-    <CommandCanvas embedded={embedded}>
-      <Header3D title={tab === 'map' ? 'World Map' : tab === 'reports' ? 'Battle Reports' : tab === 'operations' ? 'Joint Operations' : sectionTitles[warSection]}
-        eyebrow={tab === 'forces' && warSection === 'command' ? 'Military' : account ? `${account.player_code} / WORLD ${account.world_id}` : 'YOUR LOCAL ESTATE'}
-        onBack={!embedded ? onClose : tab !== 'forces' || warSection !== 'command' ? backToCommand : undefined}
+    <CommandCanvas embedded={embedded} scenic={tab!=='map'}>
+      <Header3D scenic={embedded&&tab!=='map'} title={tab === 'map' ? 'World Map' : tab === 'reports' ? 'Battle Reports' : tab === 'operations' ? 'Joint Operations' : sectionTitles[warSection]}
+        eyebrow={tab === 'forces' && warSection === 'command' ? 'Military' : account ? `${account.player_code} / WORLD ${tab === 'map' ? mapWorldId : account.world_id}` : 'YOUR LOCAL ESTATE'}
+        onBack={!embedded ? onClose : onOpenHub??(tab !== 'forces' || warSection !== 'command' ? backToCommand : undefined)}
         actions={<>
         {embedded && tab === 'forces' && warSection === 'command' && onOpenLegacy && <CommandButton icon={<Archive size={17} color={commandPalette.soft} />} tone="secondary" accessibilityLabel="Offline campaign archive" onPress={onOpenLegacy} />}
         <CommandButton icon={<RefreshCw size={17} color={commandPalette.soft} />} tone="secondary" loading={loading} disabled={busy}
@@ -324,55 +341,54 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
         const next = Math.round(e.nativeEvent.layout.height);
         setMapPaneHeight(previous => previous === next ? previous : next);
       }}>
-        {account && <View style={[styles.search, { backgroundColor: panelBg, borderColor: border }]}>
-          <Search size={17} color={ink.muted} /><Input3D value={query} onChangeText={value => { setQuery(value); setPlayersOpen(false); }} maxLength={40}
-            placeholder="Player name or ID" accessibilityLabel="Search world players" style={styles.input}
-            autoCapitalize="none" autoCorrect={false} />
-          {searching ? <ActivityIndicator size="small" color={ink.muted} /> : !!query && <Pressable onPress={() => setQuery('')} accessibilityLabel="Clear player search" accessibilityRole="button" style={styles.smallIcon}><X color={ink.muted} size={17} /></Pressable>}
-        </View>}
+        {account && <SearchField3D value={query} onChangeText={value=>{setQuery(value);setPlayersOpen(false);}} maxLength={40}
+          placeholder="Player name or ID" accessibilityLabel="Search world players" clearLabel="Clear player search" loading={searching} style={{marginHorizontal:10,marginBottom:8}}/>}
         {(results.length > 0 || !!searchError) && <View style={[styles.searchResults, { backgroundColor: panelBg, borderColor: border }]}>
-          <ScrollView style={{ maxHeight: Math.min(180, mapPaneHeight * 0.45) }} keyboardShouldPersistTaps="handled">
+          <ScrollView style={{ maxHeight: Math.min(180, mapPaneHeight * 0.45) }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {results.map(estate => <Pressable key={estate.player_code} style={styles.searchRow} accessibilityRole="button" onPress={() => {
               Keyboard.dismiss(); pick(estate); setDestination({ x: estate.x, y: estate.y, seq: Date.now() }); setQuery('');
             }}><View style={styles.flex}><ValueSm size={12}>{estate.username}</ValueSm><Caption size={10}>{estate.player_code}</Caption></View>
               <Caption localize size={11}><GameLocalizedMessage message={"{{v1}} power"} values={{v1: (format(estate.power))}} /></Caption></Pressable>)}
-            {!!searchError && <Caption size={11} style={styles.searchRow}>{searchError}</Caption>}
+            {!!searchError && <Caption localize size={11} style={styles.searchRow}>{searchError}</Caption>}
           </ScrollView>
         </View>}
         {playersOpen && account && userId && <View style={[styles.playerBrowser, { backgroundColor: panelBg, borderColor: border }]}>
-          <WorldPlayers key={`${userId}:${account.world_id}`} owner={userId} worldId={account.world_id} active={active && tab === 'map'} offset={serverOffset}
+          <WorldPlayers global key={`${userId}:${account.world_id}`} owner={userId} worldId={account.world_id} active={active && tab === 'map'} offset={serverOffset}
             maxHeight={Math.min(300, mapPaneHeight * 0.48)} onClose={() => setPlayersOpen(false)} onSelect={estate => {
               Keyboard.dismiss(); pick(estate); setDestination({ x: estate.x, y: estate.y, seq: Date.now() });
             }} />
         </View>}
         {!!regionError && <Caption size={10} ink="warn" style={styles.regionNotice}>{regionError}</Caption>}
         {truncated && <Caption localize size={10} style={styles.regionNotice}>Dense district. Zoom in to reveal more estates.</Caption>}
-        <WorldMap estates={displayedEstates} selected={picked?.player_code ?? null} home={home} destination={destination}
-          jobs={jobs} onSelect={pick} onRegion={onRegion} serverOffset={serverOffset} online={!!account}
+        <WorldMap key={mapWorldId} estates={displayedEstates} selected={picked?.player_code ?? null} home={atHomeWorld ? home : { x: 48,y: 48 }} destination={destination}
+          jobs={atHomeWorld ? jobs : []} onSelect={pick} onRegion={onRegion} onHome={returnHome} serverOffset={serverOffset} online={!!account}
           onPlayers={account ? () => { setQuery(''); setPlayersOpen(v => !v); setSelected(null); setVenueSelected(null); setMission(null); } : undefined}
-          onVenueSelect={pickVenue} venueSelected={venueSelected} developments={developments} bookings={venueBookings}
-          landmark={alliance.data?.landmark?.world_id === account?.world_id ? alliance.data?.landmark : null}
+          onVenueSelect={atHomeWorld ? pickVenue : undefined} venueSelected={venueSelected} developments={developments} bookings={venueBookings}
+          landmark={alliance.data?.landmark?.world_id === mapWorldId ? alliance.data?.landmark : null}
           onLandmarkSelect={() => setAllianceOpen(true)} />
-        {venueSelected && <View style={[styles.inspector, { backgroundColor: panelBg, borderColor: border, maxHeight: Math.min(480, mapPaneHeight * 0.78) }]}>
+        {venueSelected && <View testID="map-venue-inspector" style={[styles.inspector, { backgroundColor: panelBg, borderColor: border, maxHeight: Math.min(480, mapPaneHeight * 0.78) }]}>
           <VenuePanel key={venueSelected} id={venueSelected} onClose={() => setVenueSelected(null)} />
         </View>}
         {incoming.length > 0 && <Pressable style={[styles.incoming, { backgroundColor: panelBg, borderColor: border }]} onPress={() => openArmy('forces')} accessibilityRole="button">
           <Swords size={16} color="#D46666" /><ValueSm localize size={11}><GameLocalizedMessage message={"{{v1}} incoming {{v2}}"} values={{v1: (incoming.length), v2: (incoming.length === 1 ? 'mission' : 'missions')}} translateValues={["v2"]} /></ValueSm><ChevronUp size={15} color={ink.muted} />
         </Pressable>}
-        {picked && <View style={[styles.inspector, { backgroundColor: panelBg, borderColor: border, maxHeight: mission ? Math.min(560, mapPaneHeight * 0.78) : Math.min(440, mapPaneHeight * 0.65) }]}>
-          <ScrollView contentContainerStyle={styles.inspectContent} keyboardShouldPersistTaps="handled">
-            <View style={styles.row}><Svg width={62} height={78} viewBox="-40 -65 80 105" pointerEvents="none"><EstateArt architecture={estateArchitecture(picked.properties)} accent={picked.mine ? '#2EAC85' : picked.friend ? '#448FD0' : '#60969A'} /></Svg>
-              <View style={styles.flex}><Label size={9}>{picked.mine ? 'YOUR EMPIRE' : picked.friend ? 'FRIEND EMPIRE' : 'PLAYER EMPIRE'} / {picked.x}:{picked.y}</Label>
-              <Value size={17}>{picked.username}</Value>{picked.empire_name !== picked.username && <Caption size={11}>{picked.empire_name}</Caption>}
-              <Caption size={10}>{picked.mine && !account ? 'Local empire' : picked.player_code}</Caption></View>
+        {picked && <View testID="map-estate-inspector" style={[styles.inspector, { backgroundColor: panelBg, borderColor: border, maxHeight: mission ? Math.min(560, mapPaneHeight * 0.78) : Math.min(350, mapPaneHeight * 0.55) }]}>
+          <ScrollView contentContainerStyle={styles.inspectContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <View style={styles.row}><Svg width={46} height={60} viewBox="-40 -65 80 112" pointerEvents="none"><EstateArt architecture={estateArchitecture(picked.properties)} accent={picked.mine ? '#2EAC85' : picked.friend ? '#448FD0' : '#60969A'} /></Svg>
+              <View style={styles.flex}><View style={[styles.row,{flexWrap:'wrap',columnGap:6,rowGap:2}]}><Label localize size={9}>{picked.mine ? 'YOUR EMPIRE' : picked.friend ? 'FRIEND EMPIRE' : 'PLAYER EMPIRE'}</Label><Caption size={10}>{picked.x}:{picked.y}</Caption></View>
+              <Value size={16} numberOfLines={2}>{picked.empire_name||picked.username}</Value>{picked.empire_name !== picked.username && <Caption size={11} numberOfLines={1}>{picked.username}</Caption>}
+              <Caption localize={picked.mine&&!account} size={10}>{picked.mine && !account ? 'Local empire' : picked.player_code}</Caption></View>
               <IconBtn3D size={32} material="steel" icon={<X size={15} color="#FFFFFF" />} accessibilityLabel="Close estate details" onPress={() => { setSelected(null); setMission(null); }} /></View>
-            <EstateEconomy estate={picked} offset={serverOffset} />
-            <View style={styles.row}><Caption localize size={11}><GameLocalizedMessage message={"{{v1}} power"} values={{v1: (format(picked.power))}} /></Caption><Caption size={11}>{picked.wealth_tier}</Caption>
+            <EstateEconomy estate={picked} offset={serverOffset} compact />
+            <View style={[styles.row,{flexWrap:'wrap'}]}><Caption localize size={11}><GameLocalizedMessage message={"{{v1}} power"} values={{v1: (format(picked.power))}} /></Caption><Caption localize size={11}>{picked.wealth_tier}</Caption>
               <Caption localize size={11} ink={picked.raids ? 'warn' : 'good'}>{picked.raids ? 'Raids enabled' : 'Protected'}</Caption></View>
             <ShieldStatus until={picked.shield_until} offset={serverOffset} />
-            <Caption size={11}>{WORLD_TERRAIN[worldTerrain(picked.x, picked.y)].name}{picked.ally ? ' / Alliance partner' : ''}</Caption>
-            <EstateBuildings ids={picked.properties} />
-            {picked.mine && account && <Caption size={10}>{skylineError || (cosmeticKey === remoteCosmeticKey ? 'Skyline synced / Cosmetic buildings' : 'Skyline sync pending')}</Caption>}
+            <AdvancedOptions key={picked.player_code} compact title="Details">
+              <Caption localize size={11}>{WORLD_TERRAIN[worldTerrain(picked.x, picked.y)].name}</Caption>
+              {picked.ally&&<Caption localize size={11}>Alliance partner</Caption>}
+              <EstateBuildings ids={picked.properties} />
+            </AdvancedOptions>
+            {picked.mine && account && <Caption localize size={10}>{skylineError || (cosmeticKey === remoteCosmeticKey ? 'Skyline synced / Cosmetic buildings' : 'Skyline sync pending')}</Caption>}
             {picked.mine ? <Btn3D label="Open Army Command" icon={<Shield size={15} color="#FFFFFF" />} size="sm" material="teal" fullWidth
               onPress={() => openArmy('forces')} /> : account && !mission ? <>
               <View style={styles.row}><Btn3D label="Message" icon={<MessageCircle size={14} color="#FFFFFF" />} material="blue" size="sm" style={styles.flex}
@@ -380,11 +396,12 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
                 <Btn3D label={picked.friend ? 'Friends' : requestedFriends.includes(picked.player_code) ? 'Requested' : 'Add friend'} icon={<UserPlus size={14} color="#FFFFFF" />} material="teal" size="sm" style={styles.flex}
                   disabled={friendBusy || picked.friend || requestedFriends.includes(picked.player_code)} onPress={() => { void addFriend(); }} /></View>
               {targetDeployed && <Caption localize size={10}>A mission to this estate is already active.</Caption>}
+              {picked.world_id !== account.world_id ? <Caption localize size={11}>Visiting another world. Military missions stay in your home world.</Caption> : <>
               <Btn3D label="Scout" icon={<Eye size={14} color="#FFFFFF" />} material="gold" size="sm" fullWidth disabled={busy || !serverReady || picked.ally || deploymentFull || targetDeployed || account.troops.spy === 0} onPress={() => beginMission('spy')} />
               <View style={styles.row}>
                 <Btn3D label="Challenge" icon={<Flag size={14} color="#FFFFFF" />} material="blue" size="sm" style={styles.flex} disabled={busy || !serverReady || deploymentFull || targetDeployed || !picked.duels} onPress={() => beginMission('duel')} />
                 <RaidAction account={account} target={picked} power={ownEstate.power} offset={serverOffset}
-                  disabled={busy || !serverReady || deploymentFull || targetDeployed} onPress={() => beginMission('raid')} /></View>
+                  disabled={busy || !serverReady || deploymentFull || targetDeployed} onPress={() => beginMission('raid')} /></View></>}
             </> : account && mission && <>
               <View style={styles.row}><ValueSm localize size={13}>{mission === 'spy' ? 'Reconnaissance' : mission === 'duel' ? 'Friendly challenge' : 'Raid formation'}</ValueSm>
                 <Pressable onPress={() => setMission(null)} accessibilityLabel="Cancel mission preparation" accessibilityRole="button" style={styles.smallIcon}><X size={17} color={ink.muted} /></Pressable></View>
@@ -416,7 +433,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
             : 'You can leave after the commitment ends and all raid missions return.', action: 'settings', payload: { raids, duels: account.duels },
         })} /> : <Empty title="No online garrison" detail={userId ? 'Enter the world to establish your verified military.' : 'Sign in to train troops in the shared world.'} />
         : tab === 'operations' ? account ? <WorldOperations account={account} refreshWorld={session.refresh} /> : <Empty title="No online garrison" detail="Enter the World to access joint operations." />
-        : <FlatList data={reports} keyExtractor={r => r.id} contentContainerStyle={styles.content}
+        : <FlatList data={reports} keyExtractor={r => r.id} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
         initialNumToRender={6} maxToRenderPerBatch={6} windowSize={5}
         renderItem={({ item }) => <ReportRow report={item} offset={serverOffset} />}
         ListHeaderComponent={<View style={styles.section}><CommandTitle size={18}>Dispatch archive</CommandTitle><CommandCaption size={12}>{account ? `${account.wins} raid wins / ${account.losses} raid losses` : 'No verified operations yet'}</CommandCaption></View>}
@@ -441,7 +458,8 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   );
 });
 
-function CommandCanvas({ embedded, children }: { embedded: boolean; children: React.ReactNode }) {
+function CommandCanvas({ embedded, children,scenic=false }: { embedded: boolean; children: React.ReactNode;scenic?:boolean }) {
+  if(embedded&&scenic)return <DistrictScreen district="Army" title="Army Command" hideHeader>{children}</DistrictScreen>;
   return embedded ? <SafeAreaView style={styles.flex} edges={['top']}>{children}</SafeAreaView>
     : <Screen3D edges={['top', 'bottom']} vignette={false}>{children}</Screen3D>;
 }
@@ -549,7 +567,7 @@ const styles = StyleSheet.create({
   input: { flex: 1, minWidth: 0, height: 40, fontSize: 13, paddingVertical: 0 }, smallIcon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   searchResults: { position: 'absolute', top: 48, left: 12, right: 12, zIndex: 10, borderWidth: 1, borderRadius: 6 }, searchRow: { paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   playerBrowser: { position: 'absolute', top: 52, left: 12, right: 12, maxWidth: 420, zIndex: 12, borderWidth: 1, borderRadius: 8 },
-  regionNotice: { paddingHorizontal: 14, paddingBottom: 5 }, inspector: { position: 'absolute', bottom: 12, left: 12, right: 12, maxWidth: 480, borderWidth: 1, borderRadius: 8 }, inspectContent: { padding: 12, gap: 10 },
+  regionNotice: { paddingHorizontal: 14, paddingBottom: 5 }, inspector: { position: 'absolute', bottom: 12, left: 12, right: 12, maxWidth: 480, borderWidth: 1,borderBottomWidth:3, borderRadius: 8,shadowColor:'#102B22',shadowOffset:{width:0,height:4},shadowOpacity:.24,shadowRadius:6,elevation:8 }, inspectContent: { padding: 12, gap: 10 },
   content: { padding: 14, paddingBottom: 24, gap: 10 }, section: { paddingVertical: 8, gap: 10 }, empty: { paddingVertical: 40, alignItems: 'center', gap: 10 }, center: { textAlign: 'center' },
   report: { marginBottom: 2 }, reportDetails: { gap: 7 },
   buildings: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, building: { width: 68, alignItems: 'center', gap: 3 }, buildingImage: { width: 40, height: 40 },

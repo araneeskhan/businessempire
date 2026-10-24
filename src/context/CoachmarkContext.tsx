@@ -29,7 +29,7 @@ type RegMap = Partial<Record<CoachmarkKey, RefObject<View | null>>>;
 
 interface CoachmarkCtx {
   register:        (key: CoachmarkKey, ref: RefObject<View | null>) => void;
-  unregister:      (key: CoachmarkKey) => void;
+  unregister:      (key: CoachmarkKey, ref?: RefObject<View | null>) => void;
   getRef:          (key: CoachmarkKey) => RefObject<View | null> | undefined;
   /** Called by CoachmarkOverlay so it can re-measure when a new ref registers */
   setOnRegister:   (cb: ((key: CoachmarkKey) => void) | null) => void;
@@ -51,8 +51,9 @@ export function CoachmarkProvider({ children }: { children: React.ReactNode }) {
     onRegister.current?.(key);
   }, []);
 
-  const unregister = useCallback((key: CoachmarkKey) => {
-    delete map.current[key];
+  const unregister = useCallback((key: CoachmarkKey, ref?: RefObject<View | null>) => {
+    // A departing scene must not erase the same tutorial target in the new scene.
+    if (!ref || map.current[key] === ref) delete map.current[key];
   }, []);
 
   const getRef = useCallback((key: CoachmarkKey) => map.current[key], []);
@@ -85,6 +86,6 @@ export function useRegisterCoachmark(key: CoachmarkKey | null | undefined, ref: 
   React.useEffect(() => {
     if (!key) return;
     register(key, ref);
-    return () => unregister(key);
+    return () => unregister(key, ref);
   }, [key, ref, register, unregister]);
 }

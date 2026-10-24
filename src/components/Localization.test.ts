@@ -15,10 +15,19 @@ jest.mock('./ui3d', () => {
   return { Caption: copy, ValueSm: copy, Surface3D: View, Well: View, Slot3D: () => null, Btn3D: View, Modal3D: View, Header3D: View, useInk: () => ({ muted: '#555', good: '#080' }) };
 });
 jest.mock('./ui/GameBackground', () => ({ GameBackground: ({ children }: any) => children }));
+jest.mock('./town/DistrictScreen',()=>({DistrictScreen:({children}:any)=>children}));
 jest.mock('lucide-react-native', () => ({ Check: () => null, CheckCheck: () => null, Globe2: () => null, LoaderCircle: () => null, ChevronDown: () => null, Languages: () => null }));
 jest.mock('../theme/haptics', () => ({ haptics: { tap: jest.fn(), success: jest.fn() } }));
 
 let renderer: ReactTestRenderer | undefined;
+it('localizes scene actions and property handover states, including legacy uppercase labels',async()=>{
+  const authoredArabicKeys=Object.keys(catalogs.ar);
+  await setLanguage('ar');expect(translateLabel('OPEN')).toBe('فتح');expect(translateLabel('Stats')).toBe('الإحصاءات');
+  expect(t('{{cost}} · {{seconds}}s',{cost:'$100',seconds:75})).toBe('$100 · 75 ث');
+  await setLanguage('fr');expect(translateLabel('Not owned · acquire to start')).toBe('Non acquis · achetez pour commencer');
+  expect(t('{{v1}} units pending handover',{v1:2})).toBe('2 unités en attente de livraison');
+  expect(Object.keys(catalogs.ar)).toEqual(authoredArabicKeys);
+});
 beforeEach(async () => { jest.clearAllMocks(); await setLanguage('en'); });
 afterEach(async () => { if (renderer) await act(async () => renderer!.unmount()); renderer = undefined; jest.restoreAllMocks(); });
 const placeholders = (text: string) => [...text.matchAll(/{{\s*(\w+)\s*}}/g)].map(m => m[1]).sort();
@@ -34,6 +43,27 @@ it('ships complete common UI catalogs without duplicate source labels or missing
     }
   }
   expect(LANGUAGES.filter(l => l.rtl).map(l => l.code)).toEqual(['ar', 'ur']);
+});
+it('translates every construction state shown directly on property signs', async () => {
+  for (const language of LANGUAGES.filter(language => language.code !== 'en')) {
+    await setLanguage(language.code);
+    for (const key of ['Building', 'Upgrading...', 'Refurbishing...']) expect(t(key)).not.toBe(key);
+  }
+});
+it('translates profile ranks, reward actions, experience and operating summaries in every added language',async()=>{
+  for(const language of LANGUAGES.filter(language=>language.code!=='en')){
+    await setLanguage(language.code);
+    for(const key of ['Novice Investor','Tycoon Legend','Your daily bonus is ready','Claim Daily','Operating exposure','No property exposure'])expect(t(key)).not.toBe(key);
+    expect(t('Level {{v1}}',{v1:4})).toContain('4');
+    expect(t('{{v1}} days',{v1:3})).not.toBe('3 days');
+    expect(t('{{v1}} / hr property operating baseline',{v1:'$2K'})).toContain('$2K');
+  }
+});
+it('preserves display and control weight when using script-appropriate system fonts',()=>{
+  for(const code of ['ar','ur','hi','zh-Hans']as const){
+    expect(localizedFont(code,{fontFamily:'Nunito_800ExtraBold'})).toMatchObject({fontWeight:'800',letterSpacing:0});
+    expect(localizedFont(code,{fontFamily:'Nunito_800ExtraBold',fontWeight:'600'})).toMatchObject({fontWeight:'600'});
+  }
 });
 it.each(LANGUAGES.map(l => [l.code, l.nativeName] as const))('persists and hydrates %s without touching a save', async code => {
   await AsyncStorage.setItem('business-empire-v2', 'unchanged');

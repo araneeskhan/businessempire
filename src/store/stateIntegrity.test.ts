@@ -14,7 +14,9 @@
  */
 import { ensureStateShape, normalizeSaveFields, ARRAY_FIELDS, OBJECT_FIELDS } from './saveMigration';
 import { SAVE_KEYS } from '../hooks/useCloudSync';
-import { useGameStore } from './gameStore';
+import { useGameStore, useHydrationStore } from './gameStore';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { throttledStorage } from './throttledStorage';
 import { selectLedger } from './ledgerSelector';
 import { selectAnalystBoard } from './analystSelector';
 import { selectCommandBoard } from './commandSelector';
@@ -25,6 +27,39 @@ import { D } from '../lib/num';
 import type { GameState } from './types';
 
 describe('State Integrity — Save Shape Guarantee', () => {
+  it('keeps corrupt bytes untouched during real hydration and exposes a recoverable error', async () => {
+    const original = useGameStore.getState();
+    try {
+      useGameStore.setState({ _hasHydrated: false });
+      await throttledStorage.flush();
+      const corrupt = '{"state":{"money":null},"version":0';
+      await AsyncStorage.setItem('business-empire-v2', corrupt);
+      await useGameStore.persist.rehydrate();
+      expect(useGameStore.getState()._hasHydrated).toBe(false);
+      expect(useHydrationStore.getState().error).toBeTruthy();
+      expect(await AsyncStorage.getItem('business-empire-v2')).toBe(corrupt);
+    } finally {
+      useGameStore.setState(original, true);
+      await throttledStorage.flush();
+      useHydrationStore.setState({ error: null });
+    }
+  });
+
+  it('opens an empty first-install save without throwing', () => {
+    const baseline = useGameStore.getInitialState() as unknown as Record<string, unknown>;
+    expect(() => normalizeSaveFields(undefined, baseline)).not.toThrow();
+    expect(() => normalizeSaveFields(null, baseline)).not.toThrow();
+  });
+
+  it('blocks malformed nested entities instead of loading a ticking crash or silently wiping them', () => {
+    const baseline = useGameStore.getInitialState() as unknown as Record<string, unknown>;
+    for (const save of [
+      { ownedProperties: { apartment: null } }, { trainingQueue: [null] },
+      { activeHealing: [{ classId: 'infantry', count: NaN, readyAt: 123 }] },
+      { stockPrices: { TECH: { price: 100, history: 'bad' } } },
+      { ownedFleets: { taxis: { count: 3, level: Infinity } } },
+    ]) expect(() => normalizeSaveFields(save, baseline)).toThrow('original save');
+  });
   it('guarantees defined values for every array and object field when keys are missing or null', () => {
     const emptySave = {};
     const shaped = ensureStateShape(emptySave);
@@ -152,7 +187,7 @@ describe('State Integrity — Three-List Drift Guard', () => {
     const missingArr: string[] = [];
     const missingObj: string[] = [];
 
-    const knownStructs = new Set(['activeElection']);
+    const knownStructs = new Set(['activeElection', 'taxPeriod']);
 
     for (const [key, value] of Object.entries(partialized)) {
       if (knownStructs.has(key)) continue;

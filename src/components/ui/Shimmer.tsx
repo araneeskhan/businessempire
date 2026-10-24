@@ -2,9 +2,11 @@ import React, { useEffect } from 'react';
 import { View, StyleSheet, ViewStyle, Dimensions } from 'react-native';
 import Animated, {
   useSharedValue, useAnimatedStyle,
-  withRepeat, withTiming, Easing,
+  cancelAnimation, withRepeat, withTiming, Easing,
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useAnimationActivity } from '../../hooks/useAnimationActivity';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 const { width } = Dimensions.get('window');
 
@@ -18,13 +20,16 @@ interface Props {
 
 export function Shimmer({ style, children, color = '#FFFFFF', duration = 2200 }: Props) {
   const translateX = useSharedValue(-width);
+  const active = useAnimationActivity(), reduced = useReducedMotion();
 
   useEffect(() => {
+    if (!active || reduced) { cancelAnimation(translateX); translateX.value = -width; return; }
     translateX.value = withRepeat(
       withTiming(width, { duration, easing: Easing.linear }),
       -1, false
     );
-  }, []);
+    return () => cancelAnimation(translateX);
+  }, [active, reduced, duration, translateX]);
 
   const animStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],

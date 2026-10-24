@@ -1,7 +1,9 @@
 import React, { useState, useRef, memo, useCallback, useMemo } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { DistrictScreen, DistrictStats } from '../components/town/DistrictScreen';
+import {HeadquartersDistrict} from '../components/districts/ExecutiveDistricts';
+import {useFacilityBack,useFacilityRoute} from '../components/districts/FacilityDistrict';
 import { useNavigation } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { CommandTab } from '../components/CommandTab';
@@ -13,6 +15,10 @@ import {
 } from '../store/gameStore';
 import { useFocusSection } from '../lib/navFocus';
 import { ActionCue } from '../components/ActionCue';
+import { FeatureGuide } from '../components/FeatureGuide';
+import { useGuidedView } from '../hooks/useGuidedView';
+import { ProgressiveTabs } from '../components/ProgressiveTabs';
+import { AdvancedOptions } from '../components/AdvancedOptions';
 import { AdRescueButton } from '../components/AdRescueButton';
 import { useBannerPlacement } from '../hooks/useBannerPlacement';
 import { RESEARCH_RUSH_MS } from '../data/adBoosts';
@@ -21,7 +27,7 @@ import { researchBenefits, researchMultiplier, researchProjectQuote } from '../d
 import { PrestigeUpgradeDef } from '../data/prestigeUpgrades';
 import { useToast } from '../components/ui';
 import {
-  Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Icon3D,
+  Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Icon3D,
   T3D, Value, ValueSm, BodyBold, Caption, Label,
   materialForColor, glyphOn, useInk,
   type MaterialName, type InkRole, type GlyphName,
@@ -122,7 +128,7 @@ function fmtDuration(ms: number) {
 function Cell({ value, label, ink = 'primary' }: { value: string; label: string; ink?: InkRole }) {
   return (
     <Well style={s.flex1} contentStyle={s.cell}>
-      <Value localize size={15} ink={ink} numberOfLines={2} adjustsFontSizeToFit>{value}</Value>
+      <Value localize size={13} ink={ink} align="center" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{value}</Value>
       <Label localize size={9} align="center" numberOfLines={2}>{label}</Label>
     </Well>
   );
@@ -213,17 +219,8 @@ const HQHero = memo(function HQHero() {
 
   return (
     <View style={s.heroWrap}>
-      <Panel padding={10}>
-        <View style={s.heroRow}>
-          {/* Same table as the Business Cycle row: `.split(' ')[0]` turned
-              "Market Peak" into "Market", and "Expansion" still clipped to
-              "Expans…" in this four-across tile row at 360dp. */}
-          <Cell value={CYCLE_SHORT[economicPhase]}     label={phaseMult} />
-          <Cell value={`${fmt(ips)}/s`}                label="Income"     ink="good" />
-          <Cell value={String(Math.round(reputation))} label="Reputation" ink={repInk} />
-          <Cell value={String(prestigeTokens)}         label="Tokens"     ink="money" />
-        </View>
-      </Panel>
+      <DistrictStats items={[{value:CYCLE_SHORT[economicPhase],label:phaseMult},{value:`${fmt(ips)}/s`,label:'Income',ink:'good'},
+        {value:String(Math.round(reputation)),label:'Reputation',ink:repInk},{value:String(prestigeTokens),label:'Tokens',ink:'money'}]} />
       {activeDecision && (
         <Panel padding={12} title="Decision pending" headerTone="orange" style={{ marginTop: 10 }}>
           <Value localize size={14}>{activeDecision.title}</Value>
@@ -1026,6 +1023,7 @@ const ForeclosureDealCard = memo(function ForeclosureDealCard({
 });
 
 const EconomyTab = memo(function EconomyTab() {
+  const { guided } = useGuidedView();
   const economicPhase       = useGameStore(st => st.economicPhase);
   const economicPhaseEndsAt = useGameStore(st => st.economicPhaseEndsAt);
   const incomePerSecond     = useGameStore(st => st.incomePerSecond);
@@ -1068,7 +1066,7 @@ const EconomyTab = memo(function EconomyTab() {
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
       {/* Reputation */}
-      <ReputationPanel />
+      {!guided && <ReputationPanel />}
 
       {/* Phase */}
       <PhasePanel economicPhase={economicPhase} economicPhaseEndsAt={economicPhaseEndsAt} />
@@ -1084,6 +1082,8 @@ const EconomyTab = memo(function EconomyTab() {
       )}
 
       {/* Business cycle */}
+      <AdvancedOptions key={guided ? 'guided-economy' : 'full-economy'} initiallyOpen={!guided}>
+      {guided && <ReputationPanel />}
       <SectionTitle title="Business Cycle" />
       <Panel padding={12}>
         <View style={s.cycleRow}>
@@ -1143,6 +1143,7 @@ const EconomyTab = memo(function EconomyTab() {
           </View>
         </Panel.Row>
       </Panel>
+      </AdvancedOptions>
 
       <View style={s.bottomPad} />
     </ScrollView>
@@ -1516,34 +1517,40 @@ const HQTabsBar = memo(function HQTabsBar({
   const tabs = useMemo(() => [
     { key: 'command',  label: 'Command',  glyph: 'bolt'     as const, badge: commandBadge },
     { key: 'economy',  label: 'Economy',  glyph: 'money'    as const },
-    { key: 'advisors', label: 'C-Suite',  glyph: 'user'     as const },
-    { key: 'research', label: 'R&D',      glyph: 'research' as const, badge: researchBadge },
+    { key: 'advisors', label: 'Advisors', glyph: 'user'     as const },
+    { key: 'research', label: 'Research', glyph: 'research' as const, badge: researchBadge },
     { key: 'upgrades', label: 'Upgrades', glyph: 'upgrade'  as const },
     { key: 'legacy',   label: 'Legacy',   glyph: 'gem'      as const },
   ], [commandBadge, researchBadge]);
 
   return (
     <View style={s.tabsWrap} ref={tabsRef}>
-      <Tabs3D
+      <ProgressiveTabs primary={['economy', 'research', 'upgrades']}
         tabs={tabs}
         active={activeTab}
         onChange={k => onChangeTab(k as Tab)}
         material="blue"
-        scrollable
       />
     </View>
   );
 });
 
 export default function HQScreen() {
+  const step=useGameStore(s=>s.tutorialStep);
+  const [districtOpen,setDistrictOpen]=useState(true);
+  const immersive=districtOpen&&(step===0||step>=10);
+  useFacilityRoute(immersive);
+  useFacilityBack(!districtOpen&&(step===0||step>=10),()=>setDistrictOpen(true));
+  const { guided } = useGuidedView();
   const [activeTab, setActiveTab] = useState<Tab>('economy');
-  useBannerPlacement(activeTab === 'economy' ? 'hqEconomy' : activeTab === 'advisors' ? 'hqAdvisors'
+  useBannerPlacement(immersive?null:activeTab === 'economy' ? 'hqEconomy' : activeTab === 'advisors' ? 'hqAdvisors'
     : activeTab === 'research' ? 'hqResearch' : activeTab === 'legacy' ? 'hqLegacy' : null);
   const activeResearch = useGameStore(st => st.activeResearch);
   const auditActive = useGameStore(st => st.auditActive);
   const hiredAdvisors = useGameStore(st => st.hiredAdvisors);
 
   const handleTabChange = useCallback((nextTab: Tab) => {
+    setDistrictOpen(false);
     setActiveTab(nextTab);
   }, []);
 
@@ -1556,12 +1563,13 @@ export default function HQScreen() {
   const tabsRef = useRef<View>(null);
   useRegisterCoachmark('hq-highlight', tabsRef);
 
+  if(immersive)return <HeadquartersDistrict onEnter={id=>{if(HQ_FOCUS.has(id))handleTabChange(id as Tab);}} onList={()=>setDistrictOpen(false)}/>;
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
-      <Header3D eyebrow="Headquarters" title="Empire HQ" />
+    <DistrictScreen district="HQ" eyebrow="Headquarters" title="Empire HQ" onBack={step===0||step>=10?()=>setDistrictOpen(true):undefined}>
       <HQHero />
 
-      {activeTab === 'economy' && <View style={s.cueWrap}>
+      {guided && <FeatureGuide message="Grow your property income first. Research and advisors are optional ways to improve it later." />}
+      {!guided && activeTab === 'economy' && <View style={s.cueWrap}>
         <ActionCue
           eyebrow="EXECUTIVE PRIORITY"
           title={auditActive ? 'Audit underway' : !activeResearch ? 'R&D team is idle'
@@ -1594,7 +1602,7 @@ export default function HQScreen() {
         {activeTab === 'upgrades' && <UpgradesTab />}
         {activeTab === 'legacy' && <LegacyTab />}
       </View>
-    </SafeAreaView>
+    </DistrictScreen>
   );
 }
 
