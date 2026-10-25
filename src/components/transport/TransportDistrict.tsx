@@ -1,8 +1,8 @@
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowLeft, House, List, Plus, Minus, Scan, Fuel, Route, Users, Globe, Wrench } from 'lucide-react-native';
+import { ArrowLeft, House, List, Fuel, Route, Users, Globe, Wrench, TriangleAlert } from 'lucide-react-native';
 import { Btn3D, Caption, IconBtn3D, Tabs3D, T3D } from '../ui3d';
 import { SurfaceProvider } from '../ui3d/SurfaceContext';
 import { useGameStore } from '../../store/gameStore';
@@ -15,6 +15,9 @@ import { fmt } from '../../theme/tokens';
 import { useNow } from '../../context/ClockContext';
 import { TransportScene } from './TransportScene';
 import type { PropertyMarker, PropertySceneHandle } from '../properties/propertyEngine';
+import { SceneCameraTools } from '../districts/SceneCameraTools';
+import { SceneGestureOverlay, SceneLabel } from '../districts/SceneGestureOverlay';
+import { SceneWarningBadge } from '../districts/SceneWarningBadge';
 
 export type TransportManagementTab = 'overview' | 'fleet' | 'routes' | 'drivers' | 'upgrades' | 'regions' | 'hubs';
 export const TransportDistrict = memo(function TransportDistrict({ active, onOpenFleet, onManage, onBack, onHome }: {
@@ -36,6 +39,7 @@ export const TransportDistrict = memo(function TransportDistrict({ active, onOpe
   const deselect=useCallback(()=>{setSelectedId(null);scene.current?.highlight(null);},[]);
   const fail=useCallback(()=>setFailed(true),[]),short=size.height>0&&size.height<600;
   const units=Object.values(fleets).reduce((sum,fleet)=>sum+(fleet?.count??0),0);
+  const outOfFuel = fuel <= 0;
   return <View style={s.root} testID="transport-district">
     <View {...directionProps('ltr',s.stage)} testID="transport-district-stage" onLayout={event=>{
       const width=Math.round(event.nativeEvent.layout.width),height=Math.round(event.nativeEvent.layout.height);
@@ -44,36 +48,39 @@ export const TransportDistrict = memo(function TransportDistrict({ active, onOpe
       {!failed&&size.width>0&&size.height>0&&<TransportScene key={revision} ref={scene} lots={lots} width={size.width} height={size.height}
         topInset={headerHeight+10} bottomInset={insets.bottom+(short?90:165)} dark={theme.name==='dark'} active={active}
         selectedId={selected?.id??null} onSelect={select} onDeselect={deselect} onMarkers={updateMarkers} onFailure={fail}/>}
+      <SceneGestureOverlay testID="transport-label-gestures" onPan={(dx,dy)=>scene.current?.pan(dx,dy)} onZoom={amount=>scene.current?.zoom(amount)}>
       {!failed&&markers.map(marker=>{
         const lot=lots.find(value=>value.id===marker.id);if(!lot||marker.x<24||marker.x>size.width-24||marker.y<headerHeight+16||marker.y>size.height-78-insets.bottom)return null;
         const zoneLabel=category==='all'&&lot.id!==selectedId&&lots.find(value=>value.category===lot.category)?.id===lot.id;
         const named=lot.id===selectedId||category!=='all'||zoneLabel;const width=named?Math.min(114,size.width*.31):44;
-        return <Pressable key={lot.id} testID={`transport-lot-${lot.id}`} accessibilityRole="button" accessibilityLabel={t(lot.name)} onPress={()=>select(lot.id)}
+        const fuelWarning = outOfFuel && lot.count > 0;
+        return <SceneLabel key={lot.id} testID={`transport-lot-${lot.id}`} accessibilityRole="button" accessibilityLabel={t(lot.name)} accessibilityHint={fuelWarning ? t('Out of fuel') : undefined} onPress={()=>select(lot.id)}
           style={[s.marker,{left:Math.max(4,Math.min(size.width-width-4,marker.x-width/2)),top:marker.y-8,width}]}>
+          {fuelWarning&&<SceneWarningBadge label="Out of fuel" testID={`transport-fuel-warning-${lot.id}`}/>}
           {named?<T3D localize variant="buttonSm" size={lot.id===selectedId?13:12} color="#FFF8DD" stroke={.65} strokeColor="#24483A" shadow={false} align="center" numberOfLines={2} style={s.mapText}>{zoneLabel?TRANSPORT_ZONES.find(zone=>zone.id===lot.category)!.name:lot.name}</T3D>:<View style={[s.dot,{backgroundColor:lot.locked?'#A8B8B1':lot.seized?'#D28B78':lot.count?'#82CCB0':'#F1D393'}]}/>}
           {lot.working&&<TransportWorkPin lot={lot} active={active}/>}
-        </Pressable>;
-      })}
+        </SceneLabel>;
+      })}</SceneGestureOverlay>
       {failed&&<View style={[s.empty,{paddingTop:headerHeight}]}><T3D localize variant="heading" size={18}>3D view unavailable</T3D><Btn3D label="Retry" material="teal" onPress={()=>{setFailed(false);setRevision(value=>value+1);}}/><Btn3D label="Fleet" material="steel" onPress={()=>onManage('fleet')}/></View>}
     </View>
     <SurfaceProvider material="steel"><View style={[s.header,{paddingTop:insets.top+10}]} pointerEvents="box-none" onLayout={event=>setHeaderHeight(Math.round(event.nativeEvent.layout.height))}>
       <LinearGradient pointerEvents="none" colors={['rgba(13,36,32,.96)','rgba(13,36,32,.84)','rgba(13,36,32,0)']} locations={[0,.65,1]} style={[s.shade,{height:headerHeight+45}]}/>
-      <View style={s.row}>{onBack&&<IconBtn3D size={40} shape="circle" material="steel" accessibilityLabel="Back" icon={<ArrowLeft size={20} color="#FFF0CC" style={language.rtl?{transform:[{scaleX:-1}]}:undefined}/>} onPress={onBack}/>}
-        <View style={s.grow}><Caption localize size={10} color="#BBD4C9">Logistics</Caption><T3D localize variant="heading" size={22} color="#FFF1CC" stroke={0} numberOfLines={1} adjustsFontSizeToFit>Transportation</T3D></View>
+      <View pointerEvents="box-none" style={s.row}>{onBack&&<IconBtn3D size={40} shape="circle" material="steel" accessibilityLabel="Back" icon={<ArrowLeft size={20} color="#FFF0CC" style={language.rtl?{transform:[{scaleX:-1}]}:undefined}/>} onPress={onBack}/>}
+        <View pointerEvents="none" style={s.grow}><Caption localize size={10} color="#BBD4C9">Logistics</Caption><T3D localize variant="heading" size={22} color="#FFF1CC" stroke={0} numberOfLines={1} adjustsFontSizeToFit>Transportation</T3D></View>
         <IconBtn3D size={40} material="steel" accessibilityLabel="List" icon={<List size={18} color="#FFF0CC"/>} onPress={()=>onManage('fleet')}/>
         {onHome&&<IconBtn3D size={40} shape="circle" material="teal" accessibilityLabel="Return to town" icon={<House size={18} color="#FFF0CC"/>} onPress={onHome}/>}
       </View>
-      {!short&&<View style={s.row}>{[[fmt(cash),'Cash on hand','#F8D58B'],[String(units),'Fleet Units','#FFFFFF'],[fmt(income),'Income/sec','#A9DEB9']].map(([value,label,color])=><View key={label} style={s.grow}><Caption localize size={10} color="#BDD3C7">{label}</Caption><T3D size={17} color={color} stroke={0} numberOfLines={1} adjustsFontSizeToFit>{value}</T3D></View>)}</View>}
+      {!short&&<View pointerEvents="none" style={s.row}>{[[fmt(cash),'Cash on hand','#F8D58B'],[String(units),'Fleet Units','#FFFFFF'],[fmt(income),'Income/sec','#A9DEB9']].map(([value,label,color])=><View key={label} style={s.grow}><Caption localize size={10} color="#BDD3C7">{label}</Caption><T3D size={17} color={color} stroke={0} numberOfLines={1} adjustsFontSizeToFit>{value}</T3D></View>)}</View>}
+      {outOfFuel&&<Btn3D testID="transport-out-of-fuel" label="Out of fuel" sublabel="Open fuel market" size="sm" material="gold" fullWidth
+        icon={<TriangleAlert size={18} color="#613C15"/>} onPress={()=>onManage('overview')}/>}
       <Tabs3D tabs={[{key:'all',label:'All'},{key:'road',label:'Road'},{key:'rail',label:'Rail'},{key:'air',label:'Air'},{key:'sea',label:'Sea'}]} active={category} onChange={key=>{setCategory(key as typeof category);deselect();}} material="teal" trackMaterial="steel"/>
     </View></SurfaceProvider>
-    {!failed&&<View style={[s.tools,{top:headerHeight+12}]}>{[[Plus,'Zoom in',()=>scene.current?.zoom(.25)],[Minus,'Zoom out',()=>scene.current?.zoom(-.25)],[Scan,'Reset view',()=>scene.current?.reset()]].map(([Icon,label,onPress])=>{
-      const Mark=Icon as typeof Plus;return <IconBtn3D key={label as string} size={38} material="steel" accessibilityLabel={label as string} icon={<Mark size={18} color="#FFF0CC"/>} onPress={onPress as ()=>void}/>;
-    })}</View>}
-    <SurfaceProvider material="steel"><View style={[s.shortcuts,{bottom:insets.bottom+12}]}>
+    {!failed&&<View pointerEvents="box-none" style={[s.tools,{top:headerHeight+12}]}><SceneCameraTools size={38} onZoom={amount=>scene.current?.zoom(amount)} onReset={()=>scene.current?.reset()}/></View>}
+    <SurfaceProvider material="steel"><View pointerEvents="box-none" style={[s.shortcuts,{bottom:insets.bottom+12}]}>
       {[[Fuel,'Fuel',()=>onManage('overview')],[Route,'Routes',()=>onManage('routes')],[Users,'Drivers',()=>onManage('drivers')],[Globe,'Regions',()=>onManage('regions')]].map(([Icon,label,onPress])=>{
         const Mark=Icon as typeof Fuel;return <IconBtn3D key={label as string} size={44} material="steel" accessibilityLabel={label as string} icon={<Mark size={20} color="#F1E7BD"/>} onPress={onPress as ()=>void}/>;
       })}
-      <View style={s.fuelReadout}><Caption localize size={9} color="#BDD3C7">Fuel Reserve</Caption><T3D size={13} color={fuel>0?'#D0E9C9':'#F2B8AA'} stroke={0}>{Math.round(capacity>0?fuel/capacity*100:0)}%</T3D></View>
+      <View pointerEvents="none" style={s.fuelReadout}><Caption localize size={9} color={outOfFuel?'#FFD28A':'#BDD3C7'}>{outOfFuel?'Out of fuel':'Fuel Reserve'}</Caption><T3D size={13} color={fuel>0?'#D0E9C9':'#F2B8AA'} stroke={0}>{Math.round(capacity>0?fuel/capacity*100:0)}%</T3D></View>
     </View></SurfaceProvider>
   </View>;
 });

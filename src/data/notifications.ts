@@ -79,7 +79,7 @@ export type NotifFocus =
   // Army sections (`reports` opens the War Room ON its Reports tab)
   | 'barracks' | 'hospital' | 'war' | 'reports' | 'heroes' | 'campaigns'
   | 'world_command' | 'world_training' | 'world_development' | 'world_medical'
-  | 'world_treasury' | 'world_map' | 'world_reports' | 'world_operations'
+  | 'world_treasury' | 'world_map' | 'world_reports' | 'world_activity_reports' | 'world_operations'
   | 'offline_barracks' | 'offline_hospital' | 'offline_reports' | 'offline_heroes';
 
 /** What the row prints after the tab name. Exhaustive — see the note above. */
@@ -105,7 +105,7 @@ export const FOCUS_LABEL: Record<NotifFocus, string> = {
   reports: 'Battle Reports', heroes: 'Commanders', campaigns: 'Campaign',
   world_command: 'Army Command', world_training: 'Troop Training', world_development: 'Military Development',
   world_medical: 'Army Hospital', world_treasury: 'Military Treasury', world_map: 'World Map',
-  world_reports: 'Army Reports', world_operations: 'Joint Operations',
+  world_reports: 'Battle Reports', world_activity_reports: 'Army Activity', world_operations: 'Joint Operations',
   offline_barracks: 'Offline Barracks', offline_hospital: 'Offline Hospital',
   offline_reports: 'Offline Reports', offline_heroes: 'Offline Commanders',
 };

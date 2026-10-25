@@ -4716,7 +4716,7 @@ export default function ArmyScreen() {
   const openFacility=(id:string)=>{
     if(id==='gate'&&!userId){setMapOpen(true);return;}
     setLegacy(false);setLocalFacility(!userId&&(id==='command'||id==='walls'||id==='supplies')?id:undefined);setSequence(n=>n+1);
-    if(userId){setDestination(id==='gate'?{...ARMY_HOME,tab:'map'}:id==='barracks'?{...ARMY_HOME,section:'training'}:id==='hospital'?{...ARMY_HOME,section:'medical'}:id==='research'||id==='walls'?{...ARMY_HOME,section:'development'}:id==='supplies'?{...ARMY_HOME,section:'treasury'}:ARMY_HOME);}
+    if(userId){setDestination(id==='reports'?{...ARMY_HOME,tab:'reports'}:id==='activity'?{...ARMY_HOME,tab:'activity'}:id==='gate'?{...ARMY_HOME,tab:'map'}:id==='barracks'?{...ARMY_HOME,section:'training'}:id==='hospital'?{...ARMY_HOME,section:'medical'}:id==='research'||id==='walls'?{...ARMY_HOME,section:'development'}:id==='supplies'?{...ARMY_HOME,section:'treasury'}:ARMY_HOME);}
     else setLocalFocus(id==='command'||id==='walls'||id==='supplies'?undefined:id as NotifFocus);
     setDistrictOpen(false);
   };

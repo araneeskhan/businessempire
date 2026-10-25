@@ -21,6 +21,7 @@ export function createPropertyEngine(renderer: THREE.WebGLRenderer, props: Prope
 export function createDistrictEngine<Item extends { id: string }>(renderer: THREE.WebGLRenderer, props: DistrictSceneProps<Item>, makeModel: (lots: Item[], wide: boolean, dark: boolean, preview?: boolean) => DistrictModel, appearanceKey: (lots: Item[]) => string, present = () => {}) {
   const wide = props.preview ? props.width / Math.max(1, props.height) > 1.25 : props.width > 800;
   let model = makeModel(props.lots, wide, props.dark, props.preview), signature = appearanceKey(props.lots);
+  let lotIds = props.lots.map(lot => lot.id).join('|');
   const scene = new THREE.Scene(); scene.background = new THREE.Color(props.dark ? '#385950' : '#91AF8B'); scene.add(model.root);
   scene.add(new THREE.HemisphereLight(props.dark ? '#A0C8D6' : '#EDF6F2', '#59715B', props.dark ? 1.7 : 2));
   const sun = new THREE.DirectionalLight(props.dark ? '#B4CBDD' : '#FFE3B3', props.dark ? 1.5 : 2.8);
@@ -91,7 +92,9 @@ export function createDistrictEngine<Item extends { id: string }>(renderer: THRE
     // Static lighting and on-demand rendering keep the district idle between interactions.
     setLots(lots: Item[]) {
       const next = appearanceKey(lots); if (next === signature || disposed) return;
-      if ([...model.buildings.keys()].join('|') !== lots.map(lot => lot.id).join('|')) { panX = panY = 0; zoom = props.preview ? 1 : .9; }
+      const nextIds = lots.map(lot => lot.id).join('|');
+      if (lotIds !== nextIds) { panX = panY = 0; zoom = props.preview ? 1 : .9; }
+      lotIds = nextIds;
       signature = next; scene.remove(model.root); model.dispose(); model = makeModel(lots, wide, props.dark, props.preview); scene.add(model.root);
       renderer.shadowMap.needsUpdate = true; frameCamera();
       if (active) highlight(selected, true);

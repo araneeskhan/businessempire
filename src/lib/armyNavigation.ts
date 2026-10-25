@@ -1,6 +1,6 @@
 import type { NotifDef, NotifFocus } from '../data/notifications';
 
-export type ArmyCommandTab = 'map' | 'forces' | 'reports' | 'operations';
+export type ArmyCommandTab = 'map' | 'forces' | 'reports' | 'activity' | 'operations';
 export type ArmyCommandSection = 'command' | 'training' | 'development' | 'medical' | 'treasury';
 export interface ArmyDestination { tab: ArmyCommandTab; section: ArmyCommandSection; }
 export const ARMY_HOME: ArmyDestination = { tab: 'forces', section: 'command' };
@@ -24,6 +24,7 @@ export function armyDestination(focus: NotifFocus): ArmyDestination {
   switch (focus) {
     case 'world_map': return { ...ARMY_HOME, tab: 'map' };
     case 'world_reports': case 'reports': return { ...ARMY_HOME, tab: 'reports' };
+    case 'world_activity_reports': return { ...ARMY_HOME, tab: 'activity' };
     case 'world_operations': return { ...ARMY_HOME, tab: 'operations' };
     case 'world_training': case 'barracks': return { ...ARMY_HOME, section: 'training' };
     case 'world_medical': case 'hospital': return { ...ARMY_HOME, section: 'medical' };
@@ -35,6 +36,7 @@ export function armyDestination(focus: NotifFocus): ArmyDestination {
 export function armyFocus(tab: ArmyCommandTab, section: ArmyCommandSection = 'command'): NotifFocus {
   if (tab === 'map') return 'world_map';
   if (tab === 'reports') return 'world_reports';
+  if (tab === 'activity') return 'world_activity_reports';
   if (tab === 'operations') return 'world_operations';
   return ({ command: 'world_command', training: 'world_training', development: 'world_development',
     medical: 'world_medical', treasury: 'world_treasury' } as const)[section];

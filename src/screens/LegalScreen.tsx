@@ -17,6 +17,7 @@ import { TaxOffice } from "../components/TaxOffice";
 import { taxPolicy } from "../store/taxOffice";
 import {
   FRONT_CATALOG,
+  getTaxRate,
   getVaultInterestRate,
   getCreditRating,
   getTrustStatus,
@@ -105,7 +106,7 @@ function Chip({
   label,
   material = "slate",
 }: {
-  label: string;
+  label: React.ReactNode;
   material?: MaterialName;
 }) {
   return (
@@ -424,6 +425,7 @@ const PRDonationGrid = memo(function PRDonationGrid({
  */
 const TIER_ROWS: {
   range: string;
+  minTrust: number;
   label: string;
   material: MaterialName;
   glyph: GlyphName;
@@ -431,11 +433,11 @@ const TIER_ROWS: {
 }[] = [
   {
     range: "60–100",
+    minTrust: 60,
     label: "Compliant",
     material: "green",
     glyph: "shield",
     effects: [
-      "Base filing rate 14%",
       "Vault interest 1.8%/day",
       "Heat decays faster",
       "Credit rating AA+",
@@ -444,11 +446,11 @@ const TIER_ROWS: {
   },
   {
     range: "30–59",
+    minTrust: 30,
     label: "Monitored",
     material: "gold",
     glyph: "warning",
     effects: [
-      "Base filing rate 20%",
       "Vault interest 1.0%/day",
       "Standard loan rates",
       "Credit rating BBB",
@@ -457,11 +459,11 @@ const TIER_ROWS: {
   },
   {
     range: "0–29",
+    minTrust: 0,
     label: "Flagged",
     material: "red",
     glyph: "locked",
     effects: [
-      "Base filing rate 28%",
       "Vault earns 0%",
       "Heat never decays",
       "Loans blocked",
@@ -554,7 +556,7 @@ const OverviewTab = memo(function OverviewTab() {
             <View style={s.pillsRow}>
               <Chip
                 label={`Tax ${(taxRate * 100).toFixed(1)}%`}
-                material={taxRate <= 0.14 ? "green" : "red"}
+                material={taxRate <= getTaxRate(60) ? "green" : "red"}
               />
               <Chip label={`Credit ${creditRating}`} material="blue" />
               <Chip
@@ -761,6 +763,7 @@ const OverviewTab = memo(function OverviewTab() {
               <Caption localize size={11}><GameLocalizedMessage2 message={"Trust {{v1}}"} values={{v1: (row.range)}} /></Caption>
             </View>
             <View style={s.effectsRow}>
+              <Chip label={<GameLocalizedMessage message="Base filing rate {{v1}}%" values={{v1: (getTaxRate(row.minTrust) * 100).toFixed(0)}} />} />
               {row.effects.map((e) => (
                 <Chip key={e} label={e} material="slate" />
               ))}

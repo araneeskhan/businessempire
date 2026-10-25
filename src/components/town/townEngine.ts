@@ -12,7 +12,7 @@ export interface TownSceneProps {
   onSelect: (destination: TownDestination) => void;
   onFailure: () => void;
 }
-export interface TownSceneHandle { zoom: (amount: number) => void; reset: () => void; highlight: (destination: TownDestination | null) => void }
+export interface TownSceneHandle { zoom: (amount: number) => void; turn: (amount: number) => void; reset: () => void; highlight: (destination: TownDestination | null) => void }
 
 export function createTownEngine(renderer: THREE.WebGLRenderer, props: TownSceneProps, present = () => {}) {
   const topInset=Math.min(Math.max(0,props.topInset??0),props.height*.5);

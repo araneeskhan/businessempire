@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {CAPITAL_SITES,capitalRiverX,type CapitalLot} from '../../data/empireCapital';
+import {hubUtility} from '../../data/hubNavigation';
 
 export function createCapitalModel(lots:CapitalLot[],_wide:boolean,dark:boolean){
   const root=new THREE.Group(),anchors=new Map<string,THREE.Vector3>(),buildings=new Map<string,THREE.Group>();
@@ -63,7 +64,8 @@ export function createCapitalModel(lots:CapitalLot[],_wide:boolean,dark:boolean)
   ribbon(backLane,2.5,'#A4AA93',.025);ribbon(backLane,2,'#CCD0B0',.04);
   const access=new THREE.CatmullRomCurve3(avenue.map(([x,z])=>new THREE.Vector3(x,0,z)),false,'centripetal').getPoints(120);
   const accessBack=new THREE.CatmullRomCurve3(backLane.map(([x,z])=>new THREE.Vector3(x,0,z)),false,'centripetal').getPoints(80);
-  for(const site of Object.values(CAPITAL_SITES)){
+  for(const [id,site] of Object.entries(CAPITAL_SITES)){
+    if(hubUtility('Empire',id))continue;
     const [x,z]=site.position,entry=new THREE.Vector3(x,0,z+3.8),nearest=[...access,...accessBack].reduce((best,value)=>value.distanceToSquared(entry)<best.distanceToSquared(entry)?value:best);
     ribbon([[entry.x,entry.z],[(entry.x+nearest.x)/2,(entry.z+nearest.z)/2+.5],[nearest.x,nearest.z]],1.15,'#CCD0B0',.045,16);
     b('#526D62',x+3.4,1.1,z+3.4,.06,2.2,.06);b('#F1CD83',x+3.4,2.22,z+3.4,.3,.12,.3);
@@ -87,6 +89,7 @@ export function createCapitalModel(lots:CapitalLot[],_wide:boolean,dark:boolean)
     const mesh=new THREE.Mesh(geometries.box,material(color));mesh.scale.set(w,h,d);mesh.userData.animated=true;group.add(mesh);animations.push(seconds=>update(mesh,seconds));return mesh;
   }
   for(const lot of lots){
+    if(hubUtility('Empire',lot.id))continue;
     const site=CAPITAL_SITES[lot.id],[x,z]=site.position,group=new THREE.Group();group.position.set(x,.12,z);group.rotation.y=site.rotation;group.userData.sceneItemId=lot.id;root.add(group);buildings.set(lot.id,group);
     const kit=builder(group,true,!!lot.muted),box=kit.box,part=kit.part;
     box('#A8B8A5',0,.05,0,8,.16,7);box('#D2D9BD',0,.16,0,7.6,.08,6.6);

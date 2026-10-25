@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, AppState, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Svg, { Circle, Defs, Ellipse, G, Line, Path, Pattern, Rect, Text as SvgText, type GProps } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, G, Line, Path, Pattern, Rect, Text as SvgText } from 'react-native-svg';
 import { Anchor, Compass, Eye, FlaskConical, Landmark, LocateFixed, MapPinned, Maximize, Minus, Plus, SlidersHorizontal, Trophy, Users, X } from 'lucide-react-native';
 import { Btn3D, Caption, IconBtn3D, Label } from '../ui3d';
 import { useSkinThemeName } from '../../theme/skinTheme';
@@ -184,11 +184,15 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
   };
 
   const responder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: event => {
+    onStartShouldSetPanResponderCapture: event => {
       stopAnimation();
       return event.nativeEvent.touches.length > 1;
     },
-    onMoveShouldSetPanResponder: (event, state) => event.nativeEvent.touches.length > 1 || Math.hypot(state.dx, state.dy) > 5,
+    // Marker Pressables claim taps first. Bare scenery bubbles here and must
+    // acquire a real responder too, rather than relying on SVG hit testing.
+    onStartShouldSetPanResponder: () => true,
+    // Capture movement before SVG/HTML marker buttons can keep the responder.
+    onMoveShouldSetPanResponderCapture: (event, state) => event.nativeEvent.touches.length > 1 || Math.hypot(state.dx, state.dy) > 5,
     onPanResponderGrant: event => {
       stopAnimation();
       const touches = event.nativeEvent.touches;
@@ -322,10 +326,10 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
     const { width: w, height: h } = e.nativeEvent.layout;
     setSize(previous => previous.width === w && previous.height === h ? previous : { width: w, height: h });
   }}>
-    <View ref={surface} style={StyleSheet.absoluteFill} {...responder.panHandlers}>
-    {size.width > 0 && <Animated.View style={[styles.layer, { left: -padding, top: -padding, width, height,
+    <View testID="world-map-gesture-surface" ref={surface} collapsable={false} pointerEvents="auto" style={[StyleSheet.absoluteFill,{backgroundColor:palette.ground}]} {...responder.panHandlers}>
+    {size.width > 0 && <Animated.View testID="world-map-camera-layer" pointerEvents="box-none" style={[styles.layer, { left: -padding, top: -padding, width, height,
       transform: [{ translateX: translation.x }, { translateY: translation.y }, { scale: pinch }] }]}>
-      <Svg width={width} height={height}>
+      <Svg testID="world-map-artwork" pointerEvents="none" width={width} height={height}>
         <Defs><Pattern id="atlas-ground" width={cell * 2} height={cell * 2} patternUnits="userSpaceOnUse" x={originX} y={originY}>
           <Rect width={cell * 2} height={cell * 2} fill={palette.ground} />
           <Path d={`M${cell * .2} ${cell * .35}l${-cell * .03} ${-cell * .06}m${cell * .03} ${cell * .06}l${cell * .04} ${-cell * .07}M${cell * 1.3} ${cell * 1.6}l${cell * .02} ${-cell * .06}`}
@@ -354,17 +358,17 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
         {markers.map(estate => <EstateMarker key={estate.player_code} estate={estate}
           x={originX + estate.x * cell} y={originY + estate.y * cell} zoom={camera.zoom}
           selected={selected === estate.player_code} presentation={estateLayout.get(estate.player_code)!}
-          ink={palette.ink} neutral={palette.neutral} panel={palette.panel} onSelect={selectEstate} />)}
+          ink={palette.ink} neutral={palette.neutral} panel={palette.panel} />)}
         {onVenueSelect && shownVenues.map(venue => <VenueMarker key={venue.id} venue={venue} x={originX + venue.x * cell} y={originY + venue.y * cell} zoom={camera.zoom}
           level={developments[venue.id]?.level ?? 0} active={!!developments[venue.id]?.project} hosting={bookings?.some(b => b.venue === venue.id) ?? false} selected={venueSelected === venue.id} dark={dark} onSelect={selectVenue} />)}
-        {landmark && landmarkPosition && <G transform={`translate(${originX + landmarkPosition.x * cell},${originY + landmarkPosition.y * cell})`}
-          onPress={Platform.OS === 'web' ? undefined : () => { if (Date.now() >= suppressPressUntil.current) onLandmarkSelect?.(); }} accessibilityLabel={`${landmark.name} alliance landmark`}>
+        {landmark && landmarkPosition && <G transform={`translate(${originX + landmarkPosition.x * cell},${originY + landmarkPosition.y * cell})`}>
           <G transform={`scale(${Math.min(1.15, camera.zoom)})`}><AllianceLandmarkArt level={landmark.level} /></G>
           <Rect x={-58} y={38} width={116} height={22} rx={5} fill={palette.panel} />
           <SvgText x={0} y={52} textAnchor="middle" fontSize={9} fill={palette.ink}>{landmark.name.length > 18 ? `${landmark.name.slice(0, 16)}..` : landmark.name}</SvgText>
         </G>}
       </Svg>
-      {Platform.OS === 'web' && <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      {/* Native and web share these hit areas; decorative SVG never owns a touch. */}
+      <View testID="world-map-marker-targets" style={StyleSheet.absoluteFill} pointerEvents="box-none">
         {landmark && landmarkPosition && <Pressable accessibilityRole="button" accessibilityLabel={`${landmark.name} alliance landmark`}
           onPress={() => { if (Date.now() >= suppressPressUntil.current) onLandmarkSelect?.(); }}
           style={{ position: 'absolute', left: originX + landmarkPosition.x * cell - 58, top: originY + landmarkPosition.y * cell - 55, width: 116, height: 116 }} />}
@@ -376,10 +380,10 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
         })}
         {onVenueSelect && shownVenues.map(venue => <Pressable key={venue.id} accessibilityRole="button" accessibilityLabel={t(WORLD_VENUES.find(v => v.id === venue.id)!.name)}
           onPress={() => selectVenue(venue.id)} style={{ position: 'absolute', left: originX + venue.x * cell - 58, top: originY + venue.y * cell - 56, width: 116, height: 113 }} />)}
-      </View>}
+      </View>
     </Animated.View>}
     </View>
-    <View testID="map-overview-strip" {...directionProps(language.rtl?'rtl':'ltr',[styles.overview,{right:compactTools&&!narrowCompactTools?128:12,backgroundColor:dark?'#183B30F2':'#F3F7EBF2',borderColor:dark?'#557B65':'#B0C1A7'}])}
+    <View pointerEvents="box-none" testID="map-overview-strip" {...directionProps(language.rtl?'rtl':'ltr',[styles.overview,{right:compactTools&&!narrowCompactTools?128:12,backgroundColor:dark?'#183B30F2':'#F3F7EBF2',borderColor:dark?'#557B65':'#B0C1A7'}])}
       onLayout={event=>setHudHeight(Math.round(event.nativeEvent.layout.height))}>
       <View pointerEvents="none" style={styles.overviewHeading}>
         <View style={styles.sectorName}><Compass size={14} color={dark?'#B8D1B8':'#53745E'}/><Label localize size={10} color={palette.ink}><GameLocalizedMessage2 message={"SECTOR {{v1}}{{v2}}"} values={{v1: (String.fromCharCode(65 + Math.floor(camera.x / 16))), v2: (Math.floor(camera.y / 16) + 1)}} /></Label></View>
@@ -387,7 +391,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
       </View>
       <MapLayers active={layer} counts={counts} dark={dark} compact={size.width<380} onChange={key=>{setLayer(key);setPlacesOpen(false);setSettingsOpen(false);}}/>
     </View>
-    {!selected && !venueSelected && layer === 'all' && <View style={styles.minimap}>
+    {!selected && !venueSelected && layer === 'all' && <View pointerEvents="box-none" style={styles.minimap}>
       <Pressable onPress={e => {
         let { locationX, locationY } = e.nativeEvent;
         if (Platform.OS === 'web') {
@@ -417,19 +421,19 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
       </Svg>
       </Pressable>
     </View>}
-    {layer !== 'all' && !settingsOpen && !placesOpen && <View accessibilityLiveRegion="polite"
+    {layer !== 'all' && !settingsOpen && !placesOpen && <View pointerEvents="box-none" accessibilityLiveRegion="polite"
       style={[styles.layerNotice, !selected && !venueSelected ? { bottom: 64 } : { top: hudHeight+32 },
         { width: Math.max(0, Math.min(300, size.width - 80)), backgroundColor: palette.panel, borderColor: palette.line }]}>
-      <Label localize size={10}>{layer === 'allies' ? 'ALLIED ESTATES' : 'RAID-ENABLED RIVALS'}</Label>
+      <View pointerEvents="none"><Label localize size={10}>{layer === 'allies' ? 'ALLIED ESTATES' : 'RAID-ENABLED RIVALS'}</Label>
       <Caption localize size={11}>{!counts[layer] ? <GameLocalizedMessage message={"No {{v1}} estates loaded."} values={{v1: (layer === 'allies' ? 'allied' : 'contested')}} />
         : <GameLocalizedMessage message={"{{v1}} in view / {{v2}} loaded"} values={{v1: (matchesVisible), v2: (counts[layer])}} />}</Caption>
       {!online && <Caption localize size={10}>Shared world unavailable in guest mode.</Caption>}
-      {selectedOutsideLayer && <Caption localize size={10}>Selected estate kept visible.</Caption>}
+      {selectedOutsideLayer && <Caption localize size={10}>Selected estate kept visible.</Caption>}</View>
       {!counts[layer] && <Btn3D label="Show all estates" size="sm" material="teal" onPress={() => setLayer('all')} />}
       {counts[layer] > 0 && <Btn3D label="Locate matches" size="sm" material={layer === 'allies' ? 'blue' : 'red'}
         icon={<LocateFixed size={14} color="#FFFFFF" />} onPress={frameDistrict} />}
     </View>}
-    <View style={narrowCompactTools?styles.bottomTools:[styles.controls,{top:compactTools?12:hudHeight+24},compactTools&&styles.compactControls]}>
+    <View pointerEvents="box-none" style={narrowCompactTools?styles.bottomTools:[styles.controls,{top:compactTools?12:hudHeight+24},compactTools&&styles.compactControls]}>
       {onPlayers && <MapTool compact={narrowCompactTools} icon={<Users size={19} color="#FFFFFF" />} label="Browse player estates" material="blue" onPress={onPlayers} />}
       {!!onVenueSelect && <MapTool compact={narrowCompactTools} icon={<MapPinned size={19} color="#49300A" />} label="Explore venues" material="gold" active={placesOpen}
         onPress={() => { setPlacesOpen(v => !v); setSettingsOpen(false); }} />}
@@ -440,7 +444,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, home, 
       {narrowCompactTools&&<><MapTool compact icon={<Plus size={19} color="#FFFFFF" />} label="Zoom in" material="steel" disabled={camera.zoom>=maximumZoom} onPress={()=>zoomBy(.2)}/>
         <MapTool compact icon={<Minus size={19} color="#FFFFFF" />} label="Zoom out" material="steel" disabled={camera.zoom<=minimumZoom} onPress={()=>zoomBy(-.2)}/></>}
     </View>
-    {!narrowCompactTools&&<View style={styles.zoomControls}>
+    {!narrowCompactTools&&<View pointerEvents="box-none" style={styles.zoomControls}>
       <MapTool icon={<Plus size={19} color="#FFFFFF" />} label="Zoom in"
         material="steel" disabled={camera.zoom >= maximumZoom} onPress={() => zoomBy(0.2)} />
       <MapTool icon={<Minus size={19} color="#FFFFFF" />} label="Zoom out"
@@ -497,18 +501,15 @@ const MarchDot = memo(function MarchDot({ job, x1, y1, x2, y2, color, offset }: 
   return <Circle cx={x1 + (x2 - x1) * progress} cy={y1 + (y2 - y1) * progress} r={5} fill={color} stroke="#FFFFFF" strokeWidth={1} />;
 });
 
-const EstateMarker = memo(function EstateMarker({ estate, x, y, selected, presentation, ink, neutral, panel, onSelect }: {
+const EstateMarker = memo(function EstateMarker({ estate, x, y, selected, presentation, ink, neutral, panel }: {
   estate: WorldEstate; x: number; y: number; zoom: number; selected: boolean; presentation:EstateMapPresentation;
-  ink: string; neutral: string; panel: string; onSelect: (estate: WorldEstate) => void;
+  ink: string; neutral: string; panel: string;
 }) {
   useLanguage();
   const color = estate.mine ? '#2EAC85' : estate.friend || estate.ally ? '#448FD0' : estate.raids ? '#D46666' : neutral;
   const architecture = useMemo(() => estateArchitecture(estate.properties), [estate.properties]);
-  // RN Web replaces SVG groups with HTML buttons when accessibilityRole is set.
-  const touch: Pick<GProps, 'onPress' | 'accessibilityLabel'> & { accessibilityRole?: 'button' } = Platform.OS === 'web' ? {} : { onPress: () => onSelect(estate),
-    accessibilityLabel: `${estate.username}, ${t('{{v1}} power',{v1:Math.round(estate.power)})}`, accessibilityRole: 'button' as const };
   const name=estateMapName(estate,selected?25:19),labelY=47*presentation.scale;
-  return <G transform={`translate(${x},${y})`} {...touch}>
+  return <G transform={`translate(${x},${y})`}>
     <Rect x={presentation.left} y={presentation.top} width={presentation.width} height={presentation.height} fill="transparent" />
     <G transform={`scale(${presentation.scale})`} testID={`estate-landmark-${estate.player_code}`}>
       <Ellipse cy={18} rx={44} ry={27} fill={color} opacity={selected ? .2 : .08}/>

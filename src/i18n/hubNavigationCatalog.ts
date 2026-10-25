@@ -1,0 +1,21 @@
+type Row = readonly [string, string, string, string, string, string, string, string, string, string];
+export const HUB_NAVIGATION_TRANSLATIONS: readonly Row[] = [
+  ['Choose a goal', 'Elegir un objetivo', 'Choisir un objectif', 'Escolher uma meta', '选择目标', 'Scegli un obiettivo', 'Hedef seç', 'اختر هدفًا', 'लक्ष्य चुनें', 'ہدف چنیں'],
+  ['Daily challenges', 'Desafíos diarios', 'Défis quotidiens', 'Desafios diários', '每日挑战', 'Sfide giornaliere', 'Günlük görevler', 'التحديات اليومية', 'दैनिक चुनौतियाँ', 'روزانہ چیلنجز'],
+  ['View stats', 'Ver estadísticas', 'Voir les statistiques', 'Ver estatísticas', '查看统计', 'Vedi statistiche', 'İstatistikleri gör', 'عرض الإحصاءات', 'आँकड़े देखें', 'اعداد و شمار دیکھیں'],
+  ['Plan investments', 'Planear inversiones', 'Planifier les placements', 'Planejar investimentos', '规划投资', 'Pianifica investimenti', 'Yatırımları planla', 'خطط للاستثمارات', 'निवेश की योजना', 'سرمایہ کاری کی منصوبہ بندی'],
+  ['Handle decisions', 'Tomar decisiones', 'Prendre les décisions', 'Tomar decisões', '处理决策', 'Gestisci decisioni', 'Kararları yönet', 'إدارة القرارات', 'निर्णय लें', 'فیصلے کریں'],
+  ['Hire advisors', 'Contratar asesores', 'Recruter des conseillers', 'Contratar assessores', '聘请顾问', 'Assumi consulenti', 'Danışman işe al', 'وظّف مستشارين', 'सलाहकार नियुक्त करें', 'مشیر بھرتی کریں'],
+  ['Show zoom controls', 'Mostrar controles de zoom', 'Afficher les commandes de zoom', 'Mostrar controles de zoom', '显示缩放控件', 'Mostra controlli zoom', 'Yakınlaştırma kontrollerini göster', 'إظهار أدوات التكبير', 'ज़ूम नियंत्रण दिखाएँ', 'زوم کنٹرول دکھائیں'],
+  ['Hide zoom controls', 'Ocultar controles de zoom', 'Masquer les commandes de zoom', 'Ocultar controles de zoom', '隐藏缩放控件', 'Nascondi controlli zoom', 'Yakınlaştırma kontrollerini gizle', 'إخفاء أدوات التكبير', 'ज़ूम नियंत्रण छिपाएँ', 'زوم کنٹرول چھپائیں'],
+  ['Places', 'Lugares', 'Lieux', 'Lugares', '地点', 'Luoghi', 'Yerler', 'الأماكن', 'स्थान', 'مقامات'],
+  ['Find a place', 'Buscar un lugar', 'Rechercher un lieu', 'Buscar um lugar', '查找地点', 'Cerca un luogo', 'Yer ara', 'ابحث عن مكان', 'स्थान खोजें', 'مقام تلاش کریں'],
+  ['No places found', 'No se encontraron lugares', 'Aucun lieu trouvé', 'Nenhum lugar encontrado', '未找到地点', 'Nessun luogo trovato', 'Yer bulunamadı', 'لم يتم العثور على أماكن', 'कोई स्थान नहीं मिला', 'کوئی مقام نہیں ملا'],
+  ['Income & assets', 'Ingresos y activos', 'Revenus et actifs', 'Renda e patrimônio', '收入与资产', 'Reddito e beni', 'Gelir ve varlıklar', 'الدخل والأصول', 'आय और संपत्ति', 'آمدنی اور اثاثے'],
+  ['Research & upgrades', 'Investigación y mejoras', 'Recherche et améliorations', 'Pesquisa e melhorias', '研究与升级', 'Ricerca e miglioramenti', 'Araştırma ve geliştirmeler', 'الأبحاث والترقيات', 'अनुसंधान और उन्नयन', 'تحقیق اور بہتری'],
+  ['Goals & rewards', 'Objetivos y recompensas', 'Objectifs et récompenses', 'Metas e recompensas', '目标与奖励', 'Obiettivi e ricompense', 'Hedefler ve ödüller', 'الأهداف والمكافآت', 'लक्ष्य और पुरस्कार', 'اہداف اور انعامات'],
+  ['Jobs & crew', 'Trabajos y equipo', 'Missions et équipe', 'Trabalhos e equipe', '任务与团队', 'Incarichi e squadra', 'İşler ve ekip', 'المهام والطاقم', 'काम और दल', 'کام اور عملہ'],
+  ['Taxes & protection', 'Impuestos y protección', 'Impôts et protection', 'Impostos e proteção', '税务与保护', 'Tasse e protezione', 'Vergiler ve koruma', 'الضرائب والحماية', 'कर और सुरक्षा', 'ٹیکس اور تحفظ'],
+  ['Troops & defense', 'Tropas y defensa', 'Troupes et défense', 'Tropas e defesa', '部队与防御', 'Truppe e difesa', 'Birlikler ve savunma', 'القوات والدفاع', 'सैनिक और रक्षा', 'فوج اور دفاع'],
+  ['City & activities', 'Ciudad y actividades', 'Ville et activités', 'Cidade e atividades', '城市与活动', 'Città e attività', 'Şehir ve etkinlikler', 'المدينة والأنشطة', 'शहर और गतिविधियाँ', 'شہر اور سرگرمیاں'],
+];

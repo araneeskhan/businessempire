@@ -7,7 +7,7 @@ const codes = ['en', 'es', 'fr', 'pt-BR', 'zh-Hans', 'it', 'tr', 'ar', 'hi', 'ur
 // Read authored literal rows without executing application code in Node.
 function readCommonCatalogs(root) {
   const rows = [];
-  for (const name of ['updateCatalog.ts', 'guidanceCatalog.ts', 'armyCatalog.ts', 'townCatalog.ts', 'propertyDistrictCatalog.ts', 'transportDistrictCatalog.ts', 'industryDistrictCatalog.ts', 'capitalCatalog.ts', 'operationalDistrictCatalog.ts', 'profileCatalog.ts', 'catalog.ts', 'dashboardCatalog.ts']) {
+  for (const name of ['hubNavigationCatalog.ts', 'updateCatalog.ts', 'guidanceCatalog.ts', 'armyCatalog.ts', 'townCatalog.ts', 'propertyDistrictCatalog.ts', 'transportDistrictCatalog.ts', 'industryDistrictCatalog.ts', 'capitalCatalog.ts', 'operationalDistrictCatalog.ts', 'profileCatalog.ts', 'catalog.ts', 'dashboardCatalog.ts']) {
     const file = path.join(root, 'src/i18n', name);
     const tree = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
     function visit(node) {

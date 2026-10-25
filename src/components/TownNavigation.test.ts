@@ -12,6 +12,7 @@ import { TownHud } from './dashboard/TownHud';
 let mockStep = 10;
 const mockRegister = jest.fn();
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('../hooks/useTabBadges', () => ({ useTabBadges: () => ({ Empire: 3, Portfolio: 1, HQ: 0, Crime: 0, Army: 0, Legal: 2, Dashboard: 1 }) }));
 jest.mock('../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }));
 jest.mock('./town/TownScene', () => {
@@ -30,8 +31,10 @@ jest.mock('../store/gameStore', () => ({ useGameStore: (read: any) => read({
 jest.mock('./CloudConflictPanel', () => ({ CloudConflictPanel: () => null }));
 jest.mock('./ProfileModal', () => ({ AvatarCircle: () => null }));
 jest.mock('./ui3d', () => {
-  const React = require('react'), { Text, Pressable, View } = require('react-native');
-  return { T3D: (props: any) => React.createElement(Text, props, props.children), Icon3D: () => null, Badge3D: () => null,
+  const React = require('react'), { Text, Pressable, View, TextInput } = require('react-native');
+  return { T3D: (props: any) => React.createElement(Text, props, props.children), Caption: (props: any) => React.createElement(Text, props, props.children), Icon3D: () => null, Badge3D: () => null,
+    Modal3D: ({visible,children,footer}:any) => visible ? React.createElement(View,{},children,footer) : null,
+    SearchField3D: TextInput,
     IconBtn3D: (props: any) => React.createElement(Pressable, { ...props, accessibilityLabel: require('../i18n').t(props.accessibilityLabel) }),
     Btn3D: (props: any) => React.createElement(Pressable, props), Bar3D: View };
 });

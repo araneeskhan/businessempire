@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {FACILITY_SITES,type FacilityLot} from '../../data/operationalDistricts';
+import {hubUtility} from '../../data/hubNavigation';
 
 export function createFacilityModel(lots:FacilityLot[],_wide:boolean,dark:boolean){
   const district=lots[0]?.district??'Army',military=district==='Army',crime=district==='Crime',portfolio=district==='Portfolio',headquarters=district==='HQ',city=district==='City',square=district==='Square';
@@ -40,7 +41,8 @@ export function createFacilityModel(lots:FacilityLot[],_wide:boolean,dark:boolea
   }
   const spine:readonly (readonly [number,number])[]=city||square?[[-7,-240],[-7,-40],[-4,-22],[0,-5],[0,8],[-5,23],[0,43],[0,240]]:military?[[-4,-240],[-3,-30],[1,-15],[-1,1],[3,16],[1,29],[1,240]]:crime?[[1,-240],[2,-34],[4,-14],[1,8],[4,28],[1,240]]:[[1,-240],[1,-29],[1,-11],[5,-2],[5,7],[1,17],[3,38],[3,240]];
   path(spine,military?4:crime?4.8:3.7,track,!military);
-  for(const site of Object.values(FACILITY_SITES[district])){
+  for(const [id,site] of Object.entries(FACILITY_SITES[district])){
+    if(hubUtility(district,id))continue;
     const arrival:[number,number]=[site.x+Math.sin(site.angle)*4,site.z+Math.cos(site.angle)*4];
     let junction=spine[0],distance=Infinity;
     for(let i=1;i<spine.length;i++){const [ax,az]=spine[i-1],[bx,bz]=spine[i],dx=bx-ax,dz=bz-az,t=THREE.MathUtils.clamp(((arrival[0]-ax)*dx+(arrival[1]-az)*dz)/(dx*dx+dz*dz),0,1),point:[number,number]=[ax+dx*t,az+dz*t],d=Math.hypot(point[0]-arrival[0],point[1]-arrival[1]);if(d<distance){distance=d;junction=point;}}
@@ -133,6 +135,7 @@ export function createFacilityModel(lots:FacilityLot[],_wide:boolean,dark:boolea
   scenery.finish();
   for(const lot of lots){
     const site=FACILITY_SITES[district][lot.id];if(!site)continue;
+    if(hubUtility(district,lot.id))continue;
     const group=new THREE.Group();group.position.set(site.x,.1,site.z);group.rotation.y=site.angle;group.userData.sceneItemId=lot.id;root.add(group);buildings.set(lot.id,group);
     if(crime&&lot.id==='crimes')group.scale.set(1.17,1,1.1);
     if(!crime&&!military&&lot.id==='casework')group.scale.set(1.12,1.12,1.08);

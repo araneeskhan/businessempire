@@ -21,6 +21,7 @@ import { commandWorld, readAtlasRegion, searchAtlas, worldRequestId } from '../.
 import { requestSocialFriend } from '../../lib/comms';
 import { inkFor } from '../../theme/skin';
 import { readWorldReports, useWorldInbox } from '../../store/worldStore';
+import { armyReportGroup, reportIsUnread } from '../../data/armyReports';
 import { emptyWorldArmy, WORLD_UNITS, WORLD_UNIT_RULES, worldArmyCount,
   type WorldAccount, type WorldAction, type WorldArmy, type WorldBounds, type WorldEstate, type WorldReport, type WorldStance } from '../../data/world';
 import { combatEstimate, deploymentSlots, missionQuote, WORLD_MILITARY_VERSION, WORLD_STANCES } from '../../data/worldMilitary';
@@ -134,7 +135,11 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   const friendLock = useRef(false);
   const visitRequested = useRef('');
   const readThrough = useWorldInbox(s => s.userId === userId ? s.readThrough : '');
-  const unread = reports.filter(r => Date.parse(r.created_at) > (Date.parse(readThrough) || 0)).length;
+  const activityReadThrough = useWorldInbox(s => s.userId === userId ? s.activityReadThrough : '');
+  const battleReports = reports.filter(r => armyReportGroup(r) === 'battle');
+  const activityReports = reports.filter(r => armyReportGroup(r) === 'activity');
+  const unread = battleReports.filter(r => reportIsUnread(r, readThrough, activityReadThrough)).length;
+  const unreadActivity = activityReports.filter(r => reportIsUnread(r, readThrough, activityReadThrough)).length;
   const cosmeticTypes = useMemo(() => cosmeticKey ? cosmeticKey.split(',') : [], [cosmeticKey]);
   const cosmeticAttempt = useRef(0);
   const cosmeticPublished = useRef('');
@@ -183,19 +188,20 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
     return () => sub.remove();
   }, []);
   useEffect(() => {
-    if (tab === 'reports' && userId && snapshot?.reports.length && active) readWorldReports(userId, snapshot.server_now);
+    if ((tab === 'reports' || tab === 'activity') && userId && snapshot?.reports.length && active) readWorldReports(userId, snapshot.server_now, tab === 'reports' ? 'battle' : 'activity');
   }, [tab, userId, snapshot?.server_now, snapshot?.reports.length, active]);
   useEffect(() => {
     if (!snapshot || !userId) return;
     const previous = announced.current;
     announced.current = { owner: userId, ids: new Set(snapshot.reports.map(report => report.id)) };
-    if (!previous || previous.owner !== userId || !active || tab === 'reports') return;
-    const fresh = snapshot.reports.filter(report => !previous.ids.has(report.id) && Date.parse(report.created_at) >= Date.parse(snapshot.server_now) - 120_000);
+    if (!previous || previous.owner !== userId || !active) return;
+    const fresh = snapshot.reports.filter(report => !previous.ids.has(report.id) && Date.parse(report.created_at) >= Date.parse(snapshot.server_now) - 120_000
+      && !(tab === 'reports' && armyReportGroup(report) === 'battle') && !(tab === 'activity' && armyReportGroup(report) === 'activity'));
     if (!fresh.length) return;
     const report = fresh.find(r => r.outcome === 'defeat' || r.outcome === 'detected') ?? fresh[0];
     toast.show({ variant: report.outcome === 'defeat' || report.outcome === 'detected' ? 'warning' : 'success',
       title: fresh.length === 1 ? report.title : `${fresh.length} military reports ready`,
-      subtitle: fresh.length === 1 ? report.detail : 'Open the dispatch archive', dismissAfter: 1500 });
+      subtitle: fresh.length === 1 ? report.detail : 'Open Battle Reports or Army Activity', dismissAfter: 1500 });
   }, [snapshot, userId, active, tab, toast]);
   useEffect(() => {
     if (!accountCode || !active || remoteCosmeticKey === cosmeticKey || cosmeticPublished.current === `${userId}:${cosmeticKey}`) return;
@@ -314,7 +320,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   return (
     <ClockActivityProvider active={active}>
     <CommandCanvas embedded={embedded} scenic={tab!=='map'}>
-      <Header3D scenic={embedded&&tab!=='map'} title={tab === 'map' ? 'World Map' : tab === 'reports' ? 'Battle Reports' : tab === 'operations' ? 'Joint Operations' : sectionTitles[warSection]}
+      <Header3D scenic={embedded&&tab!=='map'} title={tab === 'map' ? 'World Map' : tab === 'reports' ? 'Battle Reports' : tab === 'activity' ? 'Army Activity' : tab === 'operations' ? 'Joint Operations' : sectionTitles[warSection]}
         eyebrow={tab === 'forces' && warSection === 'command' ? 'Military' : account ? `${account.player_code} / WORLD ${tab === 'map' ? mapWorldId : account.world_id}` : 'YOUR LOCAL ESTATE'}
         onBack={!embedded ? onClose : onOpenHub??(tab !== 'forces' || warSection !== 'command' ? backToCommand : undefined)}
         actions={<>
@@ -433,11 +439,16 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
             : 'You can leave after the commitment ends and all raid missions return.', action: 'settings', payload: { raids, duels: account.duels },
         })} /> : <Empty title="No online garrison" detail={userId ? 'Enter the world to establish your verified military.' : 'Sign in to train troops in the shared world.'} />
         : tab === 'operations' ? account ? <WorldOperations account={account} refreshWorld={session.refresh} /> : <Empty title="No online garrison" detail="Enter the World to access joint operations." />
-        : <FlatList data={reports} keyExtractor={r => r.id} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
+        : <FlatList key={tab} data={tab === 'activity' ? activityReports : battleReports} keyExtractor={r => r.id} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
         initialNumToRender={6} maxToRenderPerBatch={6} windowSize={5}
         renderItem={({ item }) => <ReportRow report={item} offset={serverOffset} />}
-        ListHeaderComponent={<View style={styles.section}><CommandTitle size={18}>Dispatch archive</CommandTitle><CommandCaption size={12}>{account ? `${account.wins} raid wins / ${account.losses} raid losses` : 'No verified operations yet'}</CommandCaption></View>}
-        ListEmptyComponent={<Empty title="No reports yet" detail="Completed training, reconnaissance, challenges and raids appear here." />} />}
+        ListHeaderComponent={<View style={styles.section}>
+          <Tabs3D tabs={[{key:'reports',label:'Battles',badge:unread||undefined},{key:'activity',label:'Army Activity',badge:unreadActivity||undefined}]} active={tab} onChange={key=>setTab(key as Tab)} material="teal" />
+          <CommandTitle localize size={18}>{tab === 'activity' ? 'Army Activity' : 'Battle Reports'}</CommandTitle>
+          <CommandCaption localize size={12}>{tab === 'activity' ? 'Training, recovery & upgrades' : 'Raids, defenses & reconnaissance'}</CommandCaption>
+          {tab === 'reports' && account && <CommandCaption size={12}>{`${account.wins} raid wins / ${account.losses} raid losses`}</CommandCaption>}
+        </View>}
+        ListEmptyComponent={<Empty title={tab === 'activity' ? 'No activity reports yet' : 'No battle reports yet'} detail={tab === 'activity' ? 'Completed training, healing and facility upgrades appear here.' : 'Raids, defenses, reconnaissance, exercises and joint operations appear here.'} />} />}
       {confirmation && <View style={styles.confirmLayer}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!busy) setConfirmation(null); }} accessibilityLabel="Dismiss confirmation" accessibilityRole="button" />
         <Well contentStyle={styles.confirmBox} style={styles.confirmWidth}>
@@ -489,7 +500,7 @@ function Resource({ label, value, icon }: { label: string; value: number; icon: 
 }
 function Empty({ title, detail }: { title: string; detail: string }) {
   const palette = useCommandPalette();
-  return <View style={styles.empty}><Shield size={32} color={palette.muted} /><CommandTitle size={17}>{title}</CommandTitle><CommandCaption size={12} style={styles.center}>{detail}</CommandCaption></View>;
+  return <View style={styles.empty}><Shield size={32} color={palette.muted} /><CommandTitle localize size={17}>{title}</CommandTitle><CommandCaption localize size={12} style={styles.center}>{detail}</CommandCaption></View>;
 }
 const ReportRow = memo(function ReportRow({ report, offset }: { report: WorldReport; offset: number }) {
   const [expanded, setExpanded] = useState(false);

@@ -21,9 +21,10 @@ jest.mock('./FacilityScene',()=>{
  })};
 });
 jest.mock('../ui3d',()=>{
- const React=require('react'),{Text,Pressable,View}=require('react-native');
+ const React=require('react'),{Text,Pressable,View,TextInput}=require('react-native');
  return {Surface3D:({children}:any)=>React.createElement(View,{},children),T3D:({children,...props}:any)=>React.createElement(Text,props,children),Caption:({children,...props}:any)=>React.createElement(Text,props,children),
-  Btn3D:({label,onPress}:any)=>React.createElement(Pressable,{accessibilityLabel:label,onPress}),
+  Modal3D:({visible,children,footer}:any)=>visible?React.createElement(View,{},children,footer):null,SearchField3D:TextInput,
+  Btn3D:({label,accessibilityLabel,onPress,testID,children}:any)=>React.createElement(Pressable,{accessibilityLabel:accessibilityLabel??label,onPress,testID},children),
   IconBtn3D:({accessibilityLabel,onPress}:any)=>React.createElement(Pressable,{accessibilityLabel,onPress})};
 });
 let tree:ReactTestRenderer|undefined;
@@ -51,12 +52,48 @@ it('opens a facility from its accessible label and ignores unknown buildings',as
  expect(onEnter).toHaveBeenCalledTimes(1);expect(onEnter).toHaveBeenLastCalledWith('barracks');
  await act(async()=>scene().props.onSelect('not-a-building'));expect(onEnter).toHaveBeenCalledTimes(1);
 });
+it('opens the separate Army Activity archive from a stationary icon',async()=>{
+ const onEnter=jest.fn(),facilities=[...info('Army'),{id:'activity',title:'Army Activity',description:'Training, recovery & upgrades'}];
+ await act(async()=>{tree=Renderer.create(React.createElement(RoutedDistrict,{district:'Army',facilities,metrics:[],mode:'Army',onEnter,onList:jest.fn()}));});
+ const activity=tree!.root.findAll(node=>node.props.testID==='facility-utility-button-activity'&&node.props.onPress)[0];
+ expect(activity).toBeDefined();
+ expect(tree!.root.findAll(node=>node.props.testID==='facility-activity')).toHaveLength(0);
+ await act(async()=>activity.props.onPress());
+ expect(onEnter).toHaveBeenCalledWith('activity');
+});
+it.each(['Army','Legal','Portfolio','HQ','City','Square'] as const)('opens %s utilities from the fixed screen-side toolbar',async district=>{
+ const {onEnter}=await render(district);
+ const id={Army:'reports',Legal:'alerts',Portfolio:'stats',HQ:'economy',City:'people',Square:'chronicle'}[district];
+ const icon=tree!.root.findAll(node=>node.props.testID===`facility-utility-${id}`&&node.props.icon)[0];
+ expect(icon).toBeDefined();
+ expect(tree!.root.findAll(node=>node.props.testID===`facility-${id}`)).toHaveLength(0);
+ const stage=tree!.root.findAll(node=>node.props.testID==='facility-stage')[0];
+ expect(stage.findAll(node=>node.props.testID===`facility-utility-${id}`)).toHaveLength(0);
+ const rail=()=>StyleSheet.flatten(tree!.root.findAll(node=>node.props.testID==='facility-utility-rail')[0].props.style);
+ const before=rail();
+ await act(async()=>scene().props.onMarkers([]));
+ expect(rail()).toEqual(before);
+ await act(async()=>tree!.root.findAll(node=>node.props.testID===`facility-utility-button-${id}`&&node.props.onPress)[0].props.onPress());
+ expect(onEnter).toHaveBeenCalledWith(id);
+});
 it('provides graphics recovery, list fallback and reduced motion without spending',async()=>{
  mockReduced=true;const {onList,onEnter}=await render('Army');expect(scene().props.motionEnabled).toBe(false);
+ await act(async()=>button('Show zoom controls').props.onPress());
  for(const label of ['Zoom in','Zoom out','Reset view'])await act(async()=>button(label).props.onPress());expect(mockCamera.reset).toHaveBeenCalled();
  await act(async()=>scene().props.onFailure());expect(scene()).toBeUndefined();await act(async()=>button('List').props.onPress());expect(onList).toHaveBeenCalledTimes(1);
- await act(async()=>button('Retry').props.onPress());expect(scene().props.lots).toHaveLength(8);expect(onEnter).not.toHaveBeenCalled();
+ await act(async()=>button('Retry').props.onPress());expect(scene().props.lots).toHaveLength(9);expect(onEnter).not.toHaveBeenCalled();
  await act(async()=>button('Return to town').props.onPress());expect(mockNavigation.navigate).toHaveBeenCalledWith('Dashboard',{view:'town'});
+});
+it('keeps Portfolio gameplay destinations as buildings and only moves records to the side',async()=>{
+ await render('Portfolio');
+ for(const id of ['goals','challenges','strategy','rivals','achievements']){
+  expect(tree!.root.findAll(node=>node.props.testID===`facility-${id}`&&node.props.onPress)[0]).toBeDefined();
+  expect(tree!.root.findAll(node=>node.props.testID===`facility-utility-button-${id}`)).toHaveLength(0);
+ }
+ for(const id of ['stats','ledger','chronicle']){
+  expect(tree!.root.findAll(node=>node.props.testID===`facility-${id}`)).toHaveLength(0);
+  expect(tree!.root.findAll(node=>node.props.testID===`facility-utility-button-${id}`&&node.props.onPress)[0]).toBeDefined();
+ }
 });
 it.each(['fr','ar'] as const)('localizes accessible building names in %s without reversing geography',async language=>{
  await setLanguage(language);await render('Army');const marker=tree!.root.findAll(node=>node.props.testID==='facility-barracks'&&node.props.onPress)[0];expect(marker.props.accessibilityLabel).toBe(t('Barracks'));expect(scene().props.lots.map((row:any)=>row.id)).toEqual(Object.keys(FACILITY_SITES.Army));
@@ -77,10 +114,10 @@ it('restores immersive navigation when a return visit replaces route params',asy
  mockParams={immersiveHub:true};await act(async()=>{tree=Renderer.create(React.createElement(Route));});expect(mockNavigation.setParams).not.toHaveBeenCalled();
  mockParams=undefined;await act(async()=>tree!.update(React.createElement(Route)));expect(mockNavigation.setParams).toHaveBeenLastCalledWith({immersiveHub:true});
 });
-it.each(['City','Square'] as const)('keeps %s camera tools stable when entering a building',async district=>{
+it.each(['City','Square'] as const)('keeps %s camera tools above the compact action dock when entering a building',async district=>{
  await render(district);
- expect(scene().props.bottomInset).toBe(72);
+ expect(scene().props.bottomInset).toBe(94);
  const tools=()=>StyleSheet.flatten(tree!.root.findAll(node=>node.props.testID==='facility-camera-tools')[0].props.style);
- expect(tools()).toMatchObject({bottom:12,flexDirection:'row'});expect(tools().top).toBeUndefined();
- await act(async()=>scene().props.onSelect(info(district)[0].id));expect(tools().bottom).toBe(12);
+ expect(tools()).toMatchObject({bottom:94,flexDirection:'row'});expect(tools().top).toBeUndefined();
+ await act(async()=>scene().props.onSelect(info(district)[0].id));expect(tools().bottom).toBe(94);
 });

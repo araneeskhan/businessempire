@@ -2,6 +2,7 @@ import React from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { WorldMap } from './WorldMap';
 import type { WorldEstate } from '../../data/world';
+import { PanResponder, Platform, StyleSheet, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
 
 jest.mock('../../theme/skinTheme', () => ({ useSkinThemeName: () => 'light' }));
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }));
@@ -51,7 +52,7 @@ async function render(estates: WorldEstate[], selected: string | null = null) {
   }));
   const button = (label: string) => root.findAll(n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function')[0];
   const atlas = () => root.findAll(n => n.props.testID === 'atlas')[0].props;
-  return { renderer: renderer!, root, button, atlas, onSelect, onRegion };
+  return { renderer: renderer!, root, button, atlas, onSelect, onVenueSelect, onRegion };
 }
 
 it('filters real estates and venues while retaining home and selected context', async () => {
@@ -124,4 +125,80 @@ it('keeps other players prominent at the default zoom with accessible selection'
   expect(JSON.stringify(test.renderer.toJSON())).toContain('Riverside Empire');
   await act(async()=>test.button('rival, 20 power').props.onPress());expect(test.onSelect).toHaveBeenCalledWith(rival);
  }finally{await act(async()=>test.renderer.unmount());}
+});
+
+it('captures drags over marker buttons, moves the map, and suppresses accidental selection', async () => {
+  const create = jest.spyOn(PanResponder, 'create');
+  const test = await render([home]);
+  const now = jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 9, 25));
+  const handlers = create.mock.calls[0][0];
+  const touch = (x: number, y: number) => ({ nativeEvent: { touches: [{ pageX: x, pageY: y }] } }) as GestureResponderEvent;
+  const state = (dx: number, dy = 0) => ({ dx, dy }) as PanResponderGestureState;
+  try {
+    expect(handlers.onStartShouldSetPanResponderCapture!(touch(100, 100), state(0))).toBe(false);
+    expect(handlers.onMoveShouldSetPanResponderCapture!(touch(102, 101), state(2, 1))).toBe(false);
+    expect(handlers.onMoveShouldSetPanResponderCapture!(touch(110, 100), state(10))).toBe(true);
+    const before = test.onRegion.mock.calls.at(-1)[0];
+    await act(async () => {
+      handlers.onPanResponderGrant!(touch(110, 100), state(10));
+      handlers.onPanResponderMove!(touch(250, 200), state(150, 100));
+      handlers.onPanResponderRelease!(touch(250, 200), state(150, 100));
+    });
+    expect(test.onRegion.mock.calls.at(-1)[0]).not.toEqual(before);
+    await act(async () => test.button('home, 20 power').props.onPress());
+    expect(test.onSelect).not.toHaveBeenCalled();
+    const strip = test.root.findAll(node => node.props.testID === 'map-overview-strip')[0];
+    expect(strip.props.pointerEvents).toBe('box-none');
+  } finally { await act(async () => test.renderer.unmount()); create.mockRestore(); now.mockRestore(); }
+});
+
+it.each(['android','web'] as const)('drags from passive scenery on %s while keeping native marker hit areas tappable',async platform=>{
+  const os=jest.replaceProperty(Platform,'OS',platform),create=jest.spyOn(PanResponder,'create');
+  const test=await render([home]);
+  const now=jest.spyOn(Date,'now').mockReturnValue(Date.UTC(2026,9,25));
+  const handlers=create.mock.calls[0][0];
+  const touch=(x:number,y:number)=>({nativeEvent:{touches:[{pageX:x,pageY:y}]}}) as GestureResponderEvent;
+  const state={dx:0,dy:0} as PanResponderGestureState;
+  try{
+    const surface=test.root.findAll(node=>node.props.testID==='world-map-gesture-surface')[0];
+    expect(surface.props.collapsable).toBe(false);
+    expect(surface.props.pointerEvents).toBe('auto');
+    expect(StyleSheet.flatten(surface.props.style).backgroundColor).toBeTruthy();
+    expect(test.root.findAll(node=>node.props.testID==='world-map-artwork')[0].props.pointerEvents).toBe('none');
+    expect(test.root.findAll(node=>node.props.testID==='world-map-camera-layer')[0].props.pointerEvents).toBe('box-none');
+    const targets=test.root.findAll(node=>node.props.testID==='world-map-marker-targets')[0];
+    expect(targets.props.pointerEvents).toBe('box-none');
+    await act(async()=>test.button('home, 20 power').props.onPress());
+    expect(test.onSelect).toHaveBeenCalledWith(home);
+    await act(async()=>test.button('Civic Harbor').props.onPress());
+    expect(test.onVenueSelect).toHaveBeenCalledWith('harbor');
+    expect(handlers.onStartShouldSetPanResponderCapture!(touch(20,300),state)).toBe(false);
+    expect(handlers.onStartShouldSetPanResponder!(touch(20,300),state)).toBe(true);
+    const before=test.onRegion.mock.calls.at(-1)[0];
+    await act(async()=>{
+      handlers.onPanResponderGrant!(touch(20,300),state);
+      handlers.onPanResponderMove!(touch(170,400),state);
+      handlers.onPanResponderRelease!(touch(170,400),state);
+    });
+    expect(test.onRegion.mock.calls.at(-1)[0]).not.toEqual(before);
+    test.onSelect.mockClear();test.onVenueSelect.mockClear();
+    await act(async()=>{test.button('home, 20 power').props.onPress();test.button('Civic Harbor').props.onPress();});
+    expect(test.onSelect).not.toHaveBeenCalled();expect(test.onVenueSelect).not.toHaveBeenCalled();
+  }finally{await act(async()=>test.renderer.unmount());create.mockRestore();os.restore();now.mockRestore();}
+});
+
+it('keeps two-finger zoom available on the full map surface',async()=>{
+  const create=jest.spyOn(PanResponder,'create'),test=await render([home]);
+  const handlers=create.mock.calls[0][0],state={dx:0,dy:0} as PanResponderGestureState;
+  const touch=(distance:number)=>({nativeEvent:{touches:[{pageX:150-distance/2,pageY:300},{pageX:150+distance/2,pageY:300}]}}) as GestureResponderEvent;
+  try{
+    const before=test.atlas().cell;
+    expect(handlers.onStartShouldSetPanResponderCapture!(touch(60),state)).toBe(true);
+    await act(async()=>{
+      handlers.onPanResponderGrant!(touch(60),state);
+      handlers.onPanResponderMove!(touch(90),state);
+      handlers.onPanResponderRelease!(touch(90),state);
+    });
+    expect(test.atlas().cell).toBeGreaterThan(before);
+  }finally{await act(async()=>test.renderer.unmount());create.mockRestore();}
 });

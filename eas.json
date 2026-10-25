@@ -33,7 +33,7 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "BUILD_NUMBER": "12",
+        "BUILD_NUMBER": "13",
         "LEVELPLAY_TEST_SUITE": "false",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true",
         "EAS_BUILD_NO_EXPO_GO_WARNING": "true"

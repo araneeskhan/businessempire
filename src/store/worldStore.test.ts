@@ -12,7 +12,7 @@ const snapshot = (seconds = 0): WorldSnapshot => ({ server_now: iso(seconds), ac
 beforeEach(async () => {
   jest.useFakeTimers(); jest.setSystemTime(T0);
   await AsyncStorage.clear(); jest.clearAllMocks();
-  useWorldInbox.setState({ userId: null, snapshot: null, readThrough: '', serverOffset: 0 });
+  useWorldInbox.setState({ userId: null, snapshot: null, readThrough: '', activityReadThrough: '', serverOffset: 0 });
 });
 afterEach(() => jest.useRealTimers());
 
@@ -36,7 +36,7 @@ describe('shared verified Army snapshot', () => {
   it('clears the roster on account switching and rejects late old-owner writes', async () => {
     await loadWorldInbox('alice'); publishWorldInbox('alice', snapshot());
     await loadWorldInbox('bob'); publishWorldInbox('alice', snapshot(20)); readWorldReports('alice', iso(20));
-    expect(useWorldInbox.getState()).toEqual({ userId: 'bob', snapshot: null, readThrough: '', serverOffset: 0 });
+    expect(useWorldInbox.getState()).toEqual({ userId: 'bob', snapshot: null, readThrough: '', activityReadThrough: '', serverOffset: 0 });
     expect(worldUnreadCount('alice')).toBe(0); expect(worldUnreadCount(undefined)).toBe(0);
   });
   it('never regresses a report marker when persisted data finishes loading late', async () => {
@@ -59,5 +59,48 @@ describe('shared verified Army snapshot', () => {
     publishWorldInbox('alice', { ...snapshot(), server_now: 'invalid' }); readWorldReports('alice', 'invalid');
     expect(useWorldInbox.getState().snapshot).toBeNull();
     expect(useWorldInbox.getState().readThrough).toBe('');
+  });
+  it('keeps unread activity when battles are read and restores each marker after relaunch', async () => {
+    await loadWorldInbox('alice');
+    const mixed = snapshot(10);
+    mixed.reports[0].kind = 'raid';
+    publishWorldInbox('alice', mixed);
+    readWorldReports('alice', iso(10), 'battle');
+    expect(worldUnreadCount('alice')).toBe(1);
+    expect(useWorldInbox.getState().activityReadThrough).toBe('');
+    await loadWorldInbox('bob'); await loadWorldInbox('alice');
+    publishWorldInbox('alice', mixed);
+    expect(worldUnreadCount('alice')).toBe(1);
+    readWorldReports('alice', iso(10), 'activity');
+    expect(worldUnreadCount('alice')).toBe(0);
+  });
+  it('does not clear unread combat when training and upgrade records are read', async () => {
+    await loadWorldInbox('alice');
+    const mixed = snapshot(10); mixed.reports[0].kind = 'spy';
+    publishWorldInbox('alice', mixed);
+    readWorldReports('alice', iso(10), 'activity');
+    expect(worldUnreadCount('alice')).toBe(1);
+    expect(useWorldInbox.getState().readThrough).toBe('');
+  });
+  it('adopts a legacy timestamp for both archives without making old reports unread', async () => {
+    await AsyncStorage.setItem('world-reports-read:alice', iso(10));
+    await loadWorldInbox('alice'); publishWorldInbox('alice', snapshot(10));
+    expect(useWorldInbox.getState().readThrough).toBe(iso(10));
+    expect(useWorldInbox.getState().activityReadThrough).toBe(iso(10));
+    expect(worldUnreadCount('alice')).toBe(0);
+  });
+  it('merges late persisted archive markers without undoing a newer read', async () => {
+    useWorldInbox.setState({ userId:'alice' });
+    (AsyncStorage.getItem as jest.Mock).mockResolvedValueOnce(JSON.stringify({battle:iso(1),activity:iso(3)}));
+    const loading=loadWorldInbox('alice'); readWorldReports('alice',iso(5),'battle');
+    await loading;
+    expect(useWorldInbox.getState()).toMatchObject({readThrough:iso(5),activityReadThrough:iso(3)});
+    await loadWorldInbox('bob'); await loadWorldInbox('alice');
+    expect(useWorldInbox.getState()).toMatchObject({readThrough:iso(5),activityReadThrough:iso(3)});
+  });
+  it.each(['null','[]','{"battle":{},"activity":42}','bad-json'])('ignores malformed saved marker %s', async mark=>{
+    await AsyncStorage.setItem('world-reports-read:alice',mark);
+    await loadWorldInbox('alice');
+    expect(useWorldInbox.getState()).toMatchObject({readThrough:'',activityReadThrough:''});
   });
 });

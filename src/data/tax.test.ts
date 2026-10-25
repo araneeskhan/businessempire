@@ -4,6 +4,15 @@ import {
   arrearsEtaMs, arrearsTriggerAudit, taxStatus,
 } from './tax';
 import { withholdTaxDebt } from './taxFiling';
+import { getTaxRate } from './frontBusinesses';
+
+describe('base income tax', () => {
+  it.each([[0, 0.14], [29.99, 0.14], [30, 0.10], [59.99, 0.10], [60, 0.07], [100, 0.07]])(
+    'charges trust %s at rate %s', (trust, rate) => {
+      expect(getTaxRate(trust)).toBe(rate);
+    },
+  );
+});
 
 describe('the late fee', () => {
   it('is 20%, per the product rule', () => {

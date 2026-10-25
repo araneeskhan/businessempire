@@ -7,7 +7,7 @@ import {emptyWorldArmy} from '../../data/world';
 let mockState:GameState,mockSession:any;
 jest.mock('../../store/gameStore',()=>({useGameStore:(selector:any)=>selector(mockState)}));
 jest.mock('../../store/authStore',()=>({useAuthStore:(selector:any)=>selector({user:{id:'owner'}})}));
-jest.mock('../../store/worldStore',()=>({useWorldInbox:(selector:any)=>selector({userId:'owner',readThrough:''})}));
+jest.mock('../../store/worldStore',()=>({useWorldInbox:(selector:any)=>selector({userId:'owner',readThrough:'',activityReadThrough:''})}));
 jest.mock('../../hooks/useWorldSession',()=>({useWorldSession:()=>mockSession}));
 jest.mock('./FacilityDistrict',()=>{const React=require('react'),{View}=require('react-native');return{FacilityDistrict:(props:any)=>React.createElement(View,{testID:'brief',...props})};});
 let tree:ReactTestRenderer|undefined;
@@ -27,6 +27,21 @@ it('keeps verified troop, patient and supply counts separate from the local save
 });
 it('does not invent zero balances when the verified account has not loaded',async()=>{
  await render(OnlineArmyDistrict);expect(facility('supplies').value).toBe('—');expect(facility('command').value).toBe('—');expect(props().notice).toBe('Establish your online command');
+});
+it('places actual unread reports on their own shortcut without marking them read',async()=>{
+ mockState={...mockState,battleReports:[{read:false},{read:true}] as any};
+ await render(LocalArmyDistrict);
+ expect(facility('reports')).toMatchObject({title:'Battle Reports',value:'2',attention:1});
+ expect(facility('command').attention).toBeUndefined();
+ expect(mockState.battleReports[0].read).toBe(false);
+});
+it('separates verified battles from training, recovery and upgrade activity',async()=>{
+ const kinds=['train','raid','heal','spy','upgrade','duel','objective'];
+ mockSession={...mockSession,snapshot:{account:null,jobs:[],incoming:[],reports:kinds.map((kind,id)=>({id:String(id),kind,created_at:'2026-10-25T12:00:00Z'}))}};
+ await render(OnlineArmyDistrict);
+ expect(facility('reports')).toMatchObject({title:'Battle Reports',value:'4',attention:4});
+ expect(facility('activity')).toMatchObject({title:'Army Activity',value:'3',attention:3});
+ expect(mockSession.snapshot.reports.map((row:any)=>row.kind)).toEqual(kinds);
 });
 it('uses actual portfolio progress and keeps every record accessible without claiming rewards',async()=>{
  mockState={...mockState,netWorth:()=>25000,claimedGoalIds:['a','b'],unlockedAchievements:['a'],completedChallengeIds:['c']};

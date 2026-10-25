@@ -32,7 +32,7 @@ export function DistrictReadout({district,metrics}:{district:OperationalDistrict
   const language=useLanguage(),rows=metrics.slice(0,3),[primary,...secondary]=rows;
   if(!primary)return null;
   const palette=PALETTE[district];
-  return <View {...directionProps(language.rtl?'rtl':'ltr',[s.root,district==='Army'&&s.command])} testID={`district-readout-${district}`}>
+  return <View pointerEvents="none" {...directionProps(language.rtl?'rtl':'ltr',[s.root,district==='Army'&&s.command])} testID={`district-readout-${district}`}>
     {district==='City'||district==='Square'?<>
       <View style={s.civicLead}><View style={[s.civicBadge,{borderColor:palette.accent}]}>{district==='City'?<Building2 size={22} color={palette.accent}/>:<Trophy size={22} color={palette.accent}/>}</View><View style={s.primary}><Metric metric={primary} district={district} index={0} lead/><Gauge metric={primary} district={district}/></View></View>
       <View style={s.civicResources}>{secondary.map((metric,index)=><View key={metric.label} style={s.primary}><Metric metric={metric} district={district} index={index+1}/></View>)}</View>

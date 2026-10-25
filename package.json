@@ -1,6 +1,6 @@
 {
   "name": "businessempire",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "main": "index.ts",
   "scripts": {
     "lint": "eslint App.tsx index.ts app.config.ts src",

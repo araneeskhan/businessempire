@@ -18,7 +18,7 @@ export const MapLayers = memo(function MapLayers({ active, counts, dark, onChang
   active: WorldMapLayer; counts: Record<WorldMapLayer, number>; dark: boolean; onChange: (layer: WorldMapLayer) => void;compact?:boolean;
 }) {
   useLanguage();
-  return <View testID="map-layer-tabs" accessibilityRole="tablist" accessibilityLabel={t('World estate layers')} style={styles.layers}>
+  return <View pointerEvents="box-none" testID="map-layer-tabs" accessibilityRole="tablist" accessibilityLabel={t('World estate layers')} style={styles.layers}>
     {LAYERS.map(({ key, label, Icon, color, material }) => {
       const selected = active === key;
       const content = <>{!compact&&<Icon size={14} color={selected ? '#FFFFFF' : color} />}
@@ -40,7 +40,7 @@ export function MapTool({ label, icon, material, onPress, active, disabled = fal
 }) {
   useLanguage();
   const [hovered, setHovered] = useState(false);
-  return <View>
+  return <View pointerEvents="box-none">
     <Pressable accessibilityRole="button" accessibilityLabel={t(label)} accessibilityState={{ expanded: active, disabled }} aria-expanded={active} aria-disabled={disabled}
       disabled={disabled} onPress={onPress} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
       style={({ pressed }) => ({minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center',flexShrink:0, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 })}>

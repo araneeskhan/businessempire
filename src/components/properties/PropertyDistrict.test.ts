@@ -69,9 +69,28 @@ it('keeps the construction countdown on the building while opening its full deta
   expect(JSON.stringify(renderer.toJSON())).toContain('0:30');
   expect(renderer.root.findAll(node => node.props.testID === 'property-work-marker-lot-0').length).toBeGreaterThan(0);
 });
+it('marks worn owned properties, including collapsed labels, and clears the warning after repair', async () => {
+  const worn = lots.map((lot, index) => ({ ...lot,
+    count: [1, 2, 3, 4, 5].includes(index) ? 1 : 0,
+    condition: index === 4 ? 100 : index === 2 ? 99.9 : 20,
+    work: index === 3 ? 'refurbish' as const : lot.work,
+  }));
+  const refresh = async (next: PropertyLot[]) => act(async () => renderer.update(React.createElement(PropertyDistrict,
+    { lots: next, active: true, onSelect, onList })));
+  const warning = (index: number) => renderer.root.findAll(node => node.props.testID === `property-refurbish-warning-lot-${index}` && node.props.pointerEvents === 'none')[0];
+  await refresh(worn);
+  for (const index of [1, 2, 5]) expect(warning(index)).toBeDefined();
+  for (const index of [0, 3, 4, 6]) expect(warning(index)).toBeUndefined();
+  const label = renderer.root.findAll(node => node.props.testID === 'property-lot-lot-1' && node.props.onPress)[0];
+  expect(label.props.accessibilityHint).toContain('Needs refurbishment');
+  await act(async () => label.props.onPress()); expect(onSelect).toHaveBeenCalledWith('lot-1');
+  await refresh(worn.map(lot => ({ ...lot, condition: 100 })));
+  expect(warning(1)).toBeUndefined(); expect(warning(2)).toBeUndefined(); expect(warning(5)).toBeUndefined();
+});
 it('uses a viewport-sized movable map and opens each valid building without an inspector', async () => {
   expect(scene().props.height).toBe(800);
   expect(scene().props.locked).not.toBe(true);
+  await act(async () => button('Show zoom controls').props.onPress());
   expect(button('Zoom in')).toBeDefined();
   expect(button('Zoom out')).toBeDefined();
   expect(onSelect).not.toHaveBeenCalled();

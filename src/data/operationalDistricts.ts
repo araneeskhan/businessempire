@@ -28,6 +28,7 @@ export const FACILITY_SITES: Record<OperationalDistrict, Record<string, Facility
     hospital: { x: 13, z: -7, angle: -.14 }, research: { x: 12, z: -24, angle: -.1 },
     heroes: { x: -15, z: -24, angle: .2 }, supplies: { x: -12, z: 16, angle: -.14 },
     walls: { x: 15, z: 14, angle: -.08 }, gate: { x: 1, z: 29, angle: 0 },
+    reports: { x: -26, z: 16, angle: 0 },
   },
   Crime: {
     overview: { x: -3, z: -19, angle: .04 }, crew: { x: -15, z: -5, angle: .12 },

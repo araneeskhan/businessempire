@@ -32,7 +32,7 @@ let quiet: jest.SpyInstance;
 beforeEach(() => {
   jest.useFakeTimers(); jest.setSystemTime(T0); jest.clearAllMocks(); sessions.clear();
   useAuthStore.setState({ user: { id: 'alice' } as NonNullable<ReturnType<typeof useAuthStore.getState>['user']> });
-  useWorldInbox.setState({ userId: null, snapshot: null, readThrough: '', serverOffset: 0 });
+  useWorldInbox.setState({ userId: null, snapshot: null, readThrough: '', activityReadThrough: '', serverOffset: 0 });
   (readWorld as jest.Mock).mockReset().mockResolvedValue(snapshot(0, 10));
   (commandWorld as jest.Mock).mockReset().mockResolvedValue({});
   (enrollWorldEstate as jest.Mock).mockReset().mockResolvedValue(null);

@@ -2,6 +2,10 @@ import type { CoachmarkKey } from '../context/CoachmarkContext';
 
 export type TownRoute = 'Empire' | 'Portfolio' | 'HQ' | 'Crime' | 'Army' | 'Legal';
 export type TownDestination = TownRoute | 'Overview';
+export const TOWN_PURPOSES: Record<TownDestination, string> = {
+  Empire: 'Income & assets', HQ: 'Research & upgrades', Portfolio: 'Goals & rewards',
+  Crime: 'Jobs & crew', Legal: 'Taxes & protection', Army: 'Troops & defense', Overview: 'City & activities',
+};
 export interface TownBuilding {
   destination: TownDestination;
   label: string;

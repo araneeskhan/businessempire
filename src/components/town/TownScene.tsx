@@ -15,7 +15,7 @@ export const TownScene=forwardRef<TownSceneHandle,TownSceneProps>(function TownS
   const previousX=useRef(0);
   const mounted=useRef(true);
   const running = useTownLifecycle(engine);
-  useImperativeHandle(ref,()=>({zoom:amount=>engine.current?.zoom(amount),reset:()=>engine.current?.reset(),highlight:destination=>engine.current?.highlight(destination)}),[]);
+  useImperativeHandle(ref,()=>({zoom:amount=>engine.current?.zoom(amount),turn:amount=>engine.current?.turn(amount),reset:()=>engine.current?.reset(),highlight:destination=>engine.current?.highlight(destination)}),[]);
   useEffect(()=>{mounted.current=true;if(!GLView){callbacks.current.onFailure();ready();}return()=>{mounted.current=false;engine.current?.dispose();engine.current=null;};},[ready]);
   const pan=useRef(PanResponder.create({
     onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,

@@ -8,6 +8,7 @@ import {useWorldInbox} from '../../store/worldStore';
 import {armyRoster} from '../../data/armyRoster';
 import {troopCapacity,hospitalCapacity,trainingSlots} from '../../data/worldMilitary';
 import {COMBAT_CLASSES} from '../../data/troops';
+import {armyReportGroup,reportIsUnread} from '../../data/armyReports';
 import {fmt} from '../../theme/tokens';
 
 type Actions={onEnter:(id:string)=>void;onList:()=>void};
@@ -21,31 +22,35 @@ export function LocalArmyDistrict(props:Actions){
     supplies:s.supplies,power:s.armyPower(),beds:s.hospitalCapacity(),slots:s.queueSlots(),heroes:s.ownedHeroes,reports:s.battleReports})));
   const total=Object.values(state.troops).reduce((sum,count)=>sum+count,0),wounded=COMBAT_CLASSES.reduce((sum,id)=>sum+(state.wounded[id]??0),0),healing=state.healing.reduce((sum,row)=>sum+row.count,0);
   const facilities:FacilityInfo[]=[
-    {id:'command',title:'Command HQ',description:'Army Command',value:number(state.power),label:'Power',attention:state.reports.filter(row=>!row.read).length},
+    {id:'command',title:'Command HQ',description:'Army Command',value:number(state.power),label:'Power'},
     {id:'barracks',title:'Barracks',description:'Recruit troops',value:`${state.training.length}/${state.slots}`,label:'Queues',working:!!state.training.length,upgrading:!!state.barracksUpgrade,finishAt:state.barracksUpgrade?.completesAt??earliest(state.training.map(row=>row.completesAt)),activity:state.barracksUpgrade?'Under construction':'Training'},
     {id:'hospital',title:'Field Hospital',description:'Treat wounded',value:`${number(wounded+healing)}/${number(state.beds)}`,label:'Occupied beds',attention:wounded,working:!!healing,upgrading:!!state.hospitalUpgrade,finishAt:state.hospitalUpgrade?.completesAt??earliest(state.healing.map(row=>row.readyAt)),activity:state.hospitalUpgrade?'Under construction':'Healing'},
     {id:'research',title:'Military Research',description:'Facilities & Research',value:state.research?'In progress':'Idle',label:'Research',working:!!state.research,finishAt:state.research?.completesAt,activity:'Research'},
     {id:'heroes',title:'Officers’ Lodge',description:'Heroes',value:number(Object.keys(state.heroes).length),label:'Recruited'},
     {id:'supplies',title:'Supply Depot',description:'Supplies',value:number(state.supplies),label:'Supplies',attention:state.supplies<=0&&total>0?1:0},
     {id:'walls',title:'Defenses',description:'HOME DEFENSE',value:number(total),label:'Troops'},
-    {id:'gate',title:'Deployment Gate',description:'War Room',value:number((state.march?1:0)+state.marches.length),label:'Marching',working:!!state.march,finishAt:earliest([state.march?.returnsAt,...state.marches.map(row=>row.returnsAt)]),activity:'Returns in'},
+    {id:'gate',title:'World Map',description:'World map',value:number((state.march?1:0)+state.marches.length),label:'Marching',working:!!state.march,finishAt:earliest([state.march?.returnsAt,...state.marches.map(row=>row.returnsAt)]),activity:'Returns in'},
+    {id:'reports',title:'Battle Reports',description:'Battle Reports',value:number(state.reports.length),label:'Reports',attention:state.reports.filter(row=>!row.read).length},
   ];
   return <FacilityDistrict district="Army" facilities={entries(facilities,{supplies:'Supplies',walls:'Defenses'})} metrics={[{label:'Troops',value:number(total)},{label:'Power',value:number(state.power)},{label:'Wounded',value:number(wounded),warning:wounded>0}]} mode="Local campaigns" {...props}/>;
 }
 export function OnlineArmyDistrict(props:Actions){
   const session=useWorldSession(),account=session.snapshot?.account,jobs=session.snapshot?.jobs??[];
-  const owner=useAuthStore(s=>s.user?.id),readThrough=useWorldInbox(s=>s.userId===owner?s.readThrough:'');
+  const owner=useAuthStore(s=>s.user?.id),readThrough=useWorldInbox(s=>s.userId===owner?s.readThrough:''),activityReadThrough=useWorldInbox(s=>s.userId===owner?s.activityReadThrough:'');
+  const battleReports=session.snapshot?.reports.filter(row=>armyReportGroup(row)==='battle'),activityReports=session.snapshot?.reports.filter(row=>armyReportGroup(row)==='activity');
   const roster=account?armyRoster(account,jobs):null,working=jobs.filter(job=>job.status==='outbound'||job.status==='returning');
   const trains=working.filter(job=>job.kind==='train'),heals=working.filter(job=>job.kind==='heal'),developments=working.filter(job=>job.kind==='upgrade');
   const project=(key:string)=>developments.find(job=>job.upgrade_key===key),at=(rows:typeof jobs)=>earliest(rows.map(job=>Date.parse(job.due_at)));
   const facilities:FacilityInfo[]=[
-    {id:'command',title:'Command HQ',description:'Army Command',value:account?number(account.power):'—',label:'Power',attention:session.snapshot?.reports.filter(row=>Date.parse(row.created_at)>(Date.parse(readThrough)||0)).length},
+    {id:'command',title:'Command HQ',description:'Army Command',value:account?number(account.power):'—',label:'Power'},
     {id:'barracks',title:'Barracks',description:'Recruit troops',value:account?`${trains.length}/${trainingSlots(account)}`:'—',label:'Queues',working:!!trains.length,upgrading:!!project('barracks'),finishAt:at(developments.filter(job=>job.upgrade_key==='barracks'))??at(trains),activity:project('barracks')?'Under construction':'Training'},
     {id:'hospital',title:'Field Hospital',description:'Treat wounded',value:account&&roster?`${number(roster.wounded+roster.healing)}/${number(hospitalCapacity(account))}`:'—',label:'Occupied beds',attention:roster?.wounded,working:!!heals.length,upgrading:!!project('hospital'),finishAt:at(developments.filter(job=>job.upgrade_key==='hospital'))??at(heals),activity:project('hospital')?'Under construction':'Healing'},
     {id:'research',title:'Military Research',description:'Facilities & Research',value:number(developments.length),label:'Active projects',working:!!developments.length,finishAt:at(developments),activity:'Research'},
     {id:'supplies',title:'Supply Depot',description:'Military Treasury',value:account?number(account.supplies):'—',label:'Supplies'},
     {id:'walls',title:'Fortifications',description:'Facilities & Research',value:account?number(account.fort_level):'—',label:'Level',upgrading:!!project('fort'),finishAt:at(developments.filter(job=>job.upgrade_key==='fort')),activity:'Under construction',attention:session.snapshot?.incoming.filter(job=>job.kind==='raid').length},
-    {id:'gate',title:'Deployment Gate',description:'World map',value:roster?number(roster.marching):'—',label:'Marching',working:!!roster?.marching,finishAt:at(working.filter(job=>!['train','heal','upgrade'].includes(job.kind))),activity:'Returns in'},
+    {id:'gate',title:'World Map',description:'World map',value:roster?number(roster.marching):'—',label:'Marching',working:!!roster?.marching,finishAt:at(working.filter(job=>!['train','heal','upgrade'].includes(job.kind))),activity:'Returns in'},
+    {id:'reports',title:'Battle Reports',description:'Raids, defenses & reconnaissance',value:battleReports?number(battleReports.length):'—',label:'Reports',attention:battleReports?.filter(row=>reportIsUnread(row,readThrough,activityReadThrough)).length},
+    {id:'activity',title:'Army Activity',description:'Training, recovery & upgrades',value:activityReports?number(activityReports.length):'—',label:'Reports',attention:activityReports?.filter(row=>reportIsUnread(row,readThrough,activityReadThrough)).length},
   ];
   return <FacilityDistrict district="Army" facilities={entries(facilities,{supplies:'Military Treasury',walls:'Facilities & Research'})} metrics={[{label:'Troops',value:roster?`${number(roster.capacityUsed)}/${number(troopCapacity(account!))}`:'—'},{label:'Power',value:account?number(account.power):'—'},{label:'Wounded',value:roster?number(roster.wounded):'—',warning:!!roster?.wounded}]} mode="VERIFIED MULTIPLAYER" serverOffset={session.serverOffset}
     notice={session.error?'World connection unavailable':session.loading&&!account?'Loading':!account?'Establish your online command':undefined} {...props}/>;
@@ -74,7 +79,7 @@ export function LegalDistrict(props:Actions){
     {id:'offshore',title:'Offshore Bank',description:'Offshore'},
     {id:'fronts',title:'Business Arcade',description:'Fronts',value:number(Object.keys(state.fronts).length),label:'Owned'},
     {id:'vault',title:'Vault',description:'Deposit',value:fmt(state.vault),label:'Protected',attention:state.audit?1:0,finishAt:state.audit?state.auditAt:undefined,activity:'Active audit'},
-    {id:'alerts',title:'Records Office',description:'Alerts',value:number(unread),label:'Unread',attention:unread},
+    {id:'alerts',title:'Alerts',description:'Alerts',value:number(unread),label:'Unread',attention:unread},
   ];
   return <FacilityDistrict district="Legal" facilities={entries(facilities)} metrics={[{label:'Trust',value:`${number(state.trust)}/100`,progress:state.trust/100},{label:'Vault',value:fmt(state.vault)},{label:'Alerts',value:number(unread),warning:unread>0}]} mode="Legal Affairs" {...props}/>;
 }

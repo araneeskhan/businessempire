@@ -12,7 +12,7 @@ export const TownScene = forwardRef<TownSceneHandle,TownSceneProps>(function Tow
   useEffect(()=>()=>{const renderer=ownedRenderer.current;queueMicrotask(()=>{if(renderer&&ownedRenderer.current===renderer){ownedRenderer.current=null;renderer.forceContextLoss();}});},[]);
   const callbacks=useRef(props);callbacks.current=props;
   const running = useTownLifecycle(engine);
-  useImperativeHandle(ref,()=>({zoom:amount=>engine.current?.zoom(amount),reset:()=>engine.current?.reset(),highlight:destination=>engine.current?.highlight(destination)}),[]);
+  useImperativeHandle(ref,()=>({zoom:amount=>engine.current?.zoom(amount),turn:amount=>engine.current?.turn(amount),reset:()=>engine.current?.reset(),highlight:destination=>engine.current?.highlight(destination)}),[]);
   useEffect(()=>{
     const element=canvas.current;if(!element||props.width<1||props.height<1)return;
     let renderer: THREE.WebGLRenderer | undefined;

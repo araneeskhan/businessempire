@@ -33,7 +33,7 @@
  *     (no point waking the user for something that already happened)
  */
 
-import * as Notifications from 'expo-notifications';
+import * as Notifications from './localNotifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform, Linking } from 'react-native';
 import { useGameStore, getPlayerLevel } from '../store/gameStore';

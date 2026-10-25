@@ -38,15 +38,25 @@ beforeEach(() => {
 
 it('assesses actual credited profit, not a full hour forecast', () => {
   earn(1000);
-  expect(state().taxBillAmount).toBe(200);
+  expect(state().taxBillAmount).toBe(100);
   expect(state().taxPeriod?.earned).toBe(1000);
   expect(state().money.toNumber()).toBe(101_000);
   expect(state().totalTaxPaid).toBe(0);
 });
 it('retains fractional assessment until enough tax has accrued', () => {
   for (let i = 0; i < 100; i++) earn(0.25, NOW + i * 1000, NOW + (i + 1) * 1000);
-  expect(state().taxPeriod?.assessed).toBeCloseTo(5);
-  expect(state().taxBillAmount).toBe(5);
+  expect(state().taxPeriod?.assessed).toBeCloseTo(2.5);
+  expect(state().taxBillAmount).toBe(2);
+});
+it('preserves an existing assessment and partial payment while taxing new income at the lower rate', () => {
+  seedBill(2000);
+  state().payTax(500);
+  earn(1000);
+  expect(state().taxPeriod).toMatchObject({ assessed: 2100, paid: 500, earned: 1000 });
+  expect(state().taxBillAmount).toBe(1600);
+  expect(state().totalTaxPaid).toBe(500);
+  expect(state().money.toNumber()).toBe(100_500);
+  expect(state().taxDueAt).toBe(NOW + TAX_PERIOD_MS);
 });
 it('does not change deadlines or farm trust through advance or partial payments', () => {
   seedBill(1000);
@@ -114,10 +124,10 @@ it('withholds only from the reduced offline income actually credited', () => {
 it('splits earnings into the right filing across a deadline', () => {
   useGameStore.setState({ taxDueAt: NOW + 1000 });
   earn(10_000, NOW, NOW + 2000);
-  expect(state().taxReceipts[0]).toMatchObject({ earned: 5000, paid: 1000 });
+  expect(state().taxReceipts[0]).toMatchObject({ earned: 5000, paid: 500 });
   expect(state().taxPeriod?.earned).toBe(5000);
-  expect(state().taxBillAmount).toBe(1000);
-  expect(state().money.toNumber()).toBe(109_000);
+  expect(state().taxBillAmount).toBe(500);
+  expect(state().money.toNumber()).toBe(109_500);
 });
 it('uses actual property completion times rather than spreading offline profit into an earlier filing', () => {
   useGameStore.setState({ taxDueAt: NOW + 1000 });
@@ -126,7 +136,7 @@ it('uses actual property completion times rather than spreading offline profit i
   useGameStore.setState(credit.patch);
   expect(state().taxReceipts).toHaveLength(0);
   expect(state().taxPeriod?.earned).toBe(10_000);
-  expect(state().taxBillAmount).toBe(2000);
+  expect(state().taxBillAmount).toBe(1000);
 });
 it('applies proportional front allowance and shared government, haven, and legislation reductions', () => {
   const front = FRONT_CATALOG.find(f => f.taxShieldPerHour > 0)!;
@@ -137,7 +147,7 @@ it('applies proportional front allowance and shared government, haven, and legis
     incorporatedHavens: { caymans: { active: true, incorporatedAt: NOW, routingPct: 0.3, vaultBalance: 0 } } });
   const treaty = getHavenTreatyStatus('caymans', NOW).isExposed ? 0.5 : 1;
   const policy = taxPolicy(state(), NOW);
-  expect(policy.rate).toBeCloseTo(0.2 * 0.9 * (1 - 0.1 * treaty) * (1 - bill.taxCutPct!));
+  expect(policy.rate).toBeCloseTo(0.1 * 0.9 * (1 - 0.1 * treaty) * (1 - bill.taxCutPct!));
   earn(100_000, NOW, NOW + 60_000);
   const shelter = Math.min(100_000, front.taxShieldPerHour / 60 + 100_000 * 0.3 * treaty);
   expect(state().taxPeriod?.sheltered).toBeCloseTo(shelter);
@@ -147,7 +157,7 @@ it('stops applying a legislative tax cut at its expiry within offline earnings',
   const bill = Object.values(LEGISLATIVE_BILLS).find(b => (b.taxCutPct ?? 0) > 0)!;
   useGameStore.setState({ enactedBills: [{ billId: bill.id, expiresAt: NOW + 1000 }] });
   earn(10_000, NOW, NOW + 2000);
-  expect(state().taxPeriod?.assessed).toBeCloseTo(5000 * 0.2 * (1 - bill.taxCutPct!) + 5000 * 0.2);
+  expect(state().taxPeriod?.assessed).toBeCloseTo(5000 * 0.1 * (1 - bill.taxCutPct!) + 5000 * 0.1);
 });
 it('charges records counsel once and applies only a bounded filing credit', () => {
   seedBill(2000);
@@ -238,7 +248,7 @@ it('does not inherit another local empire tax records from a partial cloud save'
 it('does not apply discounts from unknown or prototype-named havens', () => {
   useGameStore.setState({ incorporatedHavens: JSON.parse('{"__proto__":{"active":true,"routingPct":1,"vaultBalance":0}}') });
   expect(taxPolicy(state(), NOW).routing).toBe(0);
-  earn(1000); expect(state().taxBillAmount).toBe(200);
+  earn(1000); expect(state().taxBillAmount).toBe(100);
 });
 it('recovers malformed tax fields without negative balances or NaN', () => {
   const result = normalizeTaxOffice({ taxBillAmount: 100, taxPeriod: { assessed: NaN }, taxDueAt: NaN, taxArrears: -50 }, NOW);

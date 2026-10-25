@@ -6,7 +6,7 @@ describe('canonical Army destinations', () => {
   it.each<ArmyCommandSection>(['command', 'training', 'development', 'medical', 'treasury'])('round trips the %s section', section => {
     expect(armyDestination(armyFocus('forces', section))).toEqual({ tab: 'forces', section });
   });
-  it.each<ArmyCommandTab>(['map', 'reports', 'operations'])('round trips the %s tab', tab => {
+  it.each<ArmyCommandTab>(['map', 'reports', 'activity', 'operations'])('round trips the %s tab', tab => {
     expect(armyDestination(armyFocus(tab))).toEqual({ ...ARMY_HOME, tab });
   });
   it('maps old entry points to the verified console', () => {

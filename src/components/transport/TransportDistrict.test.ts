@@ -27,6 +27,7 @@ let renderer:ReactTestRenderer,onOpenFleet:jest.Mock,onManage:jest.Mock;
 const scene=()=>renderer.root.findAll(node=>node.props.testID==='transport-scene-mock')[0];
 const button=(label:string)=>renderer.root.findAll(node=>node.props.accessibilityLabel===label&&typeof node.props.onPress==='function')[0];
 beforeEach(async()=>{
+ mockState.fuelReserve=100;
  onOpenFleet=jest.fn();onManage=jest.fn();
  await act(async()=>{renderer=Renderer.create(React.createElement(TransportDistrict,{active:true,onOpenFleet,onManage}));});
  await act(async()=>renderer.root.findAll(node=>node.props.testID==='transport-district-stage'&&node.props.onLayout)[0].props.onLayout({nativeEvent:{layout:{width:430,height:900}}}));
@@ -59,6 +60,23 @@ it('keeps fuel, routes, drivers, regions and fleet management connected',async()
   await act(async()=>button(label).props.onPress());expect(onManage).toHaveBeenLastCalledWith(tab);
  }
  expect(scene().props.width).toBe(430);expect(scene().props.height).toBe(900);
+});
+it('warns when fuel is empty, opens the fuel market, and clears the warning after refueling',async()=>{
+ const refresh=async(fuel:number)=>{
+  mockState.fuelReserve=fuel;
+  await act(async()=>renderer.update(React.createElement(TransportDistrict,{active:true,onOpenFleet,onManage:(tab)=>onManage(tab)})));
+ };
+ const warning=(id:string)=>renderer.root.findAll(node=>node.props.testID===`transport-fuel-warning-${id}`&&node.props.pointerEvents==='none')[0];
+ expect(button('Out of fuel')).toBeUndefined(); expect(warning('taxi')).toBeUndefined();
+ await refresh(0);
+ expect(button('Out of fuel')).toBeDefined(); expect(warning('taxi')).toBeDefined();
+ expect(warning('rideshare')).toBeUndefined();
+ const label=renderer.root.findAll(node=>node.props.testID==='transport-lot-taxi'&&node.props.onPress)[0];
+ expect(label.props.accessibilityHint).toBe('Out of fuel');
+ await act(async()=>button('Out of fuel').props.onPress()); expect(onManage).toHaveBeenLastCalledWith('overview');
+ await refresh(.1);
+ expect(button('Out of fuel')).toBeUndefined(); expect(warning('taxi')).toBeUndefined();
+ expect(onOpenFleet).not.toHaveBeenCalled();
 });
 it('offers a management fallback and retries if graphics are unavailable',async()=>{
  await act(async()=>scene().props.onFailure());expect(JSON.stringify(renderer.toJSON())).toContain('3D view unavailable');

@@ -1,5 +1,7 @@
 // English, Spanish, French, Brazilian Portuguese, Chinese, Italian, Turkish, Arabic, Hindi, Urdu.
 export const TRANSPORT_DISTRICT_TRANSLATIONS: readonly (readonly [string,string,string,string,string,string,string,string,string,string])[] = [
+  ['Out of fuel','Sin combustible','À court de carburant','Sem combustível','燃料耗尽','Carburante esaurito','Yakıt bitti','نفد الوقود','ईंधन खत्म','ایندھن ختم'],
+  ['Open fuel market','Abrir mercado de combustible','Ouvrir le marché du carburant','Abrir mercado de combustível','打开燃料市场','Apri il mercato del carburante','Yakıt pazarını aç','افتح سوق الوقود','ईंधन बाज़ार खोलें','ایندھن کی مارکیٹ کھولیں'],
   ['Road depot','Depósito de vehículos','Dépôt routier','Garagem rodoviária','公路车库','Deposito stradale','Karayolu deposu','مستودع المركبات','सड़क वाहन डिपो','سڑک گاڑیوں کا ڈپو'],
   ['Rail yard','Patio ferroviario','Gare de triage','Pátio ferroviário','铁路车场','Scalo ferroviario','Tren sahası','ساحة القطارات','रेल यार्ड','ریلوے یارڈ'],
   ['Airport terminal','Terminal del aeropuerto','Terminal aéroportuaire','Terminal aeroportuário','机场航站楼','Terminal aeroportuale','Havalimanı terminali','مبنى المطار','हवाई अड्डा टर्मिनल','ہوائی اڈے کا ٹرمینل'],

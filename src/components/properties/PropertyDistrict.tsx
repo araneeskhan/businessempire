@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { ArrowLeft, Hammer, House, List, Search, Plus, Minus, Scan } from 'lucide-react-native';
+import { StyleSheet, View } from 'react-native';
+import { ArrowLeft, Hammer, House, List } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn3D, Caption, IconBtn3D, SearchField3D, Tabs3D, T3D } from '../ui3d';
@@ -14,6 +14,9 @@ import { directionProps } from '../../i18n/layoutDirection';
 import { useSkinTheme } from '../../theme/skinTheme';
 import { SurfaceProvider } from '../ui3d/SurfaceContext';
 import { useGameStore } from '../../store/gameStore';
+import { SceneCameraTools } from '../districts/SceneCameraTools';
+import { SceneGestureOverlay, SceneLabel } from '../districts/SceneGestureOverlay';
+import { SceneWarningBadge } from '../districts/SceneWarningBadge';
 
 export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, onSelect, onList, onBack, onHome }: {
   lots: PropertyLot[]; active: boolean; onSelect: (id: string) => void; onList: () => void;
@@ -37,13 +40,13 @@ export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, o
   return <View style={styles.root} testID="property-district">
     <SurfaceProvider material="steel"><View style={[styles.header, { paddingTop: insets.top + 10 }]} onLayout={event => setHeaderHeight(Math.round(event.nativeEvent.layout.height))} pointerEvents="box-none">
       <LinearGradient pointerEvents="none" colors={['rgba(13,36,32,0.96)', 'rgba(13,36,32,0.85)', 'rgba(13,36,32,0)']} locations={[0,.65,1]} style={[styles.headerShade, { height: headerHeight + 45 }]} />
-      <View style={styles.heading}>
+      <View pointerEvents="box-none" style={styles.heading}>
         {onBack && <IconBtn3D size={40} shape="circle" material="steel" accessibilityLabel="Back" icon={<ArrowLeft size={20} color="#F3E6BF" style={language.rtl?{transform:[{scaleX:-1}]}:undefined}/>} onPress={onBack} />}
-        <View style={styles.title}><Caption localize size={10} color="#BDD5C5">Real Estate</Caption><T3D localize variant="heading" size={23} stroke={0} color="#FFF3D4">Properties</T3D></View>
+        <View pointerEvents="none" style={styles.title}><Caption localize size={10} color="#BDD5C5">Real Estate</Caption><T3D localize variant="heading" size={23} stroke={0} color="#FFF3D4">Properties</T3D></View>
         <IconBtn3D size={40} material="steel" accessibilityLabel="List" icon={<List size={19} color="#FFF3D4" />} onPress={onList} />
         {onHome && <IconBtn3D size={40} shape="circle" material="teal" accessibilityLabel="Return to town" icon={<House size={19} color="#FFF3D4" />} onPress={onHome} />}
       </View>
-      {!short && <View style={styles.balances}>
+      {!short && <View pointerEvents="none" style={styles.balances}>
         {[[fmt(cash), 'Cash on hand', '#F9D486'], [String(lots.reduce((sum, lot) => sum + lot.count, 0)), 'Owned', '#FFFFFF'], [fmt(lots.reduce((sum, lot) => sum + lot.income, 0)), 'Base income / sec', '#A7DDB9']].map(([value, label, color]) => <View key={label} style={styles.balance}>
           <Caption localize size={10} color="#BED2C5" numberOfLines={1}>{label}</Caption><T3D variant="valueSm" size={17} stroke={0} color={color} numberOfLines={1} adjustsFontSizeToFit>{value}</T3D>
         </View>)}
@@ -60,6 +63,7 @@ export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, o
     }}>
       {visible.length > 0 && size.width > 0 && size.height > 0 && !failed && <PropertyScene key={revision} ref={scene}
         width={size.width} height={size.height} topInset={headerHeight + 10} bottomInset={insets.bottom + (short ? 75 : 135)} dark={dark} active={active} lots={visible} selectedId={selected?.id ?? null} onDeselect={deselect} onMarkers={updateMarkers} onSelect={select} onFailure={fail} />}
+      <SceneGestureOverlay testID="property-label-gestures" onPan={(dx,dy)=>scene.current?.pan(dx,dy)} onZoom={amount=>scene.current?.zoom(amount)}>
       {!failed && visible.length > 0 && (() => {
         const occupied: { x:number; y:number }[] = [];
         let names = 0;
@@ -67,16 +71,18 @@ export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, o
         const lot = visible.find(value => value.id === marker.id); if (!lot) return null;
         if (marker.x < 22 || marker.x > size.width - 22 || marker.y < headerHeight + 28 || marker.y > size.height - insets.bottom - 34) return null;
         const width = Math.min(112, size.width * .3);
+        const needsRefurbishment = lot.count > 0 && lot.condition < 100 && lot.work !== 'refurbish';
         const named = lot.id === selectedId || (names < 5 && !occupied.some(point => Math.abs(point.x-marker.x)<width+8 && Math.abs(point.y-marker.y)<36));
         if (named) { names++; occupied.push(marker); }
-        return <Pressable key={lot.id} testID={`property-lot-${lot.id}`} accessibilityRole="button" accessibilityLabel={t(lot.name)} accessibilityHint={t('View details')}
+        return <SceneLabel key={lot.id} testID={`property-lot-${lot.id}`} accessibilityRole="button" accessibilityLabel={t(lot.name)} accessibilityHint={needsRefurbishment ? `${t('Needs refurbishment')} · ${Math.floor(Math.max(0, lot.condition))}% · ${t('View details')}` : t('View details')}
           onPress={() => select(lot.id)} onHoverIn={() => scene.current?.highlight(lot.id)} onHoverOut={() => scene.current?.highlight(selectedId)}
           onFocus={() => scene.current?.highlight(lot.id)} onBlur={() => scene.current?.highlight(selectedId)}
           style={({ pressed }) => [styles.label, { width: named ? width : 44, left: Math.max(4, Math.min(size.width-(named ? width : 44)-4,marker.x - (named ? width : 44) / 2)), top: marker.y - 10, opacity: pressed ? .65 : 1 }]}>
+          {needsRefurbishment && <SceneWarningBadge label="Needs refurbishment" testID={`property-refurbish-warning-${lot.id}`} />}
           {named ? <T3D localize variant="buttonSm" size={11} color={lot.id === selectedId ? '#FFE092' : '#FFFFFF'} stroke={0} align="center" numberOfLines={2} style={styles.mapText}>{lot.name}</T3D> : <View style={[styles.dot, lot.work !== 'none' && { backgroundColor: '#FFD275' }]} />}
           {lot.work !== 'none' && <PropertyWorkPin lot={lot} active={active} />}
-        </Pressable>;
-      }); })()}
+        </SceneLabel>;
+      }); })()}</SceneGestureOverlay>
       {(failed || !visible.length) && <View style={[styles.empty, { paddingTop: headerHeight }]}>
         <T3D localize variant="heading" size={18} align="center">{failed ? '3D view unavailable' : 'No properties found'}</T3D>
         {failed && <Btn3D label="Retry" material="teal" onPress={() => { setFailed(false); setRevision(value => value + 1); }} />}
@@ -84,10 +90,8 @@ export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, o
         <Btn3D label="List" material="steel" onPress={onList} />
       </View>}
     </View>
-    {!failed && visible.length > 0 && <SurfaceProvider material="steel"><View style={[styles.cameraTools, { top: headerHeight + 14 }]}>
-      <IconBtn3D size={38} material="steel" accessibilityLabel="Zoom in" icon={<Plus size={18} color="#FFF3D4" />} onPress={() => scene.current?.zoom(.25)} />
-      <IconBtn3D size={38} material="steel" accessibilityLabel="Zoom out" icon={<Minus size={18} color="#FFF3D4" />} onPress={() => scene.current?.zoom(-.25)} />
-      <IconBtn3D size={38} material="steel" accessibilityLabel="Reset view" icon={<Scan size={18} color="#FFF3D4" />} onPress={() => scene.current?.reset()} />
+    {!failed && visible.length > 0 && <SurfaceProvider material="steel"><View pointerEvents="box-none" style={[styles.cameraTools, { top: headerHeight + 14 }]}>
+      <SceneCameraTools size={38} onZoom={amount=>scene.current?.zoom(amount)} onReset={()=>scene.current?.reset()} />
     </View></SurfaceProvider>}
   </View>;
 });

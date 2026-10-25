@@ -1,11 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Notifications from 'expo-notifications';
+import * as Notifications from './localNotifications';
 import { Linking } from 'react-native';
 import { initializeGameNotifications, requestNotificationPermission, scheduleAllNotifications } from './notify';
 
 jest.mock('react-native', () => ({ Platform: { OS: 'android' }, Linking: { openSettings: jest.fn() } }));
-jest.mock('expo-notifications', () => ({
-  AndroidImportance: { DEFAULT: 3 }, SchedulableTriggerInputTypes: { DATE: 'date' },
+jest.mock('./localNotifications', () => ({
+  AndroidImportance: { DEFAULT: 5 }, SchedulableTriggerInputTypes: { DATE: 'date' },
   setNotificationChannelAsync: jest.fn(), getPermissionsAsync: jest.fn(), requestPermissionsAsync: jest.fn(),
   cancelScheduledNotificationAsync: jest.fn(), scheduleNotificationAsync: jest.fn(),
 }));

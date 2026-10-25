@@ -50,6 +50,7 @@ import { WorldModal } from "../components/world/WorldModal";
 import { WorldBrief } from "../components/world/WorldBrief";
 import { useAuthStore } from "../store/authStore";
 import { useWorldInbox } from "../store/worldStore";
+import { armyReportGroup, reportIsUnread } from '../data/armyReports';
 import { worldArmyCount } from "../data/world";
 import { armyFocus } from "../lib/armyNavigation";
 import { useArmyNavigation } from "../hooks/useArmyNavigation";
@@ -1046,11 +1047,12 @@ function ArmyStatusPanel() {
 
 function VerifiedArmyStatusPanel({ userId }: { userId: string }) {
   const snapshot = useWorldInbox(s => s.userId === userId ? s.snapshot : null);
-  const readThrough = useWorldInbox(s => s.userId === userId ? s.readThrough : '');
+  const unreadBattle = useWorldInbox(s => s.userId === userId ? s.snapshot?.reports.filter(r => armyReportGroup(r) === 'battle' && reportIsUnread(r,s.readThrough,s.activityReadThrough)).length ?? 0 : 0);
+  const unreadActivity = useWorldInbox(s => s.userId === userId ? s.snapshot?.reports.filter(r => armyReportGroup(r) === 'activity' && reportIsUnread(r,s.readThrough,s.activityReadThrough)).length ?? 0 : 0);
   const openArmy = useArmyNavigation();
   const account = snapshot?.account;
   if (!account) return null;
-  const unread = snapshot.reports.filter(report => Date.parse(report.created_at) > (Date.parse(readThrough) || 0)).length;
+  const unread = unreadBattle + unreadActivity;
   const wounded = worldArmyCount(account.wounded);
   const deployed = snapshot.jobs.filter(job => ['raid', 'duel', 'spy', 'objective'].includes(job.kind)).length;
   const training = snapshot.jobs.filter(job => job.kind === 'train').reduce((n, job) => n + (job.count ?? 0), 0);
@@ -1065,7 +1067,7 @@ function VerifiedArmyStatusPanel({ userId }: { userId: string }) {
       <View style={s.shrink}><Value size={15}><GameLocalizedMessage message="Army Power {{v1}}" values={{ v1: fmt(account.power, { noPrefix: true }) }} /></Value>
         <Caption localize size={11}>{subtitle}</Caption><Label localize size={9}>Server verified</Label></View>
       <Btn3D label={incoming ? 'DEFENSE' : unread ? `${unread} NEW` : 'COMMAND'} material={incoming ? 'red' : unread ? 'green' : 'blue'} size="sm"
-        onPress={() => openArmy(unread && !incoming ? 'reports' : 'forces', wounded && !incoming && !unread ? 'medical' : 'command')} />
+        onPress={() => openArmy(unread && !incoming ? unreadBattle ? 'reports' : 'activity' : 'forces', wounded && !incoming && !unread ? 'medical' : 'command')} />
     </View>
   </Panel>;
 }
