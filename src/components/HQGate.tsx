@@ -11,12 +11,14 @@
  * Cheap: one boolean selector; the real screen does not mount at all while
  * locked (a 245 KB ArmyScreen costs nothing until the player can use it).
  */
-import React, { type ComponentType } from 'react';
+import React, { useEffect, type ComponentType } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useGameStore } from '../store/gameStore';
 import { featureUnlockLevel, hqLevelDef, isFeatureUnlocked, type HQFeature } from '../data/empireHQ';
 import { Panel, Btn3D, T3D, Caption, Icon3D, Bar3D } from './ui3d';
 import { t, translateLabel } from '../i18n';
+import { track } from '../lib/analytics';
+import { featureBucket } from '../data/telemetry';
 
 const FEATURE_LABEL: Record<HQFeature, string> = {
   army: 'Army', crime: 'Crime', legal: 'Legal', ventures: 'Ventures', blackMarket: 'Black Market', auctions: 'Auction House',
@@ -25,6 +27,8 @@ const FEATURE_LABEL: Record<HQFeature, string> = {
 export function HQLockedScreen({ feature, onBack }: { feature: HQFeature; onBack: () => void }) {
   const hqLevel = useGameStore(s => s.hqLevel);
   const needed = featureUnlockLevel(feature);
+  // Funnel count: which locked screens players run into before their HQ opens them.
+  useEffect(() => { track('hq_locked_view', { bucket: featureBucket(feature) }); }, [feature]);
   return <View style={s.root} testID={`hq-locked-${feature}`}>
     <Panel padding={20} radius={10}>
       <View style={s.center}>

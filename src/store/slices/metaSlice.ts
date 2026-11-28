@@ -1,4 +1,6 @@
 import type { StateCreator } from 'zustand';
+import { track } from '../../lib/analytics';
+import { tutorialBucket } from '../../data/telemetry';
 import { Decimal, D } from '../../lib/num';
 import {
   PROPERTY_CATALOG, getMaintenanceRate, getPropertyBaseGrossPerSecond,
@@ -304,7 +306,10 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
   setSfxEnabled:      (v: boolean) => set({ sfxEnabled: v }),
   setHapticsEnabled:  (v: boolean) => set({ hapticsEnabled: v }),
   setReducedMotion:   (v: boolean) => set({ reducedMotion: v }),
-  advanceTutorial: () => set((s: GameState) => ({ tutorialStep: s.tutorialStep + 1 })),
+  advanceTutorial: () => {
+    set((s: GameState) => ({ tutorialStep: s.tutorialStep + 1 }));
+    track('tutorial_step', { bucket: tutorialBucket(get().tutorialStep) });
+  },
   resetTutorial:   () => set({ tutorialStep: 0 }),
   setNotificationsEnabled: (v: boolean) => set({ notificationsEnabled: v }),
 

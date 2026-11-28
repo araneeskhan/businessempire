@@ -29,6 +29,8 @@ import { showToastImperative } from '../lib/toastDispatch';
 import { t, translateLabel, useLanguage } from '../i18n';
 import { useRegisterCoachmark } from '../context/CoachmarkContext';
 import { TUTORIAL_BOSS_STEP } from '../data/playerJourney';
+import { track } from '../lib/analytics';
+import { destinationBucket } from '../data/telemetry';
 
 const FEATURE_LABEL: Record<HQFeature, string> = {
   army: 'Army', crime: 'Crime', legal: 'Legal', ventures: 'Ventures', blackMarket: 'Black Market', auctions: 'Auction House',
@@ -111,7 +113,7 @@ export const EmpireHQCard = memo(function EmpireHQCard({ onGo }: EmpireHQCardPro
       : order.destination
         ? <Btn3D label="Go" material="teal" fullWidth size="sm"
             trailing={<Icon3D name="arrowRight" size={16} material="paper" flat />}
-            onPress={() => { haptics.tap(); onGo(order.destination!); }} />
+            onPress={() => { haptics.tap(); track('boss_order_go', { bucket: destinationBucket(order.destination!) }); onGo(order.destination!); }} />
         : null;
 
   return (
@@ -194,7 +196,7 @@ export const BossOrderBanner = memo(function BossOrderBanner({ onGo }: EmpireHQC
   const button = order.kind === 'upgrade'
     ? <Btn3D label="Upgrade" material="green" size="sm" glow onPress={onUpgrade} />
     : order.destination
-      ? <Btn3D label="Go" material="teal" size="sm" onPress={() => { haptics.tap(); onGo(order.destination!); }} />
+      ? <Btn3D label="Go" material="teal" size="sm" onPress={() => { haptics.tap(); track('boss_order_go', { bucket: destinationBucket(order.destination!) }); onGo(order.destination!); }} />
       : null;
   return (
     <View ref={coachRef} collapsable={false}><Panel padding={8} radius={8} style={s.banner}>

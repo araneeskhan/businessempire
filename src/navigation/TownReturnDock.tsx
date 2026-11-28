@@ -18,6 +18,8 @@ import type { TownDestination } from '../data/town';
 import { directionProps } from '../i18n/layoutDirection';
 import { featureUnlockLevel, isFeatureUnlocked, type HQFeature } from '../data/empireHQ';
 import { showToastImperative } from '../lib/toastDispatch';
+import { track } from '../lib/analytics';
+import { featureBucket } from '../data/telemetry';
 
 /** Shortcuts gated by the Empire HQ. The screens themselves are also wrapped by withHQGate. */
 const HUB_FEATURE: Partial<Record<HubShortcut['route'], HQFeature>> = { Army: 'army', Crime: 'crime', Legal: 'legal' };
@@ -89,6 +91,7 @@ export function TownReturnDock({ state, navigation }: BottomTabBarProps) {
     const onPress = locked && feature
       ? () => {
         haptics.tap();
+        track('hq_locked_view', { bucket: featureBucket(feature) });
         showToastImperative({ variant: 'info', title: t(hub.label),
           subtitle: t('Upgrade your HQ to level {{v1}} to open this', { v1: featureUnlockLevel(feature) }) });
       }

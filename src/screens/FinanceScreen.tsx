@@ -25,6 +25,8 @@ import { StocksDesk } from '../components/stocks/StocksDesk';
 // the same table the HQ card prints its unlocks from, so the gate and the
 // promise cannot drift apart.
 import { featureUnlockLevel, hqLevelDef, isFeatureUnlocked, type HQFeature } from "../data/empireHQ";
+import { track } from "../lib/analytics";
+import { featureBucket } from "../data/telemetry";
 import {
   CONTRACT_SLOTS,
   CONTRACT_TIERS,
@@ -3131,6 +3133,7 @@ function LockedFeature({
   const hqLevel = useGameStore((s) => s.hqLevel);
   const requiredLevel = featureUnlockLevel(feature);
   const pct = Math.min(1, Math.max(0, (hqLevel - 1) / Math.max(1, requiredLevel - 1)));
+  useEffect(() => { track('hq_locked_view', { bucket: featureBucket(feature) }); }, [feature]);
 
   return (
     <View style={s.lockedRoot}>

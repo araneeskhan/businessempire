@@ -3,6 +3,8 @@ import type { GameState } from '../types';
 import { canUpgradeHQ, clampHQLevel, hqLevelDef, type HQFeature, isFeatureUnlocked } from '../../data/empireHQ';
 import { selectHQSnapshot } from '../hqSelector';
 import { invalidateDerivedCaches } from '../derived';
+import { track } from '../../lib/analytics';
+import { hqBucket } from '../../data/telemetry';
 
 export interface EmpireHQSlice {
   /** 1..HQ_MAX_LEVEL — the single progression spine. Persisted. */
@@ -34,6 +36,7 @@ export const createEmpireHQSlice: StateCreator<GameState, [], [], EmpireHQSlice>
       message: `HQ upgraded to ${hqLevelDef(verdict.to).title} (level ${verdict.to}).`,
       glyph: 'crown', material: 'gold', tab: 'Dashboard',
     });
+    track('hq_level_up', { bucket: hqBucket(verdict.to) });
     return { ok: true, level: verdict.to };
   },
 

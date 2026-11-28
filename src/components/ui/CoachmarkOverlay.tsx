@@ -53,6 +53,8 @@ import { LocalizedText as GameLocalizedText } from "../../i18n/LocalizedText";
 import { useGuidedView } from '../../hooks/useGuidedView';
 import { nextTutorialStep, tutorialStepAvailable, TUTORIAL_COMPLETE } from '../../data/playerJourney';
 import { isFeatureUnlocked } from '../../data/empireHQ';
+import { track } from '../../lib/analytics';
+import { tutorialBucket } from '../../data/telemetry';
 
 
 // ─── step catalogue ──────────────────────────────────────────────────────────
@@ -297,8 +299,13 @@ export function CoachmarkOverlay() {
       setRect(null);
       // Buying a property, rather than dismissing the hint, advances this step.
       // Opening the property dialog registers its buy button as the next target.
-      useGameStore.setState(state => ({ tutorialStep: nextTutorialStep(state.tutorialStep, guided, skip,
-        isFeatureUnlocked(state.hqLevel, 'crime', state.hqLegacyAccess)) }));
+      const state = useGameStore.getState();
+      const from = state.tutorialStep;
+      const next = nextTutorialStep(from, guided, skip, isFeatureUnlocked(state.hqLevel, 'crime', state.hqLegacyAccess));
+      useGameStore.setState({ tutorialStep: next });
+      // Funnel counts: where players skip, and how far the tour gets.
+      if (skip) track('tutorial_skipped', { bucket: tutorialBucket(from) });
+      else if (next !== from) track('tutorial_step', { bucket: tutorialBucket(next) });
     });
   }, [guided, fadeOut]);
   const handleAdvance = useCallback(() => finishStep(false), [finishStep]);
