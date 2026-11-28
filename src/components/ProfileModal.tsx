@@ -1,11 +1,12 @@
-import { getPlayerLevel, xpLevelPct, xpToNextLevel, xpIntoLevel } from '../data/properties';
+import { getPlayerLevel } from '../data/properties';
+import { hqLevelDef } from '../data/empireHQ';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { View, StyleSheet, ScrollView, Pressable, Keyboard, useWindowDimensions } from 'react-native';
 import { GameModal as Modal, useOverlayDismissal } from "./GameModal";
 import { Pencil,Settings,LogOut,RotateCcw,X,UserRound,KeyRound,UserRoundPen,CloudUpload,Trophy } from 'lucide-react-native';
 import { DistrictScreen } from './town/DistrictScreen';
-import { t,useLanguage } from '../i18n';
+import { t,translateLabel,useLanguage } from '../i18n';
 import { OperationsRecord } from './EmpireOperations';
 import { SaveRecoveryPanel } from './SaveRecoveryPanel';
 import { CloudConflictPanel } from './CloudConflictPanel';
@@ -28,6 +29,7 @@ import { GuestUpgradeModal } from './GuestUpgradeModal';
 import { LeaderboardModal } from './LeaderboardModal';
 import { ActionCue } from './ActionCue';
 import { useToast, ToastPortal } from './ui';
+import { HQProgressSummary } from './EmpireHQCard';
 import {
   Header3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D,
   Icon3D, AvatarEmblem, T3D, Value, ValueSm, Caption, Label, SurfaceProvider, Tabs3D, glyphOn,
@@ -326,7 +328,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   const profileTheme = useSkinTheme();
   const { width, fontScale } = useWindowDimensions();
   const compactIdentity = width < 390 || fontScale > 1.2;
-  const showOverviewStats = profileTab === 'overview' && ready && !settingsOpen;
+  const showRecordStats = profileTab === 'record' && ready && !settingsOpen;
   const cardMaterial = profileTheme.panel;
 
   const toast   = useToast();
@@ -365,17 +367,17 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   const avatarId           = useGameStore(s => s.avatarId);
   const playerBio          = useGameStore(s => s.playerBio);
 
-  const hasCrimeEarnings = useGameStore(s => showOverviewStats && (s.totalCrimeEarnings > 0 || s.dirtyMoney > 0));
-  const totalCrimeEarnings = useGameStore(s => showOverviewStats ? fmt(s.totalCrimeEarnings) : '');
-  const dirtyMoney = useGameStore(s => showOverviewStats ? fmt(s.dirtyMoney) : '');
+  const hasCrimeEarnings = useGameStore(s => showRecordStats && (s.totalCrimeEarnings > 0 || s.dirtyMoney > 0));
+  const totalCrimeEarnings = useGameStore(s => showRecordStats ? fmt(s.totalCrimeEarnings) : '');
+  const dirtyMoney = useGameStore(s => showRecordStats ? fmt(s.dirtyMoney) : '');
   const infamy             = useGameStore(s => s.infamy);
   const hiredCrew          = useGameStore(s => s.hiredCrew);
   const ownedFleets        = useGameStore(s => s.ownedFleets);
   const activeRoutes       = useGameStore(s => s.activeRoutes);
   const builtHubs          = useGameStore(s => (s as any).builtHubs ?? EMPTY_ARRAY);
   const seizedFleets       = useGameStore(s => (s as any).seizedFleets ?? EMPTY_ARRAY);
-  const hasTransportEarnings = useGameStore(s => showOverviewStats && s.totalTransportEarned > 0);
-  const totalTransportEarned = useGameStore(s => showOverviewStats ? fmt(s.totalTransportEarned) : '');
+  const hasTransportEarnings = useGameStore(s => showRecordStats && s.totalTransportEarned > 0);
+  const totalTransportEarned = useGameStore(s => showRecordStats ? fmt(s.totalTransportEarned) : '');
   const troops             = useGameStore(s => s.troops);
   const totalBattlesWon    = useGameStore(s => s.totalBattlesWon);
   const totalBattlesLost   = useGameStore(s => s.totalBattlesLost);
@@ -383,13 +385,12 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   const ownedHeroes        = useGameStore(s => s.ownedHeroes);
 
   const level            = getPlayerLevel(xp);
-  const xpPct            = xpLevelPct(xp);
-  const xpToNext         = xpToNextLevel(xp);
+  const hqLevel          = useGameStore(s => s.hqLevel);
 
   const currentTitle = useMemo(() => [...TITLES].reverse().find(t => level >= t.minLevel) ?? TITLES[0], [level]);
 
   const { totalProps, totalRenovations, avgCondition, conditionMaterial } = useGameStore(useShallow(state => {
-    if (!showOverviewStats) return EMPTY_PROPERTY_RECORD;
+    if (!showRecordStats) return EMPTY_PROPERTY_RECORD;
     let totalProps = 0, totalRenovations = 0, conditionSum = 0;
     for (const property of Object.values(state.ownedProperties ?? {})) {
       if (property.count <= 0) continue;
@@ -402,7 +403,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
     return { totalProps, totalRenovations, avgCondition: Math.round(condition), conditionMaterial };
   }));
   const totalShares = useMemo(() => Object.values(stockHoldings ?? {}).reduce((sum, n) => sum + n, 0), [stockHoldings]);
-  const activeSynergyCount = useGameStore(state => showOverviewStats ? SYNERGIES.filter(syn => (state.activeSynergies[syn.id] ?? 0) > Date.now()).length : 0);
+  const activeSynergyCount = useGameStore(state => showRecordStats ? SYNERGIES.filter(syn => (state.activeSynergies[syn.id] ?? 0) > Date.now()).length : 0);
 
   const totalFleet   = useMemo(() => Object.values(ownedFleets ?? {}).reduce((sum, f) => sum + f.count, 0), [ownedFleets]);
   const totalTroops  = useMemo(() => Object.values(troops ?? {}).reduce((sum, n) => sum + n, 0), [troops]);
@@ -410,6 +411,13 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   const totalBattles = totalBattlesWon + totalBattlesLost;
   const winRate      = totalBattles > 0 ? Math.round((totalBattlesWon / totalBattles) * 100) : null;
 
+  const crimeEarnedAny = useGameStore(st => showRecordStats && st.totalCrimeEarnings > 0);
+  const dirtyAny = useGameStore(st => showRecordStats && st.dirtyMoney > 0);
+  const hasOpsRecord = useGameStore(st => {
+    const c = st.operationsCareer;
+    return (c?.leases ?? 0) + (c?.deliveries ?? 0) + (c?.stories ?? 0) + (c?.failedDeliveries ?? 0) > 0
+      || (st.deliveryResults?.length ?? 0) + (st.storyHistory?.length ?? 0) + (st.engagementReports?.length ?? 0) > 0;
+  });
   const showUnderworld = hasCrimeEarnings || infamy > 0 || hiredCrew.length > 0;
   const showLogistics  = totalFleet > 0 || hasTransportEarnings;
   const showWarfare    = totalTroops > 0 || totalBattles > 0 || heroCount > 0 || totalLooted > 0;
@@ -582,7 +590,8 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
 
                     <View style={s.idInfo}>
                       <Value size={profileTab==='overview'?24:20} numberOfLines={2}>{shownEmpireName}</Value>
-                      <View style={s.bannerRow}><Icon3D name="crown" size={15} material="gold" flat/><Caption localize size={12} ink="money" numberOfLines={2} style={s.titleCopy}>{currentTitle.title}</Caption></View>
+                      <View style={s.bannerRow}><Icon3D name="crown" size={15} material="gold" flat/><Caption size={12} ink="money" numberOfLines={2} style={s.titleCopy}>{t('HQ {{v1}} · {{v2}}', { v1: hqLevel, v2: translateLabel(hqLevelDef(hqLevel).title) })}</Caption></View>
+                      <Caption size={11} numberOfLines={1}>{t('Rank: {{v1}}', { v1: translateLabel(currentTitle.title) })}</Caption>
                       {!!playerName && playerName !== shownEmpireName && (
                         <Caption localize={!user} size={12} numberOfLines={1}>{playerName}</Caption>
                       )}
@@ -592,19 +601,14 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                   </View>
                   {profileTab==='overview'&&!!playerBio && <Caption size={12} numberOfLines={3} style={s.bioText}>{playerBio}</Caption>}
 
-                  {profileTab==='overview'&&<><View style={s.xpLabels}>
-                    <Label localize size={10}><GameLocalizedMessage2 message={"XP {{v1}}"} values={{v1: (xpIntoLevel(xp))}} /></Label>
-                    <Label localize size={10}><GameLocalizedMessage2 message={"{{v1}} to Lv {{v2}}"} values={{v1: (xpToNext), v2: (level + 1)}} /></Label>
-                  </View>
-                  <Bar3D value={xpPct} material="gold" height={8} /></>}
                 </View>
               </View>
 
-              {profileTab === 'overview' && <ActionCue
+              {/* Only when something is waiting: a cue reading "nothing to do" with a button is noise. */}
+              {profileTab === 'overview' && (dailyReady || !!pendingEventTitle) && <ActionCue
                 eyebrow="EMPIRE MOMENT"
-                title={dailyReady ? 'Your daily bonus is ready' : pendingEventTitle ?? 'Your event desk is clear'}
-                detail={dailyReady ? `${dailyStreak}-day streak`
-                  : pendingEventTitle ? 'A decision is waiting on your desk.' : 'No unanswered offers.'}
+                title={dailyReady ? 'Your daily bonus is ready' : pendingEventTitle ?? ''}
+                detail={dailyReady ? `${dailyStreak}-day streak` : 'A decision is waiting on your desk.'}
                 action={dailyReady ? 'Claim Daily' : 'Open Events'}
                 glyph={dailyReady ? 'gift' : 'contract'}
                 material={dailyReady ? 'gold' : 'blue'}
@@ -658,15 +662,29 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
 
               </>}
 
+              {profileTab === 'overview' && <HQProgressSummary />}
               {profileTab === 'overview' && <ProfileFinancialOverview />}
               {profileTab === 'overview' && <ProfileDebtLine onOpen={onOpenLedger} />}
 
               {/* ══ PHASE 2: BELOW-THE-FOLD SECTIONS (Rendered smoothly after 60ms) ═ */}
-              {profileTab === 'overview' && <RiskCareerPanel />}
-              {profileTab === 'record' && <><EventCareerPanel onOpen={openEvents} /><OperationsRecord /></>}
               {ready && (
                 <>
-                  {profileTab === 'overview' && <>
+                  {profileTab === 'record' && <>
+                  {/* ══ EMPIRE OVERVIEW ════════════════════════════════════════════ */}
+                  <View style={s.sectionRow}>
+                    <Icon3D name="hq" size={16} material="teal" flat />
+                    <T3D localize variant="heading" size={15}>Empire Overview</T3D>
+                  </View>
+                  <View style={s.grid}>
+                    <ProfileIncomeHour />
+                    <Cell glyph="star"      material="gold"   value={`${Math.round(reputation)}/100`}        label="Reputation"  ink={repInk} />
+                    {totalShares > 0 && <Cell glyph="portfolio" material="teal"   value={totalShares.toLocaleString()}          label="Shares"      ink="money" />}
+                    {unlockedRegions.length > 0 && <Cell glyph="globe"     material="teal"   value={String(unlockedRegions.length)}         label="Regions" />}
+                    {hiredAdvisors.length > 0 && <Cell glyph="user"      material="blue"   value={String(hiredAdvisors.length)}           label="Advisors" />}
+                    {completedResearch.length > 0 && <Cell glyph="research"  material="purple" value={String(completedResearch.length)}       label="Research" />}
+                  </View>
+
+
                   {/* ══ REAL ESTATE ═════════════════════════════════════════════ */}
                   {totalProps > 0 && (
                     <>
@@ -676,28 +694,13 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                       </View>
                       <View style={s.grid}>
                         <Cell glyph="property"  material="indigo" value={String(totalProps)}                    label="Properties" />
-                        <Cell glyph="store"     material="orange" value={String(Object.keys(ownedSubs ?? {}).length)} label="Sub-Biz" />
-                        <Cell glyph="upgrade"   material="blue"   value={String(totalRenovations)}              label="Renovations" />
-                        <Cell glyph="star"      material="green"  value={String(activeSynergyCount)}            label="Active Synergies" />
+                        {Object.keys(ownedSubs ?? {}).length > 0 && <Cell glyph="store"     material="orange" value={String(Object.keys(ownedSubs ?? {}).length)} label="Sub-Biz" />}
+                        {totalRenovations > 0 && <Cell glyph="upgrade"   material="blue"   value={String(totalRenovations)}              label="Renovations" />}
+                        {activeSynergyCount > 0 && <Cell glyph="star"      material="green"  value={String(activeSynergyCount)}            label="Active Synergies" />}
                         <Cell glyph="shield"    material={conditionMaterial} value={`${avgCondition}%`} label="Avg Condition" ink={conditionMaterial === 'red' ? 'bad' : 'primary'} />
                       </View>
                     </>
                   )}
-
-                  {/* ══ EMPIRE OVERVIEW ════════════════════════════════════════════ */}
-                  <View style={s.sectionRow}>
-                    <Icon3D name="hq" size={16} material="teal" flat />
-                    <T3D localize variant="heading" size={15}>Empire Overview</T3D>
-                  </View>
-                  <View style={s.grid}>
-                    <ProfileIncomeHour />
-                    <Cell glyph="star"      material="gold"   value={`${Math.round(reputation)}/100`}        label="Reputation"  ink={repInk} />
-                    <Cell glyph="portfolio" material="teal"   value={totalShares.toLocaleString()}          label="Shares"      ink="money" />
-                    <Cell glyph="globe"     material="teal"   value={String(unlockedRegions.length)}         label="Regions" />
-                    <Cell glyph="user"      material="blue"   value={String(hiredAdvisors.length)}           label="Advisors" />
-                    <Cell glyph="research"  material="purple" value={String(completedResearch.length)}       label="Research" />
-                  </View>
-
 
                   {/* ══ UNDERWORLD ═════════════════════════════════════════════════ */}
                   {showUnderworld && (
@@ -707,10 +710,10 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                         <T3D localize variant="heading" size={15}>Underworld</T3D>
                       </View>
                       <View style={s.grid}>
-                        <Cell glyph="crime" material="purple" value={totalCrimeEarnings} label="Crime Earned" ink="money" />
-                        <Cell glyph="money" material="purple" value={dirtyMoney}         label="Dirty Money"  ink="money" />
-                        <Cell glyph="star"  material="red"    value={String(Math.round(infamy))} label="Infamy" />
-                        <Cell glyph="user"  material="purple" value={String(hiredCrew.length)} label="Crew" />
+                        {crimeEarnedAny && <Cell glyph="crime" material="purple" value={totalCrimeEarnings} label="Crime Earned" ink="money" />}
+                        {dirtyAny && <Cell glyph="money" material="purple" value={dirtyMoney}         label="Dirty Money"  ink="money" />}
+                        {infamy > 0 && <Cell glyph="star"  material="red"    value={String(Math.round(infamy))} label="Infamy" />}
+                        {hiredCrew.length > 0 && <Cell glyph="user"  material="purple" value={String(hiredCrew.length)} label="Crew" />}
                       </View>
                     </>
                   )}
@@ -724,12 +727,12 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                       </View>
                       <View style={s.grid}>
                         <Cell glyph="empire"   material="blue"  value={String(totalFleet)}            label="Fleet Units" />
-                        <Cell glyph="globe"    material="teal"  value={String(activeRoutes.length)}   label="Routes" />
-                        <Cell glyph="factory"  material="gold"  value={String(builtHubs.length)}      label="Hubs" />
+                        {activeRoutes.length > 0 && <Cell glyph="globe"    material="teal"  value={String(activeRoutes.length)}   label="Routes" />}
+                        {builtHubs.length > 0 && <Cell glyph="factory"  material="gold"  value={String(builtHubs.length)}      label="Hubs" />}
                         {seizedFleets.length > 0 && (
                           <Cell glyph="warning" material="red" value={String(seizedFleets.length)} label="Seized" ink="bad" />
                         )}
-                        <Cell glyph="trending" material="green" value={totalTransportEarned}     label="Hauled" ink="good" />
+                        {hasTransportEarnings && <Cell glyph="trending" material="green" value={totalTransportEarned}     label="Hauled" ink="good" />}
                       </View>
                     </>
                   )}
@@ -743,39 +746,25 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                         <T3D localize variant="heading" size={15}>{user ? 'Offline Campaign Record' : 'Warfare'}</T3D>
                       </View>
                       <View style={s.grid}>
-                        <Cell glyph="army"   material="orange" value={String(totalTroops)}                  label="Troops" />
-                        <Cell glyph="trophy" material="gold"   value={`${totalBattlesWon}/${totalBattles}`} label="Battles Won" />
-                        <Cell glyph="star"   material="green"  value={winRate === null ? '—' : `${winRate}%`} label="Win Rate"
-                              ink={winRate === null ? 'primary' : winRate >= 50 ? 'good' : 'bad'} />
-                        <Cell glyph="coins"  material="gold"   value={fmt(totalLooted)}                     label="Looted" ink="money" />
-                        <Cell glyph="crown"  material="purple" value={String(heroCount)}                    label="Heroes" />
+                        {totalTroops > 0 && <Cell glyph="army"   material="orange" value={String(totalTroops)}                  label="Troops" />}
+                        {totalBattles > 0 && <Cell glyph="trophy" material="gold"   value={`${totalBattlesWon}/${totalBattles}`} label="Battles Won" />}
+                        {totalBattles > 0 && <Cell glyph="star"   material="green"  value={winRate === null ? '—' : `${winRate}%`} label="Win Rate"
+                              ink={winRate === null ? 'primary' : winRate >= 50 ? 'good' : 'bad'} />}
+                        {totalLooted > 0 && <Cell glyph="coins"  material="gold"   value={fmt(totalLooted)}                     label="Looted" ink="money" />}
+                        {heroCount > 0 && <Cell glyph="crown"  material="purple" value={String(heroCount)}                    label="Heroes" />}
                       </View>
                     </>
                   )}
 
-                  </>}
-                  {profileTab === 'record' && <>
-                  {/* ══ ACTIONS ═════════════════════════════════════════════════════ */}
-                  <View style={s.sectionRow}>
-                    <Icon3D name="sparkle" size={16} material="gold" flat />
-                    <T3D localize variant="heading" size={15}>Actions</T3D>
-                  </View>
-
-                  <Btn3D material={cardMaterial} size="md" block fullWidth
-                    onPress={() => setDailyOpen(true)} contentStyle={s.blockBody}>
-                    <View style={s.rowGap}>
-                      <Slot3D size={44} material={dailyReady ? 'gold' : 'dim'}
-                        icon={<Icon3D name="sparkle" size={23} material={dailyReady ? 'gold' : 'dim'} />} />
-                      <View style={s.shrink}>
-                        <Value localize size={15} ink={dailyReady ? 'money' : 'primary'}>
-                          {dailyReady ? 'Daily Bonus Ready' : 'Daily Bonus'}
-                        </Value>
-                        <Caption localize size={12} ink="primary"><GameLocalizedMessage2 message={"{{v1}}-day streak · log in daily for rewards"} values={{v1: (dailyStreak)}} /></Caption>
-                      </View>
-                      {dailyReady && <Chip label="Claim" material="gold" />}
+                  <RiskCareerPanel />
+                  <EventCareerPanel onOpen={openEvents} />
+                  {hasOpsRecord && <>
+                    <View style={s.sectionRow}>
+                      <Icon3D name="briefcase" size={16} material="blue" flat />
+                      <T3D localize variant="heading" size={15}>Operations</T3D>
                     </View>
-                  </Btn3D>
-
+                    <OperationsRecord />
+                  </>}
                   {/* Prestige action button isolates cash ticks */}
                   <PrestigeActionBtn onPress={() => setPrestigeOpen(true)} />
 

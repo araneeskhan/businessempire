@@ -214,6 +214,53 @@ export const BossOrderBanner = memo(function BossOrderBanner({ onGo }: EmpireHQC
   );
 });
 
+/**
+ * Profile's HQ panel: where the empire stands on the one spine. It shows the
+ * checklist and the upgrade when it is ready, but never a Boss's Order "Go" —
+ * the Dashboard owns the single next step, and two of them is the defect the
+ * one-next-step pass removed.
+ */
+export const HQProgressSummary = memo(function HQProgressSummary() {
+  useLanguage();
+  const { hqLevel, progress, order } = useHQView();
+  const onUpgrade = useUpgradeAction();
+  const def = hqLevelDef(hqLevel);
+  const next = progress.next;
+  const met = progress.requirements.filter(r => r.met).length;
+  return (
+    <Panel padding={14} radius={8}>
+      <View style={s.head}>
+        <Icon3D name="crown" size={30} material="gold" />
+        <View style={s.headCopy}>
+          <Label localize>Empire HQ</Label>
+          <T3D variant="heading" size={17}>{t('Level {{v1}} · {{v2}}', { v1: def.level, v2: title(def.level) })}</T3D>
+        </View>
+        <Caption size={11} ink="soft">{`${def.level}/${HQ_MAX_LEVEL}`}</Caption>
+      </View>
+      {next ? <>
+        <Bar3D value={progress.fraction} material="gold" height={12} style={s.bar}
+          label={t('Next: {{v1}}', { v1: title(next.level) })} />
+        <Caption size={11} ink="soft" style={s.unlocks}>
+          {t('{{v1}} of {{v2}} requirements met · costs {{v3}}', { v1: met, v2: progress.requirements.length, v3: fmt(next.cost) })}
+        </Caption>
+        <View style={s.checklist}>
+          {progress.requirements.map(r => (
+            <View key={r.metric} style={s.checkRow}>
+              <Icon3D name={r.met ? 'star' : 'target'} size={14} material={r.met ? 'green' : 'slate'} flat />
+              <Caption size={12} ink={r.met ? 'good' : 'soft'} style={s.checkText}>{say(requirementMessage(r, n => fmt(n)))}</Caption>
+            </View>
+          ))}
+          {next.unlocks.length > 0 && <Caption size={11} ink="money" style={s.unlocks}>
+            {t('Unlocks: {{v1}}', { v1: next.unlocks.map(f => translateLabel(FEATURE_LABEL[f])).join(', ') })}
+          </Caption>}
+        </View>
+        {order.kind === 'upgrade' && <Btn3D label={t('Upgrade HQ · {{v1}}', { v1: fmt(next.cost) })} material="green"
+          fullWidth glow style={s.order} onPress={onUpgrade} />}
+      </> : <Caption localize size={12} ink="good" style={s.unlocks}>Your HQ is already at the top level</Caption>}
+    </Panel>
+  );
+});
+
 const s = StyleSheet.create({
   banner: { marginTop: 6 },
   bannerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
