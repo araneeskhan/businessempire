@@ -62,6 +62,7 @@ export const ProfileIncomeHour = memo(function ProfileIncomeHour() {
 export const EventCareerPanel = memo(function EventCareerPanel({ onOpen }: { onOpen: () => void }) {
   const career = useGameStore(s => s.eventCareer);
   const recent = useGameStore(s => s.eventReports[0]);
+  if (career.resolved === 0) return null;
   return <View style={styles.overview}>
     <View style={styles.heading}><Icon3D name="contract" material="teal" size={18} flat /><Value localize size={15}>Decision Record</Value></View>
     <View style={styles.between}><Caption localize size={12}>Empire decisions resolved</Caption><ValueSm size={14} ink="good">{career.resolved}</ValueSm></View>

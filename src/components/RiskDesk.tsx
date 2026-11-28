@@ -222,6 +222,8 @@ export function CaseworkBoard() {
 
 export const RiskCareerPanel = memo(function RiskCareerPanel() {
   const career = useGameStore(st => st.riskCareer);
+  // A record of nothing ("0/0 jobs won") reads as a failure, not an absence.
+  if (career.operations === 0 && career.casesClosed === 0 && career.aborted === 0) return null;
   return <Panel padding={12} title="Operational record" headerTone="teal">
     <RiskMetrics items={[{ label: 'Jobs won', value: `${career.successful}/${career.operations}` }, { label: 'Cases won', value: `${career.casesWon}/${career.casesClosed}` }]} />
     <View style={s.between}><Caption localize size={11}><GameLocalizedMessage2 message={"Withdrawals: {{v1}}"} values={{v1: (career.aborted)}} /></Caption><Caption localize size={11}><GameLocalizedMessage2 message={"Legal costs: {{v1}}"} values={{v1: (fmt(career.legalCosts))}} /></Caption></View>
