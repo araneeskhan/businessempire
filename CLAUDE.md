@@ -30,7 +30,8 @@ the next HQ level: first unmet requirement → save cash → upgrade. Shown by
 `components/EmpireHQCard.tsx` (Dashboard overview) and `BossOrderBanner`
 (the default town view, via `TownHud`'s `pinned` slot).
 
-**Nothing is ever taken from a player.** `SAVE_VERSION` is **44**; the v44 step
+**Nothing is ever taken from a player.** `SAVE_VERSION` is **45** (v45 adds the
+`graphicsQuality` device setting); the v44 step
 (`migrateToEmpireHQ`) opens a save at the HQ level it already earns and puts
 every system it could already reach into `hqLegacyAccess`. Any NEW gate must
 do the same.
@@ -70,6 +71,19 @@ telemetry allow-lists; `supabase/gameplay_analytics.sql` keeps the server copy a
 in both or the test fails (the server would silently drop it). Funnel events fire
 from `upgradeHQ`, `advanceTutorial`/`CoachmarkOverlay`, the Boss's-Order Go
 buttons and every locked-feature surface. Counts only: never IDs, names or amounts.
+
+**Screen pass 1 (Nov 2026, from the audit doc):**
+- *Loans* (`data/loans.ts`): principal = hours of current INCOME (1/3/6 h), one
+  loan per kind, due after 4 h and collected from cash; a shortfall gets one 20%
+  late fee and 30% of income is withheld until paid. Net worth = assets − debt
+  (`netWorthParts().assets/.debt`). Never lend against net worth again: borrowed
+  cash raises net worth, which fed the next loan (a money printer).
+- *3D scenes draw on demand* (`data/sceneMotion.ts`): ambient life only within
+  the Graphics budget (Balanced = 12 s after a touch at ~15 fps). Never add a
+  continuous render loop: expo-gl draws on the JS thread. Idle Dashboard went
+  from 76 slow frames per 8 s to 0.
+- *One next step*: headers show the HQ level, not XP; the town banner carries
+  only urgent/in-progress items; at most one optional popup per launch.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.
@@ -2883,7 +2897,7 @@ thread.
 5. **Never create new `setInterval`** for timers — use `useNow()` from `ClockContext`
 6. **Income surges use `addSurge()`** — never write to `incomeSurgeMult` directly
 7. **Offline earnings are 6% efficient** — this is intentional game balance
-8. **`SAVE_VERSION` is 21** — bump it AND add a `case v < N` branch in `saveMigration.ts` whenever a persisted field is added, or returning players load a save missing it. A slice interface is **not** auto-merged into `GameState`: every new field and action must also be declared in `src/store/types.ts` — **and in `partialize` and `SAVE_KEYS`**, which are two further lists that nothing checks for you (see "Three persistence lists")
+8. **`SAVE_VERSION` is 45** — bump it AND add a `case v < N` branch in `saveMigration.ts` whenever a persisted field is added, or returning players load a save missing it. A slice interface is **not** auto-merged into `GameState`: every new field and action must also be declared in `src/store/types.ts` — **and in `partialize` and `SAVE_KEYS`**, which are two further lists that nothing checks for you (see "Three persistence lists")
 9. **Contracts are a generated board, not a catalogue** — every requirement is a
    DELTA from the moment you sign, and targets/rewards are derived from the
    player's own income rate. The previous fixed catalogue asked for absolute
