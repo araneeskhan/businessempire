@@ -189,6 +189,11 @@ function GameRoot() {
   type Prompt = 'level' | 'offline' | 'daily' | 'spin' | 'cloud' | 'saveChoice' | 'update' | 'notifications';
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const queued = useRef(false);
+  // At most ONE optional popup (daily bonus, daily spin, cloud nudge) per launch.
+  // A return used to chain offline earnings → bonus → spin → cloud, four dialogs
+  // before the player could tap anything; the rest wait for a later launch and
+  // stay reachable from the Dashboard meanwhile.
+  const optionalShown = useRef(false);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => setForeground(state === 'active'));
@@ -229,13 +234,14 @@ function GameRoot() {
     // Manual menus and dialogs must finish before any queued startup prompt.
     if (!hasHydrated || prompt || !foreground || adPhase !== 'idle' || bannerState.blockers.size > 0) return;
     const optionalReady = tutorialStep === 0 || tutorialStep >= TUTORIAL_DONE;
+    const offer = !optionalShown.current;
     const nextPrompt: Prompt | null = saveChoiceOpen ? 'saveChoice'
       : pendingLevelUp > 0 ? 'level'
       : offlineEarnings !== null && offlineEarnings > 0 ? 'offline'
       : !optionalReady ? null
-      : dailyPending ? 'daily'
-      : spinPending ? 'spin'
-      : cloudPromptPending && isGuest ? 'cloud'
+      : offer && dailyPending ? 'daily'
+      : offer && spinPending ? 'spin'
+      : offer && cloudPromptPending && isGuest ? 'cloud'
       : updatePending && bannerState.blockers.size === 0 ? 'update'
       : notificationsEnabled && !notificationChecked.current && bannerState.blockers.size === 0 ? 'notifications' : null;
     if (!nextPrompt) return;
@@ -251,6 +257,7 @@ function GameRoot() {
   }, [prompt]);
   useEffect(() => {
     if (prompt === 'spin') useGameStore.getState().markDailySpinPrompted();
+    if (prompt === 'daily' || prompt === 'spin' || prompt === 'cloud') optionalShown.current = true;
   }, [prompt]);
   useEffect(() => {
     const game = useGameStore.getState();

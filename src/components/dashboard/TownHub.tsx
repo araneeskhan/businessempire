@@ -155,7 +155,6 @@ export const TownHub = memo(function TownHub({
   const daily = useGameStore(state => state.dailyChallenges);
   const completed = useGameStore(state => state.completedChallengeIds);
   // Never suggest an area the Empire HQ has not opened yet (boolean selectors only).
-  const armyOpen = useGameStore(state => isFeatureUnlocked(state.hqLevel, 'army', state.hqLegacyAccess));
   const legalOpen = useGameStore(state => isFeatureUnlocked(state.hqLevel, 'legal', state.hqLegacyAccess));
   const { hasProperty, finishAt, workLabel, needsRepair, fuelEmpty, workId, repairId } = useTownWork();
   const progress = useTownProgress();
@@ -176,21 +175,11 @@ export const TownHub = memo(function TownHub({
     action = { destination: 'Empire', title: workLabel ?? (needsRepair ? 'Needs refurbishment' : 'Build your first apartment'),
       detail: workLabel ? undefined : needsRepair ? 'Restore the income lost to wear.' : 'Rent starts when construction finishes.',
       route: !guide && propertyId && onWork ? { kind: 'property', id: propertyId } : undefined };
-  } else if (onWork && progress.upgradeId) {
-    action = { destination: 'Empire', title: 'Upgrade your business', detail: 'An upgrade raises income from the properties you already own.',
-      route: { kind: 'property', id: progress.upgradeId } };
-  } else if (onWork && !progress.hasFleet) {
-    action = { destination: 'Transport', title: 'Buy your first vehicle', detail: 'Vehicles earn income and produce supplies for your local army.' };
-  } else if (onWork && armyOpen && !signedIn && !progress.campaignCleared && (progress.supplyProduction || progress.hasTroops)) {
-    action = { destination: 'Army', title: progress.hasTroops ? 'Play the campaign' : progress.training ? 'View training queue' : 'Train your first troops',
-      detail: progress.hasTroops ? 'Send a formation on a campaign mission.' : 'Use supplies from your businesses in the Barracks.',
-      route: { kind: 'tab', tab: 'Army', focus: progress.hasTroops ? 'campaigns' : 'barracks' } };
-  } else if (onWork && armyOpen && sharedStep) {
-    action = { destination: 'Army',
-      title: sharedStep === 'join' ? 'Open your shared estate' : sharedStep === 'training' ? 'Prepare your garrison' : 'Explore the shared world',
-      detail: sharedStep === 'training' ? 'Review your troops and military supplies.' : 'Find expeditions, other players and alliances.',
-      route: sharedStep === 'training' ? { kind: 'tab', tab: 'Army', focus: 'world_training' } : { kind: 'world' } };
   }
+  // Goals (upgrade, first vehicle, troops, campaign, shared world) are the
+  // Boss's Order's job, pinned at the top. This banner only carries what is
+  // urgent or already in progress, then the daily challenge, so the screen
+  // never shows two different "next steps" at once.
   const destination = action?.destination;
   const actionTitle = action?.title ?? nextTask?.description ?? nextTask?.title ?? (daily?.length ? 'Completed' : 'Daily challenges');
   const actionLabel = action?.detail ?? (destination ? TOWN_BUILDINGS.find(building => building.destination === destination)?.label : 'Daily challenges');

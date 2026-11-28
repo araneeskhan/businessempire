@@ -144,10 +144,14 @@ it('routes the next Home action to a specific property, court case, and Barracks
   await act(async () => renderer!.update(React.createElement(TownHub, { onWork, onOpen, onWorld: jest.fn() })));
   await act(async () => button('town-next-action').props.onPress());
   expect(onWork).toHaveBeenLastCalledWith({kind:'tab', tab:'Legal', focus:'casework'});
+  // Goals such as training troops belong to the Boss's Order at the top; the
+  // bottom banner no longer competes with it (one next step on screen).
   mockBusiness = { ownedProperties:{apartment:{count:1, upgradeLevel:1}}, ownedFleets:{taxi:{count:1}}, suppliesPerSec:() => 1, hqLevel: 3 };
-  await act(async () => renderer!.update(React.createElement(TownHub, { onWork, onOpen, onWorld: jest.fn() })));
-  await act(async () => button('town-next-action').props.onPress());
-  expect(onWork).toHaveBeenLastCalledWith({kind:'tab', tab:'Army', focus:'barracks'});
+  await act(async () => renderer!.update(React.createElement(TownHub, { onWork, onOpen, onWorld: jest.fn(), onDaily: jest.fn() })));
+  const calls = onWork.mock.calls.length;
+  const next = button('town-next-action');
+  if (next) await act(async () => next.props.onPress());
+  expect(onWork.mock.calls.length).toBe(calls);
 });
 
 it('never suggests the Army or Legal while the Empire HQ has them locked', async () => {
@@ -232,7 +236,7 @@ it('contains a complete ten-language row for every new town message', () => {
 
 it('keeps the top HUD compact, legible and actionable without duplicating World', async () => {
   const onProfile=jest.fn(),onNotifications=jest.fn(),onMenu=jest.fn();
-  await act(async () => {renderer=TestRenderer.create(React.createElement(TownHud,{name:'Dark Horse',avatarId:'avatar1',title:'Tycoon Legend',level:79,xp:100000,notifications:42,onProfile,onNotifications,onMenu}));});
+  await act(async () => {renderer=TestRenderer.create(React.createElement(TownHud,{name:'Dark Horse',avatarId:'avatar1',hqLevel:6,hqTitle:'State Holding',notifications:42,onProfile,onNotifications,onMenu}));});
   for(const [label,callback]of [['Open profile',onProfile],['Notifications',onNotifications],['Open menu',onMenu]]as const){
     const button=renderer!.root.findAll(n=>n.props.accessibilityLabel===label&&typeof n.props.onPress==='function')[0];
     await act(async()=>button.props.onPress());expect(callback).toHaveBeenCalledTimes(1);

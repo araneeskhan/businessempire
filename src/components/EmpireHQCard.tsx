@@ -203,7 +203,7 @@ export const BossOrderBanner = memo(function BossOrderBanner({ onGo }: EmpireHQC
       <View style={s.bannerRow}>
         <Icon3D name="crown" size={22} material="gold" />
         <View style={s.headCopy}>
-          <Label size={9}>{t("HQ {{v1}} · Boss's order", { v1: hqLevel })}</Label>
+          <Label localize size={9}>Boss's order</Label>
           <T3D variant="value" size={13} numberOfLines={2}>{say(order)}</T3D>
           {(order.kind === 'requirement' || order.kind === 'save') &&
             <Bar3D value={order.fraction} material={order.side === 'military' ? 'red' : 'blue'} height={6} style={s.bannerBar} />}

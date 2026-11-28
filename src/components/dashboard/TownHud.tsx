@@ -2,14 +2,19 @@ import React from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Menu, Moon, Sun } from 'lucide-react-native';
 import { AvatarCircle } from '../ProfileModal';
-import { Bar3D, IconBtn3D, T3D } from '../ui3d';
+import { IconBtn3D, T3D } from '../ui3d';
 import { IllustratedEmblem } from '../ui3d/IllustratedEmblem';
 import { t,useLanguage } from '../../i18n';
 import { toggleSkinTheme, useSkinThemeName } from '../../theme/skinTheme';
-import { xpIntoLevel, xpLevelPct, xpLevelSpan } from '../../data/properties';
 
-export function TownHud({name,avatarId,title,level,xp,notifications,onProfile,onNotifications,onMenu,pinned}:{
-  name:string;avatarId:string;title:string;level:number;xp:number;notifications:number;
+/**
+ * The header shows the EMPIRE HQ level and title — the one progression spine.
+ * It used to lead with the XP level ("Level 35 · Tycoon Legend") beside an
+ * HQ order saying "HQ 6": two numbers, and the bigger one unlocked nothing.
+ * XP rank stays on the Profile as a cosmetic title.
+ */
+export function TownHud({name,avatarId,hqLevel,hqTitle,notifications,onProfile,onNotifications,onMenu,pinned}:{
+  name:string;avatarId:string;hqLevel:number;hqTitle:string;notifications:number;
   onProfile:()=>void;onNotifications:()=>void;onMenu:()=>void;
   /** The pinned Boss's Order banner — always one next action under the identity row. */
   pinned?:React.ReactNode;
@@ -21,17 +26,13 @@ export function TownHud({name,avatarId,title,level,xp,notifications,onProfile,on
   return <View style={s.root} testID="town-hud">
     <View style={s.identityRow}>
       <Pressable accessibilityRole="button" accessibilityLabel={t('Open profile')}
-        accessibilityHint={title} onPress={onProfile} style={({pressed})=>[s.profile,compact && s.compactProfile,pressed && {opacity:.8}]}>
+        accessibilityHint={hqTitle} onPress={onProfile} style={({pressed})=>[s.profile,compact && s.compactProfile,pressed && {opacity:.8}]}>
         <View style={[s.avatar,compact && s.smallAvatar]}><AvatarCircle avatarId={avatarId} size={compact ? 32 : 42}/></View>
         <View style={s.identity}>
           <T3D variant="heading" color="#FFF6DD" size={compact ? 17 : 20} stroke={0} style={s.name} numberOfLines={1}>{name}</T3D>
           <View style={s.rankLine}>
-            <T3D variant="caption" size={11} color="#F6D899" stroke={0} numberOfLines={1} style={s.numeric}>{t('Level {{v1}}',{v1:level})}</T3D>
-            {!compact && <T3D localize variant="caption" size={11} color="#D6E4D3" stroke={0} style={s.rank} numberOfLines={1}>{title}</T3D>}
-          </View>
-          <View accessible accessibilityRole="progressbar" accessibilityLabel="XP"
-            accessibilityValue={{min:0,max:xpLevelSpan(level),now:xpIntoLevel(xp)}} style={s.bar}>
-            <Bar3D value={xpLevelPct(xp)} height={4} material="gold" animate={false}/>
+            <T3D variant="caption" size={11} color="#F6D899" stroke={0} numberOfLines={1} style={s.numeric}>{t('HQ {{v1}}',{v1:hqLevel})}</T3D>
+            {!compact && <T3D variant="caption" size={11} color="#D6E4D3" stroke={0} style={s.rank} numberOfLines={1}>{hqTitle}</T3D>}
           </View>
         </View>
       </Pressable>

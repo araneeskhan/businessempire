@@ -1,9 +1,3 @@
-import {
-  getPlayerLevel,
-  xpLevelPct,
-  xpIntoLevel,
-  xpLevelSpan,
-} from "../data/properties";
 import React, { useState, useCallback, useMemo, useRef, useEffect, memo } from "react";
 import { useSyncStore } from '../hooks/useCloudSync';
 import { useShallow } from "zustand/react/shallow";
@@ -37,6 +31,7 @@ import { resetTownOnBlur } from '../navigation/townNavigation';
 import { TownHud } from '../components/dashboard/TownHud';
 import {TownSquareDistrict} from '../components/districts/CivicDistricts';
 import { townDestinationRoute, type TownDestination } from '../data/town';
+import { hqLevelDef } from '../data/empireHQ';
 import { IllustratedEmblem } from '../components/ui3d/IllustratedEmblem';
 import { GuideViewSwitch } from '../components/GuideViewSwitch';
 import { NextStepCard } from '../components/NextStepCard';
@@ -114,44 +109,14 @@ import { CYCLE_GLYPH } from "./HQScreen";
 import { AUCTION_GLYPH } from "./FinanceScreen";
 import { empireName } from "../utils/playerName";
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
-import { translateLabel, useLanguage } from '../i18n';
-import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import { t, translateLabel, useLanguage } from '../i18n';
 
 
 
 // ─── helpers (logic unchanged) ────────────────────────────────────────────────
 
-// Thin aliases over the shared helpers — the XP rate lives in `properties.ts`.
-const getLevel = getPlayerLevel;
-const xpPct = xpLevelPct;
 
-function getTitle(level: number): string {
-  if (level >= 20) return "Tycoon Legend";
-  if (level >= 15) return "Mega Billionaire";
-  if (level >= 10) return "Property Mogul";
-  if (level >= 7) return "Rising Tycoon";
-  if (level >= 4) return "Smart Investor";
-  if (level >= 2) return "Junior Investor";
-  return "Novice Investor";
-}
 
-/**
- * The rank mark beside the player's title.
- *
- * ⚠️ Six escalating glyphs, not six `theme/icons` components. It rendered
- * `<TitleIcon size={12} />`, and `Icons.crown` is a `createImageGameIcon`
- * bitmap: `scaleMultiplier` (2.4) inside an unclipped 12px box drew a 29px
- * picture over the 12px rank caption it sits next to. Measured in the browser
- * — the crown was more than twice the height of the words it labelled.
- */
-function getTitleGlyph(level: number): GlyphName {
-  if (level >= 20) return "crown";
-  if (level >= 15) return "gem";
-  if (level >= 10) return "property";
-  if (level >= 7) return "trending";
-  if (level >= 4) return "contract";
-  return "coins";
-}
 
 // REMOVED: fmtCd() — duplicate of fmtTime() from tokens. All countdown
 // displays now use fmtTime(ms) directly.
@@ -498,7 +463,7 @@ export default function DashboardScreen() {
     const n = typeof s.netWorth === 'function' ? s.netWorth() : 0;
     return n >= 1_000_000_000_000;
   });
-  const xp = useGameStore((s) => s.xp);
+  const hqLevel = useGameStore((s) => s.hqLevel);
   const ownedProperties = useGameStore((s) => s.ownedProperties);
   const reputation = useGameStore((s) => s.reputation);
   const unlockedRegions = useGameStore((s) => s.unlockedRegions);
@@ -621,8 +586,6 @@ export default function DashboardScreen() {
     } else goTab(destination.tab, destination.focus);
   }, [goTab, openVenue]);
 
-  const level = getLevel(xp);
-  const title = getTitle(level);
   const totalProps = Object.values(ownedProperties ?? {}).reduce(
     (acc, p) => acc + p.count,
     0
@@ -635,7 +598,6 @@ export default function DashboardScreen() {
   // just clutter. The badge below polls on its own cheap path.
 
   // ── render ─────────────────────────────────────────────────────────────────
-  const titleGlyph = getTitleGlyph(level);
 
   return (
     <SafeAreaView style={[s.safe, (townView||squareView) && { maxWidth: '100%' }]} edges={squareView?[]:["top"]}>
@@ -662,9 +624,9 @@ export default function DashboardScreen() {
                 {empireNamee.trim() ? empireName(empireNamee) : translateLabel('My Empire')}
               </Value>
               <View style={s.hudRankRow}>
-                <Icon3D name={titleGlyph} size={12} material="gold" flat />
-                <Caption localize size={11} numberOfLines={1} containerStyle={s.shrink}>
-                  {title}
+                <Icon3D name="crown" size={12} material="gold" flat />
+                <Caption size={11} numberOfLines={1} containerStyle={s.shrink}>
+                  {t('Level {{v1}} · {{v2}}', { v1: hqLevel, v2: translateLabel(hqLevelDef(hqLevel).title) })}
                 </Caption>
               </View>
             </View>
@@ -720,22 +682,11 @@ export default function DashboardScreen() {
             </View>
           </View>
 
-          {/* XP */}
-          <View style={s.xpRow}>
-          <Label localize size={10} ink="primary"><GameLocalizedMessage message={"Level {{v1}}"} values={{v1: (level)}} /></Label>
-          <Bar3D
-            value={xpPct(xp)}
-            material="gold"
-            height={8}
-            style={s.xpBar}
-          />
-          <Caption localize size={10}><GameLocalizedMessage2 message={"{{v1}} / {{v2}} XP"} values={{v1: (xpIntoLevel(xp)), v2: (xpLevelSpan(level))}} /></Caption>
-          </View>
       </View>}
 
       {townView ? <TownHub signedIn={Boolean(townUserId)} sharedStep={sharedStep} onWork={openTownWork} paused={worldOpen || inventoryOpen || profileOpen || settingsOpen || saveChoiceOpen || drawerOpen || notifPanelOpen || !!townProperty || commsOpen} onOpen={openTownBuilding} onWorld={openWorldMap} onDaily={()=>goTab('Portfolio','challenges')} onInventory={()=>setInventoryOpen(true)} onReports={()=>goTab('Army','reports')} header={<TownHud
         name={empireNamee.trim()?empireName(empireNamee):translateLabel('My Empire')} avatarId={avatarId}
-        title={title} level={level} xp={xp} notifications={notifCount}
+        hqLevel={hqLevel} hqTitle={translateLabel(hqLevelDef(hqLevel).title)} notifications={notifCount}
         onProfile={()=>{haptics.tap();setHasOpenedProfile(true);setProfileOpen(true);}}
         onNotifications={()=>{haptics.tap();setNotifPanelOpen(true);}}
         onMenu={()=>{haptics.tap();setDrawerOpen(true);}} pinned={<BossOrderBanner onGo={goHQDestination} />} />} /> : squareView ? <TownSquareDistrict onVenue={openVenue} onChronicle={()=>goTab('Empire','city_people')} onRewards={()=>setSpinModalOpen(true)} onOverview={()=>navigation.setParams({view:'overview'})}/> : <ScrollView
