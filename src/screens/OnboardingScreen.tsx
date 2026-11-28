@@ -56,11 +56,13 @@ const SLIDES: Slide[] = [
     tags: ['Auto-collect', 'Managers', 'Upgrades', 'Milestones'],
   },
   {
-    glyph: 'sparkle',
-    title: 'Grow at your own pace',
-    body: 'Start with properties. Try transport, factories and other systems when you are ready.',
+    // The core loop in one slide: one spine (Empire HQ) that needs BOTH halves
+    // of the game, and one pinned order that always says what to do next.
+    glyph: 'crown',
+    title: 'Grow your Empire HQ',
+    body: "Every HQ level needs your businesses and your army. Follow your Boss's Order — it always shows the next step.",
     material: 'gold',
-    tags: ['Contracts', 'Ventures', 'Black Market', 'Auctions'],
+    tags: ['Empire HQ', "Boss's Orders", 'Army', 'Districts'],
   },
   {
     glyph: 'globe',
