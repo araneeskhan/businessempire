@@ -7,7 +7,7 @@ import { requestFocus } from '../lib/navFocus';
 import { fmt, fmtTime } from '../theme/tokens';
 import { getPlayerLevel } from '../data/properties';
 import { CREW_CATALOG } from '../data/crewMembers';
-import { RISK_OPERATIONS, EVIDENCE_TASKS, CASE_THRESHOLD, caseWinChance, caseCharge, riskBudget, operationChance, operationRequirements,
+import { RISK_OPERATIONS, EVIDENCE_TASKS, CASE_THRESHOLD, caseWinChance, caseCharge, riskBudget, operationChance, operationRequirements, riskDeskOpen,
   OPERATION_EXTRACTION_MS, OPERATION_DECISION_MS, OPERATION_RECON_MS,
   type OperationApproach, type OperationId, type CasePlea } from '../data/riskDesk';
 import type { RiskActionResult } from '../store/slices/riskDeskSlice';
@@ -86,7 +86,7 @@ export function OperationBoard() {
   const stats = useGameStore(st => st.crimeStats);
   const exposure = useGameStore(st => st.caseExposure);
   const energy = useGameStore(st => st.crimeEnergy);
-  const playerLevel = useGameStore(st => getPlayerLevel(st.xp));
+  const deskOpen = useGameStore(st => riskDeskOpen(st.hqLevel, getPlayerLevel(st.xp)));
   const bustUntil = useGameStore(st => st.bustUntil);
   const debt = useGameStore(st => st.legalDebt);
   const heat = useGameStore(st => st.heat);
@@ -131,7 +131,7 @@ export function OperationBoard() {
         {!hired.filter(id => !assigned[id]).length && <Caption localize size={11}>No available crew. Solo entry remains possible.</Caption>}
       </View>
       {RISK_OPERATIONS.map(def => {
-        const reason = operationRequirements(playerLevel, now, cooldown, bustUntil, energy, def.energy,
+        const reason = operationRequirements(deskOpen, now, cooldown, bustUntil, energy, def.energy,
           stats[def.stat], def.required, st.money.gte(budget));
         return <Panel key={def.id} padding={14}>
         <View style={s.head}><Icon3D name="target" size={26} material="red" /><View style={s.flex}><T3D localize variant="heading" size={16}>{def.name}</T3D><Caption localize size={10}>{def.target}</Caption></View></View>

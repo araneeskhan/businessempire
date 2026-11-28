@@ -5,7 +5,7 @@ import { CREW_CATALOG } from '../../data/crewMembers';
 import {
   RISK_OPERATIONS, EVIDENCE_TASKS, OPERATION_COOLDOWN_MS, CASE_DEADLINE_MS,
   OPERATION_RECON_MS, OPERATION_DECISION_MS, OPERATION_EXTRACTION_MS, CASE_PREPARATION_MS,
-  CASE_THRESHOLD, riskBudget, caseCharge, freshRiskCareer, operationChance, operationRequirements,
+  CASE_THRESHOLD, riskBudget, caseCharge, freshRiskCareer, operationChance, operationRequirements, riskDeskOpen,
   type OperationId, type OperationApproach, type OperationChoice, type EvidenceTask,
   type CasePlea, type PlannedOperation, type LegalCase, type RiskReport, type RiskCareer,
 } from '../../data/riskDesk';
@@ -106,7 +106,7 @@ export const createRiskDeskSlice: StateCreator<GameState, [], [], RiskDeskSlice>
       if (!def || !['patient', 'direct'].includes(approach)) return fail('Unknown operation plan');
       if (s.plannedOperation) return fail('Your operations team is not available');
       const budget = riskBudget(s.incomePerSecond().toNumber());
-      const reason = operationRequirements(getPlayerLevel(s.xp), now, s.operationCooldownAt, s.bustUntil,
+      const reason = operationRequirements(riskDeskOpen(s.hqLevel, getPlayerLevel(s.xp)), now, s.operationCooldownAt, s.bustUntil,
         s.crimeEnergy, def.energy, s.crimeStats[def.stat], def.required, s.money.gte(budget));
       if (reason) return fail(reason);
       const selected = [...new Set(crew)];

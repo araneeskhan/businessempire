@@ -6,7 +6,7 @@ import { MAX_OFFLINE_SECONDS } from './rewardTiming';
 import { RISK_OPERATIONS } from './riskDesk';
 import type { GameState } from '../store/types';
 
-export type CrimeContext = Pick<GameState, 'xp' | 'money' | 'crimeStats' | 'crimeEnergy' | 'crimeMaxEnergy'
+export type CrimeContext = Pick<GameState, 'xp' | 'hqLevel' | 'money' | 'crimeStats' | 'crimeEnergy' | 'crimeMaxEnergy'
   | 'lastEnergyRegen' | 'bustUntil' | 'statBoostExpiry' | 'statBoostAmount' | 'hiredCrew'
   | 'plannedOperation' | 'crimeProficiency' | 'policeIntel' | 'wantedLevel' | 'heat'
   | 'dirtyMoney' | 'bribedOfficials' | 'unlockedInfamyPerks'>;
@@ -49,6 +49,14 @@ export function crimeEnergyUpgrade(maxEnergy: number) {
     cost: 2_000_000 * Math.pow(3, Math.max(0, Math.round((maxEnergy - 10) / 5))) };
 }
 
+/**
+ * A job opens at its Empire HQ level. The old XP gate still counts, so a save
+ * that could already run a job never loses it; XP no longer opens anything new.
+ */
+export function crimeJobOpen(crime: Pick<CrimeDef, 'minHQLevel' | 'minPlayerLevel'>, hqLevel: number, xp: number) {
+  return (hqLevel ?? 1) >= crime.minHQLevel || getPlayerLevel(xp) >= crime.minPlayerLevel;
+}
+
 /** One snapshot powers execution, job briefs and recommendations. */
 export function planCrime(crime: CrimeDef, state: CrimeContext, deployedCrew: string[], now: number, automatic = false) {
   const stats = effectiveCrimeStats(state, now);
@@ -78,14 +86,14 @@ export function planCrime(crime: CrimeDef, state: CrimeContext, deployedCrew: st
   const missingStats = (['strength', 'iq', 'agility', 'charisma'] as const)
     .map((stat, i) => ({ stat, required: [crime.minStrength, crime.minIQ, crime.minAgility, crime.minCharisma][i], current: stats[stat] }))
     .filter(s => s.current < s.required);
-  const levelLocked = getPlayerLevel(state.xp) < crime.minPlayerLevel;
+  const levelLocked = !crimeJobOpen(crime, state.hqLevel, state.xp);
   const capacityShortfall = Math.max(0, crime.energyCost - state.crimeMaxEnergy);
   const energyShortfall = Math.max(0, crime.energyCost - state.crimeEnergy);
   const energyWaitMs = energyShortfall > 0 && capacityShortfall === 0 ? Math.max(0,
     (state.crimeEnergy >= state.crimeMaxEnergy ? now : state.lastEnergyRegen)
       + energyShortfall * 3_600_000 / state.crimeMaxEnergy - now) : 0;
   const blockedReason = !automatic && state.bustUntil > now ? 'In custody'
-    : levelLocked ? `Requires level ${crime.minPlayerLevel}`
+    : levelLocked ? `Opens at HQ level ${crime.minHQLevel}`
     : missingStats.length ? missingStats.map(s => `${s.stat === 'iq' ? 'IQ' : s.stat.slice(0, 3).toUpperCase()} ${s.current}/${s.required}`).join(' / ')
     : !automatic && capacityShortfall > 0 ? `Requires ${crime.energyCost} energy capacity`
     : !automatic && energyShortfall > 0 ? `Need ${energyShortfall} more energy` : null;

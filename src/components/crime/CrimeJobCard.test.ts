@@ -18,8 +18,8 @@ jest.mock('../ui3d', () => {
 });
 
 const crime = CRIME_CATALOG[0], now = Date.UTC(2026, 9, 11);
-async function render(energy: number, level = crime.minPlayerLevel, job = crime) {
-  const context = { ...useGameStore.getInitialState(), xp: xpForLevel(level), crimeEnergy: energy, lastEnergyRegen: now };
+async function render(energy: number, level = crime.minPlayerLevel, job = crime, hqLevel = 1) {
+  const context = { ...useGameStore.getInitialState(), xp: xpForLevel(level), hqLevel, crimeEnergy: energy, lastEnergyRegen: now };
   const onAttempt = jest.fn(), onPrepare = jest.fn();
   let renderer: ReactTestRenderer;
   await act(async () => { renderer = TestRenderer.create(React.createElement(CrimeJobCard, {
@@ -61,7 +61,14 @@ it('shows a level goal without an executable or irrelevant recovery button', asy
   try {
     expect(button(`Run ${crime.name}`)).toBeUndefined();
     expect(button(`Prepare for ${crime.name}`)).toBeUndefined();
-    expect(JSON.stringify(renderer.toJSON())).toContain(`Requires level ${crime.minPlayerLevel}`);
+    expect(JSON.stringify(renderer.toJSON())).toContain(`Opens at HQ level ${crime.minHQLevel}`);
+  } finally { await act(async () => renderer.unmount()); }
+});
+
+it('opens the job at its Empire HQ level with no XP at all', async () => {
+  const { renderer, button } = await render(10, 1, crime, crime.minHQLevel);
+  try {
+    expect(button(`Run ${crime.name}`)).toBeDefined();
   } finally { await act(async () => renderer.unmount()); }
 });
 

@@ -27,7 +27,11 @@ export interface CrimeDef {
   heatGain: number;            // black market heat on attempt
   xpGain: number;
   infamyGain: number;
-  minPlayerLevel: number;      // player level requirement
+  /** Empire HQ level that opens this job — the ONE progression spine. */
+  minHQLevel: number;
+  /** LEGACY: the XP level that used to gate the job. Still honoured, so no save
+   *  loses a job it could already run; never a reason to add a new XP gate. */
+  minPlayerLevel: number;
   bestCrew: string[];          // crew role ids that give bonus
 }
 
@@ -64,6 +68,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     heatGain: 0.5,
     xpGain: 10, infamyGain: 1,
     minPlayerLevel: 7,
+    minHQLevel: 3,
     bestCrew: ['lookout'],
   },
   {
@@ -89,6 +94,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     heatGain: 0.3,
     xpGain: 8, infamyGain: 1,
     minPlayerLevel: 8,
+    minHQLevel: 3,
     bestCrew: ['lookout'],
   },
 
@@ -117,6 +123,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     heatGain: 1.5,
     xpGain: 25, infamyGain: 4,
     minPlayerLevel: 11,
+    minHQLevel: 4,
     bestCrew: ['muscle'],
   },
   {
@@ -141,6 +148,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     heatGain: 2.0,
     xpGain: 40, infamyGain: 6,
     minPlayerLevel: 14,
+    minHQLevel: 4,
     bestCrew: ['wheelman'],
   },
   {
@@ -167,6 +175,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     heatGain: 3.0,
     xpGain: 60, infamyGain: 10,
     minPlayerLevel: 18,
+    minHQLevel: 5,
     bestCrew: ['lookout', 'wheelman'],
   },
 
@@ -193,6 +202,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     heatGain: 8.0,
     xpGain: 100, infamyGain: 20,
     minPlayerLevel: 28,
+    minHQLevel: 6,
     bestCrew: ['wheelman', 'muscle'],
   },
   {
@@ -220,6 +230,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     heatGain: 12.0,
     xpGain: 200, infamyGain: 40,
     minPlayerLevel: 32,
+    minHQLevel: 7,
     bestCrew: ['muscle', 'lookout'],
   },
   {
@@ -247,6 +258,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     heatGain: 15.0,
     xpGain: 400, infamyGain: 80,
     minPlayerLevel: 35,
+    minHQLevel: 7,
     bestCrew: ['hacker', 'lookout', 'wheelman'],
   },
   {
@@ -272,6 +284,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     heatGain: 12.0,
     xpGain: 500, infamyGain: 100,
     minPlayerLevel: 39,
+    minHQLevel: 8,
     bestCrew: ['hacker', 'lookout'],
   },
 
@@ -302,6 +315,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     heatGain: 25.0,
     xpGain: 1_000, infamyGain: 200,
     minPlayerLevel: 42,
+    minHQLevel: 9,
     bestCrew: ['muscle', 'hacker', 'wheelman', 'lookout'],
   },
   {
@@ -328,6 +342,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     heatGain: 20.0,
     xpGain: 1_200, infamyGain: 250,
     minPlayerLevel: 46,
+    minHQLevel: 10,
     bestCrew: ['hacker'],
   },
   {
@@ -353,6 +368,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     heatGain: 35.0,
     xpGain: 2_000, infamyGain: 500,
     minPlayerLevel: 49,
+    minHQLevel: 11,
     bestCrew: ['muscle', 'hacker', 'wheelman', 'fixer'],
   },
   {
@@ -374,6 +390,7 @@ export const CRIME_CATALOG: CrimeDef[] = [
     heatGain: 5.0,
     xpGain: 250, infamyGain: 50,
     minPlayerLevel: 21,
+    minHQLevel: 5,
     bestCrew: ['mastermind'],
   },
 ];

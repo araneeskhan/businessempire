@@ -66,7 +66,7 @@ export const CrimeJobCard = memo(function CrimeJobCard({ crime, plan, onAttempt,
     </Pressable>
     {expanded && <View style={s.brief}>
     <Caption localize size={12}>{crime.description}</Caption>
-      <BriefRow label="Required level" value={`${crime.minPlayerLevel}`} />
+      <BriefRow label="HQ level needed" value={`${crime.minHQLevel}`} />
       <BriefRow label="Skills needed" value={`STR ${crime.minStrength} / IQ ${crime.minIQ} / AGI ${crime.minAgility} / CHA ${crime.minCharisma}`} />
       <BriefRow label="Energy capacity needed" value={`${crime.energyCost}`} />
       <BriefRow label="Clean cash" value={range(cleanMin, cleanMax)} />

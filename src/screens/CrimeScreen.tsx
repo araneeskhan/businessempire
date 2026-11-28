@@ -1,4 +1,3 @@
-import { getPlayerLevel } from '../data/properties';
 import { FeatureGuide } from '../components/FeatureGuide';
 import { ProgressiveTabs } from '../components/ProgressiveTabs';
 import React, { useState, memo } from 'react';
@@ -669,7 +668,7 @@ const CrimeNextMove = memo(function CrimeNextMove({ onNavigate }: { onNavigate: 
     .sort((a, b) => a.crime.energyCost - b.crime.energyCost)[0];
   if (context.bustUntil > now) return null;
   const best = ready[0];
-  const nextUnlock = jobs.filter(job => job.plan.levelLocked).sort((a, b) => a.crime.minPlayerLevel - b.crime.minPlayerLevel)[0];
+  const nextUnlock = jobs.filter(job => job.plan.levelLocked).sort((a, b) => a.crime.minHQLevel - b.crime.minHQLevel)[0];
   return <Panel padding={12} radius={8} headerTone={best && best.plan.expectedNet >= 0 ? 'teal' : 'gold'}>
     <View style={s.rowBetween}>
       <Label localize size={9}>FIELD DESK</Label>
@@ -677,13 +676,13 @@ const CrimeNextMove = memo(function CrimeNextMove({ onNavigate }: { onNavigate: 
     </View>
     <ValueSm localize size={16} style={s.mt4}>{best ? best.plan.expectedNet >= 0 ? best.crime.name : 'Police pressure is costly'
       : recovering ? 'Recovering energy' : jobs.every(job => job.plan.levelLocked) && nextUnlock
-        ? <GameLocalizedMessage2 message={"First job at level {{v1}}"} values={{v1: (nextUnlock.crime.minPlayerLevel)}} /> : needsCapacity ? 'Expand your energy tank' : 'Build your skills'}</ValueSm>
+        ? <GameLocalizedMessage2 message={"First job at HQ level {{v1}}"} values={{v1: (nextUnlock.crime.minHQLevel)}} /> : needsCapacity ? 'Expand your energy tank' : 'Build your skills'}</ValueSm>
     <Caption localize size={12} style={s.mt4}>{best ? best.plan.expectedNet >= 0
       ? <GameLocalizedMessage message={"{{v1}}% success / {{v2}} energy / {{v3}} expected net"} values={{v1: (Math.round(best.plan.successRate * 100)), v2: (best.crime.energyCost), v3: (fmt(best.plan.expectedNet))}} />
       : 'Ready jobs currently risk more in fines than their expected earnings.'
       : recovering ? <GameLocalizedMessage translateValues={["v1"]} message={"{{v1}} ready in ~{{v2}}m"} values={{v1: (recovering.crime.name), v2: (Math.ceil(recovering.plan.energyWaitMs / 60_000))}} />
       : jobs.every(job => job.plan.levelLocked) && nextUnlock
-        ? <GameLocalizedMessage translateValues={["v1"]} message={"{{v1}} unlocks at level {{v2}}. Your empire is currently level {{v3}}."} values={{v1: (nextUnlock.crime.name), v2: (nextUnlock.crime.minPlayerLevel), v3: (getPlayerLevel(context.xp))}} />
+        ? <GameLocalizedMessage translateValues={["v1"]} message={"{{v1}} opens at HQ level {{v2}}. Your HQ is level {{v3}}."} values={{v1: (nextUnlock.crime.name), v2: (nextUnlock.crime.minHQLevel), v3: (context.hqLevel)}} />
         : needsCapacity ? <GameLocalizedMessage translateValues={["v1"]} message={"{{v1}} needs {{v2}} capacity. Your tank holds {{v3}}."} values={{v1: (needsCapacity.crime.name), v2: (needsCapacity.crime.energyCost), v3: (context.crimeMaxEnergy)}} />
           : 'Training opens up more jobs and improves your odds.'}</Caption>
     <View style={[s.actionRow, { flexWrap: 'wrap' }]}>
@@ -1070,7 +1069,7 @@ const CrimesTab = memo(function CrimesTab({ onNavigate }: { onNavigate: (tab: Su
   const toast = useToast();
   const plans = CRIME_CATALOG.map(crime => ({
     crime, plan: planCrime(crime, context, context.hiredCrew, now),
-  })).sort((a, b) => a.crime.minPlayerLevel - b.crime.minPlayerLevel);
+  })).sort((a, b) => a.crime.minHQLevel - b.crime.minHQLevel || a.crime.minPlayerLevel - b.crime.minPlayerLevel);
   const available = plans.filter(job => job.plan.canRun).sort((a, b) => b.plan.netPerEnergy - a.plan.netPerEnergy);
   const filtered = tierFilter === 'best' ? available
     : plans.filter(job => tierFilter === 'all' || job.crime.tier === tierFilter);
@@ -1079,7 +1078,7 @@ const CrimesTab = memo(function CrimesTab({ onNavigate }: { onNavigate: (tab: Su
   const needsTraining = !allLevelLocked && plans.filter(job => !job.plan.levelLocked)
     .every(job => job.plan.missingStats.length > 0);
   const emptyTitle = inCustody ? 'Operations on hold' : allLevelLocked
-    ? `First job at level ${plans[0].crime.minPlayerLevel}` : needsTraining ? 'Build your skills' : 'Prepare your next job';
+    ? `First job at HQ level ${plans[0].crime.minHQLevel}` : needsTraining ? 'Build your skills' : 'Prepare your next job';
 
   function attempt(crime: typeof CRIME_CATALOG[number]) {
     // Re-read at press time: energy, boosts and custody may have changed.
@@ -1126,7 +1125,7 @@ const CrimesTab = memo(function CrimesTab({ onNavigate }: { onNavigate: (tab: Su
         <ValueSm localize size={15}>{emptyTitle}</ValueSm>
         <Caption localize size={12} style={s.mt8}>{inCustody
           ? 'You are in custody. Jobs reopen when you are released.'
-          : allLevelLocked ? <GameLocalizedMessage translateValues={["v1"]} message={"{{v1}} unlocks at level {{v2}}. Current empire level: {{v3}}."} values={{v1: (plans[0].crime.name), v2: (plans[0].crime.minPlayerLevel), v3: (getPlayerLevel(context.xp))}} />
+          : allLevelLocked ? <GameLocalizedMessage translateValues={["v1"]} message={"{{v1}} opens at HQ level {{v2}}. Your HQ is level {{v3}}."} values={{v1: (plans[0].crime.name), v2: (plans[0].crime.minHQLevel), v3: (context.hqLevel)}} />
             : needsTraining ? 'Your unlocked jobs need stronger operative skills.' : 'No jobs are ready at your current energy and capacity.'}</Caption>
         <Btn3D label={inCustody ? 'Custody' : allLevelLocked ? 'Next unlocks' : needsTraining ? 'Training' : 'Recovery'}
           material="blue" size="md" fullWidth style={s.mt10}

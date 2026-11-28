@@ -78,9 +78,17 @@ export function riskBudget(incomePerSecond: number): number {
   // Snapshot a bounded five-minute operating budget, never current wallet size.
   return Math.floor(Math.min(1e15, Math.max(500, Number.isFinite(incomePerSecond) ? incomePerSecond * 300 : 500)));
 }
-export function operationRequirements(level: number, now: number, availableAt: number, bustedUntil: number,
+/** Empire HQ level that opens planned operations (the one progression spine). */
+export const RISK_DESK_HQ_LEVEL = 5;
+/** LEGACY XP level that used to open them — still honoured so no save loses access. */
+export const RISK_DESK_LEGACY_XP_LEVEL = 10;
+export function riskDeskOpen(hqLevel: number, xpLevel: number) {
+  return (hqLevel ?? 1) >= RISK_DESK_HQ_LEVEL || xpLevel >= RISK_DESK_LEGACY_XP_LEVEL;
+}
+
+export function operationRequirements(open: boolean, now: number, availableAt: number, bustedUntil: number,
   energy: number, neededEnergy: number, skill: number, neededSkill: number, canFund: boolean) {
-  if (level < 10) return 'Crime operations unlock at level 10';
+  if (!open) return `Crime operations open at HQ level ${RISK_DESK_HQ_LEVEL}`;
   if (bustedUntil > now) return 'Available after police lockout';
   if (availableAt > now) return 'Your operations team is not available';
   if (skill < neededSkill) return 'Train the required skill to start';
