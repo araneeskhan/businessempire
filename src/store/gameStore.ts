@@ -58,6 +58,7 @@ import { createLivingDistrictsSlice } from './slices/livingDistrictsSlice';
 import { createRiskDeskSlice } from './slices/riskDeskSlice';
 import { createPropertyWorkSlice } from './slices/propertyWorkSlice';
 import { districtForProperty, districtIncomeMultiplier, type DistrictId, type DistrictState } from '../data/livingDistricts';
+import { controlIncomeMultiplier, type ControlSite } from '../data/controlNetwork';
 
 export { COLLECTIBLES_CATALOG, COLLECTIBLES_LIST, CLOUT_TIERS, VIP_RIVAL_BIDDERS, getCloutTier, BROKERAGE_BUY_PREMIUM, LIQUIDATION_DISCOUNT } from '../data/collectibles';
 export type { CollectibleCategory, CollectibleDef, CloutTierDef, VipAuctionLot, VipRivalBidder } from '../data/collectibles';
@@ -164,6 +165,7 @@ export function calcOfflineIncome(
   livingDistricts: Partial<Record<DistrictId, DistrictState>> = {},
   tenantLeases: Record<string, TenantLease> = {},
   at = Date.now(),
+  controlSites: Partial<Record<DistrictId, ControlSite>> = {},
 ): number {
   const now = at;
   let base = 0;
@@ -173,6 +175,7 @@ export function calcOfflineIncome(
     const districtId = districtForProperty(id);
     base += getPropertyBaseNetPerSecond(def, owned, enterprises.includes(id))
       * (districtId ? districtIncomeMultiplier(livingDistricts[districtId]) : 1)
+      * controlIncomeMultiplier(controlSites, districtId, now)
       * leaseIncomeMultiplier(tenantLeases[id], owned, now);
   }
   for (const [id, owned] of Object.entries(ownedSubBusinesses)) {

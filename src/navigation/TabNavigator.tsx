@@ -10,6 +10,7 @@ import LegalScreen     from '../screens/LegalScreen';
 import { MonetizedTabBar } from './MonetizedTabBar';
 import { Screen3D } from '../components/ui3d';
 import { guardScreen } from '../components/ErrorBoundary';
+import { withHQGate } from '../components/HQGate';
 import {useReducedMotion} from '../hooks/useReducedMotion';
 import {duration} from '../theme/motion';
 
@@ -33,9 +34,10 @@ const S = {
   Empire:    guardScreen('Empire',    EmpireScreen),
   Portfolio: guardScreen('Portfolio', PortfolioScreen),
   HQ:        guardScreen('HQ',        HQScreen),
-  Crime:     guardScreen('Crime',     CrimeScreen),
-  Army:      guardScreen('Army',      ArmyScreen),
-  Legal:     guardScreen('Legal',     LegalScreen),
+  // HQ-gated tabs: every route in (tab bar, town, notifications, orders) hits the gate.
+  Crime:     guardScreen('Crime',     withHQGate('crime', CrimeScreen)),
+  Army:      guardScreen('Army',      withHQGate('army', ArmyScreen)),
+  Legal:     guardScreen('Legal',     withHQGate('legal', LegalScreen)),
 };
 
 /**

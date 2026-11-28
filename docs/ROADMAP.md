@@ -19,9 +19,10 @@ currencies; guidance stops after the first purchases. Players don't know what to
 |---|---|---|
 | 0 | Decide + measure (funnel analytics: tutorial step, HQ level, tab) | Decisions done; analytics TODO |
 | 1 | **Empire HQ spine + Boss's Orders + HQ gating** | **Done** (v44, tests in `empireHQ.test.ts`, `bossOrders.test.ts`, `store/empireHQ.test.ts`) |
-| 1b | Gate the remaining entry points (Town buildings, notifications deep links, Empire sectors) through `hasFeature`; translate new strings | TODO |
+| 1b | **Gate every entry point + translate** — `withHQGate` wraps the Army/Crime/Legal screens so ANY route (tab bar, town, notifications, orders) hits one choke point; all redesign copy translated into the 10 shipped languages (`i18n/redesignCatalog.ts`) | **Done** (`HQGate.test.tsx`, localization suites) |
 | 2 | **Economy ↔ army link** — raids reach the undefended once the Army is open (empty garrison loses, loot capped, vault immune); garrison covers up to 75% of each Vale raid (`data/protection.ts`); an active control site gives +15% income to its district's properties (`controlIncomeMultiplier`); HQ card shows cash at risk + cover | **Done** (`protection.test.ts`, `store/economyArmyLink.test.ts`) |
-| 2b | Control sites open property tiers; offline earnings include the district bonus; local army upkeep in Cash/hr | TODO |
+| 2b | Offline earnings include the district bonus, segmented at each site's stock run-out | **Done** |
+| 2c | Control sites open property tiers; home army upkeep in Cash/hr | Deferred — both are big rebalances; re-run `balanceSim` if attempted |
 | 3 | **World army funded by the business** — Treasury sells war credits/supplies for business cash at an HQ-level price (`data/worldFunding.ts`); server command `supabase/world_business_funding.sql` (idempotent, rate-limited, per-command + daily caps); Army hub shows both forces (`ArmyForcesSummary`) | **Done in code; SQL tested on local Postgres** — must still be applied to hosted Supabase (staging first) |
 | 3b | Full single army (World map uses home troops) — only if wanted later | Not planned |
 | 4 | **Vale + balance** — Vale chapters gate HQ 6/8/10/11/12 with a no-deadlock test; Boss's Orders name Vale's CURRENT objective and where to do it; `data/balanceSim.ts` plays the real property economy and pins HQ pacing bands (HQ2 ≤5 min · HQ5 ≤3 h · HQ10 8 h–4 d · HQ12 3–30 d of active play) | **Done** (`balanceSim.test.ts`) |

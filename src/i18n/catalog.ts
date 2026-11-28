@@ -1,6 +1,7 @@
 import { LANGUAGES, type LanguageCode } from './languages';
 import { DASHBOARD_TRANSLATIONS } from './dashboardCatalog';
 import { GUIDANCE_TRANSLATIONS } from './guidanceCatalog';
+import { REDESIGN_TRANSLATIONS } from './redesignCatalog';
 import { ARMY_TRANSLATIONS } from './armyCatalog';
 import { TOWN_TRANSLATIONS } from './townCatalog';
 import { PROPERTY_DISTRICT_TRANSLATIONS } from './propertyDistrictCatalog';
@@ -22,6 +23,7 @@ export const UI_TRANSLATIONS: readonly TranslationRow[] = [
   ...HUB_NAVIGATION_TRANSLATIONS,
   ...UPDATE_TRANSLATIONS,
   ...GUIDANCE_TRANSLATIONS,
+  ...REDESIGN_TRANSLATIONS,
   ...ARMY_TRANSLATIONS,
   ...TOWN_TRANSLATIONS,
   ...PROPERTY_DISTRICT_TRANSLATIONS,

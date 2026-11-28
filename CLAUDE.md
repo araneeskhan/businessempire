@@ -58,6 +58,11 @@ proves no Vale chapter the HQ asks for needs a system opened only at or above
 that level. Retune HQ costs/targets → run it; a stall or a trivial ladder fails.
 Measured today: HQ3 ≈15 min, HQ6 ≈1.3 h, HQ10 ≈21 h, HQ12 ≈7 d active play.
 
+**HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
+the gated tab screens in `TabNavigator`; never gate a tab only at a call site.
+New redesign copy goes in `i18n/redesignCatalog.ts` (10 columns, placeholders
+identical) — it is listed in `scripts/localization-catalogs.cjs` too.
+
 **This redesign never goes to the Play Store.** Don't suggest releases or rollouts.
 
 **Budget phones:** HQ UI reads the snapshot imperatively on a 2s

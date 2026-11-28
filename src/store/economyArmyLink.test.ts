@@ -4,7 +4,7 @@
  *  2. Rival raids reach an empire with NO army once the Army is open
  *     (they used to target only players who had troops).
  */
-import { useGameStore } from './gameStore';
+import { useGameStore, calcOfflineIncome } from './gameStore';
 import { incomePerSecondOf } from './derived';
 import { emptyComposition } from '../data/combat';
 import { COMBAT_CLASSES } from '../data/troops';
@@ -72,5 +72,18 @@ describe('raids reach the undefended', () => {
     const s = useGameStore.getState();
     expect(s.battleReports).toHaveLength(0);
     expect(s.money.toNumber()).toBe(1_000_000);
+  });
+});
+
+describe('offline earnings include the district bonus while the site holds', () => {
+  it('an active site lifts its district offline, and a depleted one does not', () => {
+    const now = Date.now();
+    const garrison = { ...emptyComposition(), [COMBAT_CLASSES[0]]: 50 };
+    const site = { districtId: 'civic_quarter', stock: 200, support: 80, garrison, claimedAt: now, settledAt: now };
+    const base = calcOfflineIncome({ apartment } as never, {}, [], 1, 60, [], {}, {}, {}, now, {});
+    const held = calcOfflineIncome({ apartment } as never, {}, [], 1, 60, [], {}, {}, {}, now, { civic_quarter: site } as never);
+    const empty = calcOfflineIncome({ apartment } as never, {}, [], 1, 60, [], {}, {}, {}, now, { civic_quarter: { ...site, stock: 0 } } as never);
+    expect(held / base).toBeCloseTo(1 + CONTROL_INCOME_BONUS, 6);
+    expect(empty).toBeCloseTo(base, 6);
   });
 });

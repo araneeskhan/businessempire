@@ -75,6 +75,10 @@ export const CONTROL_INCOME_BONUS = 0.15;
 export function controlIncomeMultiplier(sites: Partial<Record<DistrictId, ControlSite>>, districtId: DistrictId | null, now: number): number {
   return districtId && controlSiteActive(sites[districtId], now) ? 1 + CONTROL_INCOME_BONUS : 1;
 }
+/** When a site's stock runs out (ms epoch), so offline income can stop its bonus on time. */
+export function controlSiteDepletesAt(site: ControlSite): number {
+  return site.settledAt + (site.stock / siteDrainPerMinute(site)) * 60_000;
+}
 export function advanceControlSite(site: ControlSite, district: DistrictState | undefined, now: number): ControlSite {
   if (now <= site.settledAt) return site;
   const elapsed = Math.min(120, (now - site.settledAt) / 60_000);

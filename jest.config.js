@@ -22,6 +22,7 @@ module.exports = {
     //    which was already installed — no new dependency.
     '<rootDir>/src/components/ErrorBoundary.test.tsx',
     '<rootDir>/src/components/PlayerGuidance.test.tsx',
+    '<rootDir>/src/components/HQGate.test.tsx',
     '<rootDir>/src/hooks/useGuidedView.test.ts',
     '<rootDir>/src/hooks/useWorldRegistration.test.ts',
   ],

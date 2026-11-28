@@ -33,7 +33,10 @@ const FEATURE_LABEL: Record<HQFeature, string> = {
 };
 const SIDE_GLYPH: Record<BossOrder['side'], GlyphName> = { business: 'property', military: 'army', hq: 'crown' };
 
-const say = (o: { message: string; values: Record<string, string | number> }) => t(o.message, o.values);
+/** Order copy is English source; string values (HQ titles, Vale objectives) are translated too. */
+const say = (o: { message: string; values: Record<string, string | number> }) =>
+  t(o.message, Object.fromEntries(Object.entries(o.values).map(([k, v]) => [k, typeof v === 'string' ? translateLabel(v) : v])));
+const title = (level: number) => translateLabel(hqLevelDef(level).title);
 
 export interface EmpireHQCardProps {
   onGo: (destination: HQDestination) => void;
@@ -74,7 +77,7 @@ function useUpgradeAction() {
     if (result.ok) {
       haptics.success();
       const opened = hqLevelDef(result.level).unlocks.map(f => translateLabel(FEATURE_LABEL[f])).join(', ');
-      showToastImperative({ variant: 'success', title: t('HQ upgraded to {{v1}}', { v1: hqLevelDef(result.level).title }),
+      showToastImperative({ variant: 'success', title: t('HQ upgraded to {{v1}}', { v1: title(result.level) }),
         subtitle: opened ? t('Now open: {{v1}}', { v1: opened }) : undefined });
     } else {
       haptics.tap();
@@ -106,12 +109,12 @@ export const EmpireHQCard = memo(function EmpireHQCard({ onGo }: EmpireHQCardPro
         <Icon3D name="crown" size={30} material="gold" />
         <View style={s.headCopy}>
           <Label localize>Empire HQ</Label>
-          <T3D variant="heading" size={17}>{t('Level {{v1}} · {{v2}}', { v1: def.level, v2: def.title })}</T3D>
+          <T3D variant="heading" size={17}>{t('Level {{v1}} · {{v2}}', { v1: def.level, v2: title(def.level) })}</T3D>
         </View>
         <Caption size={11} ink="soft">{`${def.level}/${HQ_MAX_LEVEL}`}</Caption>
       </View>
       {next && <Bar3D value={progress.fraction} material="gold" height={12} style={s.bar}
-        label={t('Next: {{v1}}', { v1: next.title })} />}
+        label={t('Next: {{v1}}', { v1: title(next.level) })} />}
 
       <Well style={s.order} contentStyle={s.orderInner}>
         <View style={s.orderHead}>

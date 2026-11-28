@@ -1,3 +1,4 @@
+import { controlSiteDepletesAt } from '../data/controlNetwork';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { useGameStore, calcOfflineIncome } from '../store/gameStore';
@@ -71,10 +72,15 @@ export function settleOfflineEarnings() {
       from, to,
       (properties, seconds, at) => {
         const end = at + seconds * 1000;
-        const boundaries = [at, ...Object.values(state.tenantLeases).map(l => l.expiresAt).filter(t => t > at && t < end), end].sort((a, b) => a - b);
+        // Segment at every lease expiry AND every control site running out of stock,
+        // so a district's income bonus stops exactly when its site lapses.
+        const siteEnds = Object.values(state.controlSites ?? {}).flatMap(site => site ? [controlSiteDepletesAt(site)] : []);
+        const boundaries = [at, ...[...Object.values(state.tenantLeases).map(l => l.expiresAt), ...siteEnds]
+          .filter(t => t > at && t < end), end].sort((a, b) => a - b);
         return boundaries.slice(1).reduce((sum, to, i) => sum + calcOfflineIncome(
           properties, state.ownedSubBusinesses, state.purchasedUpgrades, state.prestigeMultiplier,
           (to - boundaries[i]) / 1000, state.enterprises, state.activeSynergies, state.livingDistricts, state.tenantLeases, boundaries[i],
+          state.controlSites ?? {},
         ), 0);
       }, state.propertyUpgrades,
     );

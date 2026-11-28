@@ -1,3 +1,4 @@
+import { translateLabel } from '../i18n';
 import { xpForLevel, getPropertyBaseNetPerSecond } from "../data/properties";
 import React, { useState, useEffect, useCallback, useMemo, memo } from "react";
 import { useScreenNow } from "../context/ClockContext";
@@ -3153,7 +3154,7 @@ function LockedFeature({
           <Well style={s.mt10} contentStyle={s.lockedProgress}>
             <View style={s.rowBetween}>
               <Label localize size={9}>Your HQ</Label>
-              <ValueSm localize size={12} ink="money"><GameLocalizedMessage2 message={"{{v1}} → {{v2}}"} values={{v1: hqLevelDef(hqLevel).title, v2: hqLevelDef(requiredLevel).title}} /></ValueSm>
+              <ValueSm localize size={12} ink="money"><GameLocalizedMessage2 message={"{{v1}} → {{v2}}"} values={{v1: translateLabel(hqLevelDef(hqLevel).title), v2: translateLabel(hqLevelDef(requiredLevel).title)}} /></ValueSm>
             </View>
             <Bar3D value={pct} material="purple" height={14} style={s.mt8} />
             <Caption localize size={11} style={s.mt8}>Follow your Boss's Orders on the Dashboard to upgrade your HQ.</Caption>
