@@ -109,7 +109,6 @@ src/
 ├── screens/       → Dashboard, Empire (hub), Portfolio, HQ, Crime, Transport, Finance, Leaderboard, Auth, Onboarding, Collectibles, MegaProjects, Industry
 ├── components/
 │   ├── ui3d/      → Tactical native 3D primitives (Panel, Well, Btn3D, Slot3D, Bar3D, Surface3D, Icon3D)
-│   ├── ds/        → Design system primitives (Btn, Card, Pill, ProgressBar, etc.)
 │   ├── ui/        → General UI (ScreenHeader, PressableScale, ConfirmDialog, InlineBanner, etc.)
 │   └── (root)     → Modals (Achievement, DailyBonus, Offline, Prestige, PowerCard, Profile, PropertyDetail, BoardroomModal)
 ├── store/         → gameStore.ts (composes 32 modular slices), slices/, authStore.ts, types.ts
@@ -248,7 +247,7 @@ unreadable. `<Well>` likewise inherits light when nested in a light panel. When
 migrating a screen, drop `<Card>` for `<Panel tone="steel">` **and** convert its
 `<Text>` to `<T3D ink="…">` in the same pass — never one without the other.
 
-`components/ds/` is dead code (only its own index references it).
+`components/ds/` (the May design kit) and the pre-ui3d `GameTabBar`/`IconBadge`/`ReportCard`/`Typography` were removed in Nov 2026 — `ui3d` is the only kit.
 
 **Themes.** `theme/skinTheme.ts` holds `'dark' | 'light'` in a module-level
 store read via `useSyncExternalStore` (no Provider needed, so modals and the tab
