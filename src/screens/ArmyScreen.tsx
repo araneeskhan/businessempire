@@ -1,3 +1,4 @@
+import { ArmyForcesSummary } from '../components/army/ArmyForcesSummary';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { FeatureGuide } from '../components/FeatureGuide';
 import { AdvancedOptions } from '../components/AdvancedOptions';
@@ -4625,6 +4626,7 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
       <ArmyIntroModal />
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
         <ArmyHero />
+        <ArmyForcesSummary />
         <ShieldBanner />
         <StarvationBanner />
         <FeatureGuide message="Train a small force first. Scout before a raid, keep supplies available and treat wounded troops afterward." />

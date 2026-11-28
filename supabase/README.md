@@ -1,5 +1,21 @@
 # Applying Database Updates
 
+## Business funding for the World army (Phase 3, Nov 2026)
+
+Apply `world_business_funding.sql` after `world_field_resupply.sql` /
+`world_field_loot.sql`. It adds `public.world_business_funding(payload, request_id)`
+and advertises `business_funding:true` in the campaign snapshot, which makes the
+Treasury's "Fund from your businesses" panel appear. Per command: up to 5,000
+credits and 200 supplies; per day: 10,000 credits and 400 supplies; the 20,000
+treasury and 500 supply ceilings still apply. Retries with the same request id
+return the first result.
+
+**Tested:** `scripts/test-world-sql.sh` installs every migration in this folder,
+in dependency order, on a throwaway local PostgreSQL 16 and runs
+`supabase/tests/*.test.sql`. It never touches hosted Supabase. Apply to a staging
+project before production.
+
+
 Apply `world_march_recall_map.sql` after the world military updates to display
 the turning point of newly recalled marches. The migration is repeatable and
 does not change march times, balances, or existing jobs.

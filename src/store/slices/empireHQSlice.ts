@@ -12,6 +12,10 @@ export interface EmpireHQSlice {
   /** Pays the next level's cost after re-checking every requirement. Returns the reason on failure. */
   upgradeHQ: () => { ok: true; level: number } | { ok: false; reason: string };
   hasFeature: (feature: HQFeature) => boolean;
+  /** Debits business cash for an off-ledger purchase (World army funding). False if short; nothing changes. */
+  payFromBusiness: (amount: number) => boolean;
+  /** Returns cash after a purchase the server refused. Not income: totalEarned is untouched. */
+  refundToBusiness: (amount: number) => void;
 }
 
 export const createEmpireHQSlice: StateCreator<GameState, [], [], EmpireHQSlice> = (set, get) => ({
@@ -31,6 +35,18 @@ export const createEmpireHQSlice: StateCreator<GameState, [], [], EmpireHQSlice>
       glyph: 'crown', material: 'gold', tab: 'Dashboard',
     });
     return { ok: true, level: verdict.to };
+  },
+
+  payFromBusiness: amount => {
+    if (!Number.isFinite(amount) || amount <= 0) return false;
+    if (get().money.toNumber() < amount) return false;
+    set(state => ({ money: state.money.subtract(amount) }));
+    return true;
+  },
+
+  refundToBusiness: amount => {
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    set(state => ({ money: state.money.add(amount) }));
   },
 
   hasFeature: feature => {

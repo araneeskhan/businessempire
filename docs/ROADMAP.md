@@ -9,7 +9,7 @@ currencies; guidance stops after the first purchases. Players don't know what to
 **Decisions taken (Nov 2026, owner approved "go"):**
 - ⚠️ This redesign is NOT going to the Play Store. Never plan releases, rollouts or store submissions for it.
 - Keep features; gate them behind the HQ spine instead of deleting.
-- The server-side World army becomes the one army (Phase 3).
+- Phase 3 revised (owner choice): keep both armies but FUND the World army from the business. Full merge stays a later option.
 - PvE districts first; real-player raids stay opt-in.
 - Raids only ever take *uncollected* income, capped per hit — never the bank/vault.
 
@@ -22,7 +22,8 @@ currencies; guidance stops after the first purchases. Players don't know what to
 | 1b | Gate the remaining entry points (Town buildings, notifications deep links, Empire sectors) through `hasFeature`; translate new strings | TODO |
 | 2 | **Economy ↔ army link** — raids reach the undefended once the Army is open (empty garrison loses, loot capped, vault immune); garrison covers up to 75% of each Vale raid (`data/protection.ts`); an active control site gives +15% income to its district's properties (`controlIncomeMultiplier`); HQ card shows cash at risk + cover | **Done** (`protection.test.ts`, `store/economyArmyLink.test.ts`) |
 | 2b | Control sites open property tiers; offline earnings include the district bonus; local army upkeep in Cash/hr | TODO |
-| 3 | One army: World army only; local troops converted by power; war credits retired → Cash; SQL on staging Supabase first | TODO |
+| 3 | **World army funded by the business** — Treasury sells war credits/supplies for business cash at an HQ-level price (`data/worldFunding.ts`); server command `supabase/world_business_funding.sql` (idempotent, rate-limited, per-command + daily caps); Army hub shows both forces (`ArmyForcesSummary`) | **Done in code; SQL tested on local Postgres** — must still be applied to hosted Supabase (staging first) |
+| 3b | Full single army (World map uses home troops) — only if wanted later | Not planned |
 | 4 | Vale's 6 chapters gate HQ levels (already partly: HQ 6/8/10/11/12 need Vale chapters); balance pass HQ 1–10 | TODO |
 
 ## Rules for every phase

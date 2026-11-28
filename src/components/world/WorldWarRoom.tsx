@@ -29,6 +29,7 @@ import { armyPriority, MILITARY_UNIT_DETAILS } from '../../data/armyRoster';
 import { LocalizedMessage } from '../../i18n/LocalizedText';
 import { WorldQuantity } from './WorldQuantity';
 import { FieldResupply } from './FieldResupply';
+import { BusinessFunding } from './BusinessFunding';
 import { WorldTroopStats } from './WorldFormationEditor';
 export { WorldQuantity } from './WorldQuantity';
 export { WorldUnitPortrait } from './WorldUnitPortrait';
@@ -39,7 +40,7 @@ const sections = [{ key: 'command', label: 'Overview' }, { key: 'training', labe
   { key: 'development', label: 'Facilities' }, { key: 'medical', label: 'Recovery' }, { key: 'treasury', label: 'Treasury' }, { key: 'mines', label: 'Expeditions' }, { key: 'inventory', label: 'Inventory' }, {key:'generals',label:'Generals'}];
 const postures = [{ key: 'balanced', label: 'Balanced' }, { key: 'fortified', label: 'Fortified' }, { key: 'counterattack', label: 'Counter' }];
 const journalNames: Record<string, string> = { train: 'Troop recruitment', training_refund: 'Cancelled training refund', heal: 'Hospital treatment', raid_dispatch: 'Raid mobilization',
-  field_resupply: 'Field resupply', inventory_credit_crate:'War-credit crate',inventory_supply_crate:'Supply crate',mining_dispatch:'Expeditions',
+  field_resupply: 'Field resupply', business_funding: 'Funded by your businesses', inventory_credit_crate:'War-credit crate',inventory_supply_crate:'Supply crate',mining_dispatch:'Expeditions',
   spy_dispatch: 'Reconnaissance deployment', duel_dispatch: 'Exercise supplies', raid_loot: 'Loot delivered', raid_loss: 'Estate raided',
   raid_penalty: 'Failed raid reparations', repelled_raider: 'Raid defense reward', objective_reward: 'Joint operation reward',
   objective_dispatch: 'Objective mobilization', alliance_charter: 'Alliance charter',
@@ -290,7 +291,7 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
             detail={roster.healing ? roster.healing + ' troops receiving treatment.' : 'No troops awaiting care.'} />}
         </>}
         {section === 'treasury' && <>
-          <SectionTitle title="Military treasury" detail="Verified war chest / Separate from business cash" icon={<Wallet size={22} color={palette.warn} />} />
+          <SectionTitle title="Military treasury" detail="Verified war chest / Funded by your businesses" icon={<Wallet size={22} color={palette.warn} />} />
           <View style={s.metrics}><Metric label="AVAILABLE CREDITS" value={account.credits} tone="good" /><Metric label="LOOT IN TRANSIT" value={account.escrow_credits} />
             <Metric label="SUPPLIES" value={account.supplies} /><Metric label="TOTAL SPENDING" value={account.credits_spent} />
             <Metric label="BATTLE RECEIPTS" value={account.looted_total} /><Metric label="BATTLE LOSSES" value={account.looted_lost} tone="warn" /></View>
@@ -300,6 +301,7 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
               ? `+${account.base_supply_per_hour ?? 120} / ${t('hour')}` : '+2 / min'}</CommandValue><CommandCaption size={10}>500 supply cap</CommandCaption></View>
           </Well>
           {!!account.campaign_version && <SupplyBalance account={account} freeFieldDispatch={snapshot?.free_field_dispatch === true} />}
+          <BusinessFunding snapshot={snapshot} busy={busy} onAction={onAction} />
           <FieldResupply snapshot={snapshot} busy={busy} onAction={onAction} />
           {!!account.returned_supply_reserve && <Metric label="RETURNED CARGO WAITING FOR SPACE" value={account.returned_supply_reserve} />}
           <SectionHeading title="Recent transactions" />

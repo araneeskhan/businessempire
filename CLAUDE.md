@@ -43,6 +43,14 @@ to `MAX_RAID_COVER` (75%) of each Vale raid, linear in power vs Vale's army
 property income by 1 + `CONTROL_INCOME_BONUS` (15%) inside `_computeIncomePerSecond`.
 Offline earnings (`calcOfflineIncome`) do NOT include it yet.
 
+**World army funded by the business (Phase 3):** the Treasury panel
+(`components/world/BusinessFunding.tsx`) debits business cash at the HQ-level
+price in `data/worldFunding.ts`, then calls `world_business_funding`
+(`supabase/world_business_funding.sql`); a refused command refunds the cash
+(`refundToBusiness`, never counted as income). `worldFunding.test.ts` asserts the
+client caps equal the SQL constants. Server SQL is tested with
+`scripts/test-world-sql.sh` (local Postgres 16, never hosted).
+
 **This redesign never goes to the Play Store.** Don't suggest releases or rollouts.
 
 **Budget phones:** HQ UI reads the snapshot imperatively on a 2s
