@@ -5,9 +5,11 @@ export type JourneyState = Pick<GameState, 'money' | 'xp' | 'prestigeCount' | 'o
   'ownedFleets' | 'facilities' | 'activeContracts' | 'stockHoldings' | 'enterprises' |
   'pendingPropertyPurchases' | 'propertyUpgrades' | 'propertyRefurbishments'>;
 
-export function nextTutorialStep(step: number, guided: boolean, skip = false): number {
+export function nextTutorialStep(step: number, guided: boolean, skip = false, crimeOpen = true): number {
   if (!skip && step === 2) return 2; // The first completed purchase advances this step.
-  return skip || guided && step >= 3 ? 10 : Math.min(10, step + 1);
+  const next = skip || guided && step >= 3 ? 10 : Math.min(10, step + 1);
+  // Step 9 previews Crime; while the Empire HQ has not opened it, finish instead of pointing at a locked door.
+  return next === 9 && !crimeOpen ? 10 : next;
 }
 
 export function tutorialStepAvailable(step: number, guided: boolean): boolean {

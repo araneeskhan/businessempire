@@ -98,3 +98,9 @@ it('makes skip end the tutorial and limits the guided tour to three steps', () =
   expect(nextTutorialStep(9, false)).toBe(10);
   expect(nextTutorialStep(10, false)).toBe(10);
 });
+
+test('the full tour skips the Crime preview while the Empire HQ keeps Crime locked', () => {
+  expect(nextTutorialStep(8, false, false, true)).toBe(9);
+  expect(nextTutorialStep(8, false, false, false)).toBe(10);
+  expect(nextTutorialStep(7, false, false, false)).toBe(8);
+});

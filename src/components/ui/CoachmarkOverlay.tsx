@@ -51,6 +51,7 @@ import { duration }           from '../../theme/motion';
 import { LocalizedText as GameLocalizedText } from "../../i18n/LocalizedText";
 import { useGuidedView } from '../../hooks/useGuidedView';
 import { nextTutorialStep, tutorialStepAvailable } from '../../data/playerJourney';
+import { isFeatureUnlocked } from '../../data/empireHQ';
 
 
 // ─── step catalogue ──────────────────────────────────────────────────────────
@@ -286,7 +287,8 @@ export function CoachmarkOverlay() {
       setRect(null);
       // Buying a property, rather than dismissing the hint, advances this step.
       // Opening the property dialog registers its buy button as the next target.
-      useGameStore.setState(state => ({ tutorialStep: nextTutorialStep(state.tutorialStep, guided, skip) }));
+      useGameStore.setState(state => ({ tutorialStep: nextTutorialStep(state.tutorialStep, guided, skip,
+        isFeatureUnlocked(state.hqLevel, 'crime', state.hqLegacyAccess)) }));
     });
   }, [guided, fadeOut]);
   const handleAdvance = useCallback(() => finishStep(false), [finishStep]);
