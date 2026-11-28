@@ -236,18 +236,7 @@ export const PoliticsTab = memo(function PoliticsTab() {
   const lastElectionResult = useGameStore(s => s.lastElectionResult);
   const donateToCandidate = useGameStore(s => s.donateToCandidate);
   const money = useGameStore(s => s.money);
-  
-  const politicalCapital = useGameStore(s => s.politicalCapital || 0);
-  const exposure = useGameStore(s => s.exposure || 0);
-  const activeWaivers = useGameStore(s => s.activeWaivers || []);
-  const ownedWaivers = useGameStore(s => s.ownedWaivers || []);
-  const scandalCooldownEnd = useGameStore(s => s.scandalCooldownEnd);
-  const politicalFaction = useGameStore(s => s.politicalFaction);
-  
-  const unlockWaiver = useGameStore(s => s.unlockWaiver);
-  const toggleWaiver = useGameStore(s => s.toggleWaiver);
-  const setPoliticalFaction = useGameStore(s => s.setPoliticalFaction);
-  
+
   const toast = useToast();
 
   const getCloutPerks = useGameStore(s => s.getCloutPerks);

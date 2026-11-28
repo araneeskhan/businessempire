@@ -1356,7 +1356,6 @@ const ShopTab = memo(function ShopTab() {
   const infamy              = useGameStore(s => s.infamy);
   const ownedStreetGear     = useGameStore(s => s.ownedStreetGear);
   const unlockedInfamyPerks = useGameStore(s => s.unlockedInfamyPerks);
-  const buyStreetGear       = useGameStore(s => s.buyStreetGear);
   const purchaseInfamyPerk  = useGameStore(s => s.purchaseInfamyPerk);
   const crimeStats          = useGameStore(s => s.crimeStats);
   const toast = useToast();

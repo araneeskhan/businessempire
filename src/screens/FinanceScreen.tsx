@@ -1250,7 +1250,6 @@ const ContractsTab = memo(function ContractsTab() {
   const completed = useGameStore((st) => st.contractsCompleted);
   const failedCount = useGameStore((st) => st.contractsFailed);
   const streak = useGameStore((st) => st.contractStreak);
-  const bestStreak = useGameStore((st) => st.contractBestStreak);
   const earnings = useGameStore((st) => st.totalContractEarnings);
   const results = useGameStore((st) => st.contractResults);
   const accept = useGameStore((st) => st.acceptContract);
