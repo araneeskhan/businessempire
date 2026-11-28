@@ -1,5 +1,30 @@
 # Applying Database Updates
 
+## Player funnel counts (Phase 0, Nov 2026)
+
+Re-apply `gameplay_analytics.sql` (it is re-runnable). It adds five events to the
+allow-list — `tutorial_step`, `tutorial_skipped`, `hq_level_up`, `boss_order_go`,
+`hq_locked_view` — and their buckets (`step_0`…`step_11`, `hq_2`…`hq_12`, tab and
+feature names). Until it is applied the server silently drops these events; the
+rest of telemetry is unchanged. Only signed-in players with analytics on send
+counts; nothing is per-player.
+
+Read the funnel in the Supabase SQL editor (service role):
+
+```sql
+select event, bucket, sum(count) as events
+from telemetry_private.daily_counts
+where event in ('tutorial_step','tutorial_skipped','hq_level_up','boss_order_go','hq_locked_view')
+  and day >= current_date - 7
+group by event, bucket
+order by event, bucket;
+```
+
+Read it as drop-off: `tutorial_step step_N` falling sharply between two steps, a
+large `tutorial_skipped` at one step, or `hq_level_up` thinning out at one level
+marks where players stop knowing what to do. `hq_locked_view` counts views, not
+players (one player can open a locked screen many times).
+
 ## Business funding for the World army (Phase 3, Nov 2026)
 
 Apply `world_business_funding.sql` after `world_field_resupply.sql` /

@@ -17,7 +17,7 @@ currencies; guidance stops after the first purchases. Players don't know what to
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | Decide + measure (funnel analytics: tutorial step, HQ level, tab) | Decisions done; analytics TODO |
+| 0 | Decide + measure — funnel counts: `tutorial_step` / `tutorial_skipped` (`step_N`), `hq_level_up` (`hq_N`), `boss_order_go` (destination tab), `hq_locked_view` (feature). One client allow-list (`data/telemetry.ts`) held equal to `supabase/gameplay_analytics.sql` by `telemetry.test.ts` | **Done in code; SQL tested locally** — re-apply `gameplay_analytics.sql` to hosted Supabase (staging first); read query in `supabase/README.md` |
 | 1 | **Empire HQ spine + Boss's Orders + HQ gating** | **Done** (v44, tests in `empireHQ.test.ts`, `bossOrders.test.ts`, `store/empireHQ.test.ts`) |
 | 1b | **Gate every entry point + translate** — `withHQGate` wraps the Army/Crime/Legal screens so ANY route (tab bar, town, notifications, orders) hits one choke point; all redesign copy translated into the 10 shipped languages (`i18n/redesignCatalog.ts`) | **Done** (`HQGate.test.tsx`, localization suites) |
 | 2 | **Economy ↔ army link** — raids reach the undefended once the Army is open (empty garrison loses, loot capped, vault immune); garrison covers up to 75% of each Vale raid (`data/protection.ts`); an active control site gives +15% income to its district's properties (`controlIncomeMultiplier`); HQ card shows cash at risk + cover | **Done** (`protection.test.ts`, `store/economyArmyLink.test.ts`) |

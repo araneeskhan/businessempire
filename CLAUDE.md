@@ -64,6 +64,13 @@ gates (`minPlayerLevel`, XP 10) are a LEGACY path kept only so no save loses a
 job — never add a new XP gate. Before this, Crime opened at HQ3 with every job
 locked behind XP level 7, and buying businesses gives no XP.
 
+**Funnel counts (Phase 0):** `data/telemetry.ts` is the ONLY client copy of the
+telemetry allow-lists; `supabase/gameplay_analytics.sql` keeps the server copy and
+`telemetry.test.ts` reads that SQL and asserts they match — add an event or bucket
+in both or the test fails (the server would silently drop it). Funnel events fire
+from `upgradeHQ`, `advanceTutorial`/`CoachmarkOverlay`, the Boss's-Order Go
+buttons and every locked-feature surface. Counts only: never IDs, names or amounts.
+
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.
 New redesign copy goes in `i18n/redesignCatalog.ts` (10 columns, placeholders
