@@ -139,14 +139,27 @@ it('routes the next Home action to a specific property, court case, and Barracks
   await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, { onWork, onOpen, onWorld })); });
   await act(async () => button('town-next-action').props.onPress());
   expect(onWork).toHaveBeenLastCalledWith({kind:'property', id:'apartment'});
-  mockBusiness = { legalDebt: 10 };
+  // Legal and Army open at Empire HQ 3 and 2; these scenarios are a player who has them.
+  mockBusiness = { legalDebt: 10, hqLevel: 3 };
   await act(async () => renderer!.update(React.createElement(TownHub, { onWork, onOpen, onWorld: jest.fn() })));
   await act(async () => button('town-next-action').props.onPress());
   expect(onWork).toHaveBeenLastCalledWith({kind:'tab', tab:'Legal', focus:'casework'});
-  mockBusiness = { ownedProperties:{apartment:{count:1, upgradeLevel:1}}, ownedFleets:{taxi:{count:1}}, suppliesPerSec:() => 1 };
+  mockBusiness = { ownedProperties:{apartment:{count:1, upgradeLevel:1}}, ownedFleets:{taxi:{count:1}}, suppliesPerSec:() => 1, hqLevel: 3 };
   await act(async () => renderer!.update(React.createElement(TownHub, { onWork, onOpen, onWorld: jest.fn() })));
   await act(async () => button('town-next-action').props.onPress());
   expect(onWork).toHaveBeenLastCalledWith({kind:'tab', tab:'Army', focus:'barracks'});
+});
+
+it('never suggests the Army or Legal while the Empire HQ has them locked', async () => {
+  const onWork = jest.fn();
+  mockBusiness = { ownedProperties:{apartment:{count:1, upgradeLevel:1}}, ownedFleets:{taxi:{count:1}}, suppliesPerSec:() => 1, legalDebt: 10, hqLevel: 1 };
+  await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, { onWork, onOpen: jest.fn(), onWorld: jest.fn() })); });
+  const tree = JSON.stringify(renderer!.toJSON());
+  for (const copy of ['Train your first troops', 'Play the campaign', 'Pay judgment debt']) expect(tree).not.toContain(copy);
+  const next = renderer!.root.findAll(n => n.props.testID === 'town-next-action' && typeof n.props.onPress === 'function')[0];
+  if (next) await act(async () => next.props.onPress());
+  expect(onWork).not.toHaveBeenCalledWith(expect.objectContaining({ tab: 'Army' }));
+  expect(onWork).not.toHaveBeenCalledWith(expect.objectContaining({ tab: 'Legal' }));
 });
 
 it('opens inventory directly from the town shortcut', async () => {

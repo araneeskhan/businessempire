@@ -1,3 +1,4 @@
+import { isFeatureUnlocked } from '../../data/empireHQ';
 import React, { memo, useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
@@ -152,6 +153,9 @@ export const TownHub = memo(function TownHub({
   const guide = townTutorialDestination(useGameStore(state => state.tutorialStep));
   const daily = useGameStore(state => state.dailyChallenges);
   const completed = useGameStore(state => state.completedChallengeIds);
+  // Never suggest an area the Empire HQ has not opened yet (boolean selectors only).
+  const armyOpen = useGameStore(state => isFeatureUnlocked(state.hqLevel, 'army', state.hqLegacyAccess));
+  const legalOpen = useGameStore(state => isFeatureUnlocked(state.hqLevel, 'legal', state.hqLegacyAccess));
   const { hasProperty, finishAt, workLabel, needsRepair, fuelEmpty, workId, repairId } = useTownWork();
   const progress = useTownProgress();
   const nextTask = daily?.find(task => !completed?.includes(task.id));
@@ -160,7 +164,7 @@ export const TownHub = memo(function TownHub({
 
   let action: { destination: TownDestination; title: string; detail?: string; route?: TownWorkRoute } | undefined;
   if (guide && guide.destination !== 'Empire') action = { destination: guide.destination, title: guide.label };
-  else if (onWork && !guide && (progress.legalDebt || progress.hasCase)) {
+  else if (onWork && !guide && legalOpen && (progress.legalDebt || progress.hasCase)) {
     action = { destination: 'Legal', title: progress.legalDebt ? 'Pay judgment debt' : 'Respond to your inquiry',
       detail: progress.legalDebt ? 'Review the balance and choose a payment.' : 'Review your deadline and response options.',
       route: { kind: 'tab', tab: 'Legal', focus: 'casework' } };
@@ -176,11 +180,11 @@ export const TownHub = memo(function TownHub({
       route: { kind: 'property', id: progress.upgradeId } };
   } else if (onWork && !progress.hasFleet) {
     action = { destination: 'Transport', title: 'Buy your first vehicle', detail: 'Vehicles earn income and produce supplies for your local army.' };
-  } else if (onWork && !signedIn && !progress.campaignCleared && (progress.supplyProduction || progress.hasTroops)) {
+  } else if (onWork && armyOpen && !signedIn && !progress.campaignCleared && (progress.supplyProduction || progress.hasTroops)) {
     action = { destination: 'Army', title: progress.hasTroops ? 'Play the campaign' : progress.training ? 'View training queue' : 'Train your first troops',
       detail: progress.hasTroops ? 'Send a formation on a campaign mission.' : 'Use supplies from your businesses in the Barracks.',
       route: { kind: 'tab', tab: 'Army', focus: progress.hasTroops ? 'campaigns' : 'barracks' } };
-  } else if (onWork && sharedStep) {
+  } else if (onWork && armyOpen && sharedStep) {
     action = { destination: 'Army',
       title: sharedStep === 'join' ? 'Open your shared estate' : sharedStep === 'training' ? 'Prepare your garrison' : 'Explore the shared world',
       detail: sharedStep === 'training' ? 'Review your troops and military supplies.' : 'Find expeditions, other players and alliances.',
