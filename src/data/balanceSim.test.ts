@@ -1,6 +1,8 @@
 import { simulateHQPacing } from './balanceSim';
 import { HQ_LEVELS, featureUnlockLevel, type HQFeature } from './empireHQ';
 import { CHAPTERS } from './nemesis';
+import { CRIME_CATALOG } from './crimes';
+import { CORRUPT_OFFICIALS } from './corruptOfficials';
 
 const MIN = 60, HOUR = 3600, DAY = 86_400;
 const pacing = simulateHQPacing();
@@ -41,6 +43,28 @@ describe('Vale chapters and the HQ ladder cannot deadlock', () => {
         const feature = GATE_FEATURE[ch.gate.kind];
         expect(feature === undefined ? `unmapped gate ${ch.gate.kind}` : 'mapped').toBe('mapped');
         if (feature) expect([def.level, ch.index, featureUnlockLevel(feature) < def.level]).toEqual([def.level, ch.index, true]);
+      }
+    }
+  });
+
+  // Officials need infamy, and infamy only comes from crime jobs — which open by
+  // HQ level. The chain must close with jobs open BELOW the HQ level that needs it.
+  it("Vale's officials and infamy objectives can be earned with crime jobs open below the HQ level that needs them", () => {
+    const ENERGY_PER_HOUR = 10; // a fresh tank refills in an hour
+    const bribeOrder = [...CORRUPT_OFFICIALS].sort((a, b) => a.minInfamy - b.minInfamy);
+    for (const def of HQ_LEVELS) for (const r of def.requirements) {
+      if (r.metric !== 'valeChapter') continue;
+      for (const ch of CHAPTERS.filter(c => c.index < r.target)) {
+        const needed = ch.gate.kind === 'officials' ? bribeOrder[ch.gate.target - 1]?.minInfamy
+          : ch.gate.kind === 'infamy' ? ch.gate.target : undefined;
+        if (needed === undefined) continue;
+        // Conservative: only jobs a player with ZERO trained stats can run.
+        const open = CRIME_CATALOG.filter(c => c.minHQLevel < def.level
+          && !c.minStrength && !c.minIQ && !c.minAgility && !c.minCharisma);
+        const perEnergy = Math.max(0, ...open.map(c =>
+          (c.baseSuccessRate * c.infamyGain + (1 - c.baseSuccessRate) * Math.floor(c.infamyGain * 0.3)) / c.energyCost));
+        const hours = perEnergy > 0 ? needed / (perEnergy * ENERGY_PER_HOUR) : Infinity;
+        expect([def.level, ch.index, hours <= 6]).toEqual([def.level, ch.index, true]);
       }
     }
   });
