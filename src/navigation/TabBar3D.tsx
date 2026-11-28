@@ -22,7 +22,8 @@
  * right — it can simply rise out of the bar.
  */
 
-import { getPlayerLevel } from '../data/properties';
+import { featureUnlockLevel, isFeatureUnlocked, type HQFeature } from '../data/empireHQ';
+import { showToastImperative } from '../lib/toastDispatch';
 import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
@@ -40,7 +41,7 @@ import { useGameStore } from '../store/gameStore';
 import { haptics } from '../theme/haptics';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useRegisterCoachmark, type CoachmarkKey } from '../context/CoachmarkContext';
-import { translateLabel, useLanguage } from '../i18n';
+import { t, translateLabel, useLanguage } from '../i18n';
 import { directionProps } from '../i18n/layoutDirection';
 
 /** Tabs the new-player tour spotlights — maps a route name to its coachmark key. */
@@ -94,15 +95,11 @@ const TABS: Record<string, TabSpec> = {
 };
 
 /**
- * XP level at which each gated tab opens up. Empty — every tab is reachable
- * from level 1 now. Individual FEATURES inside a tab still gate on level
- * (e.g. each crime's own `minPlayerLevel` in crimes.ts), which is a better
- * place for it: a locked whole-tab told a level-1 player nothing about what
- * they were missing, where a locked crime card says exactly which level
- * unlocks it. Left as a live, still-wired mechanism (not deleted) in case a
- * future tab genuinely does need a hard level gate.
+ * Tabs gated by the Empire HQ spine (data/empireHQ.ts). A locked tab names the
+ * HQ level that opens it, and tapping it explains instead of navigating.
+ * `hqLegacyAccess` keeps every tab a pre-HQ save already used open.
  */
-const TAB_UNLOCK_LEVEL: Record<string, number> = {};
+const TAB_FEATURE: Partial<Record<string, HQFeature>> = { Army: 'army', Crime: 'crime', Legal: 'legal' };
 
 const FALLBACK: TabSpec = TABS.Dashboard;
 
@@ -110,8 +107,8 @@ export function TabBar3D({ state, navigation }: BottomTabBarProps) {
   const language = useLanguage();
   const insets = useSafeAreaInsets();
   const badges = useTabBadges();
-  const xp = useGameStore(s => s.xp);
-  const level = getPlayerLevel(xp);
+  const hqLevel = useGameStore(s => s.hqLevel);
+  const hqLegacy = useGameStore(s => s.hqLegacyAccess);
   const reduced = useReducedMotion();
 
   // The selection rail moves on the UI thread without changing item layout.
@@ -132,6 +129,13 @@ export function TabBar3D({ state, navigation }: BottomTabBarProps) {
   }, [state.index, barWidth, count, reduced, language.rtl]);
 
   const handleTabPress = useCallback((routeKey: string, routeName: string, isFocused: boolean) => {
+    const feature = TAB_FEATURE[routeName];
+    if (feature && !isFeatureUnlocked(hqLevel, feature, hqLegacy)) {
+      haptics.tap();
+      showToastImperative({ variant: 'info', title: translateLabel('Locked'),
+        subtitle: t('Upgrade your HQ to level {{v1}} to open this', { v1: featureUnlockLevel(feature) }) });
+      return;
+    }
     const event = navigation.emit({
       type: 'tabPress', target: routeKey, canPreventDefault: true,
     });
@@ -139,7 +143,7 @@ export function TabBar3D({ state, navigation }: BottomTabBarProps) {
       haptics.tap();
       navigation.navigate(routeName);
     }
-  }, [navigation]);
+  }, [navigation, hqLevel, hqLegacy]);
 
   return (
     <View style={[s.outer, { paddingBottom: Math.max(insets.bottom, TAB_BAR_MIN_BOTTOM_PADDING) }]} pointerEvents="box-none">
@@ -155,8 +159,9 @@ export function TabBar3D({ state, navigation }: BottomTabBarProps) {
         <View style={s.row} pointerEvents="box-none">
           {state.routes.map((route, idx) => {
             const spec = TABS[route.name] ?? FALLBACK;
-            const unlockLevel = TAB_UNLOCK_LEVEL[route.name];
-            const locked = unlockLevel !== undefined && level < unlockLevel;
+            const feature = TAB_FEATURE[route.name];
+            const unlockLevel = feature ? featureUnlockLevel(feature) : undefined;
+            const locked = !!feature && !isFeatureUnlocked(hqLevel, feature, hqLegacy);
 
             return (
               <TabItem
@@ -166,7 +171,7 @@ export function TabBar3D({ state, navigation }: BottomTabBarProps) {
                 spec={spec}
                 focused={state.index === idx}
                 locked={locked}
-                lockLabel={unlockLevel !== undefined ? `LV ${unlockLevel}` : undefined}
+                lockLabel={unlockLevel !== undefined ? `HQ ${unlockLevel}` : undefined}
                 badge={badges[route.name as keyof typeof badges] ?? 0}
                 coachmarkKey={TAB_COACHMARK[route.name]}
                 onSelect={handleTabPress}

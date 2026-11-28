@@ -5,6 +5,41 @@
 > SDK with ironSource Ads and the Unity Ads adapter. Do not reinstall AdMob or the
 > local direct bridge. See `docs/levelplay-integration.md` for configuration and device testing.
 
+## ⭐ READ FIRST — the core redesign (November 2026)
+
+The game is being rebuilt around ONE loop and ONE progression spine. Follow
+`docs/ROADMAP.md` phase by phase; do not add new standalone systems.
+
+```
+Build (businesses make Cash) → Protect (army, paid in Cash, guards income)
+   → Expand (army takes districts → +income, new tiers) → Build …
+Empire HQ level = the single spine; every level needs business AND army milestones.
+```
+
+**Empire HQ (`data/empireHQ.ts`, pure, tested)** — 12 levels, each with a flat
+cash cost plus requirements from BOTH sides (from level 3 up; level 2 opens the
+Army). It gates access to: Army / Crime / Legal tabs and Ventures / Black Market
+(+ the Floor tick) / Auctions. XP level-ups no longer unlock anything
+(`LEVEL_UNLOCKS` is empty on purpose). `store/hqSelector.ts` is the only file
+that knows where the metrics live; `store/slices/empireHQSlice.ts` owns
+`hqLevel`, `hqLegacyAccess`, `upgradeHQ()` (re-checks everything, never trusts
+the caller), `hasFeature()`.
+
+**Boss's Orders (`data/bossOrders.ts`)** — exactly ONE pinned order, derived from
+the next HQ level: first unmet requirement → save cash → upgrade. Shown by
+`components/EmpireHQCard.tsx` (Dashboard overview) and `BossOrderBanner`
+(the default town view, via `TownHud`'s `pinned` slot).
+
+**Nothing is ever taken from a player.** `SAVE_VERSION` is **44**; the v44 step
+(`migrateToEmpireHQ`) opens a save at the HQ level it already earns and puts
+every system it could already reach into `hqLegacyAccess`. Any NEW gate must
+do the same.
+
+**Budget phones:** HQ UI reads the snapshot imperatively on a 2s
+`useScreenNow` tick, every selector returns a primitive, components are memo'd.
+
+---
+
 ## What We're Building
 A **Business Tycoon / Idle Simulation** mobile game built with React Native (Expo).
 Think AdVenture Capitalist meets GTA's criminal empire — numbers, passive income, crime RPG, satisfying UI, no 3D.

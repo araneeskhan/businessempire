@@ -20,14 +20,10 @@ import {
   getPlayerLevel,
 } from "../store/gameStore";
 import { StocksDesk } from '../components/stocks/StocksDesk';
-// The three level gates live in one table with the LEVEL_UNLOCKS list the
-// level-up celebration reads, so a retune moves the gate and the promise the
-// modal made about it together, and cannot move only one.
-import {
-  VENTURES_LEVEL,
-  BLACK_MARKET_LEVEL,
-  AUCTION_LEVEL,
-} from "../data/adBoosts";
+// These three sections are gated by the Empire HQ spine (data/empireHQ.ts) —
+// the same table the HQ card prints its unlocks from, so the gate and the
+// promise cannot drift apart.
+import { featureUnlockLevel, hqLevelDef, isFeatureUnlocked, type HQFeature } from "../data/empireHQ";
 import {
   CONTRACT_SLOTS,
   CONTRACT_TIERS,
@@ -3122,21 +3118,19 @@ const HistoryTab = memo(function HistoryTab() {
 // LOCKED FEATURE SCREEN
 // ────────────────────────────────────────────────────────────────────────────
 function LockedFeature({
-  requiredLevel,
+  feature,
   featureName,
   teaser,
   glyph,
 }: {
-  requiredLevel: number;
+  feature: HQFeature;
   featureName: string;
   teaser: string;
   glyph: GlyphName;
 }) {
-  const currentLevel = useGameStore((s) => getPlayerLevel(s.xp));
-  const xpLeft = xpForLevel(requiredLevel) - useGameStore((s) => s.xp);
-  const progress = useGameStore((s) => s.xp) - xpForLevel(requiredLevel - 1);
-  const span = xpForLevel(requiredLevel) - xpForLevel(requiredLevel - 1);
-  const pct = Math.min(1, Math.max(0, progress / span));
+  const hqLevel = useGameStore((s) => s.hqLevel);
+  const requiredLevel = featureUnlockLevel(feature);
+  const pct = Math.min(1, Math.max(0, (hqLevel - 1) / Math.max(1, requiredLevel - 1)));
 
   return (
     <View style={s.lockedRoot}>
@@ -3151,20 +3145,18 @@ function LockedFeature({
           <T3D variant="title" size={20} align="center" style={s.mt10}>
             {featureName}
           </T3D>
-          <ValueSm localize size={13} ink="money" align="center"><GameLocalizedMessage2 message={"Unlocks at Level {{v1}}"} values={{v1: (requiredLevel)}} /></ValueSm>
+          <ValueSm localize size={13} ink="money" align="center"><GameLocalizedMessage2 message={"Unlocks at HQ level {{v1}}"} values={{v1: (requiredLevel)}} /></ValueSm>
           <Caption size={13} align="center" style={s.mt8}>
             {teaser}
           </Caption>
 
           <Well style={s.mt10} contentStyle={s.lockedProgress}>
             <View style={s.rowBetween}>
-              <Label localize size={9}>Your Level</Label>
-              <ValueSm localize size={12} ink="money"><GameLocalizedMessage2 message={"Lv {{v1}} → {{v2}}"} values={{v1: (currentLevel), v2: (requiredLevel)}} /></ValueSm>
+              <Label localize size={9}>Your HQ</Label>
+              <ValueSm localize size={12} ink="money"><GameLocalizedMessage2 message={"{{v1}} → {{v2}}"} values={{v1: hqLevelDef(hqLevel).title, v2: hqLevelDef(requiredLevel).title}} /></ValueSm>
             </View>
             <Bar3D value={pct} material="purple" height={14} style={s.mt8} />
-            <Caption localize size={11} style={s.mt8}>
-              {xpLeft > 0 ? <GameLocalizedMessage message={"{{v1}} XP needed"} values={{v1: (xpLeft)}} /> : "Enough XP — level up!"}
-            </Caption>
+            <Caption localize size={11} style={s.mt8}>Follow your Boss's Orders on the Dashboard to upgrade your HQ.</Caption>
           </Well>
         </View>
       </Panel>
@@ -3172,16 +3164,19 @@ function LockedFeature({
   );
 }
 
+/** Primitive selector — returns a boolean, never a fresh object. */
+const useHQFeature = (feature: HQFeature) =>
+  useGameStore((s) => isFeatureUnlocked(s.hqLevel, feature, s.hqLegacyAccess));
+
 // ────────────────────────────────────────────────────────────────────────────
 // CONTENT EXPORTS (consumed by EmpireScreen)
 // ────────────────────────────────────────────────────────────────────────────
 export function BlackMarketContent() {
-  const xp = useGameStore((s) => s.xp);
-  const level = getPlayerLevel(xp);
-  if (level < BLACK_MARKET_LEVEL)
+  const open = useHQFeature('blackMarket');
+  if (!open)
     return (
       <LockedFeature
-        requiredLevel={BLACK_MARKET_LEVEL}
+        feature="blackMarket"
         featureName="Black Market"
         glyph="crime"
         teaser="Trade contraband, bribe officials, and move through underground networks. High risk. Extreme reward."
@@ -3196,12 +3191,11 @@ export function ContractsContent() {
   return <ContractsTab />;
 }
 export function VenturesContent() {
-  const xp = useGameStore((s) => s.xp);
-  const level = getPlayerLevel(xp);
-  if (level < VENTURES_LEVEL)
+  const open = useHQFeature('ventures');
+  if (!open)
     return (
       <LockedFeature
-        requiredLevel={VENTURES_LEVEL}
+        feature="ventures"
         featureName="Ventures"
         glyph="sparkle"
         teaser="High-return investment opportunities with fixed timelines. Put your capital to work in cutting-edge deals."
@@ -3213,12 +3207,11 @@ export function MergersContent() {
   return <MergersTab />;
 }
 export function AuctionContent() {
-  const xp = useGameStore((s) => s.xp);
-  const level = getPlayerLevel(xp);
-  if (level < AUCTION_LEVEL)
+  const open = useHQFeature('auctions');
+  if (!open)
     return (
       <LockedFeature
-        requiredLevel={AUCTION_LEVEL}
+        feature="auctions"
         featureName="Auction House"
         glyph="hq"
         teaser="Bid on rare income assets, power surges, and exclusive items. Compete against live rivals in timed auctions."

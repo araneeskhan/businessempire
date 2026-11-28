@@ -1,0 +1,35 @@
+/**
+ * The ONLY file that knows where each Empire HQ metric lives in GameState.
+ * `data/empireHQ.ts` stays pure; if a field moves, this is the one place to fix.
+ *
+ * Cheap by construction: one pass over owned properties, fleet, troops and
+ * control sites, plus the memoised `netWorth`. Safe to call on a 2s clock.
+ */
+import type { GameState } from './types';
+import { netWorth } from './derived';
+import { emptyHQSnapshot, type HQSnapshot } from '../data/empireHQ';
+
+const count = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0);
+
+export type HQSourceState = Pick<GameState,
+  'ownedProperties' | 'ownedFleets' | 'troops' | 'totalBattlesWon' | 'controlSites' | 'nemesisChapter' | 'nemesisDefeated'>;
+
+/** Everything except net worth — pure over the picked fields, used by tests and the migration. */
+export function hqSnapshotOf(s: HQSourceState, netWorthValue: number): HQSnapshot {
+  const snap = emptyHQSnapshot();
+  for (const p of Object.values(s.ownedProperties ?? {})) {
+    const c = count(p?.count);
+    if (c > 0) { snap.properties += c; snap.propertyTypes += 1; }
+  }
+  for (const f of Object.values(s.ownedFleets ?? {})) snap.fleet += count(f?.count);
+  for (const n of Object.values(s.troops ?? {})) snap.troops += count(n);
+  snap.battlesWon = count(s.totalBattlesWon);
+  snap.districts = Object.values(s.controlSites ?? {}).filter(Boolean).length;
+  snap.valeChapter = s.nemesisDefeated ? 7 : Math.max(1, Math.floor(count(s.nemesisChapter)) || 1);
+  snap.netWorth = Number.isFinite(netWorthValue) ? netWorthValue : 0;
+  return snap;
+}
+
+export function selectHQSnapshot(s: GameState): HQSnapshot {
+  return hqSnapshotOf(s, netWorth(s));
+}

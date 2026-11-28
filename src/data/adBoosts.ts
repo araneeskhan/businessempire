@@ -270,24 +270,17 @@ export interface LevelUnlock {
  * If tab gating ever returns, it comes back here by IMPORTING the gate, not by
  * copying its number.
  */
-export const LEVEL_UNLOCKS: readonly LevelUnlock[] = [
-  { level: 20, label: 'Ventures',         where: 'Empire › Finance' },
-  { level: 35, label: 'Black Market',     where: 'Empire › Underground' },
-  { level: 35, label: 'The Floor',        where: 'Empire › Black Market' },
-  { level: 50, label: 'Auction House',    where: 'Empire › Finance' },
-] as const;
+export const LEVEL_UNLOCKS: readonly LevelUnlock[] = [];
 
-/**
- * Gate constants, exported so the screens stop hard-coding them.
+/*
+ * ⚠️ XP LEVEL-UPS UNLOCK NOTHING NOW — THE EMPIRE HQ DOES (data/empireHQ.ts).
  *
- * `FLOOR_UNLOCK_LEVEL` is deliberately NOT re-exported here: it lives in
- * `blackMarketFloorSlice.ts`, and importing a store slice into this module would
- * cost it the purity its whole test suite depends on. The 35 above is a copy,
- * and the only one — if it drifts, the modal over-promises by one screen.
+ * Ventures (20), Black Market + Floor (35) and Auction House (50) used to sit on
+ * this list as XP gates. They moved to the HQ spine so the game has ONE
+ * progression instead of two that disagree. Per the rule above, a celebration
+ * must never promise a gate that is not real, so the list is empty and the
+ * level-up modal shows only the cash. The HQ upgrade is where unlocks are shown.
  */
-export const VENTURES_LEVEL = 20;
-export const BLACK_MARKET_LEVEL = 35;
-export const AUCTION_LEVEL = 50;
 
 export function unlocksAtLevel(level: number): LevelUnlock[] {
   const lv = Math.floor(finite(level));

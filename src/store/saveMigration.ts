@@ -31,6 +31,8 @@ import { TAX_PERIOD_MS } from '../data/tax';
 import { normalizeFleetUpgradeJobs, normalizeFleetUpgradeReports } from '../data/fleetWork';
 import { normalizeRouteCampaigns, normalizeRouteShares } from '../data/transportOperations';
 import { normalizeCityLife } from '../data/cityLife';
+import { clampHQLevel, earnedHQLevel, sanitizeLegacyAccess, type HQFeature } from '../data/empireHQ';
+import { hqSnapshotOf } from './hqSelector';
 import { validateSaveRecords } from './saveValidation';
 
 function defaultElection(): Record<string, unknown> {
@@ -44,7 +46,7 @@ function defaultElection(): Record<string, unknown> {
   };
 }
 
-export const SAVE_VERSION = 43;
+export const SAVE_VERSION = 44;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -791,6 +793,7 @@ export function migrateSave(
   if (v < 41) s.rivalStrategy = normalizeRivalStrategy(s.rivalStrategy);
   if (v < 42) s.routeCampaigns = normalizeRouteCampaigns(s.routeCampaigns);
   if (v < 43) s.cityLife = normalizeCityLife(s.cityLife);
+  if (v < 44) Object.assign(s, migrateToEmpireHQ(s));
   s.saveVersion = SAVE_VERSION;
   return s;
 }
@@ -828,7 +831,7 @@ export const ARRAY_FIELDS = [
   'transactions', 'crimeInventory', 'crimeTimeline', 'activeOperations',
   'legalNotifications', 'taxReceipts', 'enactedBills', 'districtReports', 'riskReports', 'eventReports',
   'deliveryJobs', 'deliveryResults', 'storyHistory', 'controlConvoys', 'controlReports', 'venueReports',
-  'fleetUpgradeReports',
+  'fleetUpgradeReports', 'hqLegacyAccess',
 ] as const;
 
 export const OBJECT_FIELDS = [
@@ -872,6 +875,8 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
   Object.assign(out, normalizeEngagement(out));
   out.rivalStrategy = normalizeRivalStrategy(out.rivalStrategy);
   out.cityLife = normalizeCityLife(out.cityLife);
+  out.hqLevel = clampHQLevel(out.hqLevel);
+  out.hqLegacyAccess = sanitizeLegacyAccess(out.hqLegacyAccess);
   out.routeCampaigns = normalizeRouteCampaigns(out.routeCampaigns);
   out.routeMarketShare = normalizeRouteShares(out.routeMarketShare);
   if (!['balanced', 'fortified', 'mobile'].includes(String(out.armyDefensePosture))) out.armyDefensePosture = 'balanced';
@@ -1004,4 +1009,33 @@ export function normalizeSaveFields(
   // Some migration unit callers supply a partial baseline; the live store always has these fields.
   if (current.stockPrices && current.trainingQueue && current.ownedFleets) validateSaveRecords(normalized, ARRAY_FIELDS);
   return normalized;
+}
+
+/**
+ * v44 — Empire HQ arrives. Nothing a player already has may be taken away:
+ *  · the HQ opens at the highest level the empire already EARNS (cash ignored),
+ *  · every system that was open to them before stays open via `hqLegacyAccess`.
+ * Army, Crime and Legal were open to everyone, so any save with a property keeps
+ * them. Ventures / Black Market / Auctions were XP-gated at levels 20 / 35 / 50;
+ * the cumulative XP for level L on the v21 ladder is 250·(L−1)·L — frozen
+ * literals here, never an import, so this step means the same thing forever.
+ * Net worth is not cheaply derivable from a raw save, so lifetime earnings stand
+ * in for it: that can only ever round a veteran UP, never down.
+ */
+export function migrateToEmpireHQ(s: Record<string, unknown>): { hqLevel: number; hqLegacyAccess: HQFeature[] } {
+  const num = (v: unknown) => { const n = typeof v === 'number' ? v : Number(v); return Number.isFinite(n) ? n : 0; };
+  const owned = (s.ownedProperties ?? {}) as Record<string, { count?: number }>;
+  const hasEmpire = Object.values(owned).some(p => num(p?.count) > 0);
+  const xp = num(s.xp);
+  const legacy: HQFeature[] = [];
+  if (hasEmpire) legacy.push('army', 'crime', 'legal');
+  if (xp >= 95_000) legacy.push('ventures');
+  if (xp >= 297_500) legacy.push('blackMarket');
+  if (xp >= 612_500) legacy.push('auctions');
+  const snap = hqSnapshotOf({
+    ownedProperties: owned as never, ownedFleets: (s.ownedFleets ?? {}) as never, troops: (s.troops ?? {}) as never,
+    totalBattlesWon: num(s.totalBattlesWon), controlSites: (s.controlSites ?? {}) as never,
+    nemesisChapter: num(s.nemesisChapter) || 1, nemesisDefeated: s.nemesisDefeated === true,
+  }, num(s.totalEarned));
+  return { hqLevel: earnedHQLevel(snap), hqLegacyAccess: legacy };
 }

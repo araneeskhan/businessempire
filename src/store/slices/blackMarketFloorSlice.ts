@@ -32,7 +32,6 @@
  */
 import type { StateCreator } from 'zustand';
 import { CONTRABAND_CATALOG } from '../../data/contraband';
-import { getPlayerLevel } from '../../data/properties';
 import { sellHeat, realisedProfit, nextAvgCost } from '../../data/contrabandMarket';
 import {
   LOT_COOLDOWN_MS, MAX_OPEN_OFFERS,
@@ -41,9 +40,10 @@ import {
   type AuctionLot, type Listing,
 } from '../../data/blackMarketFloor';
 import type { GameState } from '../types';
+import { isFeatureUnlocked } from '../../data/empireHQ';
 
-/** The Black Market tab's own gate — the floor should not run before it. */
-export const FLOOR_UNLOCK_LEVEL = 35;
+/** The Floor shares the Black Market's Empire HQ gate — it must not run before the player can see it. */
+const floorOpen = (s: Pick<GameState, 'hqLevel' | 'hqLegacyAccess'>) => isFeatureUnlocked(s.hqLevel, 'blackMarket', s.hqLegacyAccess);
 
 /** A settled lot, waiting to be acknowledged on screen. */
 export interface FloorResult {
@@ -122,7 +122,7 @@ export const createBlackMarketFloorSlice: StateCreator<GameState, [], [], BlackM
   tickBlackMarketFloor: () => {
     const now = Date.now();
     const state = get();
-    if (getPlayerLevel(state.xp) < FLOOR_UNLOCK_LEVEL) return;
+    if (!floorOpen(state)) return;
 
     const updates: Partial<GameState> = {};
 

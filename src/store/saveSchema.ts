@@ -268,6 +268,8 @@ export const SAVE_KEYS = [
   'routeMarketShare',
   'routeCampaigns',
   'cityLife',
+  'hqLevel',
+  'hqLegacyAccess',
   'seizedFleets',
   'fuelReserve',
   'fuelCapacity',

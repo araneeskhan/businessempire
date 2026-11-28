@@ -1,0 +1,185 @@
+/**
+ * The Dashboard's pinned card: Empire HQ level + ONE Boss's Order.
+ *
+ * This is the answer to "the player doesn't know what to do". It always shows
+ * exactly one next action with a button that goes to the screen that acts on
+ * it, the rest of the next level's checklist, and what the upgrade opens.
+ *
+ * Perf (budget phones): the expensive half — the HQ snapshot — is read
+ * imperatively from `getState()` on a 2s `useScreenNow` tick, which also
+ * unsubscribes while the Dashboard is unfocused. Every `useGameStore` selector
+ * here returns a primitive (the NemesisCard rule). The card is `memo`'d so the
+ * Dashboard's once-a-second re-render (money ticking) never rebuilds it.
+ */
+import React, { memo, useCallback, useMemo } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useGameStore } from '../store/gameStore';
+import { selectHQSnapshot } from '../store/hqSelector';
+import { useScreenNow } from '../context/ClockContext';
+import { hqLevelDef, hqProgress, HQ_MAX_LEVEL, type HQDestination, type HQFeature } from '../data/empireHQ';
+import { mainOrder, sideOrders, requirementMessage, type BossOrder } from '../data/bossOrders';
+import { Panel, Btn3D, T3D, Caption, Label, Bar3D, Well, Icon3D, type GlyphName } from './ui3d';
+import { fmt } from '../theme/tokens';
+import { haptics } from '../theme/haptics';
+import { showToastImperative } from '../lib/toastDispatch';
+import { t, translateLabel, useLanguage } from '../i18n';
+
+const FEATURE_LABEL: Record<HQFeature, string> = {
+  army: 'Army', crime: 'Crime', legal: 'Legal', ventures: 'Ventures', blackMarket: 'Black Market', auctions: 'Auction House',
+};
+const SIDE_GLYPH: Record<BossOrder['side'], GlyphName> = { business: 'property', military: 'army', hq: 'crown' };
+
+const say = (o: { message: string; values: Record<string, string | number> }) => t(o.message, o.values);
+
+export interface EmpireHQCardProps {
+  onGo: (destination: HQDestination) => void;
+}
+
+/** Shared by the card and the town banner: one imperative snapshot per 2s tick. */
+function useHQView() {
+  const now = useScreenNow(2_000);
+  const hqLevel = useGameStore(s => s.hqLevel);
+  const view = useMemo(() => {
+    const s = useGameStore.getState();
+    const snap = selectHQSnapshot(s);
+    const cash = s.money.toNumber();
+    return {
+      progress: hqProgress(hqLevel, snap, cash),
+      order: mainOrder(hqLevel, snap, cash, n => fmt(n)),
+      side: sideOrders(hqLevel, snap, cash, n => fmt(n)),
+    };
+    // `now` is the refresh clock; the snapshot is read imperatively on purpose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, hqLevel]);
+  return { hqLevel, ...view };
+}
+
+function useUpgradeAction() {
+  const upgradeHQ = useGameStore(s => s.upgradeHQ);
+  return useCallback(() => {
+    const result = upgradeHQ();
+    if (result.ok) {
+      haptics.success();
+      const opened = hqLevelDef(result.level).unlocks.map(f => translateLabel(FEATURE_LABEL[f])).join(', ');
+      showToastImperative({ variant: 'success', title: t('HQ upgraded to {{v1}}', { v1: hqLevelDef(result.level).title }),
+        subtitle: opened ? t('Now open: {{v1}}', { v1: opened }) : undefined });
+    } else {
+      haptics.tap();
+      showToastImperative({ variant: 'warning', title: translateLabel(result.reason) });
+    }
+  }, [upgradeHQ]);
+}
+
+export const EmpireHQCard = memo(function EmpireHQCard({ onGo }: EmpireHQCardProps) {
+  useLanguage();
+  const { hqLevel, progress, order, side } = useHQView();
+  const onUpgrade = useUpgradeAction();
+  const def = hqLevelDef(hqLevel);
+  const next = progress.next;
+
+  const action = order.kind === 'upgrade'
+    ? <Btn3D label={t('Upgrade HQ · {{v1}}', { v1: fmt(next?.cost ?? 0) })} material="green" fullWidth glow onPress={onUpgrade} />
+    : order.kind === 'save'
+      ? <Btn3D label={t('Save {{v1}} more', { v1: fmt(Math.max(0, order.target - order.current)) })} muted fullWidth size="sm" onPress={() => haptics.tap()} />
+      : order.destination
+        ? <Btn3D label="Go" material="teal" fullWidth size="sm"
+            trailing={<Icon3D name="arrowRight" size={16} material="paper" flat />}
+            onPress={() => { haptics.tap(); onGo(order.destination!); }} />
+        : null;
+
+  return (
+    <Panel padding={14} radius={8}>
+      <View style={s.head}>
+        <Icon3D name="crown" size={30} material="gold" />
+        <View style={s.headCopy}>
+          <Label localize>Empire HQ</Label>
+          <T3D variant="heading" size={17}>{t('Level {{v1}} · {{v2}}', { v1: def.level, v2: def.title })}</T3D>
+        </View>
+        <Caption size={11} ink="soft">{`${def.level}/${HQ_MAX_LEVEL}`}</Caption>
+      </View>
+      {next && <Bar3D value={progress.fraction} material="gold" height={12} style={s.bar}
+        label={t('Next: {{v1}}', { v1: next.title })} />}
+
+      <Well style={s.order} contentStyle={s.orderInner}>
+        <View style={s.orderHead}>
+          <Icon3D name={SIDE_GLYPH[order.side]} size={22} material={order.side === 'military' ? 'red' : order.side === 'business' ? 'blue' : 'gold'} />
+          <View style={s.headCopy}>
+            <Label localize size={9}>Boss's order</Label>
+            <T3D variant="value" size={15}>{say(order)}</T3D>
+          </View>
+        </View>
+        {(order.kind === 'requirement' || order.kind === 'save') && <>
+          <Bar3D value={order.fraction} material={order.side === 'military' ? 'red' : 'blue'} height={10} style={s.bar} />
+          <Caption size={11} ink="soft">{order.kind === 'save'
+            ? `${fmt(order.current)} / ${fmt(order.target)}`
+            : order.target >= 10_000 ? `${fmt(order.current)} / ${fmt(order.target)}`
+              : `${Math.floor(order.current).toLocaleString()} / ${order.target.toLocaleString()}`}</Caption>
+        </>}
+        {action}
+      </Well>
+
+      {next && <View style={s.checklist}>
+        {progress.requirements.map(r => {
+          const copy = requirementMessage(r, n => fmt(n));
+          return <View key={r.metric} style={s.checkRow}>
+            <Icon3D name={r.met ? 'star' : 'target'} size={14} material={r.met ? 'green' : 'slate'} flat />
+            <Caption size={12} ink={r.met ? 'good' : 'soft'} style={s.checkText}>{say(copy)}</Caption>
+          </View>;
+        })}
+        {next.unlocks.length > 0 && <Caption size={11} ink="money" style={s.unlocks}>
+          {t('Unlocks: {{v1}}', { v1: next.unlocks.map(f => translateLabel(FEATURE_LABEL[f])).join(', ') })}
+        </Caption>}
+      </View>}
+
+      {side.length > 0 && order.kind === 'requirement' && <Caption localize size={10} ink="muted" style={s.footnote}>
+        Every HQ level needs both your businesses and your army.
+      </Caption>}
+    </Panel>
+  );
+});
+
+/**
+ * Compact pinned order for the illustrated town view (the Dashboard's default
+ * screen): HQ level + the one order + one button. Same data as the card.
+ */
+export const BossOrderBanner = memo(function BossOrderBanner({ onGo }: EmpireHQCardProps) {
+  useLanguage();
+  const { hqLevel, order } = useHQView();
+  const onUpgrade = useUpgradeAction();
+  const button = order.kind === 'upgrade'
+    ? <Btn3D label="Upgrade" material="green" size="sm" glow onPress={onUpgrade} />
+    : order.destination
+      ? <Btn3D label="Go" material="teal" size="sm" onPress={() => { haptics.tap(); onGo(order.destination!); }} />
+      : null;
+  return (
+    <Panel padding={8} radius={8} style={s.banner}>
+      <View style={s.bannerRow}>
+        <Icon3D name="crown" size={22} material="gold" />
+        <View style={s.headCopy}>
+          <Label size={9}>{t("HQ {{v1}} · Boss's order", { v1: hqLevel })}</Label>
+          <T3D variant="value" size={13} numberOfLines={2}>{say(order)}</T3D>
+          {(order.kind === 'requirement' || order.kind === 'save') &&
+            <Bar3D value={order.fraction} material={order.side === 'military' ? 'red' : 'blue'} height={6} style={s.bannerBar} />}
+        </View>
+        {button}
+      </View>
+    </Panel>
+  );
+});
+
+const s = StyleSheet.create({
+  banner: { marginTop: 6 },
+  bannerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  bannerBar: { marginTop: 4 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  headCopy: { flex: 1, minWidth: 0, gap: 2 },
+  bar: { marginTop: 8 },
+  order: { marginTop: 12 },
+  orderInner: { padding: 12, gap: 8 },
+  orderHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  checklist: { marginTop: 12, gap: 6 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  checkText: { flex: 1, minWidth: 0 },
+  unlocks: { marginTop: 4 },
+  footnote: { marginTop: 10 },
+});

@@ -40,6 +40,7 @@ import { townDestinationRoute, type TownDestination } from '../data/town';
 import { IllustratedEmblem } from '../components/ui3d/IllustratedEmblem';
 import { GuideViewSwitch } from '../components/GuideViewSwitch';
 import { NextStepCard } from '../components/NextStepCard';
+import { EmpireHQCard, BossOrderBanner } from '../components/EmpireHQCard';
 import { useGuidedView } from '../hooks/useGuidedView';
 import { DashboardQuickActions } from "../components/dashboard/DashboardQuickActions";
 import { IncomeDrivers } from "../components/IncomeDrivers";
@@ -592,6 +593,7 @@ export default function DashboardScreen() {
     },
     [navigation]
   );
+  const goHQDestination = useCallback((d: { tab: NotifTab; focus?: NotifFocus }) => goTab(d.tab, d.focus), [goTab]);
 
   const openTownWork = useCallback((action: TownWorkRoute) => {
     haptics.tap();
@@ -736,7 +738,7 @@ export default function DashboardScreen() {
         title={title} level={level} xp={xp} notifications={notifCount}
         onProfile={()=>{haptics.tap();setHasOpenedProfile(true);setProfileOpen(true);}}
         onNotifications={()=>{haptics.tap();setNotifPanelOpen(true);}}
-        onMenu={()=>{haptics.tap();setDrawerOpen(true);}} />} /> : squareView ? <TownSquareDistrict onVenue={openVenue} onChronicle={()=>goTab('Empire','city_people')} onRewards={()=>setSpinModalOpen(true)} onOverview={()=>navigation.setParams({view:'overview'})}/> : <ScrollView
+        onMenu={()=>{haptics.tap();setDrawerOpen(true);}} pinned={<BossOrderBanner onGo={goHQDestination} />} />} /> : squareView ? <TownSquareDistrict onVenue={openVenue} onChronicle={()=>goTab('Empire','city_people')} onRewards={()=>setSpinModalOpen(true)} onOverview={()=>navigation.setParams({view:'overview'})}/> : <ScrollView
         ref={dashboardScroll}
         style={s.scroll}
         contentContainerStyle={s.content}
@@ -758,6 +760,7 @@ export default function DashboardScreen() {
         <CloudConflictPanel />
         <InvestigationAlert />
         <RiskBrief />
+        <EmpireHQCard onGo={goHQDestination} />
         {guided ? <>
           <EventBrief onOpen={() => setEventsOpen(true)} />
           <DashboardActivity pendingOnly onOpen={openDashboardDestination} />

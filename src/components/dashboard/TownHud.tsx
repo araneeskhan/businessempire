@@ -8,9 +8,11 @@ import { t,useLanguage } from '../../i18n';
 import { toggleSkinTheme, useSkinThemeName } from '../../theme/skinTheme';
 import { xpIntoLevel, xpLevelPct, xpLevelSpan } from '../../data/properties';
 
-export function TownHud({name,avatarId,title,level,xp,notifications,onProfile,onNotifications,onMenu}:{
+export function TownHud({name,avatarId,title,level,xp,notifications,onProfile,onNotifications,onMenu,pinned}:{
   name:string;avatarId:string;title:string;level:number;xp:number;notifications:number;
   onProfile:()=>void;onNotifications:()=>void;onMenu:()=>void;
+  /** The pinned Boss's Order banner — always one next action under the identity row. */
+  pinned?:React.ReactNode;
 }) {
   useLanguage();
   const dark=useSkinThemeName()==='dark';
@@ -42,7 +44,7 @@ export function TownHud({name,avatarId,title,level,xp,notifications,onProfile,on
           icon={<Menu size={19} color="#F2EACD" />} onPress={onMenu} />
       </View>
     </View>
-
+    {pinned}
   </View>;
 }
 const s=StyleSheet.create({

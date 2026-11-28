@@ -231,10 +231,9 @@ describe('the perks list is derived from real gates', () => {
     expect(unlocksAtLevel(11)).toEqual([]);
   });
 
-  it('reports the genuine ones', () => {
-    expect(unlocksAtLevel(20).map(u => u.label)).toEqual(['Ventures']);
-    expect(unlocksAtLevel(35).map(u => u.label)).toEqual(['Black Market', 'The Floor']);
-    expect(unlocksAtLevel(50).map(u => u.label)).toEqual(['Auction House']);
+  it('XP level-ups promise nothing: every gate moved to the Empire HQ', () => {
+    for (const lv of [20, 35, 50]) expect(unlocksAtLevel(lv)).toEqual([]);
+    expect(LEVEL_UNLOCKS).toEqual([]);
   });
 
   it('⚠️ does NOT claim the Crime or Army tabs — they are no longer gated', () => {
