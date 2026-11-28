@@ -1,7 +1,8 @@
 import type { StateCreator } from 'zustand';
 import { track } from '../../lib/analytics';
 import { tutorialBucket } from '../../data/telemetry';
-import { Decimal, D } from '../../lib/num';
+import { Decimal, D, toNumberSafe } from '../../lib/num';
+import { settleDueLoans, collectOverdue, LOAN_LATE_FEE, LOAN_GARNISH_RATE } from '../../data/loans';
 import {
   PROPERTY_CATALOG, getMaintenanceRate, getPropertyBaseGrossPerSecond,
   getPropertyMilestoneMultiplier, getPropertyCampaign, type OwnedProperty,
@@ -211,30 +212,19 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
     const loans = (state as any).loans || [];
     const legalNotifications = (state as any).legalNotifications || [];
     
-    // Process loans penalty
+    // Loans: collect from cash when due; what cash can't cover turns overdue
+    // (one late fee) and is withheld from income below (data/loans.ts).
     if (loans.length > 0) {
-      const oneHour = 60 * 60 * 1000;
-      let updatedLoans = [...loans];
-      let updatedNotifs = [...legalNotifications];
-      let modified = false;
-      
-      for (let i = 0; i < updatedLoans.length; i++) {
-        const l = updatedLoans[i];
-        if (now > l.takenAt + oneHour && l.totalDue < l.principal * 2) {
-          updatedLoans[i] = { ...l, totalDue: l.principal * 2 };
-          updatedNotifs.unshift({
-            id: 'loan_overdue_' + l.id + '_' + now,
-            timestamp: now,
-            type: 'warning',
-            title: 'Loan Overdue Penalty!',
-            message: 'A loan has exceeded the 1-hour term. The total due has doubled to $' + (l.principal * 2).toLocaleString() + '!',
-            read: false,
-          });
-          modified = true;
-        }
-      }
-      if (modified) {
-        set({ loans: updatedLoans, legalNotifications: updatedNotifs.slice(0, 30) } as any);
+      const settled = settleDueLoans(loans, toNumberSafe(state.money), now);
+      if (settled.cleared.length || settled.defaulted.length) {
+        const notes = [
+          ...settled.cleared.map(l => ({ id: `loan_collected_${l.id}`, timestamp: now, type: 'info',
+            title: 'Loan repaid automatically', message: `$${Math.floor(l.totalDue).toLocaleString()} was collected from your cash on the due date.`, read: false })),
+          ...settled.defaulted.map(l => ({ id: `loan_overdue_${l.id}`, timestamp: now, type: 'warning',
+            title: 'Loan overdue', message: `Cash didn't cover it. $${Math.floor(l.totalDue).toLocaleString()} (with a ${Math.round(LOAN_LATE_FEE * 100)}% late fee) is now taken from ${Math.round(LOAN_GARNISH_RATE * 100)}% of your income until paid.`, read: false })),
+        ];
+        set(s => ({ loans: settled.loans, money: Decimal.max(D(0), s.money.subtract(settled.paid)),
+          legalNotifications: [...notes, ...legalNotifications].slice(0, 30) } as any));
       }
     }
 
@@ -276,8 +266,11 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
 
     set(s => {
       const credit = creditTaxIncome(s, gross, now - elapsedMs, now);
+      // Overdue loans take a capped share of what just landed, never all of it.
+      const collection = s.loans.some(l => l.overdue) ? collectOverdue(s.loans, credit.net) : null;
       return { ...credit.patch,
-        money: Decimal.max(D(0), (credit.patch.money ?? s.money).subtract(wantedDrain)),
+        ...(collection ? { loans: collection.loans } : {}),
+        money: Decimal.max(D(0), (credit.patch.money ?? s.money).subtract(wantedDrain + (collection?.withheld ?? 0))),
         totalEarned: s.totalEarned.add(credit.gross), lastTickTime: now,
         powerCardActiveSec: s.powerCardActiveSec + activeIncrement, ...nwUpdates,
       };

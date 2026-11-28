@@ -106,6 +106,7 @@ export function ledgerSnapshot(s: GameState): LedgerSnapshot {
 
     loanOutstanding: loans.reduce((t, l) => t + num(l?.totalDue), 0),
     loanCount: loans.length,
+    loanOverdueCount: loans.filter(l => l?.overdue).length,
     taxBill: num(s.taxBillAmount),
     taxDueInMs: num(s.taxDueAt) - Date.now(),
     taxAutoPay: s.taxAutoPay,

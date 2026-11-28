@@ -40,6 +40,7 @@ import { TROOP_CATALOG, TROOP_BY_ID, COMBAT_CLASSES } from '../data/troops';
 import { researchTargetTotal } from '../data/militaryResearch';
 import { skimMultiplier } from '../data/nemesis';
 import { garnishMultiplier } from '../data/tax';
+import { outstandingDebt } from '../data/loans';
 import { turboMultiplier } from '../data/adBoosts';
 
 const DERIVED_TTL_MS = 200;
@@ -373,6 +374,10 @@ export interface NetWorthParts {
   fleet: number;
   stocks: number;
   collectibles: number;
+  /** Sum of the asset buckets above. */
+  assets: number;
+  /** Outstanding loans. Net worth is assets MINUS debt, or borrowing inflates it. */
+  debt: number;
   total: number;
 }
 
@@ -445,6 +450,8 @@ function _computeNetWorthParts(state: GameState): NetWorthParts {
   }
 
   const cash = toNumberSafe(money);
+  const assets = cash + _assetCache.nonCashTotal;
+  const debt = outstandingDebt(state.loans);
   return {
     cash,
     vault: _assetCache.vault,
@@ -452,7 +459,9 @@ function _computeNetWorthParts(state: GameState): NetWorthParts {
     fleet: _assetCache.fleet,
     stocks: _assetCache.stocks,
     collectibles: _assetCache.collectibles,
-    total: cash + _assetCache.nonCashTotal,
+    assets,
+    debt,
+    total: assets - debt,
   };
 }
 

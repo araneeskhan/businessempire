@@ -135,6 +135,7 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
     completedOpCount: (s.activeOperations ?? []).filter(op => op.completesAt <= now).length,
 
     loanCount: (s.loans ?? []).length,
+    loanOverdueCount: (s.loans ?? []).filter(l => l.overdue).length,
     loanTotalDue: (s.loans ?? []).reduce((t, l) => t + l.totalDue, 0),
     claimableGoalCount,
     claimableChallengeCount: (s.activeChallenges ?? []).filter(c => !c.claimed).length,

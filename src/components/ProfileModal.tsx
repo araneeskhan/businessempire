@@ -47,6 +47,11 @@ import {
   MAX_LOANS_PER_HOUR,
   getRecentLoanTimestamps,
   getTimeUntilNextLoan,
+  loanPrincipal,
+  loanTotalDue,
+  loanDueAt,
+  canTakeTier,
+  LOAN_GARNISH_RATE,
   type ActiveLoan,
 } from '../data/loans';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
@@ -273,6 +278,7 @@ const ActiveDebtSection = React.memo(function ActiveDebtSection({
   toast: { show: (opts: any) => void };
 }) {
   const money = useGameStore(s => s.money);
+  const now = useScreenNow(30_000);
   const totalDebt = useMemo(() => loans.reduce((sum, l) => sum + l.totalDue, 0), [loans]);
 
   if (totalDebt <= 0) return null;
@@ -295,6 +301,9 @@ const ActiveDebtSection = React.memo(function ActiveDebtSection({
             <View style={s.rowGap}>
               <View style={s.shrink}>
                 <ValueSm localize size={13}><GameLocalizedMessage2 message={"{{v1}} · owe {{v2}}"} values={{v1: (tier?.name ?? 'Loan'), v2: (fmt(loan.totalDue))}} /></ValueSm>
+                {loan.overdue
+                  ? <Caption localize size={11} ink="bad"><GameLocalizedMessage2 message={"Overdue · {{v1}}% of income withheld"} values={{v1: (Math.round(LOAN_GARNISH_RATE * 100))}} /></Caption>
+                  : <Caption localize size={11}><GameLocalizedMessage2 message={"Due in {{v1}} · collected from cash"} values={{v1: (fmtTime(Math.max(0, loanDueAt(loan) - now)))}} /></Caption>}
                 {!canRepay && (
                   <Caption localize size={11}><GameLocalizedMessage2 message={"Short by {{v1}}"} values={{v1: (fmt(loan.totalDue - money.toNumber()))}} /></Caption>
                 )}
@@ -331,7 +340,7 @@ const LoansSection = React.memo(function LoansSection({
   toast: { show: (opts: any) => void };
 }) {
   const now = useScreenNow(1000);
-  const nw = useGameStore(s => s.netWorth());
+  const ips = useGameStore(s => s.incomePerSecond().toNumber());
   const recent = getRecentLoanTimestamps(recentLoanTimestamps, now);
   const remainingThisHour = Math.max(0, MAX_LOANS_PER_HOUR - recent.length);
   const msUntilNext = getTimeUntilNextLoan(recentLoanTimestamps, now);
@@ -376,15 +385,18 @@ const LoansSection = React.memo(function LoansSection({
       ) : null}
 
       {LOAN_TIERS.map((tier, i) => {
-        const amount = Math.floor(nw * tier.netWorthRatio);
-        const disabled = atActiveCap || isHourlyCapped || amount <= 0;
-        const totalDue = amount + Math.ceil(amount * tier.interestRate);
-        const btnLabel = atActiveCap
+        const amount = loanPrincipal(tier, ips);
+        const taken = !canTakeTier(loans, tier.id);
+        const disabled = taken || atActiveCap || isHourlyCapped || amount <= 0;
+        const totalDue = loanTotalDue(tier, amount);
+        const btnLabel = taken
+          ? 'Active'
+          : atActiveCap
           ? 'At Cap'
           : isHourlyCapped
           ? 'Wait'
           : amount <= 0
-          ? 'Need NW'
+          ? 'Need income'
           : 'Borrow';
 
         return (
@@ -401,7 +413,7 @@ const LoansSection = React.memo(function LoansSection({
               />
               <View style={s.shrink}>
                 <ValueSm localize size={14}>{tier.name}</ValueSm>
-                <Caption localize size={11} numberOfLines={2}><GameLocalizedMessage2 message={"Borrow {{v1}} · repay {{v2}} ({{v3}}%)"} values={{v1: (fmt(amount)), v2: (fmt(totalDue)), v3: ((tier.interestRate * 100).toFixed(0))}} /></Caption>
+                <Caption localize size={11} numberOfLines={2}><GameLocalizedMessage2 message={"Borrow {{v1}} · repay {{v2}} within 4h ({{v3}}%)"} values={{v1: (fmt(amount)), v2: (fmt(totalDue)), v3: ((tier.interestRate * 100).toFixed(0))}} /></Caption>
               </View>
               <Btn3D
                 label={btnLabel}
@@ -426,7 +438,7 @@ const LoansSection = React.memo(function LoansSection({
                     toast.show({
                       variant: 'error',
                       title: 'Loan declined',
-                      subtitle: 'Check loan limit or net worth',
+                      subtitle: 'One loan of each kind at a time, and you need income',
                     });
                   }
                 }}

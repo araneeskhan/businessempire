@@ -214,7 +214,7 @@ const HeroPanel = memo(function HeroPanel({
   const numIps = useGameStore((s) => s.incomePerSecond().toNumber());
   const heroMoney = fmtHero(numMoney);
   const nwParts = useGameStore(useShallow((s) => s.netWorthParts()));
-  const pctOf = (v: number) => (numNw > 0 ? Math.round((v / numNw) * 100) : 0);
+  const pctOf = (v: number) => (nwParts.assets > 0 ? Math.round((v / nwParts.assets) * 100) : 0);
   const allocations = [
     {
       label: "Cash",
@@ -256,7 +256,7 @@ const HeroPanel = memo(function HeroPanel({
     .filter((a) => a.always || a.value > 0)
     .map((a) => ({
       ...a,
-      pct: numNw > 0 ? pctOf(a.value) : a.label === "Cash" ? 100 : 0,
+      pct: nwParts.assets > 0 ? pctOf(a.value) : a.label === "Cash" ? 100 : 0,
     }));
   const allocationTotal = allocations.reduce((sum, a) => sum + Math.max(0, a.value), 0);
 

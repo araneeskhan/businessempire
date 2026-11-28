@@ -69,6 +69,8 @@ export interface LedgerSnapshot {
   // Liabilities
   loanOutstanding: number;
   loanCount: number;
+  /** Loans past due that cash didn't cover; withheld from income until paid. */
+  loanOverdueCount?: number;
   taxBill: number;
   taxDueInMs: number;
   taxAutoPay?: boolean;
@@ -244,8 +246,10 @@ export function buildLedger(s: LedgerSnapshot): Ledger {
     liabilities.push({
       id: 'loans', label: 'Outstanding loans', glyph: 'coins',
       amount: n(s.loanOutstanding),
-      detail: `${n(s.loanCount)} active · repay early to free the slot`,
-      severity: n(s.loanOutstanding) > n(s.cash) ? 'warn' : 'ok',
+      detail: n(s.loanOverdueCount) > 0
+        ? `${n(s.loanOverdueCount)} overdue · 30% of income withheld until paid`
+        : `${n(s.loanCount)} active · collected from cash on the due date`,
+      severity: n(s.loanOverdueCount) > 0 ? 'bad' : n(s.loanOutstanding) > n(s.cash) ? 'warn' : 'ok',
     });
   }
   if (n(s.taxArrears) > 0) {

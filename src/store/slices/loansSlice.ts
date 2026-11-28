@@ -5,6 +5,10 @@ import {
   LOAN_WINDOW_MS,
   getRecentLoanTimestamps,
   canTakeLoan,
+  canTakeTier,
+  loanPrincipal,
+  loanTotalDue,
+  LOAN_TERM_MS,
   type ActiveLoan,
 } from '../../data/loans';
 import type { GameState } from '../types';
@@ -32,17 +36,20 @@ export const createLoansSlice: StateCreator<GameState, [], [], LoansSlice> = (se
     // Rule: You cannot take more than 4 loans in 1 hour, and maximum 4 active loans
     if (!canTakeLoan(activeCount, recent, now)) return false;
 
-    const nw = state.netWorth();
-    if (nw <= 0) return false;
-    const principal = Math.floor(nw * tier.netWorthRatio);
+    if (!canTakeTier(state.loans, tierId)) return false;
+
+    // Priced on INCOME, never net worth: borrowed cash raises net worth, so a
+    // net-worth loan fed the next loan (see data/loans.ts).
+    const principal = loanPrincipal(tier, state.incomePerSecond().toNumber());
     if (principal <= 0) return false;
 
     const loan: ActiveLoan = {
       id: `${tierId}_${now}`,
       tierId,
       principal,
-      totalDue: Math.floor(principal * (1 + tier.interestRate)),
+      totalDue: loanTotalDue(tier, principal),
       takenAt: now,
+      dueAt: now + LOAN_TERM_MS,
     };
 
     set(s => ({

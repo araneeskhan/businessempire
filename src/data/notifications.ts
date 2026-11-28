@@ -221,6 +221,7 @@ export interface NotifSnapshot {
 
   // Portfolio
   loanCount?: number;
+  loanOverdueCount?: number;
   loanTotalDue?: number;
   claimableGoalCount?: number;
   claimableChallengeCount?: number;
@@ -432,9 +433,13 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
 
   if ((s.loanCount ?? 0) > 0) {
     push({
-      id: 'loans', severity: 'warn', glyph: 'warning', tab: 'Portfolio', focus: 'ledger',
-      title: `${s.loanCount} active ${plural(s.loanCount ?? 0, 'loan')}`,
-      body: 'Interest is compounding until you repay.',
+      id: 'loans', severity: (s.loanOverdueCount ?? 0) > 0 ? 'critical' : 'warn', glyph: 'warning', tab: 'Portfolio', focus: 'ledger',
+      title: (s.loanOverdueCount ?? 0) > 0
+        ? `${s.loanOverdueCount} overdue ${plural(s.loanOverdueCount ?? 0, 'loan')}`
+        : `${s.loanCount} active ${plural(s.loanCount ?? 0, 'loan')}`,
+      body: (s.loanOverdueCount ?? 0) > 0
+        ? '30% of your income goes to the lender until it is paid.'
+        : 'Collected from your cash on the due date. Repay early to borrow again.',
     });
   }
 
