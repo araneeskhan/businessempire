@@ -58,6 +58,12 @@ proves no Vale chapter the HQ asks for needs a system opened only at or above
 that level. Retune HQ costs/targets → run it; a stall or a trivial ladder fails.
 Measured today: HQ3 ≈15 min, HQ6 ≈1.3 h, HQ10 ≈21 h, HQ12 ≈7 d active play.
 
+**Crime on the HQ spine (Phase 5):** a crime job opens at its `minHQLevel`
+(`data/crimes.ts`), planned operations at `RISK_DESK_HQ_LEVEL` (5). The old XP
+gates (`minPlayerLevel`, XP 10) are a LEGACY path kept only so no save loses a
+job — never add a new XP gate. Before this, Crime opened at HQ3 with every job
+locked behind XP level 7, and buying businesses gives no XP.
+
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.
 New redesign copy goes in `i18n/redesignCatalog.ts` (10 columns, placeholders

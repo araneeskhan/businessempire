@@ -26,6 +26,7 @@ currencies; guidance stops after the first purchases. Players don't know what to
 | 3 | **World army funded by the business** — Treasury sells war credits/supplies for business cash at an HQ-level price (`data/worldFunding.ts`); server command `supabase/world_business_funding.sql` (idempotent, rate-limited, per-command + daily caps); Army hub shows both forces (`ArmyForcesSummary`) | **Done in code; SQL tested on local Postgres** — must still be applied to hosted Supabase (staging first) |
 | 3b | Full single army (World map uses home troops) — only if wanted later | Not planned |
 | 4 | **Vale + balance** — Vale chapters gate HQ 6/8/10/11/12 with a no-deadlock test; Boss's Orders name Vale's CURRENT objective and where to do it; `data/balanceSim.ts` plays the real property economy and pins HQ pacing bands (HQ2 ≤5 min · HQ5 ≤3 h · HQ10 8 h–4 d · HQ12 3–30 d of active play) | **Done** (`balanceSim.test.ts`) |
+| 5 | **Crime on the HQ spine** — crime jobs open by Empire HQ level (`minHQLevel`: petty HQ3 … elite HQ9–11), planned operations at HQ5 (`RISK_DESK_HQ_LEVEL`); the old XP gates still count so no save loses a job; a fresh player has a runnable job the moment Crime opens; Vale's officials objective is earnable with jobs open below the HQ level that needs it | **Done** (`crimeGating.test.ts`, `balanceSim.test.ts`) |
 
 ## Rules for every phase
 - Pure `data/*.ts` module + tests first; one `*Selector.ts` knows where numbers live.
