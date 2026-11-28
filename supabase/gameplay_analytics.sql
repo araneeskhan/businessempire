@@ -1,4 +1,7 @@
 -- Apply after supabase_setup.sql. Stores aggregate counts, never payloads or financial amounts.
+-- Re-runnable: re-apply this file whenever the allow-lists change (Nov 2026: funnel events
+-- tutorial_step / tutorial_skipped / hq_level_up / boss_order_go / hq_locked_view).
+-- The client copy lives in src/data/telemetry.ts; telemetry.test.ts keeps the two equal.
 begin;
 create schema if not exists telemetry_private;
 revoke all on schema telemetry_private from public,anon,authenticated;
@@ -22,8 +25,12 @@ begin
   if budget.count+jsonb_array_length(batch)>200 then return; end if;
   for item in select value from jsonb_array_elements(batch) loop
     event_name:=item->>'event'; dimension:=item->>'bucket';
-    if event_name is null or event_name not in ('app_open','onboarding_complete','first_property_bought','first_prestige','level_up','crime_tab_unlocked','purchase_attempt_failed','session_end','lease_signed','delivery_dispatched','story_resolved') then continue; end if;
-    if dimension is null or dimension not in ('families','startups','retail','corporate','road','rail','sea','air','supplier','tenant','smuggling','litigation') then dimension:='general'; end if;
+    if event_name is null or event_name not in ('app_open','onboarding_complete','first_property_bought','first_prestige','level_up','crime_tab_unlocked','purchase_attempt_failed','session_end','lease_signed','delivery_dispatched','story_resolved',
+      'tutorial_step','tutorial_skipped','hq_level_up','boss_order_go','hq_locked_view') then continue; end if;
+    if dimension is null or dimension not in ('families','startups','retail','corporate','road','rail','sea','air','supplier','tenant','smuggling','litigation',
+      'step_0','step_1','step_2','step_3','step_4','step_5','step_6','step_7','step_8','step_9','step_10','step_11',
+      'hq_2','hq_3','hq_4','hq_5','hq_6','hq_7','hq_8','hq_9','hq_10','hq_11','hq_12',
+      'dashboard','empire','portfolio','hq','crime','army','legal','ventures','black_market','auctions') then dimension:='general'; end if;
     insert into telemetry_private.daily_counts(day,event,bucket,count) values(current_date,event_name,dimension,1)
       on conflict(day,event,bucket) do update set count=telemetry_private.daily_counts.count+1;
   end loop;

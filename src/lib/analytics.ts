@@ -1,5 +1,6 @@
 // Consent-aware, bounded gameplay telemetry. No chat, names, IDs or financial balances are sent.
 import { AppState } from 'react-native';
+import { GAMEPLAY_BUCKETS, GAMEPLAY_EVENTS } from '../data/telemetry';
 
 // NOTE: `gameStore` is deliberately NOT imported at module scope. Doing so
 // closes the cycle gameStore → propertiesSlice → analytics → gameStore, and
@@ -25,9 +26,9 @@ function isConsentGiven(): boolean {
 
 interface AnalyticsEvent { event: string; bucket: string; }
 const events: AnalyticsEvent[] = [];
-const allowed = new Set(['app_open', 'onboarding_complete', 'first_property_bought', 'first_prestige', 'level_up',
-  'crime_tab_unlocked', 'purchase_attempt_failed', 'session_end', 'lease_signed', 'delivery_dispatched', 'story_resolved']);
-const permitted = new Set(['families','startups','retail','corporate','road','rail','sea','air','supplier','tenant','smuggling','litigation']);
+// The one client copy of the allow-lists; telemetry.test.ts keeps it equal to the SQL's.
+const allowed = new Set<string>(GAMEPLAY_EVENTS);
+const permitted = new Set<string>(GAMEPLAY_BUCKETS);
 let queuedOwner: string | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let initialized = false;
@@ -72,7 +73,7 @@ export function track(
     const owner = signedInPlayer();
     if (!owner) return;
     if (queuedOwner !== owner) { events.length = 0; queuedOwner = owner; }
-    const candidate = props?.segment ?? props?.category ?? props?.kind;
+    const candidate = props?.bucket ?? props?.segment ?? props?.category ?? props?.kind;
     const bucket = typeof candidate === 'string' && permitted.has(candidate) ? candidate : 'general';
     if (events.length < 40) events.push({ event, bucket });
     scheduleFlush();
