@@ -84,6 +84,13 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   from 76 slow frames per 8 s to 0.
 - *One next step*: headers show the HQ level, not XP; the town banner carries
   only urgent/in-progress items; at most one optional popup per launch.
+- *Profile* (step 4): Overview = player card (HQ level first; XP is only a
+  cosmetic rank), `HQProgressSummary` (checklist + upgrade when ready, never a
+  second Boss's-Order Go), four headline numbers, a debt line. Record = per-system
+  stats, each cell/section shown only once that system is used. Account = sign-in,
+  cloud, settings, restart. The loan desk (`components/LoanDesk.tsx`) lives in
+  Portfolio › Ledger. Both restart buttons go through `restartEmpire()`, which
+  keeps `DEVICE_SETTING_KEYS` — add a new device setting there.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.
@@ -1847,8 +1854,8 @@ implementing "the specific area" forced each feature's real UI to be located:
 `stock_crash`/`stock_surge` were on Portfolio (stocks live in Empire),
 `ops_done` was on HQ (Operations are in TransportationScreen), `season_rewards`
 was on Portfolio (SeasonCard is a Dashboard card). `loans` goes to the Ledger,
-which names the screen that acts on each line — loans themselves are only
-reachable through ProfileModal.
+which names the screen that acts on each line — and since screen pass 1 the
+loan desk itself sits there, under "What you owe".
 
 **⚠️ ACTING ON A ROW SNOOZES IT — it does not delete it.** Tapping and coming
 back to find the row still sitting there reads as the tap having done nothing,
