@@ -1,5 +1,16 @@
-import { estateArchitecture, estateMatchesLayer, mapEstates, mapLayerCounts, publishedWealth, recentlyActive } from './worldMap';
-import { WORLD_VIEW_LIMIT, type WorldEstate } from './world';
+import { estateArchitecture, estateMatchesLayer, mapEstates, mapLayerCounts, marchMapProgress, publishedWealth, recentlyActive } from './worldMap';
+import { WORLD_VIEW_LIMIT, emptyWorldArmy, type WorldEstate, type WorldJob } from './world';
+
+it('starts recalled formations at their actual turning point and returns them home', () => {
+  const start = Date.parse('2026-11-22T10:00:00Z');
+  const job: WorldJob = { id: 'recall', kind: 'raid', status: 'returning', recall_progress: 0.25, target_code: 'BE-RIVAL',
+    target_name: 'Rival', started_at: new Date(start).toISOString(), due_at: new Date(start + 20_000).toISOString(),
+    army: emptyWorldArmy(), from_x: 0, from_y: 0, to_x: 10, to_y: 0 };
+  expect(marchMapProgress(job, start)).toBe(0.25);
+  expect(marchMapProgress(job, start + 10_000)).toBe(0.125);
+  expect(marchMapProgress(job, start + 20_000)).toBe(0);
+  expect(marchMapProgress({ ...job, recall_progress: null }, start)).toBe(1);
+});
 
 const estate = (code: string, patch: Partial<WorldEstate> = {}): WorldEstate => ({
   player_code: code, username: code, empire_name: code, avatar_id: 'don', world_id: 1,

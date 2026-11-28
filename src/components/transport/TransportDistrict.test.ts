@@ -56,7 +56,7 @@ it('opens the accessible fleet label directly',async()=>{
  expect(onOpenFleet).toHaveBeenCalledTimes(1);expect(onOpenFleet).toHaveBeenCalledWith('taxi');
 });
 it('keeps fuel, routes, drivers, regions and fleet management connected',async()=>{
- for(const [label,tab] of [['Fuel','overview'],['Routes','routes'],['Drivers','drivers'],['Regions','regions'],['List','fleet']]){
+ for(const [label,tab] of [['Fuel','overview'],['Routes','routes'],['Drivers','drivers'],['Regions','regions']]){
   await act(async()=>button(label).props.onPress());expect(onManage).toHaveBeenLastCalledWith(tab);
  }
  expect(scene().props.width).toBe(430);expect(scene().props.height).toBe(900);
@@ -76,6 +76,9 @@ it('warns when fuel is empty, opens the fuel market, and clears the warning afte
  await act(async()=>button('Out of fuel').props.onPress()); expect(onManage).toHaveBeenLastCalledWith('overview');
  await refresh(.1);
  expect(button('Out of fuel')).toBeUndefined(); expect(warning('taxi')).toBeUndefined();
+ expect(button('Low fuel')).toBeDefined();
+ await act(async()=>button('Low fuel').props.onPress());expect(onManage).toHaveBeenLastCalledWith('overview');
+ await refresh(200);expect(button('Low fuel')).toBeUndefined();
  expect(onOpenFleet).not.toHaveBeenCalled();
 });
 it('offers a management fallback and retries if graphics are unavailable',async()=>{

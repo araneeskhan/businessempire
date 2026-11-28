@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { lotAppearance, propertyPosition, PROPERTY_NEIGHBORHOOD, type PropertyLot } from '../../data/propertyDistrict';
+import { terrainGrain } from '../districts/terrainGrain';
 
 export function createPropertyModel(lots: PropertyLot[], wide: boolean, dark: boolean, preview = false) {
   const root = new THREE.Group(), anchors = new Map<string, THREE.Vector3>(), buildings = new Map<string, THREE.Group>();
@@ -18,15 +19,9 @@ export function createPropertyModel(lots: PropertyLot[], wide: boolean, dark: bo
     ring: new THREE.TorusGeometry(1, .045, 5, 32),
   };
   const materials = new Map<string, THREE.MeshStandardMaterial>();
-  const pixels = new Uint8Array(128 * 128 * 4);
-  let seed = 87123;
-  for (let index = 0; index < 128 * 128; index++) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    const grain = 224 + (seed >>> 27);
-    pixels.set([grain, grain, grain, 255], index * 4);
-  }
+  const pixels = terrainGrain(87123);
   const grassTexture = new THREE.DataTexture(pixels, 128, 128);
-  grassTexture.wrapS = grassTexture.wrapT = THREE.RepeatWrapping; grassTexture.repeat.set(35, 42);
+  grassTexture.wrapS = grassTexture.wrapT = THREE.RepeatWrapping; grassTexture.repeat.set(14, 16);
   grassTexture.magFilter = THREE.LinearFilter; grassTexture.minFilter = THREE.LinearMipmapLinearFilter;
   grassTexture.generateMipmaps = true; grassTexture.colorSpace = THREE.SRGBColorSpace; grassTexture.needsUpdate = true;
   const matrix = new THREE.Matrix4(), rotation = new THREE.Quaternion();

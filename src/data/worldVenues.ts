@@ -22,6 +22,12 @@ export function venueQuote(id: VenueId, level: number, income: number) {
   return { cost: Math.ceil(Math.min(1e15, Math.max(rule?.cost ?? 4500, Number.isFinite(income) ? Math.max(0, income) * 90 : 1e15) * n * n)), seconds: 60 * n, next: n };
 }
 export const stadiumTicket = (income: number) => Math.ceil(Math.min(1e12, Math.max(150, Number.isFinite(income) ? Math.max(0, income) * 12 : 1e12)));
+/** Five completed shots pay 50–300% of the entry ticket, depending on accuracy. */
+export function stadiumPayout(ticket: number, accuracy: number): number {
+  const paid = Number.isFinite(ticket) ? Math.max(0, Math.min(1e12, ticket)) : 0;
+  const score = Number.isFinite(accuracy) ? Math.max(0, Math.min(100, accuracy)) : 0;
+  return Math.floor(paid * (100 + 5 * score) / 200);
+}
 export function stadiumTarget(id: number, shot: number) { return 0.3 + ((id * 31 + shot * 17) % 41) / 100; }
 export function stadiumPosition(elapsed: number) {
   const t = Math.max(0, elapsed) % 1800 / 900;

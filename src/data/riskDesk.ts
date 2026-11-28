@@ -78,6 +78,17 @@ export function riskBudget(incomePerSecond: number): number {
   // Snapshot a bounded five-minute operating budget, never current wallet size.
   return Math.floor(Math.min(1e15, Math.max(500, Number.isFinite(incomePerSecond) ? incomePerSecond * 300 : 500)));
 }
+export function operationRequirements(level: number, now: number, availableAt: number, bustedUntil: number,
+  energy: number, neededEnergy: number, skill: number, neededSkill: number, canFund: boolean) {
+  if (level < 10) return 'Crime operations unlock at level 10';
+  if (bustedUntil > now) return 'Available after police lockout';
+  if (availableAt > now) return 'Your operations team is not available';
+  if (skill < neededSkill) return 'Train the required skill to start';
+  if (energy < neededEnergy) return 'Insufficient crime energy';
+  if (!canFund) return 'Insufficient operating cash';
+  return null;
+}
+
 export function caseWinChance(c: Pick<LegalCase, 'evidence' | 'defense'>): number {
   return Math.max(0.12, Math.min(0.85, 0.55 + c.defense * 0.006 - c.evidence * 0.004));
 }
@@ -93,7 +104,7 @@ export function operationChance(id: OperationId, approach: OperationApproach, sk
 }
 export function caseCharge(c: LegalCase, plea: CasePlea | 'default'): { amount: number; won: boolean } {
   const won = plea === 'contest' && c.roll < caseWinChance(c);
-  const multiplier = plea === 'settle' ? 0.65 : plea === 'cooperate' ? 0.45 : plea === 'default' ? 1.35 : won ? 0 : 1.3;
+  const multiplier = plea === 'settle' ? 0.65 : plea === 'cooperate' ? 0.45 : plea === 'default' ? 1.10 : won ? 0 : 1.10;
   return { amount: Math.floor(c.liability * multiplier), won };
 }
 

@@ -226,7 +226,8 @@ function GameRoot() {
     }
   }, [prompt, offlineEarnings, pendingLevelUp, dailyPending, spinPending, cloudPromptPending, isGuest, saveChoiceOpen, updatePending]);
   useEffect(() => {
-    if (!hasHydrated || prompt || !foreground || adPhase !== 'idle') return;
+    // Manual menus and dialogs must finish before any queued startup prompt.
+    if (!hasHydrated || prompt || !foreground || adPhase !== 'idle' || bannerState.blockers.size > 0) return;
     const optionalReady = tutorialStep === 0 || tutorialStep >= TUTORIAL_DONE;
     const nextPrompt: Prompt | null = saveChoiceOpen ? 'saveChoice'
       : pendingLevelUp > 0 ? 'level'

@@ -15,12 +15,18 @@ export interface FacilityState {
   rushBatchReady?: boolean;
 }
 
+export interface IndustryUpgradeJob { fromLevel: number; startedAt: number; completesAt: number }
+export function industryUpgradeDurationMs(level: number): number {
+  return (2 + Math.min(18, Math.max(0, Math.floor(level) - 1))) * 60_000;
+}
+
 export interface IndustrySlice {
   warehouseStock: Record<string, number>;
   warehouseTier: number;
   facilities: Record<string, FacilityState>;
   totalIndustryEarned: number;
   lastIndustryTick: number;
+  industryUpgradeJobs: Record<string, IndustryUpgradeJob>;
 
   buyFacility: (facilityId: string) => boolean;
   upgradeFacility: (facilityId: string) => boolean;
@@ -30,7 +36,7 @@ export interface IndustrySlice {
   buyRawMaterial: (materialId: RawMaterialId, qty: number) => boolean;
   restockIndustry: (cycles: number) => boolean;
   sellIndustrialGoods: (good: FinishedGoodId, qty: number) => number;
-  tickIndustry: () => void;
+  tickIndustry: (until?: number) => void;
   getWarehouseCapacity: () => number;
   getWarehouseTotalItems: () => number;
   getDomesticIndustryBuffs: () => {
@@ -55,6 +61,7 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
   facilities: {},
   totalIndustryEarned: 0,
   lastIndustryTick: Date.now(),
+  industryUpgradeJobs: {},
 
   getWarehouseCapacity: () => {
     const s = get();
@@ -101,7 +108,7 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
     const s = get();
     const def = INDUSTRY_FACILITIES.find(f => f.id === facilityId);
     const curr = s.facilities[facilityId];
-    if (!def || !curr) return false;
+    if (!def || !curr || s.industryUpgradeJobs[facilityId]) return false;
 
     const cost = Math.floor(def.baseCost * Math.pow(def.costMult, curr.level));
     if (!Number.isFinite(cost) || cost <= 0) return false;
@@ -109,13 +116,9 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
 
     set(state => ({
       money: state.money.subtract(cost),
-      facilities: {
-        ...state.facilities,
-        [facilityId]: {
-          ...curr,
-          level: curr.level + 1,
-        },
-      },
+      industryUpgradeJobs: { ...state.industryUpgradeJobs, [facilityId]: {
+        fromLevel: curr.level, startedAt: Date.now(), completesAt: Date.now() + industryUpgradeDurationMs(curr.level),
+      } },
     }));
     get()._logTx('expense', `${def.name} upgrade`, -cost);
     return true;
@@ -162,12 +165,14 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
     const s = get();
     const nextTier = (s.warehouseTier || 1) + 1;
     const nextTierDef = WAREHOUSE_TIERS.find(t => t.tier === nextTier);
-    if (!nextTierDef) return false;
+    if (!nextTierDef || s.industryUpgradeJobs.warehouse) return false;
     if (s.money.lt(nextTierDef.cost)) return false;
 
     set(state => ({
       money: state.money.subtract(nextTierDef.cost),
-      warehouseTier: nextTier,
+      industryUpgradeJobs: { ...state.industryUpgradeJobs, warehouse: {
+        fromLevel: state.warehouseTier, startedAt: Date.now(), completesAt: Date.now() + industryUpgradeDurationMs(state.warehouseTier),
+      } },
     }));
     get()._logTx('expense', 'Industrial warehouse expansion', -nextTierDef.cost);
     return true;
@@ -223,11 +228,23 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
     return revenue;
   },
 
-  tickIndustry: () => {
+  tickIndustry: (until) => {
     const s = get();
-    const now = Date.now();
-    const deltaMs = now - (s.lastIndustryTick || now);
-    if (deltaMs <= 0) return;
+    const now = Math.min(Date.now(), until ?? Date.now());
+    const due = Object.values(s.industryUpgradeJobs ?? {}).filter(job => Number.isFinite(job?.completesAt) && job.completesAt <= now);
+    const boundary = due.reduce((first, job) => Math.min(first, job.completesAt), now);
+    if (due.length && boundary <= s.lastIndustryTick && s.lastIndustryTick < now) {
+      get().tickIndustry(s.lastIndustryTick);
+      get().tickIndustry(now);
+      return;
+    }
+    if (boundary > s.lastIndustryTick && boundary < now) {
+      get().tickIndustry(boundary);
+      get().tickIndustry(now);
+      return;
+    }
+    const deltaMs = Math.max(0, now - (s.lastIndustryTick || now));
+    if (deltaMs <= 0 && !due.length) return;
 
     const updatedFacilities = { ...s.facilities };
     const updatedStock = { ...(s.warehouseStock || {}) };
@@ -302,9 +319,18 @@ export const createIndustrySlice: StateCreator<GameState, [], [], IndustrySlice>
       }
     }
 
+    const jobs = { ...s.industryUpgradeJobs };
+    let warehouseTier = s.warehouseTier;
+    for (const [id, job] of Object.entries(jobs)) {
+      if (job.completesAt > now) continue;
+      if (id === 'warehouse' && warehouseTier === job.fromLevel) warehouseTier++;
+      else if (updatedFacilities[id]?.level === job.fromLevel) updatedFacilities[id] = { ...updatedFacilities[id], level: job.fromLevel + 1 };
+      delete jobs[id]; madeChanges = true;
+    }
     if (exportCashEarned > 0 || armySuppliesEarned > 0 || Object.keys(updatedStock).some(key => updatedStock[key] !== s.warehouseStock[key]) || madeChanges) {
       set(state => ({
         facilities: updatedFacilities,
+        industryUpgradeJobs: jobs, warehouseTier,
         warehouseStock: updatedStock,
         money: exportCashEarned > 0 ? state.money.add(exportCashEarned) : state.money,
         totalEarned: exportCashEarned > 0 ? state.totalEarned.add(exportCashEarned) : state.totalEarned,

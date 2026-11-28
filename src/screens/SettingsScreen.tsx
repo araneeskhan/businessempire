@@ -26,12 +26,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useGameStore, resetGameToFresh }  from '../store/gameStore';
 import { useAuthStore }  from '../store/authStore';
 import { useSyncStore, pushSave, pullSave } from '../hooks/useCloudSync';
+import { SaveRecoveryPanel } from '../components/SaveRecoveryPanel';
 import { CloudConflictPanel } from '../components/CloudConflictPanel';
 
 import { ConfirmDialog, useToast } from '../components/ui';
 import { SettingsRow }     from '../components/ui/SettingsRow';
 import { SettingsSection } from '../components/ui/SettingsSection';
-import { Panel, Slot3D, Chip3D, Btn3D, Value, Caption } from '../components/ui3d';
+import { getAvatar } from '../data/avatars';
+import { useOverlayDismissal } from '../components/GameModal';
+import { AvatarEmblem, Panel, Chip3D, Btn3D, Value, Caption } from '../components/ui3d';
 import LegalDocumentScreen, { type LegalDocKind } from './LegalDocumentScreen';
 import { SUPPORT_EMAIL } from '../data/legalDocs';
 import { GoldCoinsModal } from '../components/GoldCoinsModal';
@@ -99,6 +102,8 @@ export default function SettingsScreen({ onBack }: Props) {
 
   // ── game state ──
   const xp = useGameStore(s => s.xp);
+  const empireName = useGameStore(s => s.empireNamee);
+  const avatar = getAvatar(useGameStore(s => s.avatarId));
   const dailyStreak = useGameStore(s => s.dailyStreak);
   const lvl = getPlayerLevel(xp);
 
@@ -291,6 +296,8 @@ export default function SettingsScreen({ onBack }: Props) {
     ? 'Remove all locally saved data from this device'
     : 'Permanently erase your empire and account';
 
+  useOverlayDismissal(!!legalDoc, () => setLegalDoc(null));
+
   // ─── render ──────────────────────────────────────────────────────────────────
 
   // Drill-down, not a second nested <Modal>: SettingsScreen is ALREADY
@@ -329,11 +336,10 @@ export default function SettingsScreen({ onBack }: Props) {
         {/* ── Profile Header ── */}
         <Panel padding={14} elevation="lg" style={s.profileCard}>
           <View style={s.profileTop}>
-            <Slot3D size={52} material="blue" image={require('../../assets/icons/guest-pic.png')} />
+            <AvatarEmblem avatar={avatar.id} material={avatar.material} size={48} />
             <View style={s.profileInfo}>
-              <Value size={17} numberOfLines={1}>
-                {isGuest ? 'Guest Player' : (user?.email ?? 'Unknown Player')}
-              </Value>
+              <Value size={18} numberOfLines={2}>{empireName?.trim() || t(isGuest ? 'Guest Player' : 'Unknown Player')}</Value>
+              {!isGuest && !!user?.email && <Caption size={12} numberOfLines={1}>{user.email}</Caption>}
               <Caption size={12}>{t('Level {{level}}', { level: lvl })}</Caption>
             </View>
             <Chip3D
@@ -405,7 +411,7 @@ export default function SettingsScreen({ onBack }: Props) {
             onPress={() => {
               useGameStore.getState().resetTutorial();
               useGameStore.getState().advanceTutorial();
-              toast.show({ variant: 'success', title: 'Tutorial restarting', subtitle: 'Look for the spotlight on the tab bar' });
+              toast.show({ variant: 'success', title: 'Tutorial restarting', subtitle: 'Look for the spotlight on your town' });
             }}
           />
         </SettingsSection>
@@ -500,6 +506,7 @@ export default function SettingsScreen({ onBack }: Props) {
 
         {/* ── 4. About ── */}
         <CloudConflictPanel />
+        <SaveRecoveryPanel />
         <SettingsSection title="About">
           <SettingsRow
             isFirst

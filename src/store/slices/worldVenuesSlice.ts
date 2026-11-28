@@ -1,7 +1,7 @@
 import type { StateCreator } from 'zustand';
 import type { GameState } from '../types';
 import type { ActionResult } from '../../data/empireOperations';
-import { WORLD_VENUES, newVenue, venueQuote, venueRule, stadiumTicket, stadiumTarget, stadiumPosition, stadiumPrecision,
+import { WORLD_VENUES, newVenue, venueQuote, venueRule, stadiumTicket, stadiumTarget, stadiumPosition, stadiumPrecision, stadiumPayout,
   type VenueId, type VenueDevelopment, type StadiumMatch, type VenueReport } from '../../data/worldVenues';
 import { clampMetric, newDistrictState } from '../../data/livingDistricts';
 
@@ -45,11 +45,14 @@ export const createWorldVenuesSlice: StateCreator<GameState, [], [], WorldVenues
     const scores = [...match.scores, score];
     if (scores.length < 5) { set({ stadiumMatch: { ...match, scores, shotAt: now } }); return ok; }
     const average = Math.round(scores.reduce((a, b) => a + b, 0) / 5), district = s.livingDistricts.leisure_coast ?? newDistrictState();
-    const xp = Math.max(2, Math.round(average / 10));
+    const xp = Math.max(2, Math.round(average / 10)), prize = stadiumPayout(match.ticket, average);
     set({ stadiumMatch: null, stadiumBest: Math.max(s.stadiumBest, average), xp: s.xp + xp,
+      money: s.money.add(prize), totalEarned: s.totalEarned.add(prize),
       livingDistricts: { ...s.livingDistricts, leisure_coast: { ...district, morale: clampMetric(district.morale + Math.round(average / 20)) } },
       venueReports: [{ id: `match-${match.id}`, venue: 'stadium' as const, at: now, title: `Match complete / ${average}% precision`,
-        detail: `Five shots / +${xp} XP / Leisure morale +${Math.round(average / 20)}. Ticket spent; no cash prize.` }, ...s.venueReports].slice(0, 30) }); return ok;
+        detail: `Five shots / Prize ${prize} / +${xp} XP / Leisure morale +${Math.round(average / 20)}.` }, ...s.venueReports].slice(0, 30) });
+    if (prize) get()._logTx('income', 'Victory Stadium match prize', prize);
+    return ok;
   },
   tickWorldVenues: (now = Date.now()) => {
     const initial = get();

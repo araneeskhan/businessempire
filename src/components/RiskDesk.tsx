@@ -5,14 +5,17 @@ import { useGameStore } from '../store/gameStore';
 import { useScreenNow } from '../context/ClockContext';
 import { requestFocus } from '../lib/navFocus';
 import { fmt, fmtTime } from '../theme/tokens';
+import { getPlayerLevel } from '../data/properties';
 import { CREW_CATALOG } from '../data/crewMembers';
-import { RISK_OPERATIONS, EVIDENCE_TASKS, CASE_THRESHOLD, caseWinChance, caseCharge, riskBudget, operationChance,
+import { RISK_OPERATIONS, EVIDENCE_TASKS, CASE_THRESHOLD, caseWinChance, caseCharge, riskBudget, operationChance, operationRequirements,
   OPERATION_EXTRACTION_MS, OPERATION_DECISION_MS, OPERATION_RECON_MS,
   type OperationApproach, type OperationId, type CasePlea } from '../data/riskDesk';
 import type { RiskActionResult } from '../store/slices/riskDeskSlice';
 import { Panel, Well, Btn3D, Tabs3D, T3D, Caption, Label, ValueSm, Bar3D, Icon3D, glyphOn } from './ui3d';
 import { useToast } from './ui/Toast';
 import { ConfirmDialog } from './ui/ConfirmDialog';
+import { AdvancedOptions } from './AdvancedOptions';
+import { t } from '../i18n';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
 
@@ -48,7 +51,7 @@ export const RiskBrief = memo(function RiskBrief({ always = false }: { always?: 
   return <Panel padding={12} title="Risk & operations" headerTone={c || debt > 0 ? 'orange' : 'teal'}>
     <View style={s.head}><Icon3D name={c || debt > 0 ? 'legal' : 'spy'} size={26} material={c || debt > 0 ? 'orange' : 'teal'} />
       <View style={s.flex}><T3D localize variant="heading" size={14}>{c ? 'Legal response required' : debt > 0 ? 'Unpaid judgment' : op ? 'Operation in progress' : 'Evidence watch'}</T3D>
-        <Caption localize size={11}>{c ? <GameLocalizedMessage message={"Filing closes in {{v1}}"} values={{v1: (fmtTime(due))}} /> : debt > 0 ? <GameLocalizedMessage message={"{{v1}} outstanding; new operations blocked"} values={{v1: (fmt(debt))}} /> : op ? `${RISK_OPERATIONS.find(d => d.id === op.template)?.name} / ${op.phase}` : <GameLocalizedMessage message={"{{v1}} / {{v2}} evidence exposure"} values={{v1: (Math.round(exposure)), v2: (CASE_THRESHOLD)}} />}</Caption>
+        <Caption localize size={11}>{c ? <GameLocalizedMessage message={"Filing closes in {{v1}}"} values={{v1: (fmtTime(due))}} /> : debt > 0 ? <GameLocalizedMessage message={"{{v1}} outstanding"} values={{v1: (fmt(debt))}} /> : op ? `${RISK_OPERATIONS.find(d => d.id === op.template)?.name} / ${op.phase}` : <GameLocalizedMessage message={"{{v1}} / {{v2}} evidence exposure"} values={{v1: (Math.round(exposure)), v2: (CASE_THRESHOLD)}} />}</Caption>
       </View>
     </View>
     <View style={s.buttons}>
@@ -83,6 +86,8 @@ export function OperationBoard() {
   const stats = useGameStore(st => st.crimeStats);
   const exposure = useGameStore(st => st.caseExposure);
   const energy = useGameStore(st => st.crimeEnergy);
+  const playerLevel = useGameStore(st => getPlayerLevel(st.xp));
+  const bustUntil = useGameStore(st => st.bustUntil);
   const debt = useGameStore(st => st.legalDebt);
   const heat = useGameStore(st => st.heat);
   const [approach, setApproach] = useState<OperationApproach>('patient');
@@ -103,7 +108,7 @@ export function OperationBoard() {
       <Caption localize size={11}>Every job spends clean cash and energy. Recovered funds are dirty; failed jobs still leave evidence.</Caption>
     </Panel>
     {op ? <Panel padding={14} title={title} headerTone={decision ? 'orange' : 'teal'}>
-      <View style={s.between}><Label>{decision ? 'FIELD DECISION' : op.phase.toUpperCase()}</Label><ValueSm size={14} ink={decision ? 'warn' : 'soft'}>{fmtTime(Math.ceil(left / 1000))}</ValueSm></View>
+      <View style={s.between}><Label>{decision ? 'FIELD DECISION' : op.phase.toUpperCase()}</Label><ValueSm size={14} ink={decision ? 'warn' : 'soft'}>{fmtTime(left)}</ValueSm></View>
       <View style={s.stages}>{['RECON', 'DECISION', 'EXTRACTION'].map((stage, index) => <Label localize key={stage} size={9} ink={index === (op.phase === 'extraction' ? 2 : decision ? 1 : 0) ? 'good' : 'muted'} style={s.stage} align="center">{stage}</Label>)}</View>
       <Bar3D value={Math.max(0, Math.min(1, phaseProgress))} material={decision ? 'orange' : 'teal'} height={9} animate={false} />
       <RiskMetrics items={[{ label: 'Success', value: `${Math.round(op.chance * 100)}%` }, { label: 'At risk', value: fmt(op.budget) }, { label: 'Max haul', value: fmt(op.haul) }]} />
@@ -114,24 +119,29 @@ export function OperationBoard() {
       </View>}
       <Btn3D label="Withdraw crew" sublabel="Budget lost / no haul / limited evidence" material="slate" size="sm" fullWidth onPress={() => feedback(st.decidePlannedOperation('abort'), 'Crew withdrawn')} />
     </Panel> : <>
-      {cooldown > now && <Well contentStyle={s.notice}><Icon3D name="clock" size={18} material="orange" /><Caption localize size={12}><GameLocalizedMessage2 message={"Team recovery: {{v1}}"} values={{v1: (fmtTime(Math.ceil((cooldown - now) / 1000)))}} /></Caption></Well>}
+      {cooldown > now && <Well contentStyle={s.notice}><Icon3D name="clock" size={18} material="orange" /><Caption localize size={12}><GameLocalizedMessage2 message={"Team recovery: {{v1}}"} values={{v1: (fmtTime(cooldown - now))}} /></Caption></Well>}
       {debt > 0 && <RiskBrief always />}
       <View style={s.section}>
         <Label localize>Approach</Label>
         <Tabs3D tabs={[{ key: 'patient', label: 'Patient' }, { key: 'direct', label: 'Direct' }]} active={approach} onChange={key => setApproach(key as OperationApproach)} material="teal" />
-        <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} reconnaissance. {{v2}}"} values={{v1: (fmtTime(OPERATION_RECON_MS[approach] / 1000)), v2: (approach === 'patient' ? '+8% success before extraction.' : 'Faster entry, less preparation.')}} translateValues={["v2"]} /></Caption>
+        <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} reconnaissance. {{v2}}"} values={{v1: (fmtTime(OPERATION_RECON_MS[approach])), v2: (approach === 'patient' ? '+8% success before extraction.' : 'Faster entry, less preparation.')}} translateValues={["v2"]} /></Caption>
         <Label localize><GameLocalizedMessage2 message={"Available crew / {{v1}} of 2"} values={{v1: (selectedCrew.length)}} /></Label>
         <View style={s.crew}>{hired.filter(id => !assigned[id]).map(id => <Btn3D key={id} label={CREW_CATALOG.find(c => c.id === id)?.name ?? id} size="sm" material={selectedCrew.includes(id) ? 'green' : 'slate'}
           onPress={() => setCrew(previous => previous.includes(id) ? previous.filter(v => v !== id) : selectedCrew.length < 2 ? [...selectedCrew, id] : previous)} />)}</View>
         {!hired.filter(id => !assigned[id]).length && <Caption localize size={11}>No available crew. Solo entry remains possible.</Caption>}
       </View>
-      {RISK_OPERATIONS.map(def => <Panel key={def.id} padding={14}>
+      {RISK_OPERATIONS.map(def => {
+        const reason = operationRequirements(playerLevel, now, cooldown, bustUntil, energy, def.energy,
+          stats[def.stat], def.required, st.money.gte(budget));
+        return <Panel key={def.id} padding={14}>
         <View style={s.head}><Icon3D name="target" size={26} material="red" /><View style={s.flex}><T3D localize variant="heading" size={16}>{def.name}</T3D><Caption localize size={10}>{def.target}</Caption></View></View>
         <Caption localize size={12}>{def.detail}</Caption>
         <RiskMetrics items={[{ label: 'Budget', value: fmt(budget) }, { label: 'Max haul', value: fmt(budget * def.haul) }, { label: 'Energy', value: String(def.energy) }]} />
         <View style={s.between}><Caption size={11} ink={stats[def.stat] < def.required ? 'warn' : 'good'}>{def.stat.toUpperCase()} {stats[def.stat]} / {def.required}</Caption><Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}}% success / evidence +{{v2}}"} values={{v1: (Math.round(operationChance(def.id, approach, stats[def.stat], heat, selectedCrew) * 100)), v2: (def.exposure)}} /></Caption></View>
-        <Btn3D label="Begin reconnaissance" size="md" material="red" fullWidth muted={cooldown > now || energy < def.energy || st.money.lt(budget) || stats[def.stat] < def.required || debt > 0} onPress={() => start(def.id)} />
-      </Panel>)}
+        <Btn3D label="Begin reconnaissance" sublabel={reason ?? undefined} size="md" material="red" fullWidth disabled={!!reason}
+          onPress={() => start(def.id)} />
+      </Panel>;
+      })}
     </>}
     <RiskReports kind="operation" />
   </ScrollView>;
@@ -152,40 +162,49 @@ export function CaseworkBoard() {
   const feedback = useRiskFeedback();
   const plea = (choice: CasePlea) => { if (c) setPending({ plea: choice, caseId: c.id }); };
   return <View style={s.flex}><ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-    <Panel padding={14} title="Casework" headerTone="teal">
-      <T3D localize variant="heading" size={18}>{c ? c.title : 'No open inquiry'}</T3D>
-      <Caption localize size={12}>{c ? 'A financial evidence trail has reached investigators. Preparation improves a contested defense; settlement and cooperation guarantee a known charge.' : 'Crimes and crew jobs accumulate evidence. Heat reduction does not erase an existing dossier.'}</Caption>
+    <Panel padding={14}>
+      <T3D localize variant="heading" size={18}>{c ? c.title : debt > 0 ? 'Outstanding judgment' : 'No open inquiry'}</T3D>
+      <Caption localize size={12}>{c ? 'Choose how to respond before the filing deadline.' : debt > 0 ? 'Pay what you can from your cash balance.' : 'Crimes and crew jobs accumulate evidence. Heat reduction does not erase an existing dossier.'}</Caption>
       <RiskMetrics items={[{ label: 'Exposure', value: `${Math.round(exposure)}/${CASE_THRESHOLD}`, warning: exposure >= 40 }, { label: 'Judgment debt', value: fmt(debt), warning: debt > 0 }]} />
       <Bar3D value={exposure / CASE_THRESHOLD} material={exposure >= 40 ? 'orange' : 'teal'} height={10} />
-      {debt > 0 && <Btn3D label="Pay judgment debt" sublabel={`${fmt(Math.min(debt, Math.max(0, money.toNumber())))} payable now`} material="orange" size="md" fullWidth muted={money.lte(0)} onPress={() => feedback(st.payLegalDebt(), 'Judgment balance reduced')} />}
-    </Panel>
-    <Panel padding={12} title="Compliance program" headerTone="teal">
-      <Caption localize size={11}>A records review reduces queued exposure by 15 and suspicion by 12, and releases authority income holds. Filed case evidence and tax audits remain unchanged.</Caption>
-      <Btn3D label={review ? 'Review in progress' : 'Commission records review'}
-        sublabel={review ? `${fmtTime(Math.max(0, Math.ceil((review.endsAt - now) / 1000)))} remaining` : cooldown > now ? `Team available in ${fmtTime(Math.ceil((cooldown - now) / 1000))}` : `${fmt(riskBudget(st.incomePerSecond().toNumber()) * 0.35)} / 2 minutes / trust +3`}
-        material="teal" size="md" fullWidth disabled={!!review || cooldown > now} muted={exposure <= 0 && suspicion <= 0 && authorityHold <= now}
-        onPress={() => feedback(st.startComplianceReview(), 'Compliance review commissioned')} />
+      {debt > 0 && <>
+        <Caption localize size={11}>Pay in installments to keep cash available for your businesses.</Caption>
+        <View style={s.crew}>{[25, 50, 100].map(percent => {
+          const payment = Math.min(debt, Math.max(0, money.toNumber()) * percent / 100);
+          return <Btn3D key={percent} label={percent === 100 ? 'Pay maximum' : t('Use {{v1}}% of cash', { v1: percent })}
+            sublabel={fmt(payment)} material={percent === 100 ? 'orange' : 'paper'} size="sm" disabled={payment <= 0}
+            onPress={() => feedback(st.payLegalDebt(payment), 'Judgment balance reduced')} />;
+        })}</View>
+      </>}
     </Panel>
     {c && <>
-      <Well contentStyle={s.notice}><Icon3D name="clock" size={20} material="orange" /><View style={s.flex}><T3D localize variant="heading" size={14}><GameLocalizedMessage2 message={"Filing deadline / {{v1}}"} values={{v1: (fmtTime(Math.max(0, Math.ceil((c.deadlineAt - now) / 1000))))}} /></T3D><Caption localize size={11}><GameLocalizedMessage2 message={"Default judgment: {{v1}}. Unpaid charges become debt."} values={{v1: (fmt(caseCharge(c, 'default').amount))}} /></Caption></View></Well>
+      <Well contentStyle={s.notice}><Icon3D name="clock" size={20} material="orange" /><View style={s.flex}><T3D localize variant="heading" size={14}><GameLocalizedMessage2 message={"Filing deadline / {{v1}}"} values={{v1: (fmtTime(c.deadlineAt - now))}} /></T3D><Caption localize size={11}><GameLocalizedMessage2 message={"Default judgment: {{v1}}. Unpaid charges become debt."} values={{v1: (fmt(caseCharge(c, 'default').amount))}} /></Caption></View></Well>
       <RiskMetrics items={[{ label: 'Evidence', value: `${Math.round(c.evidence)}%`, warning: true }, { label: 'Defense', value: `${c.defense}/60` }, { label: 'Win chance', value: `${Math.round(caseWinChance(c) * 100)}%` }]} />
-      <Label localize>Evidence preparation</Label>
-      {EVIDENCE_TASKS.map(task => {
-        const done = c.completed.includes(task.id); const busy = c.preparation?.task === task.id;
-        const fee = Math.floor(c.liability / 4 * task.fee);
-        return <Panel key={task.id} padding={12}>
-          <View style={s.between}><T3D localize variant="heading" size={14}>{task.name}</T3D><ValueSm localize size={12} ink={done ? 'good' : 'soft'}>{done ? 'FILED' : `+${task.defense}`}</ValueSm></View>
-          <Caption localize size={11}>{task.detail}</Caption>
-          <Btn3D label={done ? 'Evidence filed' : busy ? 'Preparing evidence' : 'Commission review'} sublabel={busy ? `${fmtTime(Math.max(0, Math.ceil((c.preparation!.endsAt - now) / 1000)))} remaining` : `${fmt(fee)} / 45 seconds`} material={done ? 'green' : 'teal'} size="sm" fullWidth disabled={done || !!c.preparation} muted={money.lt(fee)} onPress={() => feedback(st.prepareCaseEvidence(task.id), 'Counsel commissioned')} />
-        </Panel>;
-      })}
       <Label localize>File your response</Label>
       <View style={s.section}>
         <Btn3D label="Negotiate settlement" sublabel={`${fmt(caseCharge(c, 'settle').amount)} guaranteed / trust +1`} material="blue" size="md" fullWidth disabled={!!c.preparation} onPress={() => plea('settle')} />
         <Btn3D label="Cooperate with investigators" sublabel={`${fmt(caseCharge(c, 'cooperate').amount)} / trust +6 / reputation -6`} material="teal" size="md" fullWidth disabled={!!c.preparation} onPress={() => plea('cooperate')} />
         <Btn3D label="Contest in court" sublabel={`${Math.round(caseWinChance(c) * 100)}% win / ${fmt(caseCharge({ ...c, roll: 1 }, 'contest').amount)} if lost`} material="orange" size="md" fullWidth disabled={!!c.preparation} onPress={() => plea('contest')} />
       </View>
+      <AdvancedOptions title="Prepare evidence" initiallyOpen={!!c.preparation}>
+      {EVIDENCE_TASKS.map(task => {
+        const done = c.completed.includes(task.id); const busy = c.preparation?.task === task.id;
+        const fee = Math.floor(c.liability / 4 * task.fee);
+        return <Panel key={task.id} padding={12}>
+          <View style={s.between}><T3D localize variant="heading" size={14}>{task.name}</T3D><ValueSm localize size={12} ink={done ? 'good' : 'soft'}>{done ? 'FILED' : `+${task.defense}`}</ValueSm></View>
+          <Caption localize size={11}>{task.detail}</Caption>
+          <Btn3D label={done ? 'Evidence filed' : busy ? 'Preparing evidence' : 'Commission review'} sublabel={busy ? `${fmtTime(c.preparation!.endsAt - now)} remaining` : `${fmt(fee)} / 45 seconds`} material={done ? 'green' : 'teal'} size="sm" fullWidth disabled={done || !!c.preparation} muted={money.lt(fee)} onPress={() => feedback(st.prepareCaseEvidence(task.id), 'Counsel commissioned')} />
+        </Panel>;
+      })}
+      </AdvancedOptions>
     </>}
+    <Panel padding={12} title="Compliance program" headerTone="teal">
+      <Caption localize size={11}>A records review reduces queued exposure by 15 and suspicion by 12, and releases authority income holds. Filed case evidence and tax audits remain unchanged.</Caption>
+      <Btn3D label={review ? 'Review in progress' : 'Commission records review'}
+        sublabel={review ? `${fmtTime(review.endsAt - now)} remaining` : cooldown > now ? `Team available in ${fmtTime(cooldown - now)}` : `${fmt(riskBudget(st.incomePerSecond().toNumber()) * 0.35)} / 2 minutes / trust +3`}
+        material="teal" size="md" fullWidth disabled={!!review || cooldown > now} muted={exposure <= 0 && suspicion <= 0 && authorityHold <= now}
+        onPress={() => feedback(st.startComplianceReview(), 'Compliance review commissioned')} />
+    </Panel>
     <RiskReports kind="case" />
   </ScrollView>
     <ConfirmDialog visible={!!pending} title={pending?.plea === 'contest' ? 'File a court challenge?' : 'Accept this agreement?'}

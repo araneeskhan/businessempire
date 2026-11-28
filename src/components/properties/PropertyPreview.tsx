@@ -7,9 +7,9 @@ import { useSkinTheme } from '../../theme/skinTheme';
 import type { PropertyLot } from '../../data/propertyDistrict';
 
 const ignore = () => {};
-export function PropertyPreview({ lot }: { lot: PropertyLot }) {
+export function PropertyPreview({ lot, compact=false }: { lot: PropertyLot; compact?: boolean }) {
   const theme = useSkinTheme(), [width, setWidth] = useState(0), [failed, setFailed] = useState(false);
-  const {height:windowHeight}=useWindowDimensions(),ink=useInk(),height=windowHeight<600?118:190;
+  const {height:windowHeight}=useWindowDimensions(),ink=useInk(),height=compact?(windowHeight<600?92:120):(windowHeight<600?118:190);
   const fail = useCallback(() => setFailed(true), []);
   if (failed) return <View style={styles.fallback}><Building2 size={28} color={ink.soft}/><Caption localize>3D view unavailable</Caption></View>;
   return <View testID="property-model-preview" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.stage,{height}]} onLayout={event => setWidth(Math.round(event.nativeEvent.layout.width))}>

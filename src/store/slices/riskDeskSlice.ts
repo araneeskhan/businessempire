@@ -5,7 +5,7 @@ import { CREW_CATALOG } from '../../data/crewMembers';
 import {
   RISK_OPERATIONS, EVIDENCE_TASKS, OPERATION_COOLDOWN_MS, CASE_DEADLINE_MS,
   OPERATION_RECON_MS, OPERATION_DECISION_MS, OPERATION_EXTRACTION_MS, CASE_PREPARATION_MS,
-  CASE_THRESHOLD, riskBudget, caseCharge, freshRiskCareer, operationChance,
+  CASE_THRESHOLD, riskBudget, caseCharge, freshRiskCareer, operationChance, operationRequirements,
   type OperationId, type OperationApproach, type OperationChoice, type EvidenceTask,
   type CasePlea, type PlannedOperation, type LegalCase, type RiskReport, type RiskCareer,
 } from '../../data/riskDesk';
@@ -31,7 +31,7 @@ export interface RiskDeskSlice {
   recordCaseExposure: (amount: number) => void;
   prepareCaseEvidence: (id: EvidenceTask) => RiskActionResult;
   resolveLegalCase: (plea: CasePlea) => RiskActionResult;
-  payLegalDebt: () => RiskActionResult;
+  payLegalDebt: (amount?: number) => RiskActionResult;
   tickRiskDesk: () => void;
 }
 
@@ -104,15 +104,13 @@ export const createRiskDeskSlice: StateCreator<GameState, [], [], RiskDeskSlice>
       const s = get(); const now = Date.now();
       const def = RISK_OPERATIONS.find(d => d.id === id);
       if (!def || !['patient', 'direct'].includes(approach)) return fail('Unknown operation plan');
-      if (getPlayerLevel(s.xp) < 10) return fail('Crime operations unlock at level 10');
-      if (s.plannedOperation || s.operationCooldownAt > now) return fail('Your operations team is not available');
-      if (s.bustUntil > now || s.legalDebt > 0) return fail('Clear your lockout or legal debt first');
-      if (s.crimeStats[def.stat] < def.required) return fail(`Requires ${def.required} ${def.stat}`);
+      if (s.plannedOperation) return fail('Your operations team is not available');
+      const budget = riskBudget(s.incomePerSecond().toNumber());
+      const reason = operationRequirements(getPlayerLevel(s.xp), now, s.operationCooldownAt, s.bustUntil,
+        s.crimeEnergy, def.energy, s.crimeStats[def.stat], def.required, s.money.gte(budget));
+      if (reason) return fail(reason);
       const selected = [...new Set(crew)];
       if (selected.length > 2 || selected.some(id => !s.hiredCrew.includes(id) || s.assignedCrew[id] || !CREW_CATALOG.some(c => c.id === id))) return fail('Choose up to two available crew members');
-      const budget = riskBudget(s.incomePerSecond().toNumber());
-      if (s.money.lt(budget)) return fail('Insufficient operating cash');
-      if (s.crimeEnergy < def.energy) return fail('Insufficient crime energy');
       const chance = operationChance(id, approach, s.crimeStats[def.stat], s.heat, selected);
       const recon = OPERATION_RECON_MS[approach];
       set({ money: s.money.subtract(budget), crimeEnergy: s.crimeEnergy - def.energy,
@@ -138,7 +136,7 @@ export const createRiskDeskSlice: StateCreator<GameState, [], [], RiskDeskSlice>
       if (s.activeLegalCase) { set({ caseExposure: exposure }); return; }
       if (exposure < CASE_THRESHOLD) { if (amount > 0) set({ caseExposure: exposure }); return; }
       const c: LegalCase = { id: `case_${now}_${s.riskCareer.casesClosed}`, title: s.storyArc?.kind === 'litigation' ? 'Procurement dispute inquiry' : s.activeSmugRoutes.length || s.heat >= 40 ? 'Cargo manifest investigation' : Object.keys(s.tenantLeases).length ? 'Property conduct inquiry' : 'Financial conduct inquiry', openedAt: now, deadlineAt: now + CASE_DEADLINE_MS,
-        evidence: cap(exposure + s.wantedLevel * 4 + Math.floor((100 - s.deliveryReputation) / 10)), defense: 0, liability: riskBudget(s.incomePerSecond().toNumber()) * 4,
+        evidence: cap(exposure + s.wantedLevel * 4 + Math.floor((100 - s.deliveryReputation) / 10)), defense: 0, liability: riskBudget(s.incomePerSecond().toNumber()) * 2,
         roll: Math.random(), completed: [], preparation: null };
       set({ activeLegalCase: c, caseExposure: exposure - CASE_THRESHOLD });
       report({ id: `${c.id}_opened`, kind: 'case', at: now, title: 'Inquiry opened', detail: 'An evidence trail has reached the legal desk. Prepare your response before the filing deadline.', outcome: 'warning', cash: 0 });
@@ -166,9 +164,11 @@ export const createRiskDeskSlice: StateCreator<GameState, [], [], RiskDeskSlice>
       if (c.preparation) return fail('Wait for your evidence preparation to finish');
       closeCase(plea, Date.now()); return ok;
     },
-    payLegalDebt: () => {
+    payLegalDebt: amount => {
       const s = get();
-      const payment = Math.min(s.legalDebt, Math.max(0, s.money.toNumber()));
+      const requested = amount === undefined ? s.legalDebt : amount;
+      if (!Number.isFinite(requested) || requested <= 0) return fail('Choose a positive payment');
+      const payment = Math.min(requested, s.legalDebt, Math.max(0, s.money.toNumber()));
       if (!(payment > 0)) return fail('No payable balance or insufficient cash');
       set({ money: s.money.subtract(payment), legalDebt: Math.max(0, s.legalDebt - payment) });
       return ok;

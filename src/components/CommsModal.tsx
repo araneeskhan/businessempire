@@ -70,6 +70,8 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
   const requestId = useRef(0);
   const messageRequestId = useRef(0);
   const polling = useRef(false);
+  const sending = useRef(false);
+  const editing = useRef(false);
   const sessionId = useRef(0);
   const contactRef = useRef(contact);
   contactRef.current = contact;
@@ -121,6 +123,12 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
     const id = ++requestId.current;
     const term = initialQuery.trim();
     setQuery(initialQuery);
+    sending.current = false;
+    editing.current = false;
+    setBusy(false);
+    setMessages([]);
+    setDraft('');
+    setError('');
     setSection('players');
     setContact(null);
     setShowChat(false);
@@ -156,13 +164,17 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
   const poll = useCallback(() => {
     if (polling.current) return;
     polling.current = true;
+    const session = sessionId.current;
     const reads: Promise<unknown>[] = [refreshLists()];
     if (showChat && contact?.thread_id) reads.push(refreshMessages(contact.thread_id));
-    Promise.all(reads).catch(() => setError('Chat refresh failed. Your draft is preserved.')).finally(() => { polling.current = false; });
+    Promise.all(reads).catch(() => {
+      if (sessionId.current === session) setError('Chat refresh failed. Your draft is preserved.');
+    }).finally(() => { polling.current = false; });
   }, [showChat, contact?.thread_id, refreshLists, refreshMessages]);
 
   const openChat = async (player: Contact) => {
     messageRequestId.current++;
+    if (contactRef.current?.player_code !== player.player_code) setDraft('');
     setContact(player);
     setShowChat(true);
     setSection('chats');
@@ -175,39 +187,62 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
   };
 
   const changeFriendship = async (player: Contact, action: 'request' | 'accept' | 'decline' | 'remove') => {
-    if (busy) return;
+    if (busy || editing.current || sending.current) return;
+    const session = sessionId.current;
+    editing.current = true;
     setBusy(true);
+    let updatedOnServer = false;
     try {
       if (action === 'request') await requestSocialFriend(player.player_code);
       else if (action === 'accept' || action === 'decline') await respondSocialFriend(player.player_code, action === 'accept');
       else await removeSocialFriend(player.player_code);
+      updatedOnServer = true;
+      if (session !== sessionId.current) return;
       const friendRows = await refreshLists();
+      if (session !== sessionId.current) return;
       await loadPlayers(searchTerm);
+      if (session !== sessionId.current) return;
       const updated = friendRows.find(p => p.player_code === player.player_code);
       setContact(current => current?.player_code === player.player_code
         ? { ...current, relationship: updated?.relationship ?? 'none' } : current);
       toast.show({ variant: 'success', title: action === 'request' ? 'Friend request sent'
         : action === 'accept' ? 'Friend added' : action === 'decline' ? 'Request declined' : 'Friend removed' });
     } catch (e) {
-      toast.show({ variant: 'error', title: 'Could not update friends', subtitle: e instanceof Error ? e.message : 'Try again shortly' });
-    } finally { setBusy(false); }
+      if (session === sessionId.current) toast.show(updatedOnServer
+        ? { variant: 'warning', title: 'Friendship updated', subtitle: 'Could not refresh Community.' }
+        : { variant: 'error', title: 'Could not update friends', subtitle: e instanceof Error ? e.message : 'Try again shortly' });
+    } finally { if (session === sessionId.current) { editing.current = false; setBusy(false); } }
   };
 
   const send = async (kind: 'text' | 'challenge') => {
-    if (!contact || contact.relationship !== 'accepted' || busy) return;
+    if (!contact || contact.relationship !== 'accepted' || busy || sending.current || editing.current) return;
     const body = kind === 'challenge'
       ? 'I challenge your empire to a friendly match. Reply to arrange the terms.'
       : draft.trim();
     if (!body || body.length > 500) return;
+    const session = sessionId.current;
+    const recipient = contact.player_code;
+    const sentDraft = draft;
+    sending.current = true;
     setBusy(true);
     try {
-      const threadId = await sendSocialMessage(contact.player_code, kind, body);
-      setDraft('');
-      setContact(current => current?.player_code === contact.player_code ? { ...current, thread_id: threadId } : current);
-      await Promise.all([contactRef.current?.player_code === contact.player_code ? refreshMessages(threadId) : Promise.resolve(), refreshLists()]);
+      const threadId = await sendSocialMessage(recipient, kind, body);
+      if (session !== sessionId.current) return;
+      if (kind === 'text' && contactRef.current?.player_code === recipient) {
+        setDraft(current => current === sentDraft ? '' : current);
+      }
+      setContact(current => current?.player_code === recipient ? { ...current, thread_id: threadId } : current);
+      const reads = await Promise.allSettled([
+        contactRef.current?.player_code === recipient ? refreshMessages(threadId) : Promise.resolve(), refreshLists(),
+      ]);
+      if (session === sessionId.current && reads.some(result => result.status === 'rejected')) {
+        toast.show({ variant: 'warning', title: 'Message sent', subtitle: 'Could not refresh chat. Try re-opening the conversation.' });
+      }
     } catch (e) {
-      toast.show({ variant: 'error', title: 'Message not sent', subtitle: e instanceof Error ? e.message : 'Try again shortly' });
-    } finally { setBusy(false); }
+      if (session === sessionId.current) toast.show({ variant: 'error', title: 'Message not sent', subtitle: e instanceof Error ? e.message : 'Try again shortly' });
+    } finally {
+      if (session === sessionId.current) { sending.current = false; setBusy(false); }
+    }
   };
 
   const block = async () => {
@@ -237,6 +272,7 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
 
   const openSection = (next: Section) => {
     setSection(next);
+    setDraft('');
     setContact(null);
     setShowChat(false);
     messageRequestId.current++;
@@ -281,7 +317,7 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
               { key: 'friends', label: 'Friends', badge: friends.filter(p => p.relationship === 'incoming').length || undefined },
               { key: 'chats', label: 'Chats', badge: threads.reduce((sum, t) => sum + t.unread_count, 0) || undefined },
             ]} active={section} onChange={key => openSection(key as Section)} style={styles.tabs} material="teal" />
-            <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               {!!error && <Panel padding={10}><Caption size={11} ink="bad">{error}</Caption><Btn3D label="Retry" size="sm" material="blue" onPress={() => { mySocialCode().then(setCode).catch(() => {}); refreshLists().catch(() => {}); loadPlayers(searchTerm); }} /></Panel>}
 
@@ -400,9 +436,9 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10 },
   flex: { flex: 1, minWidth: 0 },
-  tabs: { marginHorizontal: 12, marginBottom: 8 },
+  tabs: { width: '94%', maxWidth: 720, alignSelf: 'center', marginBottom: 8 },
   scroll: { flex: 1 },
-  content: { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 32, gap: 9 },
+  content: { width: '100%', maxWidth: 740, alignSelf: 'center', paddingHorizontal: 12, paddingTop: 4, paddingBottom: 32, gap: 12 },
   guest: { padding: 16 },
   guestCopy: { marginTop: 8 },
   guestAction: { marginTop: 14 },
@@ -422,5 +458,5 @@ const styles = StyleSheet.create({
   composeWell: { paddingHorizontal: 10, paddingVertical: 7 },
   composeInput: { minHeight: 48, maxHeight: 100, fontSize: 13 },
   composeActions: { flexDirection: 'row', gap: 8 },
-  composer: { paddingHorizontal: 12, paddingBottom: 8, gap: 7 },
+  composer: { width: '100%', maxWidth: 740, alignSelf: 'center', paddingHorizontal: 12, paddingBottom: 8, gap: 7 },
 });

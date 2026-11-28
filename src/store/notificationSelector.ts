@@ -114,6 +114,9 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
     atRiskContracts,
     completedVentureCount,
     fleetCount: Object.values(s.ownedFleets ?? {}).reduce((n, f) => n + f.count, 0),
+    affectedFleetCount: Object.entries(s.ownedFleets ?? {}).reduce((n, [id,f]) => n + ((s.seizedFleets ?? []).includes(id) ? 0 : (f?.count ?? 0)), 0),
+    fuelFraction: s.fuelReserve <= 0 ? 0 : s.fuelCapacity > 0 ? s.fuelReserve / s.fuelCapacity : undefined,
+    wornPropertyTypes: Object.entries(s.ownedProperties ?? {}).filter(([id,property]) => (property?.count ?? 0) > 0 && (property?.condition ?? 100) < 50 && !s.propertyRefurbishments?.[id]).length,
     activeRouteCount: (s.activeRoutes ?? []).length,
     blockedIndustryCount: INDUSTRY_FACILITIES.filter(def => {
       const status = facilityStatus(def, s.facilities?.[def.id], s.warehouseStock ?? {}, industryCapacity, industryItems);

@@ -27,10 +27,35 @@ export interface ChallengeDef {
   difficulty: 'easy' | 'medium' | 'hard';
 }
 
+export interface ChallengeSnapshot {
+  totalEarned: number; totalProps: number; totalUpg: number; contractsDone: number;
+  totalShares: number; ips: number; nw: number; dailyClaimed: boolean;
+}
+
+export function getChallengeProgress(def: { type: string }, active: { startValue: number } | undefined, state: ChallengeSnapshot): number {
+  if (!active) return 0;
+  switch (def.type) {
+    case 'earn_cash': return state.totalEarned - active.startValue;
+    case 'buy_properties': return state.totalProps - active.startValue;
+    case 'upgrade_property': return state.totalUpg - active.startValue;
+    case 'complete_contract': return state.contractsDone - active.startValue;
+    case 'buy_stocks': return state.totalShares - active.startValue;
+    case 'reach_ips': return state.ips;
+    case 'reach_networth': return state.nw;
+    case 'collect_daily': return Number(state.dailyClaimed);
+    default: return 0;
+  }
+}
+
 export interface ActiveChallenge {
   defId: string;
   startValue: number; // snapshot at generation time for delta types
   claimed: boolean;
+}
+
+/** Restored saves can contain challenge records in a different order. */
+export function activeChallengeFor<T extends {defId:string}>(id:string, rows:readonly T[]):T | undefined {
+  return rows.find(row=>row.defId===id);
 }
 
 // Pool of possible challenges — daily generator picks 3 from this list

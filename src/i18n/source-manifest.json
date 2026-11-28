@@ -294,6 +294,13 @@
     ]
   },
   {
+    "key": "· {{v1}} XP",
+    "template": true,
+    "refs": [
+      "src/components/army/ArmyGenerals.tsx:33"
+    ]
+  },
+  {
     "key": "· ×{{v1}} prestige",
     "template": true,
     "refs": [
@@ -498,6 +505,20 @@
     ]
   },
   {
+    "key": "[Notifications] Initialization unavailable:",
+    "template": false,
+    "refs": [
+      "src/lib/notify.ts:116"
+    ]
+  },
+  {
+    "key": "[Notifications] Permission unavailable:",
+    "template": false,
+    "refs": [
+      "src/lib/notify.ts:94"
+    ]
+  },
+  {
     "key": "[ThrottledStorage] Background save failed:",
     "template": false,
     "refs": [
@@ -509,6 +530,13 @@
     "template": true,
     "refs": [
       "src/store/throttledStorage.ts:53"
+    ]
+  },
+  {
+    "key": "[ThrottledStorage] Save pending; disk write failed:",
+    "template": false,
+    "refs": [
+      "src/store/throttledStorage.ts:130"
     ]
   },
   {
@@ -3774,6 +3802,13 @@
     ]
   },
   {
+    "key": "{{v1}} XP{{v2}}",
+    "template": true,
+    "refs": [
+      "src/components/army/ArmyGenerals.tsx:32"
+    ]
+  },
+  {
     "key": "{{v1}}-{{v2}} credits",
     "template": false,
     "refs": [
@@ -4831,6 +4866,20 @@
     "template": false,
     "refs": [
       "src/data/ceoEvents.ts:321"
+    ]
+  },
+  {
+    "key": "#FFDA83",
+    "template": false,
+    "refs": [
+      "src/components/properties/PropertyDistrict.tsx:106"
+    ]
+  },
+  {
+    "key": "#FFFFFF",
+    "template": false,
+    "refs": [
+      "src/components/properties/PropertyDistrict.tsx:107"
     ]
   },
   {
@@ -8259,6 +8308,13 @@
     ]
   },
   {
+    "key": "Ada Voss",
+    "template": false,
+    "refs": [
+      "src/data/worldGenerals.ts:3"
+    ]
+  },
+  {
     "key": "Add {{v1}} more minutes",
     "template": true,
     "refs": [
@@ -9312,6 +9368,13 @@
     "template": false,
     "refs": [
       "src/components/world/AllianceLandmarkArt.tsx:4"
+    ]
+  },
+  {
+    "key": "Alliance partner",
+    "template": false,
+    "refs": [
+      "src/components/world/WorldModal.tsx:400"
     ]
   },
   {
@@ -10584,6 +10647,13 @@
     "template": false,
     "refs": [
       "src/screens/ArmyScreen.tsx:2980"
+    ]
+  },
+  {
+    "key": "auction",
+    "template": false,
+    "refs": [
+      "src/components/empire/EmpireCapital.tsx:28"
     ]
   },
   {
@@ -12153,6 +12223,13 @@
     "template": false,
     "refs": [
       "src/data/crimeItems.ts:198"
+    ]
+  },
+  {
+    "key": "blackmarket",
+    "template": false,
+    "refs": [
+      "src/components/empire/EmpireCapital.tsx:28"
     ]
   },
   {
@@ -14210,6 +14287,13 @@
     ]
   },
   {
+    "key": "center",
+    "template": false,
+    "refs": [
+      "src/components/properties/PropertyDistrict.tsx:107"
+    ]
+  },
+  {
     "key": "Central Command",
     "template": false,
     "refs": [
@@ -15098,6 +15182,13 @@
     "template": false,
     "refs": [
       "src/data/warlords.ts:58"
+    ]
+  },
+  {
+    "key": "city",
+    "template": false,
+    "refs": [
+      "src/components/empire/EmpireCapital.tsx:28"
     ]
   },
   {
@@ -16062,6 +16153,13 @@
     "template": false,
     "refs": [
       "src/store/slices/collectiblesSlice.ts:55"
+    ]
+  },
+  {
+    "key": "collectibles",
+    "template": false,
+    "refs": [
+      "src/components/empire/EmpireCapital.tsx:28"
     ]
   },
   {
@@ -17218,6 +17316,13 @@
     ]
   },
   {
+    "key": "Condition",
+    "template": false,
+    "refs": [
+      "src/components/PropertyDetailModal.tsx:334"
+    ]
+  },
+  {
     "key": "Condition & Upkeep",
     "template": false,
     "refs": [
@@ -17888,6 +17993,13 @@
     "template": false,
     "refs": [
       "src/data/research.ts:267"
+    ]
+  },
+  {
+    "key": "contracts",
+    "template": false,
+    "refs": [
+      "src/components/empire/EmpireCapital.tsx:28"
     ]
   },
   {
@@ -20583,6 +20695,13 @@
     "template": false,
     "refs": [
       "src/screens/CrimeScreen.tsx:1566"
+    ]
+  },
+  {
+    "key": "Deposit",
+    "template": false,
+    "refs": [
+      "src/components/districts/DistrictBriefs.tsx:84"
     ]
   },
   {
@@ -27336,6 +27455,13 @@
     ]
   },
   {
+    "key": "Google Play",
+    "template": false,
+    "refs": [
+      "src/components/GameUpdateModal.tsx:21"
+    ]
+  },
+  {
     "key": "Google sign-in did not complete. Please try again.",
     "template": false,
     "refs": [
@@ -28463,6 +28589,13 @@
     "template": false,
     "refs": [
       "src/data/collectibles.ts:255"
+    ]
+  },
+  {
+    "key": "history",
+    "template": false,
+    "refs": [
+      "src/components/empire/EmpireCapital.tsx:28"
     ]
   },
   {
@@ -29699,6 +29832,13 @@
     "template": false,
     "refs": [
       "src/data/territories.ts:63"
+    ]
+  },
+  {
+    "key": "industry",
+    "template": false,
+    "refs": [
+      "src/components/empire/EmpireCapital.tsx:28"
     ]
   },
   {
@@ -32208,6 +32348,13 @@
     ]
   },
   {
+    "key": "Lina Vale",
+    "template": false,
+    "refs": [
+      "src/data/worldGenerals.ts:5"
+    ]
+  },
+  {
     "key": "Lines",
     "template": false,
     "refs": [
@@ -33496,6 +33643,13 @@
     ]
   },
   {
+    "key": "Malik Stone",
+    "template": false,
+    "refs": [
+      "src/data/worldGenerals.ts:4"
+    ]
+  },
+  {
     "key": "Mall & Skyscraper create a shopping district",
     "template": false,
     "refs": [
@@ -33726,6 +33880,15 @@
     "template": true,
     "refs": [
       "src/screens/ArmyScreen.tsx:2364"
+    ]
+  },
+  {
+    "key": "Marching",
+    "template": false,
+    "refs": [
+      "src/components/districts/DistrictBriefs.tsx:32",
+      "src/components/districts/DistrictBriefs.tsx:51",
+      "src/components/districts/DistrictBriefs.tsx:55"
     ]
   },
   {
@@ -34449,6 +34612,13 @@
     ]
   },
   {
+    "key": "megaprojects",
+    "template": false,
+    "refs": [
+      "src/components/empire/EmpireCapital.tsx:28"
+    ]
+  },
+  {
     "key": "MegaTech",
     "template": false,
     "refs": [
@@ -34544,6 +34714,13 @@
     "template": false,
     "refs": [
       "src/screens/FinanceScreen.tsx:398"
+    ]
+  },
+  {
+    "key": "mergers",
+    "template": false,
+    "refs": [
+      "src/components/empire/EmpireCapital.tsx:28"
     ]
   },
   {
@@ -35647,6 +35824,27 @@
     "template": false,
     "refs": [
       "src/lib/adsSdk.web.ts:6"
+    ]
+  },
+  {
+    "key": "Native graphics buffer has no size",
+    "template": false,
+    "refs": [
+      "src/lib/graphics.ts:32"
+    ]
+  },
+  {
+    "key": "Native graphics context is lost",
+    "template": false,
+    "refs": [
+      "src/lib/graphics.ts:30"
+    ]
+  },
+  {
+    "key": "Native graphics context is unavailable",
+    "template": false,
+    "refs": [
+      "src/lib/graphics.ts:29"
     ]
   },
   {
@@ -38181,6 +38379,13 @@
     "template": false,
     "refs": [
       "src/screens/CrimeScreen.tsx:1414"
+    ]
+  },
+  {
+    "key": "Not enough military credits",
+    "template": false,
+    "refs": [
+      "src/components/world/WorldWarRoom.tsx:302"
     ]
   },
   {
@@ -43317,6 +43522,13 @@
     ]
   },
   {
+    "key": "progressbar",
+    "template": false,
+    "refs": [
+      "src/components/properties/PropertyDistrict.tsx:108"
+    ]
+  },
+  {
     "key": "Project completes in {{v1}}",
     "template": true,
     "refs": [
@@ -44088,6 +44300,14 @@
     ]
   },
   {
+    "key": "Queues",
+    "template": false,
+    "refs": [
+      "src/components/districts/DistrictBriefs.tsx:26",
+      "src/components/districts/DistrictBriefs.tsx:46"
+    ]
+  },
+  {
     "key": "Queues busy",
     "template": false,
     "refs": [
@@ -44707,6 +44927,13 @@
     "template": false,
     "refs": [
       "src/screens/LegalScreen.tsx:1681"
+    ]
+  },
+  {
+    "key": "Reading save...",
+    "template": false,
+    "refs": [
+      "src/components/LocalSaveFailure.tsx:20"
     ]
   },
   {
@@ -45802,6 +46029,13 @@
     "refs": [
       "src/components/EngagementPanels.tsx:151",
       "src/store/slices/empireOperationsSlice.ts:75"
+    ]
+  },
+  {
+    "key": "refurbish",
+    "template": false,
+    "refs": [
+      "src/components/properties/PropertyDistrict.tsx:106"
     ]
   },
   {
@@ -48758,6 +48992,20 @@
     ]
   },
   {
+    "key": "Saved {{v1}} data is invalid. The original save has not been removed.",
+    "template": true,
+    "refs": [
+      "src/store/saveValidation.ts:7"
+    ]
+  },
+  {
+    "key": "Saved {{v1}} is invalid. The original save has been kept.",
+    "template": true,
+    "refs": [
+      "src/store/saveMigration.ts:964"
+    ]
+  },
+  {
     "key": "Saved commerce request is invalid. Do not submit another purchase.",
     "template": false,
     "refs": [
@@ -48769,6 +49017,21 @@
     "template": false,
     "refs": [
       "src/components/ProfileModal.tsx:607"
+    ]
+  },
+  {
+    "key": "Saved progress could not be read.",
+    "template": false,
+    "refs": [
+      "src/components/LocalSaveFailure.tsx:18",
+      "src/store/gameStore.ts:283"
+    ]
+  },
+  {
+    "key": "Saved progress is unreadable. The original copy has been kept.",
+    "template": false,
+    "refs": [
+      "src/store/throttledStorage.ts:124"
     ]
   },
   {
@@ -52098,6 +52361,13 @@
     ]
   },
   {
+    "key": "stocks",
+    "template": false,
+    "refs": [
+      "src/components/empire/EmpireCapital.tsx:28"
+    ]
+  },
+  {
     "key": "Stocks",
     "template": false,
     "refs": [
@@ -54621,6 +54891,20 @@
     ]
   },
   {
+    "key": "The saved game could not be migrated. The original copy has been kept.",
+    "template": false,
+    "refs": [
+      "src/store/gameStore.ts:265"
+    ]
+  },
+  {
+    "key": "The saved game is not a valid object. The original copy has been kept.",
+    "template": false,
+    "refs": [
+      "src/store/saveMigration.ts:54"
+    ]
+  },
+  {
     "key": "The Scrapyard Kings",
     "template": false,
     "refs": [
@@ -55252,6 +55536,13 @@
     "template": false,
     "refs": [
       "src/components/stocks/StocksDesk.tsx:319"
+    ]
+  },
+  {
+    "key": "This save was created by a newer app version. Update the app before loading it.",
+    "template": false,
+    "refs": [
+      "src/store/saveMigration.ts:59"
     ]
   },
   {
@@ -56341,6 +56632,13 @@
     ]
   },
   {
+    "key": "translate({{v1}},{{v2}}) scale(.8)",
+    "template": true,
+    "refs": [
+      "src/components/world/WorldMap.tsx:362"
+    ]
+  },
+  {
     "key": "translate({{v1}},{{v2}}) scale({{v3}})",
     "template": true,
     "refs": [
@@ -56352,6 +56650,20 @@
     "template": true,
     "refs": [
       "src/components/ui3d/Icon3D.tsx:1081"
+    ]
+  },
+  {
+    "key": "translate({{v1}},0) scale({{v2}})",
+    "template": true,
+    "refs": [
+      "src/components/world/WorldMap.tsx:419"
+    ]
+  },
+  {
+    "key": "translate(288,288) rotate({{v1}}) translate(-288,-288)",
+    "template": true,
+    "refs": [
+      "src/components/world/WorldAtlas.tsx:86"
     ]
   },
   {
@@ -56374,6 +56686,13 @@
     "template": false,
     "refs": [
       "src/components/EmpireOperations.tsx:166"
+    ]
+  },
+  {
+    "key": "transport",
+    "template": false,
+    "refs": [
+      "src/components/empire/EmpireCapital.tsx:28"
     ]
   },
   {
@@ -57887,6 +58206,13 @@
     ]
   },
   {
+    "key": "upgrade",
+    "template": false,
+    "refs": [
+      "src/components/properties/PropertyDistrict.tsx:106"
+    ]
+  },
+  {
     "key": "Upgrade",
     "template": false,
     "refs": [
@@ -58516,6 +58842,13 @@
     "template": false,
     "refs": [
       "src/screens/FinanceScreen.tsx:2974"
+    ]
+  },
+  {
+    "key": "ventures",
+    "template": false,
+    "refs": [
+      "src/components/empire/EmpireCapital.tsx:28"
     ]
   },
   {
@@ -61493,6 +61826,13 @@
     ]
   },
   {
+    "key": "Your original save has been kept. No progress has been reset. Try again after freeing device storage, or contact support if this continues.",
+    "template": false,
+    "refs": [
+      "src/components/LocalSaveFailure.tsx:14"
+    ]
+  },
+  {
     "key": "Your own offer",
     "template": false,
     "refs": [
@@ -61609,6 +61949,13 @@
     "template": false,
     "refs": [
       "src/screens/PortfolioScreen.tsx:1492"
+    ]
+  },
+  {
+    "key": "Your saved empire could not be opened",
+    "template": false,
+    "refs": [
+      "src/components/LocalSaveFailure.tsx:13"
     ]
   },
   {

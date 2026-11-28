@@ -6,10 +6,10 @@ require.extensions['.ts']=(module,file)=>{
 };
 global.cancelAnimationFrame=()=>{};global.requestAnimationFrame=()=>1;
 const THREE=require('three');
-const {createTownModel}=require('../src/components/town/townModel.ts');
+const {createTownModel,TOWN_ROUTES}=require('../src/components/town/townModel.ts');
 const {createTownEngine}=require('../src/components/town/townEngine.ts');
 for(const wide of [false,true])for(const dark of [false,true]){
-  const model=createTownModel(wide,dark);assert.equal(model.buildings.size,7);assert.equal(model.anchors.size,7);
+  const model=createTownModel(wide,dark);assert.equal(model.buildings.size,TOWN_ROUTES.length);assert.equal(model.anchors.size,TOWN_ROUTES.length);
   let meshes=0,vertices=0;
   model.root.traverse(object=>{if(object instanceof THREE.Mesh){meshes++;const position=object.geometry.attributes.position;vertices+=position.count;
     for(let i=0;i<position.count;i++)assert(Number.isFinite(position.getX(i))&&Number.isFinite(position.getY(i))&&Number.isFinite(position.getZ(i)));}});
@@ -20,7 +20,7 @@ for(const topInset of [0,140])for(const [width,height]of [[320,704],[430,908],[1
   let markers,renderCount=0,disposed=false,scene,camera;
   const renderer={shadowMap:{},setClearColor(){},render(s,c){renderCount++;scene=s;camera=c;s.updateMatrixWorld(true);},dispose(){disposed=true;}};
   const engine=createTownEngine(renderer,{width,height,topInset,dark:false,reduced:true,onMarkers:value=>{markers=value;},onSelect(){},onFailure(){}});
-  engine.start();assert.equal(renderCount,1);assert.equal(markers.length,7);
+  engine.start();assert.equal(renderCount,1);assert.equal(markers.length,TOWN_ROUTES.length);
   for(const marker of markers){assert(marker.x>0&&marker.x<width,`${marker.destination} x in bounds at ${width}`);assert(marker.y>topInset&&marker.y<height,`${marker.destination} below HUD and in bounds at ${width}`);}
   const initial=JSON.stringify(markers);engine.turn(.2);assert.notEqual(JSON.stringify(markers),initial);engine.reset();assert.equal(JSON.stringify(markers),initial);
   engine.zoom(.1);assert.notEqual(JSON.stringify(markers),initial);engine.reset();

@@ -1,3 +1,4 @@
+import { ProjectUpgradeQuote } from '../components/ui3d/ProjectUpgradeQuote';
 import React, { useState, useCallback, memo } from 'react';
 import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,7 +9,7 @@ import {
   calcFleetCost, fleetUpgradeCost, FleetCategory, CATEGORY_COLOR,
   fleetHourlyMaintenance, FLEET_MAINTENANCE_RATES,
 } from '../data/transportation';
-import { fleetCostDiscount, fleetUpgradeDurationMs, fleetUpgradeLabel } from '../data/fleetWork';
+import { fleetCostDiscount, fleetUpgradeDurationMs, fleetUpgradeLabel, workshopCreditUsed } from '../data/fleetWork';
 import { maxAffordableFuel, operatingFleetCount, routeCampaignQuote, routeRetentionFloor, routeIsOperational, type RouteCampaignStrategy } from '../data/transportOperations';
 import { FleetWorkProgress, FleetWorkshopResult } from '../components/FleetWorkProgress';
 import { AdRescueButton } from '../components/AdRescueButton';
@@ -17,6 +18,8 @@ import { useBannerPlacement } from '../hooks/useBannerPlacement';
 import { FeatureGuide } from '../components/FeatureGuide';
 import { ProgressiveTabs } from '../components/ProgressiveTabs';
 import { TransportDistrict, type TransportManagementTab } from '../components/transport/TransportDistrict';
+import { ShowcaseCard } from '../components/ui3d/ShowcaseCard';
+import { useFacilityBack } from '../hooks/useFacilityBack';
 import { ArrowLeft, Map } from 'lucide-react-native';
 import type { OperationDef } from '../data/operations';
 import { fmt, fmtTime } from '../theme/tokens';
@@ -503,6 +506,7 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
   const discount = useGameStore(s => fleetCostDiscount(s.hiredAdvisors, s.completedResearch, s.activeBoosts));
   const toast = useToast();
 
+  const workshopCredit = useGameStore(s => s.workshopRushCreditMs);
   const fleet = FLEET_CATALOG.find(f => f.id === fleetId);
   const entry = (ownedFleets ?? {})[fleetId ?? ''] as { count: number; level: number } | undefined;
   const owned = entry?.count ?? 0;
@@ -519,8 +523,9 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
   // Must match transportationSlice's cost exactly, or the button shows a price
   // the purchase then refuses. Both go through the same helper for that reason.
   const upgCost    = level < fleet.maxLevel ? fleetUpgradeCost(fleet, level, owned) * (1 - discount) : 0;
-  const canUpgrade = isOwned && !work && !isSeized && level < fleet.maxLevel && money >= upgCost;
-  const upgradeDuration = fleetUpgradeDurationMs(fleet, level, owned);
+  const canUpgrade = isOwned && !work && !committed && !isSeized && level < fleet.maxLevel && money >= upgCost;
+  const nominalDuration = fleetUpgradeDurationMs(fleet, level, owned);
+  const upgradeDuration = nominalDuration - workshopCreditUsed(nominalDuration, workshopCredit);
   const purchased  = fleetSubUpgrades[fleetId] ?? [];
   const subMult    = purchased.reduce((m, uid) => {
     const su = FLEET_SUB_UPGRADES.find(x => x.id === uid);
@@ -531,6 +536,9 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
   const levelPct = fleet.maxLevel > 0 ? level / fleet.maxLevel : 0;
   const hourlyMaint = isOwned ? fleetHourlyMaintenance(fleet, owned, level) : 0;
   const maintRate   = FLEET_MAINTENANCE_RATES[fleet.category];
+  const nextGross = fleet.baseIncome * (fleet.upgradeMultipliers[level + 1] ?? fleet.upgradeMultipliers[level]) * owned * subMult;
+  const addedMaintenance = fleetHourlyMaintenance(fleet, owned, level + 1) - hourlyMaint;
+  const upgradeGain = nextGross - totalInc - addedMaintenance / 3600;
 
   return (
     <Modal3D
@@ -542,19 +550,15 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
       scrollable
       maxWidth={440}
     >
-      <View style={s.heroVehicleCard}>
-        <Surface3D material={material} radius={16} depth={3} stroke={2} contentStyle={s.heroVehicleInner}>
-          <FleetVehicleArt fleetId={fleet.id} size={88} category={fleet.category} material={material} />
-        </Surface3D>
-        <View style={s.shrink}>
-          <Caption size={12}>{fleet.category.toUpperCase()} · {fleet.description}</Caption>
+      <ShowcaseCard compact title={fleet.name} subtitle={fleet.description} testID="fleet-detail-card"
+        art={<FleetVehicleArt fleetId={fleet.id} size={104} category={fleet.category} material={material}/>} />
+      <View style={s.shrink}>
           <View style={s.pillsRow}>
             {isOwned && <Chip label={`×${owned} owned`} material={material} />}
             {isOwned && <Chip label={UPG_LEVEL_NAMES[level]} material={material} />}
             {purchased.length > 0 && <Chip label={`+${purchased.length} upgrades`} material="gold" />}
             {fleet.smug && <Chip label="Smuggling Ready" material="red" />}
           </View>
-        </View>
       </View>
 
       <Well contentStyle={s.incomeWell}>
@@ -613,22 +617,24 @@ function FleetDetailModal({ fleetId, onClose }: { fleetId: string | null; onClos
         }}
       />
 
-      {isOwned && level < fleet.maxLevel && (
+      {isOwned && level < fleet.maxLevel && <>
+        {!work && !isSeized && !committed && <ProjectUpgradeQuote title="Fleet refit" cost={upgCost} duration={upgradeDuration}
+          gain={upgradeGain} shortage={Math.max(0, upgCost - money)} />}
         <Btn3D
-          label={committed ? 'Fleet Committed' : work ? 'Workshop Busy' : `Upgrade to ${UPG_LEVEL_NAMES[level + 1]}`}
+          label={isSeized ? 'Fleet seized' : committed ? 'Fleet Committed' : work ? 'Workshop Busy' : `Upgrade to ${UPG_LEVEL_NAMES[level + 1]}`}
           sublabel={work ? 'Refit in progress' : `${fmt(upgCost)} · ${fmtDuration(upgradeDuration)} · ×${fleet.upgradeMultipliers[level + 1]}`}
           material="gold"
           size="md"
           fullWidth
           muted={!canUpgrade}
-          disabled={!!work || isSeized || committed}
+          disabled={!canUpgrade}
           haptic="success"
           onPress={() => {
             const ok = upgradeFleet(fleet.id);
             fleetWorkFeedback(fleet.id, ok, toast);
           }}
         />
-      )}
+      </>}
 
       {subs.length > 0 && (
         <>
@@ -1717,7 +1723,7 @@ const RegionsTab = memo(function RegionsTab() {
 // ═══════════════════════════════════════════════════════════════════════════════
 // SHELL
 // ═══════════════════════════════════════════════════════════════════════════════
-function TransportTabs({initialTab='overview'}:{initialTab?:SubTab}={}) {
+function TransportTabs({initialTab='overview',onFleet}:{initialTab?:SubTab;onFleet?:()=>void}={}) {
   const [activeTab, setActiveTab] = useState<SubTab>(initialTab);
   useBannerPlacement(activeTab === 'overview' ? 'transportOverview' : activeTab === 'regions' ? 'transportRegions' : null);
   return (
@@ -1725,14 +1731,14 @@ function TransportTabs({initialTab='overview'}:{initialTab?:SubTab}={}) {
       <HeroBar />
       <View style={s.tabsWrap}>
         <ProgressiveTabs primary={['overview', 'fleet', 'routes']}
-          tabs={SUB_TABS}
+          tabs={onFleet ? SUB_TABS.filter(tab => tab.key !== 'fleet') : SUB_TABS}
           active={activeTab}
-          onChange={k => setActiveTab(k as SubTab)}
+          onChange={k => k === 'fleet' && onFleet ? onFleet() : setActiveTab(k as SubTab)}
           material={TRANSPORT_ACCENT}
         />
       </View>
       <View style={s.flex1}>
-          {activeTab === 'overview' && <OverviewTab onNavigate={setActiveTab} />}
+          {activeTab === 'overview' && <OverviewTab onNavigate={k => k === 'fleet' && onFleet ? onFleet() : setActiveTab(k)} />}
           {activeTab === 'fleet'    && <FleetTab />}
           {activeTab === 'routes'   && <RoutesTab />}
           {activeTab === 'drivers'  && <DriversTab />}
@@ -1748,6 +1754,7 @@ function TransportTabs({initialTab='overview'}:{initialTab?:SubTab}={}) {
 export function TransportationContent({onBack,onHome}:{onBack?:()=>void;onHome?:()=>void}={}) {
   const [management,setManagement]=useState<TransportManagementTab|null>(null);
   const [selectedFleet,setSelectedFleet]=useState<string|null>(null);
+  useFacilityBack(!!management,()=>setManagement(null));
   if (!management) return <View style={s.flex1}>
     <TransportDistrict active={!selectedFleet} onOpenFleet={setSelectedFleet} onManage={setManagement} onBack={onBack} onHome={onHome}/>
     {selectedFleet&&<FleetDetailModal fleetId={selectedFleet} onClose={()=>setSelectedFleet(null)}/>}
@@ -1756,7 +1763,7 @@ export function TransportationContent({onBack,onHome}:{onBack?:()=>void;onHome?:
     <SafeAreaView style={s.flex1} edges={['top']}>
       <View style={s.managementHeader}><IconBtn3D size={40} material="steel" accessibilityLabel="Back" icon={<ArrowLeft size={19} color="#F2E7BF"/>} onPress={()=>setManagement(null)}/><T3D localize variant="heading" size={20} containerStyle={s.shrink}>Transportation</T3D><IconBtn3D size={40} material="teal" accessibilityLabel="3D hub" icon={<Map size={19} color="#F2E7BF"/>} onPress={()=>setManagement(null)}/></View>
       <FeatureGuide message="Buy a vehicle. Keep fuel in reserve. Add routes when your fleet is ready." />
-      <TransportTabs key={management} initialTab={management}/>
+      <TransportTabs key={management} initialTab={management} onFleet={management === 'fleet' ? undefined : () => setManagement(null)}/>
     </SafeAreaView>
   );
 }

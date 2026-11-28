@@ -1,3 +1,4 @@
+import { SceneHudContent } from '../districts/SceneHudContent';
 import React,{memo,useCallback,useMemo,useRef,useState} from 'react';
 import {StyleSheet,View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -19,10 +20,13 @@ import {SceneCameraTools} from '../districts/SceneCameraTools';
 import {SceneGestureOverlay,SceneLabel} from '../districts/SceneGestureOverlay';
 import {FixedUtilityRail} from '../districts/FixedUtilityRail';
 import {hubUtility} from '../../data/hubNavigation';
+import {SceneEntryMarker} from '../districts/SceneEntryMarker';
 
 interface Destination {id:EmpireDestination;title:string;desc:string;material:MaterialName}
 interface CapitalStat {val:string;lbl:string;ink:InkRole}
 const QUARTER_ORDER:CapitalQuarter[]=['business','finance','leisure','underground'];
+// Keep the everyday income destinations named when projected labels overlap.
+const LABEL_ORDER:EmpireDestination[]=['properties','transport','industry','city','megaprojects','stocks','contracts','ventures','mergers','collectibles','auction','blackmarket','history'];
 export const EmpireCapital=memo(function EmpireCapital({destinations,stats,income,cash,working,propertyCount=0,projectCount=0,onEnter,onList,onHome}:{
   destinations:readonly Destination[];stats:Record<EmpireDestination,CapitalStat[]>;income:number;cash:number;working:Partial<Record<EmpireDestination,boolean>>;
   onEnter:(destination:EmpireDestination)=>void;onList:()=>void;onHome:()=>void;
@@ -45,13 +49,13 @@ export const EmpireCapital=memo(function EmpireCapital({destinations,stats,incom
       {!failed&&visible.length>0&&size.width>0&&size.height>0&&<CapitalScene key={revision} ref={scene} width={size.width} height={size.height} lots={lots} dark={theme.name==='dark'} active motionEnabled={!reduced}
         topInset={headerHeight+8} bottomInset={dockHeight+12} selectedId={selected?.id??null} onSelect={select} onDeselect={deselect} onMarkers={updateMarkers} onFailure={fail}/>}
       <SceneGestureOverlay testID="capital-label-gestures" onPan={(dx,dy)=>scene.current?.pan(dx,dy)} onZoom={amount=>scene.current?.zoom(amount)}>
-      {!failed&&(()=>{const named:{x:number;y:number}[]=[];return [...markers].sort((a,b)=>Number(b.id===selectedId)-Number(a.id===selectedId)).map(marker=>{
+      {!failed&&(()=>{const named:{x:number;y:number}[]=[];return [...markers].sort((a,b)=>Number(b.id===selectedId)-Number(a.id===selectedId)||LABEL_ORDER.indexOf(a.id as EmpireDestination)-LABEL_ORDER.indexOf(b.id as EmpireDestination)).map(marker=>{
         const def=visible.find(item=>item.id===marker.id);if(!def||hubUtility('Empire',def.id)||marker.x<22||marker.x>size.width-22||marker.y<headerHeight+12||marker.y>size.height-dockHeight-52)return null;
         const width=Math.min(116,size.width*.33),isSelected=def.id===selectedId,showName=isSelected||(named.length<6&&!named.some(point=>Math.abs(point.x-marker.x)<width&&Math.abs(point.y-marker.y)<64));
         if(showName)named.push(marker);
         return <SceneLabel key={def.id} testID={`capital-site-${def.id}`} accessibilityRole="button" accessibilityLabel={t(def.title)} accessibilityHint={t(def.desc)} accessibilityState={{selected:isSelected}} onPress={()=>select(def.id)}
           style={[s.marker,{left:Math.max(4,Math.min(size.width-(showName?width:44)-4,marker.x-(showName?width:44)/2)),top:marker.y-8,width:showName?width:44}]}>
-          {showName?<T3D localize variant="buttonSm" size={12} color="#FFF4D3" stroke={.7} strokeColor="#234A3A" shadow={false} align="center" numberOfLines={2} style={s.name}>{def.title}</T3D>:<View style={[s.dot,{backgroundColor:working[def.id]?'#A1DFBC':'#F4D28C'}]}/>}
+          {showName?<T3D localize variant="buttonSm" size={13} color="#FFF4D3" stroke={0} shadow={false} align="center" numberOfLines={2} style={[s.name,{lineHeight:17,textShadowColor:'#173D2D',textShadowRadius:3,textShadowOffset:{width:0,height:1}}]}>{def.title}</T3D>:<SceneEntryMarker color={working[def.id]?'#A1DFBC':'#F4D28C'}/>}
           {showName&&stats[def.id]?.[0]&&<Caption size={10} color="#E1EBD4" numberOfLines={1} style={[s.name,{textShadowColor:'#102C22',textShadowRadius:3,textShadowOffset:{width:0,height:1}}]}>{`${stats[def.id][0].val} ${t(stats[def.id][0].lbl)}`}</Caption>}
         </SceneLabel>;
       });})()}</SceneGestureOverlay>
@@ -60,6 +64,7 @@ export const EmpireCapital=memo(function EmpireCapital({destinations,stats,incom
     </View>
     <SurfaceProvider material="steel"><View pointerEvents="box-none" style={[s.header,{paddingTop:insets.top+10}]} onLayout={event=>setHeaderHeight(Math.round(event.nativeEvent.layout.height))}>
       <LinearGradient pointerEvents="none" colors={['rgba(17,45,37,.94)','rgba(17,45,37,.74)','rgba(17,45,37,0)']} locations={[0,.6,1]} style={[s.shade,{height:headerHeight+50}]}/>
+      <SceneHudContent>
       <View pointerEvents="box-none" style={s.row}><IconBtn3D size={40} shape="circle" material="teal" accessibilityLabel="Return to town" icon={<House size={20} color="#FFF0CD"/>} onPress={onHome}/>
         <View pointerEvents="none" style={s.grow}><Caption localize size={10} color="#BBD3C4">Empire districts</Caption><T3D localize variant="heading" size={20} color="#FFF0CD" stroke={0} numberOfLines={2}>Empire Capital</T3D></View>
         <IconBtn3D size={38} material="steel" accessibilityLabel="Search" icon={<Search size={18} color="#FFF0CD"/>} onPress={()=>{setSearch(value=>!value);setQuery('');}}/>
@@ -70,6 +75,7 @@ export const EmpireCapital=memo(function EmpireCapital({destinations,stats,incom
         </View>
         <View pointerEvents="none" style={[s.row,{gap:16}]}><View style={s.row}><Coins size={12} color="#E8C87D"/><T3D size={12} color="#E8C87D" stroke={0}>{fmt(cash)}</T3D></View><View style={s.row}><TrendingUp size={12} color="#ABD6B8"/><T3D size={12} color="#ABD6B8" stroke={0}>{fmt(income)}</T3D><Caption localize size={10} color="#ABD6B8">/sec</Caption></View></View>
       </>}
+    </SceneHudContent>
     </View></SurfaceProvider>
     <FixedUtilityRail scope="Empire" places={destinations.map(def=>({id:def.id,title:def.title,description:def.desc}))}
       onOpen={select} prefix="capital" top={headerHeight+10} maxHeight={size.height-headerHeight-dockHeight-24}/>
@@ -78,7 +84,7 @@ export const EmpireCapital=memo(function EmpireCapital({destinations,stats,incom
     </View>}
     <SurfaceProvider material="steel"><View pointerEvents="box-none" style={[s.quarters,{paddingBottom:insets.bottom+8}]} onLayout={event=>setDockHeight(Math.round(event.nativeEvent.layout.height))}>
       <LinearGradient pointerEvents="none" colors={['rgba(17,45,37,0)','rgba(17,45,37,.92)']} style={StyleSheet.absoluteFill}/>
-      <HubPlaces title="Empire Capital" utilityScope="Empire" preferredId="properties" onOpen={select} onOverview={onList}
+      <HubPlaces title="Empire Capital" utilityScope="Empire" preferredId="properties" onOpen={select}
         places={destinations.filter(def=>quarter==='all'||CAPITAL_SITES[def.id].quarter===quarter)
           .sort((a,b)=>QUARTER_ORDER.indexOf(CAPITAL_SITES[a.id].quarter)-QUARTER_ORDER.indexOf(CAPITAL_SITES[b.id].quarter))
           .map(def=>({id:def.id,title:def.title,description:def.desc,working:working[def.id],

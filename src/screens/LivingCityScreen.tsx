@@ -13,7 +13,7 @@ import { AllianceLandmarkArt, ALLIANCE_LANDMARK_NAMES } from '../components/worl
 import Svg from 'react-native-svg';
 import { CITY_CAMPAIGN, CITY_CONTACTS, CITY_PLANS, CITY_STYLES, cityCapitalCost, cityDistrictName, cityPlanQuote,
   cityRecoveryEligible, cityStoryQuote, citySupplyLines, freshCityDistrict, type CityPlanId, type CityStyle, type CityJob } from '../data/cityLife';
-import { LIVING_DISTRICTS, DISTRICT_METRICS, districtOwnedCount, newDistrictState, type DistrictId } from '../data/livingDistricts';
+import { LIVING_DISTRICTS, districtIncomeMultiplier, districtOwnedCount, newDistrictState, type DistrictId } from '../data/livingDistricts';
 import { FINISHED_GOODS, RAW_MATERIALS, INDUSTRY_FACILITIES } from '../data/industry';
 import { operatingFleetCount } from '../data/transportOperations';
 import { FLEET_CATALOG } from '../data/transportation';
@@ -46,15 +46,18 @@ function CityJobProgress({ job, label }: { job: CityJob; label: string }) {
   return <View style={s.stack}><View style={s.row}><Label localize size={10}>{label}</Label><Caption localize>{left ? <GameLocalizedMessage2 message={"{{v1}}m {{v2}}s"} values={{v1: (Math.floor(left / 60)), v2: (left % 60)}} /> : 'Completing...'}</Caption></View>
     <Bar3D value={(now - job.startedAt) / (job.dueAt - job.startedAt)} material="teal" height={8} /></View>;
 }
-export function LivingCityContent({onOpen,initialTab}:{onOpen:(destination:CityDestination)=>void;initialTab?:CityTab}){
+export function LivingCityContent({onOpen,initialTab,onDirectBack}:{onOpen:(destination:CityDestination)=>void;initialTab?:CityTab;onDirectBack?:()=>void}){
   const [entry,setEntry]=useState<{district:DistrictId;tab:CityTab}|null>(()=>initialTab?{district:'civic_quarter',tab:initialTab}:null);
-  useFacilityBack(!!entry,()=>setEntry(null));
-  if(!entry)return <LivingCityDistrict onList={()=>setEntry({district:'civic_quarter',tab:'districts'})} onEnter={id=>{
+  const [direct,setDirect]=useState(!!initialTab&&!!onDirectBack);
+  const back=()=>{if(direct&&onDirectBack)onDirectBack();else setEntry(null);};
+  useFacilityBack(!!entry,back);
+  if(!entry)return <LivingCityDistrict onList={()=>{setDirect(false);setEntry({district:'civic_quarter',tab:'districts'});}} onEnter={id=>{
+    setDirect(false);
     const district=LIVING_DISTRICTS.find(row=>row.id===id);
-    if(district){if(!districtOwnedCount(useGameStore.getState().ownedProperties,district.id)){onOpen('properties');return;}setEntry({district:district.id,tab:'districts'});}
+    if(district){setEntry({district:district.id,tab:'districts'});}
     else if(id==='people'||id==='supply'||id==='legacy')setEntry({district:'civic_quarter',tab:id});
   }}/>;
-  return <DistrictScreen district="Empire" title="Living City" compact onBack={()=>setEntry(null)}><LivingCityDesk onOpen={onOpen} initialDistrict={entry.district} initialTab={entry.tab}/></DistrictScreen>;
+  return <DistrictScreen district="Empire" title="Living City" compact onBack={back}><LivingCityDesk onOpen={onOpen} initialDistrict={entry.district} initialTab={entry.tab}/></DistrictScreen>;
 }
 export function LivingCityDesk({ onOpen,initialDistrict='civic_quarter',initialTab='districts' }: { onOpen: (destination: CityDestination) => void;initialDistrict?:DistrictId;initialTab?:CityTab }) {
   const { guided } = useGuidedView();
@@ -97,7 +100,6 @@ export function LivingCityDesk({ onOpen,initialDistrict='civic_quarter',initialT
         <DistrictDesk key={selected} district={selected} onConfirm={setConfirmation} onOpen={onOpen} />
         <AdvancedOptions key={guided ? 'guided' : 'full'} title="District reports" initiallyOpen={!guided} forceOpen={!!state.rivalDistrict}>
           <RivalStrategyDesk onOperations={() => setOperations(true)} />
-          <LivingDistrictsPanel />
         </AdvancedOptions>
       </>}
       {tab === 'people' && <PeopleDesk district={selected} onConfirm={setConfirmation} />}
@@ -125,18 +127,22 @@ export function LivingCityDesk({ onOpen,initialDistrict='civic_quarter',initialT
 }
 const CityNextMove = memo(function CityNextMove({ district, onPeople, onProperties }: { district: DistrictId; onPeople: () => void; onProperties: () => void }) {
   const now = useScreenNow(30_000), ink = useInk();
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 420 || fontScale > 1.2;
   const state = useGameStore(useShallow(s => ({ life: s.cityLife, owned: s.ownedProperties })));
   const campaign = state.life.campaign, stage = CITY_CAMPAIGN[campaign.chapter];
   const activeDistrict = campaign.district ?? district, hasProperty = districtOwnedCount(state.owned, activeDistrict) > 0;
   const contact = stage && CITY_CONTACTS[stage.contact], waiting = campaign.nextAt > now;
   if (!stage) return <View style={s.nextMove}><Sparkles size={24} color={ink.good} /><View style={s.flex}><Label localize size={9}>CHRONICLE COMPLETE</Label><ValueSm localize size={15}>Your landmark is part of the city</ValueSm></View></View>;
-  return <View style={s.nextMove}>
-    <CityContactArt id={stage.contact} color={contact.color} />
+  return <Panel padding={12} bodyStyle={[s.nextMoveAction, stacked && s.nextMoveStack]}>
+    <View style={s.nextMoveText}><CityContactArt id={stage.contact} color={contact.color} />
     <View style={s.flex}><Label localize size={9}>{!hasProperty ? 'FIRST LOCAL CONNECTION' : waiting ? 'CONTACT RETURNING' : 'NEXT CITY DECISION'}</Label>
       <ValueSm size={15}>{!hasProperty ? cityDistrictName(state.life, activeDistrict) : stage.title}</ValueSm>
       <Caption localize size={11}>{!hasProperty ? 'No property in this district yet' : waiting ? <GameLocalizedMessage2 message={"{{v1}} / {{v2}}m"} values={{v1: (contact.name), v2: (Math.ceil((campaign.nextAt - now) / 60_000))}} /> : <GameLocalizedMessage2 message={"{{v1}} / Chapter {{v2}} of {{v3}}"} values={{v1: (contact.name), v2: (campaign.chapter + 1), v3: (CITY_CAMPAIGN.length)}} />}</Caption></View>
-    <IconBtn3D size={40} material="teal" icon={<ChevronRight size={18} color="#FFFFFF" />} accessibilityLabel={hasProperty ? 'Open next city decision' : 'Find a district property'} onPress={hasProperty ? onPeople : onProperties} />
-  </View>;
+    </View>
+    <Btn3D size="sm" material="teal" label={hasProperty ? 'Open next city decision' : 'Find a district property'}
+      fullWidth={stacked} onPress={hasProperty ? onPeople : onProperties} />
+  </Panel>;
 });
 const DistrictDesk = memo(function DistrictDesk({ district, onConfirm, onOpen }: { district: DistrictId; onConfirm: (value: Confirmation) => void; onOpen: (destination: CityDestination) => void }) {
   const { guided } = useGuidedView();
@@ -149,8 +155,11 @@ const DistrictDesk = memo(function DistrictDesk({ district, onConfirm, onOpen }:
   if (!owned) return <View style={s.empty}><Building2 size={26} color={ink.muted} /><ValueSm localize>District awaiting its first property</ValueSm>
     <Btn3D label="Browse properties" material="blue" onPress={() => onOpen('properties')} /></View>;
   return <>
-    <View style={s.metrics}>{DISTRICT_METRICS.map(metric => <View style={s.metric} key={metric}><View style={s.row}><Label localize size={9}>{metric}</Label><ValueSm size={12} ink={local[metric] < 40 ? 'bad' : 'primary'}>{Math.round(local[metric])}%</ValueSm></View>
-      <Bar3D value={local[metric] / 100} material={local[metric] < 40 ? 'red' : 'teal'} height={6} /></View>)}</View>
+    <Panel padding={12}><View style={s.row}><View style={s.flex}><Label localize size={9}>PROPERTY INCOME</Label>
+      <ValueSm size={19} ink={districtIncomeMultiplier(local) >= 1 ? 'good' : 'warn'}>{Math.round(districtIncomeMultiplier(local) * 100)}%</ValueSm>
+      <Caption localize size={11}>Local conditions affect income from properties in this district.</Caption></View>
+      <Building2 size={25} color={ink.good} /></View></Panel>
+    <LivingDistrictsPanel key={district} district={district} initiallyExpanded />
     {!!identity.planning && <CityJobProgress job={identity.planning} label={`${CITY_PLANS[identity.planning.plan].name} construction`} />}
     <AdvancedOptions key={guided ? 'guided' : 'full'} title="District development" summary="Long-term plans that need money and materials" initiallyOpen={!guided}>
     <View style={s.row}><ValueSm localize size={16}>District masterplan</ValueSm><Caption localize size={11}>{identity.plan ? <GameLocalizedMessage translateValues={["v1"]} message={"{{v1}} / {{v2}} of 3"} values={{v1: (CITY_PLANS[identity.plan].name), v2: (identity.level)}} /> : 'No plan commissioned'}</Caption></View>
@@ -295,6 +304,9 @@ const s = StyleSheet.create({ fill: { flex: 1, minWidth: 0 }, flex: { flex: 1, m
   content: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 36 }, body: { width: '100%', maxWidth: 960, alignSelf: 'center', gap: 13 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }, stack: { gap: 10 },
   nextMove: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#879D9A55' },
+  nextMoveAction: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  nextMoveStack: { flexDirection: 'column', alignItems: 'stretch' },
+  nextMoveText: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
   planChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   planChoice: { flexBasis: 132, flexGrow: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderRadius: 6 },
   planReview: { gap: 12, paddingVertical: 12 },

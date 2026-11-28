@@ -1,6 +1,7 @@
+import { SceneHudContent } from '../districts/SceneHudContent';
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ArrowLeft, Hammer, House, List } from 'lucide-react-native';
+import { ArrowLeft, Hammer, House } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn3D, Caption, IconBtn3D, SearchField3D, Tabs3D, T3D } from '../ui3d';
@@ -16,7 +17,9 @@ import { SurfaceProvider } from '../ui3d/SurfaceContext';
 import { useGameStore } from '../../store/gameStore';
 import { SceneCameraTools } from '../districts/SceneCameraTools';
 import { SceneGestureOverlay, SceneLabel } from '../districts/SceneGestureOverlay';
+import { SceneEntryMarker } from '../districts/SceneEntryMarker';
 import { SceneWarningBadge } from '../districts/SceneWarningBadge';
+import { useRegisterCoachmark } from '../../context/CoachmarkContext';
 
 export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, onSelect, onList, onBack, onHome }: {
   lots: PropertyLot[]; active: boolean; onSelect: (id: string) => void; onList: () => void;
@@ -28,6 +31,11 @@ export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, o
   const [size, setSize] = useState({ width: 0, height: 0 }), [markers, setMarkers] = useState<PropertyMarker[]>([]), [failed, setFailed] = useState(false), [revision, setRevision] = useState(0);
   const insets = useSafeAreaInsets(), cash = useGameStore(state => state.money.toNumber());
   const [headerHeight, setHeaderHeight] = useState(174);
+  const tutorialStep = useGameStore(state => state.tutorialStep);
+  const tutorialId = tutorialStep === 2 ? 'apartment' : tutorialStep === 3 ? lots.find(lot => lot.count > 0)?.id : undefined;
+  const tutorialRef = useRef<View>(null);
+  const tutorialVisible = active && !!tutorialId && markers.some(marker => marker.id === tutorialId) && !query && (!owned || tutorialStep === 3);
+  useRegisterCoachmark(tutorialVisible ? tutorialStep === 2 ? 'buy-first-property' : 'property-card' : null, tutorialRef);
   const short = size.height > 0 && size.height < 600;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- The translator reads global language; changing language must invalidate these labels.
   const visible = useMemo(() => filterPropertyLots(lots, query, owned, lot => t(lot.name)), [lots, query, owned, language.code]);
@@ -40,10 +48,10 @@ export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, o
   return <View style={styles.root} testID="property-district">
     <SurfaceProvider material="steel"><View style={[styles.header, { paddingTop: insets.top + 10 }]} onLayout={event => setHeaderHeight(Math.round(event.nativeEvent.layout.height))} pointerEvents="box-none">
       <LinearGradient pointerEvents="none" colors={['rgba(13,36,32,0.96)', 'rgba(13,36,32,0.85)', 'rgba(13,36,32,0)']} locations={[0,.65,1]} style={[styles.headerShade, { height: headerHeight + 45 }]} />
+      <SceneHudContent>
       <View pointerEvents="box-none" style={styles.heading}>
         {onBack && <IconBtn3D size={40} shape="circle" material="steel" accessibilityLabel="Back" icon={<ArrowLeft size={20} color="#F3E6BF" style={language.rtl?{transform:[{scaleX:-1}]}:undefined}/>} onPress={onBack} />}
         <View pointerEvents="none" style={styles.title}><Caption localize size={10} color="#BDD5C5">Real Estate</Caption><T3D localize variant="heading" size={23} stroke={0} color="#FFF3D4">Properties</T3D></View>
-        <IconBtn3D size={40} material="steel" accessibilityLabel="List" icon={<List size={19} color="#FFF3D4" />} onPress={onList} />
         {onHome && <IconBtn3D size={40} shape="circle" material="teal" accessibilityLabel="Return to town" icon={<House size={19} color="#FFF3D4" />} onPress={onHome} />}
       </View>
       {!short && <View pointerEvents="none" style={styles.balances}>
@@ -56,6 +64,7 @@ export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, o
       <Tabs3D tabs={[{ key: 'all', label: 'All' }, { key: 'owned', label: 'Owned' }]} active={owned ? 'owned' : 'all'}
         onChange={key => setOwned(key === 'owned')} material="teal" trackMaterial="steel" style={styles.filterTabs} />
     </View>
+    </SceneHudContent>
     </View></SurfaceProvider>
     <View {...directionProps('ltr', styles.stage)} testID="property-district-stage" onLayout={event => {
       const { width, height } = event.nativeEvent.layout;
@@ -71,15 +80,15 @@ export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, o
         const lot = visible.find(value => value.id === marker.id); if (!lot) return null;
         if (marker.x < 22 || marker.x > size.width - 22 || marker.y < headerHeight + 28 || marker.y > size.height - insets.bottom - 34) return null;
         const width = Math.min(112, size.width * .3);
-        const needsRefurbishment = lot.count > 0 && lot.condition < 100 && lot.work !== 'refurbish';
+        const needsRefurbishment = lot.count > 0 && lot.condition < 50 && lot.work !== 'refurbish';
         const named = lot.id === selectedId || (names < 5 && !occupied.some(point => Math.abs(point.x-marker.x)<width+8 && Math.abs(point.y-marker.y)<36));
         if (named) { names++; occupied.push(marker); }
-        return <SceneLabel key={lot.id} testID={`property-lot-${lot.id}`} accessibilityRole="button" accessibilityLabel={t(lot.name)} accessibilityHint={needsRefurbishment ? `${t('Needs refurbishment')} · ${Math.floor(Math.max(0, lot.condition))}% · ${t('View details')}` : t('View details')}
+        return <SceneLabel ref={tutorialVisible && lot.id === tutorialId ? tutorialRef : undefined} key={lot.id} testID={`property-lot-${lot.id}`} accessibilityRole="button" accessibilityLabel={t(lot.name)} accessibilityHint={needsRefurbishment ? `${t('Needs refurbishment')} · ${Math.floor(Math.max(0, lot.condition))}% · ${t('View details')}` : t('View details')}
           onPress={() => select(lot.id)} onHoverIn={() => scene.current?.highlight(lot.id)} onHoverOut={() => scene.current?.highlight(selectedId)}
           onFocus={() => scene.current?.highlight(lot.id)} onBlur={() => scene.current?.highlight(selectedId)}
           style={({ pressed }) => [styles.label, { width: named ? width : 44, left: Math.max(4, Math.min(size.width-(named ? width : 44)-4,marker.x - (named ? width : 44) / 2)), top: marker.y - 10, opacity: pressed ? .65 : 1 }]}>
           {needsRefurbishment && <SceneWarningBadge label="Needs refurbishment" testID={`property-refurbish-warning-${lot.id}`} />}
-          {named ? <T3D localize variant="buttonSm" size={11} color={lot.id === selectedId ? '#FFE092' : '#FFFFFF'} stroke={0} align="center" numberOfLines={2} style={styles.mapText}>{lot.name}</T3D> : <View style={[styles.dot, lot.work !== 'none' && { backgroundColor: '#FFD275' }]} />}
+          {named ? <T3D localize variant="buttonSm" size={12} color={lot.id === selectedId ? '#FFE092' : '#FFFFFF'} stroke={0} align="center" numberOfLines={2} style={styles.mapText}>{lot.name}</T3D> : <SceneEntryMarker color={lot.work !== 'none' ? '#FFD275' : '#C7E6CF'} />}
           {lot.work !== 'none' && <PropertyWorkPin lot={lot} active={active} />}
         </SceneLabel>;
       }); })()}</SceneGestureOverlay>

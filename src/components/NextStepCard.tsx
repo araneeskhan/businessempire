@@ -24,11 +24,13 @@ export function NextStepCard({ onExplore }: { onExplore: () => void }) {
   const step = nextJourneyStep(state, buyDiscount, upgradeDiscount);
   const progress = journeyProgress(state);
   const def = PROPERTY_CATALOG.find(p => p.id === step.propertyId);
-  const title = step.kind === 'waiting' ? 'Your business is getting ready'
+  const title = step.kind === 'waiting' ? step.workKind === 'refurbishment' ? 'Your property is being refurbished'
+    : step.workKind === 'upgrade' ? 'Your property upgrade is underway' : 'Your business is getting ready'
     : step.kind === 'expand' ? 'Ready for something new?'
     : step.kind === 'upgrade' ? 'Make your business earn more'
     : progress.bought ? 'Grow to three properties' : 'Buy your first business';
-  const body = step.kind === 'waiting' ? 'Work finishes automatically. New income applies when it is complete.'
+  const body = step.kind === 'waiting' ? step.workKind === 'refurbishment' ? 'Current income continues while your property is repaired.'
+    : step.workKind === 'upgrade' ? 'Current income continues. The upgrade applies when work finishes.' : 'Work finishes automatically. New income applies when it is complete.'
     : step.kind === 'expand' ? 'Keep growing your properties, or try one new business area.'
     : step.kind === 'upgrade' ? 'An upgrade raises income from the properties you already own.'
     : 'Your businesses earn automatically. Reinvest that income when you are ready.';

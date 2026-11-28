@@ -20,7 +20,7 @@ import { press as PRESS, type Material, type MaterialName } from '../../theme/sk
 import { useSkinTheme } from '../../theme/skinTheme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { ToastPortal } from '../ui/Toast';
-import { t, useLanguage } from '../../i18n';
+import { useLanguage } from '../../i18n';
 import { directionProps } from '../../i18n/layoutDirection';
 import { screenEmblem } from '../../data/illustratedSkin';
 import { IllustratedEmblem } from './IllustratedEmblem';
@@ -45,6 +45,8 @@ export interface Modal3DProps {
   backdropDismiss?: boolean;
   /** Pinned to the bottom of the panel, outside the scroll area. */
   footer?: React.ReactNode;
+  /** Search and filters that stay available while the dialog body scrolls. */
+  headerContent?: React.ReactNode;
   /** Cap the body height and scroll past it. */
   scrollable?: boolean;
   maxWidth?: number;
@@ -65,9 +67,10 @@ export function Modal3D({
   dismissible = true,
   backdropDismiss,
   footer,
+  headerContent,
   scrollable = false,
   maxWidth = 420,
-  maxBodyHeight = 460,
+  maxBodyHeight,
   children,
   style,
   bodyStyle,
@@ -76,10 +79,22 @@ export function Modal3D({
   const language = useLanguage();
   const theme = useSkinTheme();
   const { canvas } = theme;
-  const window=useWindowDimensions(),insets=useSafeAreaInsets();
-  const [footerHeight,setFooterHeight]=useState(footer?80:0),[bodyHeight,setBodyHeight]=useState(0),[headerHeight,setHeaderHeight]=useState(64);
-  const bodyLimit=dialogBodyLimit(window.height,maxBodyHeight,footer?footerHeight:0,insets.top,insets.bottom,headerHeight);
-  const footerLimit=Math.max(72,Math.floor((window.height-insets.top-insets.bottom-40-headerHeight-24)*.42));
+  const window = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const compact = window.width < 380 || window.height < 580;
+  const margin = compact ? 10 : 20;
+  const availableHeight = window.height - insets.top - insets.bottom - margin * 2;
+  const [footerHeight, setFooterHeight] = useState(footer ? 72 : 0);
+  const [bodyHeight, setBodyHeight] = useState(0);
+  const [headerHeight, setHeaderHeight] = useState(56);
+  const [headerContentHeight, setHeaderContentHeight] = useState(headerContent ? 72 : 0);
+  const pinnedHeight = headerContent ? headerContentHeight : 0;
+  const requestedHeight = maxBodyHeight ?? (compact ? 480 : 560);
+  const bodyLimit = dialogBodyLimit(window.height, Math.max(48, requestedHeight - pinnedHeight), footer ? footerHeight : 0,
+    insets.top, insets.bottom, headerHeight + pinnedHeight, margin * 2);
+  const footerLimit = Math.max(56, Math.floor((availableHeight - headerHeight - 24) * 0.40));
+  const divider = theme.name === 'light' ? '#D9D1B9' : '#455B4D';
+  const actionSurface = theme.name === 'light' ? '#F1ECD9' : '#20382E';
   const p = useSharedValue(0);
 
   /**
@@ -112,22 +127,24 @@ export function Modal3D({
 
   if (!mounted) return null;
 
-  // A plain View ignores contentContainerStyle, so the padding has to move to
-  // `style` when we're not scrolling.
-  const bodyContent=<View style={[s.body,bodyStyle]} onLayout={event=>setBodyHeight(Math.round(event.nativeEvent.layout.height))}>{children}</View>;
-  const body = scrollable||bodyHeight>bodyLimit ? <ScrollView style={[s.scroll,{maxHeight:bodyLimit}]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>{bodyContent}</ScrollView>
-    : <View style={{maxHeight:bodyLimit,flexShrink:1,overflow:'hidden'}}>{bodyContent}</View>;
+  // Keep input focus, form state and inner list positions when the content crosses the height limit.
+  const body = <ScrollView testID="dialog-body" style={{ maxHeight: bodyLimit, flexShrink: 1 }}
+    contentContainerStyle={[s.body, compact && s.compactBody, bodyStyle]}
+    onContentSizeChange={(_, height) => setBodyHeight(Math.round(height))}
+    scrollEnabled={scrollable || bodyHeight > bodyLimit}
+    nestedScrollEnabled keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+    showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>{children}</ScrollView>;
 
   return (
     <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={dismissible?onClose:ignoreClose}>
-      <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} {...directionProps(language.rtl ? 'rtl' : 'ltr', [s.root,{paddingTop:20+insets.top,paddingBottom:20+insets.bottom,paddingHorizontal:window.width<360?12:20}])}>
+      <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} {...directionProps(language.rtl ? 'rtl' : 'ltr', [s.root,{paddingTop:margin+insets.top,paddingBottom:margin+insets.bottom,paddingHorizontal:compact?10:24}])}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: canvas.scrim }, scrimStyle]}>
           {canDismissBackdrop && (
-            <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('Close')} />
+            <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} importantForAccessibility="no" />
           )}
         </Animated.View>
 
-        <Animated.View accessibilityViewIsModal onAccessibilityEscape={dismissible?onClose:undefined} style={[s.panelWrap, { maxWidth,maxHeight:window.height-insets.top-insets.bottom-40 }, panelStyle, style]} pointerEvents="box-none">
+        <Animated.View accessibilityViewIsModal onAccessibilityEscape={dismissible?onClose:undefined} style={[s.panelWrap, { maxWidth,maxHeight:Math.max(0,availableHeight) }, panelStyle, style]} pointerEvents="box-none">
           <Panel
             tone={tone ?? theme.panel}
             title={title}
@@ -135,9 +152,9 @@ export function Modal3D({
             titleIcon={titleIcon ?? (title && screenEmblem(title) ? <IllustratedEmblem name={screenEmblem(title)!} size={28} /> : undefined)}
             headerTone={headerTone}
             elevation="lg"
-            depth={6}
-            stroke={1.5}
-            ornament
+            depth={2}
+            stroke={1}
+            radius={compact ? 16 : 20}
             flush
             titleRight={
               <>
@@ -148,7 +165,7 @@ export function Modal3D({
                     onPress={onClose}
                     material={theme.panel}
                     shape="circle"
-                    size={36}
+                    size={40}
                     depth={3}
                     accessibilityLabel="Close"
                   />
@@ -156,8 +173,20 @@ export function Modal3D({
               </>
             }
           >
+            {!!headerContent && <ScrollView testID="dialog-header-content"
+              onLayout={event => setHeaderContentHeight(Math.round(event.nativeEvent.layout.height))}
+              style={{ maxHeight: Math.max(48, (availableHeight - headerHeight) * 0.28), flexShrink: 0 }}
+              contentContainerStyle={[s.headerContent, compact && s.compactBody, { borderBottomColor: divider }]}
+              nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+              {headerContent}
+            </ScrollView>}
             {body}
-            {!!footer && <ScrollView testID="dialog-actions" onLayout={event=>setFooterHeight(Math.round(event.nativeEvent.layout.height))} style={{maxHeight:footerLimit,borderTopWidth:1,borderTopColor:theme.name==='light'?'#D5DECC':'#455B4D'}} contentContainerStyle={s.footer} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>{footer}</ScrollView>}
+            {!!footer && <ScrollView testID="dialog-actions" onLayout={event => setFooterHeight(Math.round(event.nativeEvent.layout.height))}
+              style={{ maxHeight: footerLimit, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: divider, backgroundColor: actionSurface }}
+              contentContainerStyle={[s.footer, compact && s.compactFooter]} keyboardShouldPersistTaps="handled"
+              nestedScrollEnabled showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+              {footer}
+            </ScrollView>}
           </Panel>
         </Animated.View>
 
@@ -173,9 +202,11 @@ export function Modal3D({
 const s = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
   panelWrap: { width: '100%',flexShrink:1 },
-  scroll: { maxHeight: 460 },
   body: { padding: 16, gap: 12 },
-  footer: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 14 },
+  compactBody: { padding: 12, gap: 10 },
+  headerContent:{padding:16,paddingBottom:12,gap:12,borderBottomWidth:StyleSheet.hairlineWidth},
+  footer: { paddingHorizontal: 16, paddingBottom: 14, paddingTop: 10, gap: 8 },
+  compactFooter: { paddingHorizontal: 12, paddingBottom: 10, paddingTop: 8 },
 });
 
 export default Modal3D;

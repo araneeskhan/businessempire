@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {CAPITAL_SITES,capitalRiverX,type CapitalLot} from '../../data/empireCapital';
 import {hubUtility} from '../../data/hubNavigation';
+import {terrainGrain} from '../districts/terrainGrain';
 
 export function createCapitalModel(lots:CapitalLot[],_wide:boolean,dark:boolean){
   const root=new THREE.Group(),anchors=new Map<string,THREE.Vector3>(),buildings=new Map<string,THREE.Group>();
@@ -19,9 +20,8 @@ export function createCapitalModel(lots:CapitalLot[],_wide:boolean,dark:boolean)
   const archShape=new THREE.Shape();archShape.moveTo(-.5,-.5);archShape.lineTo(-.5,.05);archShape.absarc(0,.05,.5,Math.PI,0,true);archShape.lineTo(.5,-.5);archShape.lineTo(.32,-.5);archShape.lineTo(.32,.05);archShape.absarc(0,.05,.32,0,Math.PI,false);archShape.lineTo(-.32,-.5);archShape.closePath();
   const arch=new THREE.ExtrudeGeometry(archShape,{depth:.2,bevelEnabled:true,bevelSize:.025,bevelThickness:.025,bevelSegments:1,steps:1});arch.translate(0,0,-.1);
   const geometries={terrain,box:block,gable,arch,cylinder:new THREE.CylinderGeometry(1,1,1,16),cone:new THREE.ConeGeometry(1,1,4),sphere:new THREE.SphereGeometry(1,14,8),leaf:new THREE.IcosahedronGeometry(1,1),ring:new THREE.TorusGeometry(1,.04,5,36)};
-  const pixels=new Uint8Array(128*128*4);let seed=8147;
-  for(let i=0;i<128*128;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const grain=207+(seed>>>27);pixels.set([grain,grain,grain,255],i*4);}
-  const grain=new THREE.DataTexture(pixels,128,128);grain.wrapS=grain.wrapT=THREE.RepeatWrapping;grain.repeat.set(42,44);grain.magFilter=THREE.LinearFilter;grain.minFilter=THREE.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;
+  const pixels=terrainGrain(8147);
+  const grain=new THREE.DataTexture(pixels,128,128);grain.wrapS=grain.wrapT=THREE.RepeatWrapping;grain.repeat.set(14,16);grain.magFilter=THREE.LinearFilter;grain.minFilter=THREE.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;
   const materials=new Map<string,THREE.MeshStandardMaterial>(),matrix=new THREE.Matrix4(),rotation=new THREE.Quaternion(),custom:THREE.BufferGeometry[]=[];
   const stoneColors:Record<string,string>={'#A8BAAB':'#B7C6AE','#B5C5AD':'#B7C6AE','#C6D0B8':'#B7C6AE','#BFCBB5':'#B7C6AE','#DADCC2':'#E0DFC3','#DBE3CA':'#E0DFC3','#D5D8C4':'#E0DFC3','#D2D9BD':'#E0DFC3','#C9D9C4':'#E0DFC3'};
   const paint=(color:string)=>stoneColors[color]??color;

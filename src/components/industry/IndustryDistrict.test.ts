@@ -57,7 +57,7 @@ it('opens the accessible factory label directly',async()=>{
  expect(onOpenFactory).toHaveBeenCalledTimes(1);expect(onOpenFactory).toHaveBeenCalledWith('foundry');
 });
 it('connects storage, freight and projects and offers recovery from blocked production',async()=>{
- for(const [label,tab]of [['Warehouse','warehouse'],['Mega-projects','projects'],['List','factories']]){
+ for(const [label,tab]of [['Warehouse','warehouse'],['Mega-projects','projects']]){
   await act(async()=>button(label).props.onPress());expect(onManage).toHaveBeenLastCalledWith(tab);
  }
  await act(async()=>button('Freight desk').props.onPress());expect(onFreight).toHaveBeenCalledTimes(1);

@@ -1,5 +1,5 @@
-import { worldTerrain, terrainPower, reserveIssue, intelligenceBounds } from './worldTactics';
-import { attackMultiplier, combatEstimate, defenseMultiplier, missionQuote, upgradeImpact } from './worldMilitary';
+import { worldTerrain, terrainPower, reserveIssue, intelligenceBounds, latestIntelligence } from './worldTactics';
+import { attackMultiplier, combatEstimate, defenseMultiplier, marchFormationIssue, missionQuote, upgradeImpact } from './worldMilitary';
 import { battleDebrief, intelFreshness } from './battleDebrief';
 import { emptyWorldArmy, type WorldAccount, type WorldEstate, type WorldReport } from './world';
 
@@ -26,12 +26,31 @@ it('prices terrain supply requirements and combat power consistently', () => {
   const result = combatEstimate(infantry, infantry, 1, 1, 'urban');
   expect(result.attackPower).toBe(46); expect(result.defensePower).toBe(51); expect(result.advantage).toBe(false);
 });
+it('rejects invalid, unavailable and mixed scout formations before dispatch', () => {
+  expect(marchFormationIssue(account, infantry, 'raid')).toBeNull();
+  expect(marchFormationIssue(account, { ...infantry, spy: 1 }, 'raid')).toMatch(/cannot join/);
+  expect(marchFormationIssue(account, infantry, 'spy')).toMatch(/Only operatives/);
+  expect(marchFormationIssue(account, { ...infantry, infantry: 11 }, 'duel')).toMatch(/no longer ready/);
+  expect(marchFormationIssue(account, { ...infantry, infantry: 251 }, 'raid')).toMatch(/250/);
+  expect(marchFormationIssue(account, { ...infantry, infantry: NaN }, 'raid')).toMatch(/whole troop counts/);
+});
 it('widens intelligence with age without revealing an exact private roster', () => {
   expect(intelligenceBounds(intel, 0)).toMatchObject({ low: { infantry: 8 }, high: { infantry: 12 } });
   expect(intelligenceBounds(intel, 300000)).toMatchObject({ low: { infantry: 6 }, high: { infantry: 14 } });
   expect(intelligenceBounds(intel, 600000)).toBeNull();
   expect(intelFreshness(intel, 120000).age).toBe(120);
   expect(intel.enemy_army).toBeUndefined();
+});
+it('ignores incomplete or inconsistent intelligence and selects the newest usable observation', () => {
+  const newer = { ...intel, id: 'new', target_code: 'BE-TARGET', captured_at: new Date(100000).toISOString() };
+  const older = { ...intel, target_code: 'BE-TARGET' };
+  expect(latestIntelligence([older, newer], 'BE-TARGET', 200000)?.id).toBe('new');
+  expect(latestIntelligence([newer, older], 'BE-OTHER', 200000)).toBeUndefined();
+  expect(intelligenceBounds({ ...intel, enemy_army_min: { infantry: 5 } as any }, 100000)).toBeNull();
+  expect(intelligenceBounds({ ...intel, enemy_army_max: { ...emptyWorldArmy(), infantry: 1 } }, 100000)).toBeNull();
+  expect(intelligenceBounds({ ...intel, enemy_army_min: { ...emptyWorldArmy(), infantry: NaN } }, 100000)).toBeNull();
+  expect(intelligenceBounds({ ...intel, expires_at: new Date(0).toISOString() }, 0)).toBeNull();
+  expect(latestIntelligence([{ ...newer, enemy_army_min: { infantry: 5 } as any }, older], 'BE-TARGET', 200000)?.id).toBe('intel');
 });
 it('reads legacy intel and explains defender perspective and terrain', () => {
   expect(intelligenceBounds({ ...intel, enemy_army_min: undefined, enemy_army_max: undefined, enemy_army: infantry }, 0)?.low).toEqual(infantry);

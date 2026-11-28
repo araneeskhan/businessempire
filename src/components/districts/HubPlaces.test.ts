@@ -7,6 +7,7 @@ import type { HubPlace } from '../../data/hubNavigation';
 import { setLanguage, t } from '../../i18n';
 
 const mockClock = jest.fn(() => 1000);
+jest.mock('../../theme/haptics',()=>({haptics:{tap:jest.fn()}}));
 jest.mock('../../context/ClockContext', () => ({ useScreenNow: () => mockClock() }));
 jest.mock('../ui3d', () => {
   const React = require('react'), { View, Text, Pressable, TextInput } = require('react-native');
@@ -16,8 +17,8 @@ jest.mock('../ui3d', () => {
     Btn3D: ({ label, accessibilityLabel, children, sublabel, icon, trailing, ...props }: any) => React.createElement(Pressable,
       { ...props, accessibilityLabel: accessibilityLabel ?? label }, icon, label, sublabel, children, trailing),
     IconBtn3D: ({ icon, ...props }: any) => React.createElement(Pressable, props, icon),
-    Modal3D: ({ visible, children, footer, onClose }: any) => visible ? React.createElement(View,
-      { testID: 'places-dialog', onClose }, children, footer) : null,
+    Modal3D: ({ visible, children, headerContent, footer, onClose }: any) => visible ? React.createElement(View,
+      { testID: 'places-dialog', onClose }, React.createElement(View,{testID:'pinned-search'},headerContent), children, footer) : null,
   };
 });
 
@@ -62,6 +63,8 @@ it('shows literal values and countdowns, with clock subscriptions only for timed
   await act(async () => button('Places').props.onPress());
   const rendered = JSON.stringify(tree!.toJSON());
   expect(rendered).toContain('2/3'); expect(rendered).toContain('4'); expect(rendered).toContain('1:00');
+  expect(tree!.root.findAll(node => node.props.testID === 'hub-attention-hospital').length).toBeGreaterThan(0);
+  expect(tree!.root.findAll(node => node.props.testID === 'hub-attention-barracks')).toHaveLength(0);
   expect(mockClock).toHaveBeenCalledTimes(1);
 });
 it('searches translated names and handles an empty search result', async () => {

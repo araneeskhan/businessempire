@@ -6,6 +6,7 @@ export type JourneyState = Pick<GameState, 'money' | 'xp' | 'prestigeCount' | 'o
   'pendingPropertyPurchases' | 'propertyUpgrades' | 'propertyRefurbishments'>;
 
 export function nextTutorialStep(step: number, guided: boolean, skip = false): number {
+  if (!skip && step === 2) return 2; // The first completed purchase advances this step.
   return skip || guided && step >= 3 ? 10 : Math.min(10, step + 1);
 }
 
@@ -33,15 +34,20 @@ export type JourneyStep = {
   cost: number;
   incomeGain: number;
   affordable: boolean;
+  workKind?: 'purchase' | 'upgrade' | 'refurbishment';
 };
 
 export function nextJourneyStep(state: JourneyState, buyDiscount = 0, upgradeDiscount = 0): JourneyStep {
   const progress = journeyProgress(state);
   const money = typeof state.money === 'number' ? state.money : state.money.toNumber();
   const busy = (id: string) => !!state.pendingPropertyPurchases[id] || !!state.propertyUpgrades[id] || !!state.propertyRefurbishments[id];
-  const pendingId = Object.keys(state.pendingPropertyPurchases)[0]
-    ?? Object.keys(state.propertyUpgrades)[0] ?? Object.keys(state.propertyRefurbishments)[0];
-  if (pendingId) return { kind: 'waiting', propertyId: pendingId, cost: 0, incomeGain: 0, affordable: true };
+  const work = ([
+    ['purchase', state.pendingPropertyPurchases], ['upgrade', state.propertyUpgrades], ['refurbishment', state.propertyRefurbishments],
+  ] as const).flatMap(([workKind, jobs]) => Object.entries(jobs).flatMap(([propertyId, job]) =>
+    job && Number.isFinite(job.completesAt) && PROPERTY_CATALOG.some(property => property.id === propertyId)
+      ? [{ workKind, propertyId, completesAt: job.completesAt }] : []))
+    .sort((a, b) => a.completesAt - b.completesAt);
+  if (work[0]) return { kind: 'waiting', propertyId: work[0].propertyId, workKind: work[0].workKind, cost: 0, incomeGain: 0, affordable: true };
   if (progress.expanded && progress.improved)
     return { kind: 'expand', cost: 0, incomeGain: 0, affordable: true };
 

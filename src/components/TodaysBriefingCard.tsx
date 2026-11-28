@@ -31,8 +31,8 @@ export const TodaysBriefingCard = memo(function TodaysBriefingCard() {
             style={i > 0 ? s.mt8 : undefined}
             onPress={() => {
               haptics.tap();
-              if (item.id.startsWith('goal_') || item.tab === 'Dashboard') {
-                navigation.navigate('Dashboard');
+              if (item.tab === 'Dashboard') {
+                navigation.navigate('Dashboard',{view:'town'});
               } else {
                 requestFocus({ tab: item.tab as any, focus: item.focus as any });
                 navigation.navigate(item.tab);

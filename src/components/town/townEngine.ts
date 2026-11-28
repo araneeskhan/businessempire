@@ -2,28 +2,37 @@ import * as THREE from 'three';
 import { createTownModel } from './townModel';
 import type { TownDestination } from '../../data/town';
 import { renderSceneFrame } from '../../lib/graphics';
+import { townCameraFrustum } from '../../data/townLandscape';
 
 export interface TownMarker { destination: TownDestination; x: number; y: number }
 export interface TownSceneProps {
   width: number; height: number; dark: boolean; reduced: boolean;
-  topInset?: number;
+  topInset?: number; bottomInset?: number;
   district?: TownDestination;
+  dashboard?: boolean;
+  active?: boolean;
+  construction?: boolean;
+  preferred?: TownDestination;
   onMarkers: (markers: TownMarker[]) => void;
   onSelect: (destination: TownDestination) => void;
   onFailure: () => void;
 }
-export interface TownSceneHandle { zoom: (amount: number) => void; turn: (amount: number) => void; reset: () => void; highlight: (destination: TownDestination | null) => void }
+export interface TownSceneHandle {
+  zoom: (amount: number) => void;
+  turn: (amount: number) => void;
+  pan: (dx: number, dy: number) => void;
+  reset: () => void;
+  highlight: (destination: TownDestination | null) => void;
+}
 
 export function createTownEngine(renderer: THREE.WebGLRenderer, props: TownSceneProps, present = () => {}) {
-  const topInset=Math.min(Math.max(0,props.topInset??0),props.height*.5);
-  const contentHeight=Math.max(1,props.height-topInset);
-  const wide = props.width / contentHeight > 1.15;
-  const model = createTownModel(wide,props.dark);
+  const wide = townCameraFrustum(props.width,props.height,props.topInset??0,props.bottomInset??0).wide;
+  const model = createTownModel(wide,props.dark,props.dashboard);
   const district=props.district?model.buildings.get(props.district):undefined;
   if(district)for(const building of model.buildings.values())building.visible=building===district;
   const scene = new THREE.Scene();scene.background=new THREE.Color(props.dark?'#263F42':'#B6CFCE');scene.fog=new THREE.Fog(scene.background,55,105);scene.add(model.root);
-  scene.add(new THREE.HemisphereLight(props.dark?'#8EBDCC':'#E6F0EC',props.dark?'#3D5343':'#73805A',props.dark?1.15:1.55));
-  const sun = new THREE.DirectionalLight(props.dark?'#99BDDC':'#FFE1AE',props.dark?1.65:2.65);sun.position.set(-14,28,13);scene.add(sun);
+  scene.add(new THREE.HemisphereLight(props.dark?'#8EBDCC':'#E6F0EC',props.dark?'#3D5343':'#73805A',props.dark?1.15:props.dashboard?1.35:1.55));
+  const sun = new THREE.DirectionalLight(props.dark?'#99BDDC':'#FFE1AE',props.dark?1.65:props.dashboard?2.42:2.65);sun.position.set(props.dashboard?-17:-14,props.dashboard?31:28,props.dashboard?15:13);scene.add(sun);
   const shadowSize=props.width>1000?1024:512;
   sun.castShadow=true;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.camera.left=-27;sun.shadow.camera.right=27;
   sun.shadow.camera.top=30;sun.shadow.camera.bottom=-30;sun.shadow.camera.near=1;sun.shadow.camera.far=100;
@@ -37,10 +46,49 @@ export function createTownEngine(renderer: THREE.WebGLRenderer, props: TownScene
   const camera = new THREE.OrthographicCamera(-10,10,10,-10,.1,150);
   const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
   let yaw=0,zoom=1,frame=0,running=false,disposed=false,last=0,previousMarkers='',projectionDirty=true;
-  const startAt=Date.now();
+  let topInset = props.topInset ?? 0, bottomInset = props.bottomInset ?? 0;
+  let panX = 0, panY = 0;
+  let preferred = props.preferred ?? null, hovered: TownDestination | null = null;
+  if (props.dashboard) model.scaffold.visible = !!props.construction;
+  const startAt=performance.now();
   renderer.setClearColor(scene.background,1);renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=props.dark?1.05:1;
+  const pickTargets = props.dashboard ? [...model.buildings.values()] : [model.root];
+  let dashboardFraming: { center: THREE.Vector2; span: THREE.Vector2 } | undefined;
+  if (props.dashboard) {
+    // Dashboard orientation and landmark footprints stay fixed while panning.
+    camera.position.set(-11, 35, 38);
+    camera.lookAt(0, .9, 0);
+    camera.updateMatrixWorld();
+    const bounds = new THREE.Box2();
+    const corner = new THREE.Vector3(), projected = new THREE.Vector2();
+    for (const { position } of model.buildings.values()) {
+      for (const dx of [-2.25, 2.25]) for (const dz of [-1.82, 2.45]) for (const y of [0, 4.5]) {
+        corner.set(position.x + dx, y, position.z + dz).applyMatrix4(camera.matrixWorldInverse);
+        bounds.expandByPoint(projected.set(corner.x, corner.y));
+      }
+    }
+    dashboardFraming = { center: bounds.getCenter(new THREE.Vector2()), span: bounds.getSize(new THREE.Vector2()) };
+  }
+
   function positionCamera() {
+    if (dashboardFraming) {
+      const aspect = props.width / Math.max(1,props.height);
+      const top = Math.min(topInset,props.height*.36);
+      const bottom = Math.min(bottomInset,props.height*.37);
+      const usableHeight = Math.max(1,props.height-top-bottom);
+      const { span, center } = dashboardFraming;
+      const half = Math.max((span.x+.92)/(2*aspect), (span.y+.65)*props.height/(2*usableHeight))/zoom;
+      const y = center.y + (top-bottom)/props.height*half + panY;
+      const x = center.x + panX;
+      camera.left=x-half*aspect;
+      camera.right=x+half*aspect;
+      camera.top=y+half;
+      camera.bottom=y-half;
+      camera.updateProjectionMatrix();
+      projectionDirty=true;
+      return;
+    }
     if(district){
       const aspect=props.width/Math.max(1,props.height),half=5.6;
       const focus=district.position.clone().add(new THREE.Vector3(-half*aspect*.46,1.6,0));
@@ -49,15 +97,22 @@ export function createTownEngine(renderer: THREE.WebGLRenderer, props: TownScene
       camera.position.copy(focus).add(new THREE.Vector3(11,20,24));camera.lookAt(focus);camera.updateProjectionMatrix();camera.updateMatrixWorld();
       projectionDirty=true;return;
     }
-    const aspect=props.width/contentHeight;
-    const half=(wide?Math.max(7,16/aspect):9.2/aspect)/zoom;
-    // Extend the world behind the HUD without moving buildings into its touch targets.
-    camera.left=-half*aspect;camera.right=half*aspect;camera.top=half+2*half*topInset/contentHeight;camera.bottom=-half;
+    const frame=townCameraFrustum(props.width,props.height,topInset,bottomInset,zoom);
+    // Extend the world behind both overlays while keeping landmarks in view.
+    camera.left=frame.left;camera.right=frame.right;camera.top=frame.top;camera.bottom=frame.bottom;
     camera.position.set(Math.sin(yaw)*34,32,Math.cos(yaw)*34);camera.lookAt(0,1,0);camera.updateProjectionMatrix();camera.updateMatrixWorld();
     projectionDirty=true;
   }
+  function placeRing() {
+    const destination = hovered ?? preferred;
+    const building = destination ? model.buildings.get(destination) : undefined;
+    if (!building) { model.ring.visible=false; return; }
+    model.ring.position.set(building.position.x, props.dashboard ? .19 : .31, building.position.z);
+    model.ring.visible=true;
+  }
   positionCamera();
-  function draw(now=Date.now()) {
+  placeRing();
+  function draw(now=performance.now()) {
     if(disposed)return;
     if(!props.reduced)model.animate((now-startAt)/1000);
     if(!renderSceneFrame(renderer,scene,camera,present)){running=false;cancelAnimationFrame(frame);props.onFailure();return;}
@@ -68,19 +123,51 @@ export function createTownEngine(renderer: THREE.WebGLRenderer, props: TownScene
     });
     const signature=JSON.stringify(markers);if(signature!==previousMarkers){previousMarkers=signature;props.onMarkers(markers);}
   }
-  function loop() { if(!running||disposed)return;const now=Date.now();if(now-last>=33){draw(now);last=now;}frame=requestAnimationFrame(loop); }
+  function loop() {
+    if(!running||disposed)return;
+    const now=performance.now();
+    if(now-last>=33){draw(now);last=now;}
+    if(running)frame=requestAnimationFrame(loop);
+  }
+  function refresh() { if (!props.dashboard || props.reduced || !running) draw(); }
   return {
     draw,
     start() {if(disposed||running)return;running=true;draw();if(running&&!props.reduced)frame=requestAnimationFrame(loop);},
     stop() {running=false;cancelAnimationFrame(frame);},
-    turn(amount: number) {yaw=THREE.MathUtils.clamp(yaw+amount,-.48,.48);positionCamera();draw();},
-    zoom(amount: number) {zoom=THREE.MathUtils.clamp(zoom+amount,.85,1.5);positionCamera();draw();},
-    reset() {yaw=0;zoom=1;positionCamera();draw();},
-    highlight(destination: TownDestination | null) { const building=destination?model.buildings.get(destination):null;model.ring.visible=!!building;
-      if(building)model.ring.position.set(building.position.x,.31,building.position.z);draw(); },
+    turn(amount: number) {yaw=THREE.MathUtils.clamp(yaw+amount,-.48,.48);positionCamera();refresh();},
+    zoom(amount: number) {zoom=THREE.MathUtils.clamp(zoom+amount,.82,props.dashboard?1.75:1.5);positionCamera();refresh();},
+    pan(dx: number,dy: number) {
+      if (!props.dashboard) return;
+      panX=THREE.MathUtils.clamp(panX - dx*(camera.right-camera.left)/props.width,-12,12);
+      panY=THREE.MathUtils.clamp(panY + dy*(camera.top-camera.bottom)/props.height,-13,13);
+      positionCamera();
+      refresh();
+    },
+    reset() {yaw=0;zoom=1;panX=0;panY=0;positionCamera();refresh();},
+    highlight(destination: TownDestination | null) {
+      if (hovered===destination)return;
+      hovered=destination;
+      placeRing();
+      refresh();
+    },
+    setInsets(top: number,bottom: number) {
+      if (topInset===top && bottomInset===bottom) return;
+      topInset=top;
+      bottomInset=bottom;
+      positionCamera();
+      if (running) refresh();
+    },
+    setWork(construction: boolean, destination: TownDestination | null) {
+      if (model.scaffold.visible===construction && preferred===destination) return;
+      model.scaffold.visible=construction;
+      renderer.shadowMap.needsUpdate=true;
+      preferred=destination;
+      placeRing();
+      if (running) refresh();
+    },
     pick(x: number,y: number) {
       pointer.set(x/props.width*2-1,1-y/props.height*2);raycaster.setFromCamera(pointer,camera);
-      for(const hit of raycaster.intersectObject(model.root,true)) {
+      for(const hit of raycaster.intersectObjects(pickTargets, true)) {
         let object: THREE.Object3D | null=hit.object;
         while(object){if(object.userData.destination)return object.userData.destination as TownDestination;object=object.parent;}
       }

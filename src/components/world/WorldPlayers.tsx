@@ -1,32 +1,41 @@
-import React, { memo, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import Svg from 'react-native-svg';
 import { ChevronLeft, ChevronRight, RefreshCw, Users, X } from 'lucide-react-native';
-import { Caption, IconBtn3D, Label, ValueSm, useInk } from '../ui3d';
+import { Caption, IconBtn3D, Label, Tabs3D, ValueSm, useInk } from '../ui3d';
 import { readAtlasPlayers, readWorldPlayers, WorldUnavailableError } from '../../lib/world';
 import { estateArchitecture, publishedWealth, recentlyActive } from '../../data/worldMap';
-import type { WorldAtlasCursor, WorldEstate } from '../../data/world';
+import type { WorldAccount, WorldAtlasCursor, WorldEstate } from '../../data/world';
+import { raidBlockReason } from '../../data/worldRaidEligibility';
 import { useScreenNow } from '../../context/ClockContext';
 import { EstateArt } from './EstateArt';
+import { useSkinThemeName } from '../../theme/skinTheme';
+import { t, useLanguage } from '../../i18n';
 import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
 
 
-export const WorldPlayers = memo(function WorldPlayers({ owner, worldId, active, offset: serverOffset, maxHeight, onSelect, onClose, global = false }: {
+export const WorldPlayers = memo(function WorldPlayers({ owner, worldId, active, offset: serverOffset, maxHeight, onSelect, onClose, account, power = 0, global = false }: {
   owner: string; worldId: number; active: boolean; offset: number; maxHeight: number;
-  global?: boolean;
+  global?: boolean; account?: WorldAccount; power?: number;
   onSelect: (estate: WorldEstate) => void; onClose: () => void;
 }) {
+  const language = useLanguage();
   const ink = useInk(), now = useScreenNow(10_000) + serverOffset;
   const [page, setPage] = useState(0), [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState<WorldEstate[]>([]);
   const [hasMore, setHasMore] = useState(false), [loading, setLoading] = useState(true), [error, setError] = useState('');
   const cursors = useRef<Record<number,WorldAtlasCursor | null>>({ 0: null });
+  const [filter, setFilter] = useState('all');
   const [globalScope, setGlobalScope] = useState(false);
-  useEffect(() => { cursors.current = { 0: null }; setPage(0); }, [owner,global]);
+  const scope = `${owner}:${worldId}:${global}:${page}`;
+  const lastScope = useRef('');
+  useEffect(() => { cursors.current = { 0: null }; setPage(0); }, [owner, worldId, global]);
   useEffect(() => {
     if (!active) return;
     let alive = true, running = false;
-    setRows([]); setHasMore(false); setLoading(true); setError('');
+    if (lastScope.current !== scope) { setRows([]); setHasMore(false); }
+    lastScope.current = scope;
+    setLoading(true); setError('');
     const load = async () => {
       if (running) return;
       running = true;
@@ -46,32 +55,83 @@ export const WorldPlayers = memo(function WorldPlayers({ owner, worldId, active,
     void load();
     const timer = setInterval(() => { void load(); }, 30_000);
     return () => { alive = false; clearInterval(timer); };
-  }, [owner, worldId, active, page, refresh,global]);
+  }, [scope, worldId, active, page, refresh, global]);
+  const visible = useMemo(() => {
+    const potentialRaider = account ? { ...account, raids: true, shield_until: '' } : null;
+    return rows.map(estate => {
+      const sameWorld = estate.world_id === worldId;
+      const raid = !!potentialRaider && sameWorld && raidBlockReason(potentialRaider, estate, power, now) === null;
+      return { estate, raid, challenge: sameWorld && estate.duels, active: recentlyActive(estate, now) };
+    }).filter(row => filter === 'raids' ? row.raid : filter === 'duels' ? row.challenge : true);
+  }, [rows, account, power, now, worldId, filter]);
+  const renderPlayer = useCallback(({ item }: { item: typeof visible[number] }) =>
+    <PlayerRow {...item} onSelect={onSelect} />, [onSelect]);
+  const historyLabel = loading && !rows.length ? 'Loading real player estates...' : error ? error : rows.length
+    ? 'No eligible targets on this page.'
+    : globalScope ? 'No other player estates yet.' : 'No other estates yet. Players appear after joining this World.';
   return <View style={s.root}>
     <View style={s.header}><Users size={18} color={ink.good} /><View style={s.flex}><ValueSm localize size={15}>Player estates</ValueSm><Caption localize size={10}>{globalScope ? 'All worlds' : <GameLocalizedMessage message={"World {{v1}} / Nearest first"} values={{v1: (worldId)}} />}</Caption></View>
-      <IconBtn3D size={30} material="teal" accessibilityLabel="Refresh player estates" icon={<RefreshCw size={14} color="#FFFFFF" />} disabled={loading} onPress={() => setRefresh(n => n + 1)} />
-      <IconBtn3D size={30} material="steel" accessibilityLabel="Close player browser" icon={<X size={14} color="#FFFFFF" />} onPress={onClose} /></View>
-    <ScrollView style={{ maxHeight }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-      {loading && <View style={s.empty}><ActivityIndicator color={ink.good} size="small" /><Caption localize size={11}>Loading real player estates...</Caption></View>}
-      {!!error && <Caption ink="warn" size={11} style={s.empty}>{error}</Caption>}
-      {!loading && !error && !rows.length && <Caption localize size={12} style={s.empty}>{globalScope ? 'No other player estates yet.' : 'No other estates yet. Players appear after joining this World.'}</Caption>}
-      {rows.map(estate => <Pressable key={estate.player_code} accessibilityRole="button" accessibilityLabel={`Visit ${estate.username}'s empire`}
-        onPress={() => onSelect(estate)} style={[s.row, { borderColor: ink.muted }]}>
-        <Svg width={58} height={70} viewBox="-40 -65 80 105" pointerEvents="none"><EstateArt architecture={estateArchitecture(estate.properties)} accent={estate.friend ? '#448FD0' : '#60969A'} compact /></Svg>
-        <View style={s.flex}><ValueSm size={13} numberOfLines={1}>{estate.username}</ValueSm><Caption size={10} numberOfLines={1}>{estate.empire_name}</Caption>
-          <Label size={8}>{estate.player_code} / W{estate.world_id} / {estate.x}:{estate.y}{estate.friend ? ' / FRIEND' : ''}</Label>
-          <Caption localize size={10}><GameLocalizedMessage message={"{{v1}} net worth / {{v2}} power"} values={{v1: (publishedWealth(estate.net_worth)), v2: (Math.round(estate.power).toLocaleString())}} /></Caption>
-          {recentlyActive(estate, now) && <Caption localize size={9} ink="good">Recently active in World</Caption>}</View>
-        <ChevronRight size={17} color={ink.muted} />
-      </Pressable>)}
-    </ScrollView>
+      <IconBtn3D size={36} material="teal" accessibilityLabel="Refresh player estates" icon={<RefreshCw size={14} color="#FFFFFF" />} disabled={loading} onPress={() => setRefresh(n => n + 1)} />
+      <IconBtn3D size={36} material="steel" accessibilityLabel="Close player browser" icon={<X size={14} color="#FFFFFF" />} onPress={onClose} /></View>
+    {account && <Tabs3D tabs={[{ key: 'all', label: 'All' }, { key: 'raids', label: 'Raid targets' }, { key: 'duels', label: 'Challenges' }]}
+      active={filter} onChange={setFilter} scrollable material="teal" />}
+    <FlatList key={scope} data={visible} renderItem={renderPlayer} keyExtractor={row => row.estate.player_code}
+      initialNumToRender={5} maxToRenderPerBatch={5} windowSize={5} nestedScrollEnabled
+      style={{ maxHeight }} contentContainerStyle={s.list} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+      ListEmptyComponent={<View style={s.empty}>
+        {loading && <ActivityIndicator color={ink.good} size="small" />}
+        <Caption localize={!error} size={12} ink={error ? 'warn' : 'soft'}>{historyLabel}</Caption>
+      </View>} />
+    {!!error && !!visible.length && <Caption size={11} ink="warn">{error}</Caption>}
     <View style={s.footer}>
-      <IconBtn3D size={32} material="steel" accessibilityLabel="Previous player page" icon={<ChevronLeft size={16} color="#FFFFFF" />} disabled={loading || page === 0} onPress={() => setPage(n => n - 1)} />
+      <IconBtn3D size={38} material="steel" accessibilityLabel="Previous player page" icon={<ChevronLeft size={16} color="#FFFFFF" style={language.rtl ? s.flip : undefined} />} disabled={loading || page === 0} onPress={() => setPage(n => n - 1)} />
       <Caption localize size={10}><GameLocalizedMessage message={"Page {{v1}} / {{v2}} estates"} values={{v1: (page + 1), v2: (rows.length)}} /></Caption>
-      <IconBtn3D size={32} material="steel" accessibilityLabel="Next player page" icon={<ChevronRight size={16} color="#FFFFFF" />} disabled={loading || !hasMore} onPress={() => setPage(n => n + 1)} />
+      <IconBtn3D size={38} material="steel" accessibilityLabel="Next player page" icon={<ChevronRight size={16} color="#FFFFFF" style={language.rtl ? s.flip : undefined} />} disabled={loading || !hasMore} onPress={() => setPage(n => n + 1)} />
     </View>
   </View>;
 });
-const s = StyleSheet.create({ root: { padding: 10, gap: 8 }, header: { flexDirection: 'row', alignItems: 'center', gap: 7 }, flex: { flex: 1, minWidth: 0 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth },
-  empty: { paddingVertical: 16, gap: 10, alignItems: 'center' }, footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 } });
+const PlayerRow = memo(function PlayerRow({ estate, raid, challenge, active, onSelect }: {
+  estate: WorldEstate; raid: boolean; challenge: boolean; active: boolean; onSelect: (estate: WorldEstate) => void;
+}) {
+  const ink = useInk(), dark = useSkinThemeName() === 'dark', language = useLanguage();
+  const accent = estate.friend || estate.ally ? '#4B96B0' : raid ? '#C67859' : '#759A7E';
+  return <Pressable accessibilityRole="button"
+    accessibilityLabel={t("Visit {{v1}}'s empire", { v1: estate.username })}
+    onPress={() => onSelect(estate)} style={({ pressed }) => [s.row, {
+      borderColor: dark ? '#537567' : '#C5CEBA', backgroundColor: dark ? '#264238' : '#F7F5E8', opacity: pressed ? .78 : 1,
+    }]}>
+    <View style={[s.art, { backgroundColor: dark ? '#36594A' : '#E6EAD4' }]}>
+      <Svg width={52} height={58} viewBox="-40 -65 80 110" pointerEvents="none">
+        <EstateArt architecture={estateArchitecture(estate.properties)} accent={accent} compact />
+      </Svg>
+    </View>
+    <View style={s.flex}>
+      <ValueSm size={14} numberOfLines={2}>{estate.empire_name || estate.username}</ValueSm>
+      {!!estate.empire_name && estate.empire_name !== estate.username && <Caption size={11} numberOfLines={1}>{estate.username}</Caption>}
+      <Caption size={11}>W{estate.world_id} · {estate.x}:{estate.y} · {estate.player_code}</Caption>
+      <Caption size={11}><GameLocalizedMessage message="{{v1}} net worth / {{v2}} power" values={{
+        v1: publishedWealth(estate.net_worth), v2: Math.round(estate.power).toLocaleString(),
+      }} /></Caption>
+      {(estate.friend || raid || challenge || active) && <View style={s.statusRow}>
+        {estate.friend && <Caption localize size={10} ink="good">Friend</Caption>}
+        {raid && <Caption localize size={10} ink="warn">Raid target</Caption>}
+        {challenge && <Caption localize size={10} ink="good">Challenge available</Caption>}
+        {active && <Caption localize size={10} ink="good">Recently active in World</Caption>}
+      </View>}
+    </View>
+    <ChevronRight size={16} color={ink.muted} style={language.rtl ? s.flip : undefined} />
+  </Pressable>;
+});
+
+const s = StyleSheet.create({
+  root: { padding: 10, gap: 8 },
+  header: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  flex: { flex: 1, minWidth: 0, gap: 2 },
+  list: { gap: 6, paddingBottom: 3 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 7, borderWidth: StyleSheet.hairlineWidth, borderRadius: 11 },
+  art: { width: 58, height: 65, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  statusRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2 },
+  empty: { paddingVertical: 16, gap: 10, alignItems: 'center' },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  flip: { transform: [{ scaleX: -1 }] },
+});

@@ -7,6 +7,8 @@ import {IconBtn3D} from './IconBtn3D';
 import {Modal3D} from './Modal3D';
 import {dialogBodyLimit} from './dialogLayout';
 import {Surface3D} from './Surface3D';
+import {Bar3D} from './Bar3D';
+import {Tabs3D} from './Tabs3D';
 import {type3d} from '../../theme/skin';
 
 jest.mock('../GameModal',()=>({GameModal:(props:any)=>require('react').createElement(require('react-native').View,{...props,testID:'native-dialog'})}));
@@ -25,6 +27,22 @@ it('uses clear unstroked type for shared body, headings, numbers and controls',a
   await act(async()=>{tree=TestRenderer.create(React.createElement(T3D,{variant:'body',size:12,children:'Readable copy'}));});
   const text=tree!.root.findAll(n=>n.type===Text&&n.props.children==='Readable copy')[0];
   expect(StyleSheet.flatten(text.props.style).lineHeight).toBe(17);
+});
+it('presents bounded progress values to assistive technology',async()=>{
+  await act(async()=>{tree=TestRenderer.create(React.createElement(Bar3D,{value:1.5,label:'Progress'}));});
+  const bar=tree!.root.findAll(n=>n.props.accessibilityRole==='progressbar')[0];
+  expect(bar.props.accessibilityValue).toEqual({min:0,max:100,now:100});
+  await act(async()=>tree!.update(React.createElement(Bar3D,{value:NaN})));
+  expect(tree!.root.findAll(n=>n.props.accessibilityRole==='progressbar')[0].props.accessibilityValue.now).toBe(0);
+});
+it('groups screen tabs in a themed track while retaining their selection semantics',async()=>{
+  const onChange=jest.fn();
+  await act(async()=>{tree=TestRenderer.create(React.createElement(Tabs3D,{tabs:[{key:'a',label:'Overview'},{key:'b',label:'Details'}],active:'a',onChange}));});
+  const track=tree!.root.findAll(n=>n.props.accessibilityRole==='tablist')[0];
+  expect(StyleSheet.flatten(track.props.style).backgroundColor).toBeTruthy();
+  const tabs=tree!.root.findAll(n=>n.props.accessibilityRole==='tab'&&typeof n.props.onPress==='function');
+  expect(tabs[0].props.accessibilityState.selected).toBe(true);
+  await act(async()=>tabs[1].props.onPress());expect(onChange).toHaveBeenCalledWith('b');
 });
 it('uses the rendered font size when computing line height for custom control labels',async()=>{
   await act(async()=>{tree=TestRenderer.create(React.createElement(T3D,{variant:'body',size:12,style:{fontSize:20},children:'Two-line label'}));});
@@ -91,6 +109,24 @@ it('keeps dialog bodies and actions scrollable without visible scrollbars',async
     expect(scroll.props.scrollEnabled).not.toBe(false);
   }
 });
+it('preserves dialog content and input state when body scrolling is enabled by overflow', async () => {
+  const unmounted = jest.fn();
+  function Form() {
+    React.useEffect(() => unmounted, []);
+    return React.createElement(Text, null, 'Form');
+  }
+  await act(async () => {
+    tree = TestRenderer.create(React.createElement(Modal3D, {
+      visible: true, title: 'Project', maxBodyHeight: 180, children: React.createElement(Form),
+    }));
+  });
+  const body = () => tree!.root.findAll(node => node.type === ScrollView && node.props.testID === 'dialog-body')[0];
+  expect(body().props.scrollEnabled).toBe(false);
+  await act(async () => body().props.onContentSizeChange(320, 500));
+  expect(body().props.scrollEnabled).toBe(true);
+  expect(unmounted).not.toHaveBeenCalled();
+});
+
 it.each(['text','icon'] as const)('shows the %s button focus ring only for keyboard interaction',async kind=>{
   jest.replaceProperty(Platform,'OS','web');
   const props={onPress:jest.fn(),testID:'focus-control'};

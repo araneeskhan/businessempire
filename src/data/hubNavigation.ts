@@ -10,12 +10,13 @@ export interface HubPlace {
   group?: string;
 }
 
-export type HubUtilityIcon = 'history' | 'report' | 'chart' | 'ledger' | 'target' | 'calendar' | 'strategy' | 'people' | 'trophy' | 'crown' | 'bell' | 'gift' | 'map';
+export type HubUtilityIcon = 'history' | 'report' | 'chart' | 'ledger' | 'target' | 'calendar' | 'strategy' | 'people' | 'trophy' | 'crown' | 'bell' | 'gift' | 'map' | 'inventory' | 'mining' | 'general';
 const UTILITIES: Readonly<Record<string, HubUtilityIcon>> = {
   'Empire:history': 'history',
   'Portfolio:stats': 'chart', 'Portfolio:ledger': 'ledger', 'Portfolio:chronicle': 'history',
   'HQ:economy': 'chart', 'HQ:legacy': 'crown',
   'Army:reports': 'report', 'Army:activity': 'history', 'Army:gate': 'map',
+  'Army:inventory': 'inventory', 'Army:mines': 'mining','Army:generals':'general',
   'Legal:alerts': 'bell',
   'City:people': 'people', 'City:legacy': 'ledger',
   'Square:chronicle': 'history', 'Square:noticeboard': 'bell', 'Square:rewards': 'gift',

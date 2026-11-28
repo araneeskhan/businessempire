@@ -75,6 +75,16 @@ it.each(LANGUAGES.map(l => l.code))('preserves readable progress semantics in th
   expect(mockState.money.toNumber()).toBe(5000);
 });
 
+it('explains refurbishment without suggesting that current income has stopped', async () => {
+  Object.assign(mockState.propertyRefurbishments, { apartment: { propertyId: 'apartment', completesAt: 2000 } });
+  try {
+    await act(async () => { renderer = TestRenderer.create(<NextStepCard onExplore={jest.fn()} />); });
+    const display = JSON.stringify(renderer!.toJSON());
+    expect(display).toContain('Your property is being refurbished');
+    expect(display).toContain('Current income continues while your property is repaired.');
+  } finally { delete (mockState.propertyRefurbishments as Record<string, unknown>).apartment; }
+});
+
 it('provides a reversible full-view choice without purchasing anything', async () => {
   await act(async () => { renderer = TestRenderer.create(<GuideViewSwitch />); });
   expect(button('Guided').props.accessibilityState.selected).toBe(true);

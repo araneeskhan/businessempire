@@ -1,23 +1,47 @@
 import React, { memo, useId, useMemo } from 'react';
 import { Platform } from 'react-native';
-import { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText, Use, type GProps } from 'react-native-svg';
+import { Circle, Defs, Ellipse, G, Line, LinearGradient, RadialGradient, Path, Rect, Stop, Text as SvgText, Use, type GProps } from 'react-native-svg';
 import type { WorldBounds, WorldEstate } from '../../data/world';
 import { WORLD_VENUES, type VenueId, type VenuePosition } from '../../data/worldVenues';
-import { ATLAS_RIVERS, atlasRiverPath, atlasRiverX, atlasRoadPath, atlasRoadY, landscapeFeatures, landscapeSectors } from '../../data/worldLandscape';
+import { ATLAS_REGIONS, ATLAS_RIVERS, ATLAS_SECTOR_SIZE, atlasBiome, atlasRiverPath, atlasRiverX, atlasRoadPath, atlasRoadY, landscapeFeatures, landscapeSectors } from '../../data/worldLandscape';
 import { t, useLanguage } from '../../i18n';
 
-export const WorldAtlas = memo(function WorldAtlas({ originX, originY, cell, home, estates, occupiedEstates = estates, venues, occupiedVenues = venues, bounds, dark, routes = true }: {
+interface AtlasProps {
   originX: number; originY: number; cell: number; home: { x: number; y: number }; estates: WorldEstate[];
-  occupiedEstates?: WorldEstate[]; occupiedVenues?: VenuePosition[]; venues: VenuePosition[]; bounds: WorldBounds; dark: boolean; routes?: boolean;
-}) {
+  occupiedEstates?: WorldEstate[]; occupiedVenues?: VenuePosition[]; venues: VenuePosition[]; bounds: WorldBounds;
+  dark: boolean; routes?: boolean; detailed?: boolean; occupiedSites?: readonly { x: number; y: number }[];
+}
+
+export const WorldAtlas = memo(function WorldAtlas({ originX, originY, cell, bounds, estates, occupiedEstates = estates,
+  venues, occupiedVenues = venues, detailed = true, ...styleProps }: AtlasProps) {
+  const minX = Math.floor(bounds.min_x / ATLAS_SECTOR_SIZE), minY = Math.floor(bounds.min_y / ATLAS_SECTOR_SIZE);
+  const maxX = Math.floor(bounds.max_x / ATLAS_SECTOR_SIZE), maxY = Math.floor(bounds.max_y / ATLAS_SECTOR_SIZE);
+  const sectors = useMemo(() => ({
+    min_x: minX * ATLAS_SECTOR_SIZE, min_y: minY * ATLAS_SECTOR_SIZE,
+    max_x: (maxX + 1) * ATLAS_SECTOR_SIZE - 1, max_y: (maxY + 1) * ATLAS_SECTOR_SIZE - 1,
+  }), [minX, minY, maxX, maxY]);
+  return <G pointerEvents="none" transform={`translate(${originX},${originY}) scale(${cell / 72})`}>
+    <AtlasScenery {...styleProps} bounds={sectors} venues={venues} occupiedEstates={occupiedEstates} occupiedVenues={occupiedVenues} detailed={detailed} />
+  </G>;
+});
+
+const AtlasScenery = memo(function AtlasScenery({ home, occupiedEstates, venues, occupiedVenues, occupiedSites, bounds, dark,
+  routes = true, detailed }: Omit<AtlasProps, 'originX' | 'originY' | 'cell' | 'estates'> & {
+    occupiedEstates: WorldEstate[]; occupiedVenues: VenuePosition[]; detailed: boolean;
+  }) {
+  const originX = 0, originY = 0, cell = 72;
   const scale = cell / 72;
   const id = `atlas-${useId().replace(/:/g, '')}`;
-  const sectors = useMemo(() => landscapeSectors(bounds).map(sector => ({ ...sector, features: landscapeFeatures(sector) })),
-    [bounds]);
+  const minX = Math.floor(bounds.min_x / ATLAS_SECTOR_SIZE), minY = Math.floor(bounds.min_y / ATLAS_SECTOR_SIZE);
+  const maxX = Math.floor(bounds.max_x / ATLAS_SECTOR_SIZE), maxY = Math.floor(bounds.max_y / ATLAS_SECTOR_SIZE);
+  const sectors = useMemo(() => landscapeSectors({ min_x: minX * ATLAS_SECTOR_SIZE, min_y: minY * ATLAS_SECTOR_SIZE, max_x: maxX * ATLAS_SECTOR_SIZE, max_y: maxY * ATLAS_SECTOR_SIZE })
+    .map(sector => ({ ...sector, roadPath: atlasRoadPath(sector.x, sector.y),
+      features: landscapeFeatures(sector).sort((a, b) => a.y - b.y) })),
+    [minX, minY, maxX, maxY]);
   // Spatial occupancy avoids scanning thousands of players for every decorative tree.
   const occupied = useMemo(() => {
     const cells = new Map<string, { x: number; y: number;radius:number }[]>();
-    for (const point of [...occupiedEstates, ...occupiedVenues]) {
+    for (const point of [...occupiedEstates, ...occupiedVenues, ...(occupiedSites??[])]) {
       const key = `${Math.floor(point.x)}:${Math.floor(point.y)}`;
       const bucket = cells.get(key) ?? [];
       bucket.push({...point,radius:'player_code' in point?1.55:1.25}); cells.set(key, bucket);
@@ -25,48 +49,54 @@ export const WorldAtlas = memo(function WorldAtlas({ originX, originY, cell, hom
     return (x: number, y: number) => {
       for (let cy = Math.floor(y - 1.6); cy <= Math.floor(y + 1.6); cy++) {
         for (let cx = Math.floor(x - 1.6); cx <= Math.floor(x + 1.6); cx++) {
-          if (cells.get(`${cx}:${cy}`)?.some(point => Math.hypot(point.x - x, point.y - y) < point.radius)) return true;
+          if (cells.get(`${cx}:${cy}`)?.some(point => (point.x - x) ** 2 + (point.y - y) ** 2 < point.radius ** 2)) return true;
         }
       }
       return false;
     };
-  }, [occupiedEstates, occupiedVenues]);
+  }, [occupiedEstates, occupiedVenues, occupiedSites]);
   const transform = (x: number, y: number) => `translate(${originX + x * cell},${originY + y * cell}) scale(${scale})`;
-  const road = dark ? '#A39876' : '#DBD6AE', roadEdge = dark ? '#354C41' : '#78996A';
+  const paper = dark ? '#D7CFAD' : '#F5EAD0', wood = dark ? '#40594D' : '#657054';
+  const forest = dark ? '#3C6C61' : '#48785A', sage = dark ? '#6E937B' : '#86A96A';
+  const shadow = dark ? '#152F32' : '#487353';
+  const road = dark ? '#7C8073' : '#878E77', roadEdge = dark ? '#484E42' : '#BBAC88';
   const rows = [...new Set(sectors.map(sector => sector.y))];
   return <G pointerEvents="none">
     <Defs>
       <LinearGradient id={`${id}-hill`} x1="0%" y1="0%" x2="85%" y2="100%">
-        <Stop offset="0" stopColor={dark ? '#597B62' : '#B8D590'} /><Stop offset="1" stopColor={dark ? '#3F6151' : '#82B06B'} />
+        <Stop offset="0" stopColor={dark ? '#708979' : '#CBD6A5'} /><Stop offset="1" stopColor={dark ? '#365951' : '#91AD79'} />
       </LinearGradient>
       <LinearGradient id={`${id}-water`} gradientUnits="userSpaceOnUse" x1={-65} y1={0} x2={65} y2={0}>
-        <Stop offset="0" stopColor={dark ? '#315F70' : '#3A91A5'} /><Stop offset={.55} stopColor={dark ? '#40848B' : '#66B8BD'} /><Stop offset="1" stopColor={dark ? '#365F70' : '#4298AC'} />
+        <Stop offset="0" stopColor={dark ? '#315F70' : '#377B88'} /><Stop offset={.55} stopColor={dark ? '#40848B' : '#60AFAB'} /><Stop offset="1" stopColor={dark ? '#365F70' : '#438C97'} />
       </LinearGradient>
-      <G id={`${id}-pine`}><Ellipse cx={9} cy={12} rx={19} ry={7} fill="#173D36" opacity={.22} />
-        <Path d="M-2 12V-19H3V13Z" fill="#766344" /><Path d="M-20 3L0-27L20 3L0 13Z" fill={dark ? '#224E42' : '#306D4D'} />
-        <Path d="M-17-9L0-37L17-9L0 0Z" fill={dark ? '#326B54' : '#438860'} /><Path d="M-12-21L0-45L12-21L0-15Z" fill={dark ? '#4C8162' : '#6AA272'} />
-        <Path d="M0-45V-15L12-21ZM0-37V0L17-9ZM0-27V13L20 3Z" fill="#153F36" opacity={.23} />
+      <RadialGradient id={`${id}-desert`}><Stop offset="0" stopColor={dark ? '#AC8854' : '#DDC080'} stopOpacity={.94}/><Stop offset={0.62} stopColor={dark ? '#AC8854' : '#DDC080'} stopOpacity={.68}/><Stop offset="1" stopColor={dark ? '#AC8854' : '#DDC080'} stopOpacity={0}/></RadialGradient>
+      <RadialGradient id={`${id}-lake-country`}><Stop offset="0" stopColor={dark ? '#548A7B' : '#9AC6A3'} stopOpacity={.72}/><Stop offset={0.65} stopColor={dark ? '#548A7B' : '#9AC6A3'} stopOpacity={.46}/><Stop offset="1" stopColor={dark ? '#548A7B' : '#9AC6A3'} stopOpacity={0}/></RadialGradient>
+      <G id={`${id}-pine`}>
+        <Path d="M-24 11Q2 4 29 10L37 16L11 22L-22 16Z" fill={shadow} opacity={.22}/>
+        <Path d="M0 12V-6M-15 12V2M13 10V-3" stroke={wood} strokeWidth={2.5}/>
+        <Path d="M-24 4L-15-18L-6 4ZM4 0L13-23L23 0Z" fill={sage} stroke={forest} strokeWidth={1.4}/>
+        <Path d="M-15 0L0-37L16 0L2 6Z" fill={forest}/>
+        <Path d="M0-37L0 4L-15 0Z" fill={sage}/>
+        <Path d="M-12-8L0-6L11-11M-7-17L0-15L8-18" fill="none" stroke={paper} strokeWidth={1.4} opacity={.46}/>
       </G>
-      <G id={`${id}-leaf`}><Ellipse cx={11} cy={12} rx={28} ry={9} fill="#173D36" opacity={.2} />
-        <Path d="M-3 13V-21H3V13M0-2L-11-13M1-6L12-18" stroke="#776247" strokeWidth={3} />
-        <Path d="M-25-7Q-36-24-19-33Q-14-50 2-42Q19-48 25-31Q38-16 23-5Q12 8-1 1Q-18 9-25-7Z" fill={dark ? '#426B4D' : '#5C8E4C'} />
-        <Path d="M-27-23Q-23-38-11-33Q-10-48 5-40Q19-43 22-29Q9-19-3-24Q-18-14-27-23Z" fill={dark ? '#63865B' : '#8DB66A'} />
-        <Path d="M-19-27Q-15-36-6-32M1-35Q9-39 14-32" stroke={dark ? '#779969' : '#B7CE83'} strokeWidth={3} strokeLinecap="round" fill="none" />
+      <G id={`${id}-leaf`}>
+        <Path d="M-27 13Q-7 5 34 10Q28 20-12 21Z" fill={shadow} opacity={.23}/>
+        <Path d="M-8 14V-14M8 13V-7" stroke={wood} strokeWidth={3}/>
+        <Path d="M-25-4Q-32-15-23-23Q-24-34-11-34Q-3-44 7-32Q18-23 10-12Q6 1-9 2Q-18 2-25-4Z" fill={sage} stroke={forest} strokeWidth={1.5}/>
+        <Path d="M0-3Q-9-17 4-23Q7-32 16-26Q30-25 27-13Q32-2 17 3Q5 6 0-3Z" fill={forest}/>
+        <Path d="M-22-19q2-9 9-8m-5 14q2-6 7-7M7-16q5-5 9-4" fill="none" stroke={paper} opacity={.66} strokeWidth={2} strokeLinecap="round"/>
       </G>
-      <G id={`${id}-ridge`}><Ellipse cx={9} cy={22} rx={53} ry={13} fill="#214A3F" opacity={.16} />
-        <Path d="M-48 20L-29-12L-16-7L3-57L25-24L47 23L7 32Z" fill={dark ? '#71867E' : '#B2BEB0'} />
-        <Path d="M3-57L13-7L7 32L47 23L25-24Z" fill={dark ? '#465F59' : '#748F84'} />
-        <Path d="M3-57L-12-20L1-24L10-13L16-30Z" fill={dark ? '#A5BCB0' : '#E9ECDD'} />
-        <Path d="M-29-12L-19 13L-5 23M17-6L28 16L37 19M-38 15L-30 7" stroke={dark ? '#8C9E8F' : '#C9CFB8'} strokeWidth={2} fill="none" />
-        <Path d="M-48 20L-18 22L7 32L-6 30L-29 32Z" fill={dark ? '#3A6150' : '#78A267'} />
+      <G id={`${id}-ridge`}>
+        <Path d="M-53 17L-34-10L-22-4L0-43L16-26L22-30L50 15L13 29L-29 26Z" fill={dark?'#879385':'#C5BA99'} stroke={wood} strokeWidth={1.6}/>
+        <Path d="M0-43L-4-17L4-10L-3 8L13 29L50 15L22-30L16-26Z" fill={dark?'#576F67':'#9AAB96'}/>
+        <Path d="M-44 15l11-12m-3 14 12-13m-2 16 10-13M7-19l9 16m-11-5 12 20m4-26 9 15m-1-4 9 13" fill="none" stroke={wood} strokeWidth={1.3} opacity={.82}/>
+        <Path d="M-15-18L0-43L16-26L6-27L0-21L-2-29Z" fill={paper}/>
       </G>
-      <G id={`${id}-hamlet`}><Ellipse cx={9} cy={11} rx={29} ry={10} fill="#214A3F" opacity={.19} />
-        <Path d="M-22-12L0-3V20L-22 10Z" fill="#E4DFC6" /><Path d="M0-3L21-14V10L0 20Z" fill="#A9B5A3" />
-        <Path d="M-27-13L-8-33L0-3Z" fill="#BA7157" /><Path d="M-8-33L14-43L26-15L0-3Z" fill="#825D4D" />
-        <Path d="M-5-27L17-37M-1-18L21-28" stroke="#BA8265" strokeWidth={2} />
-        <Path d="M-22-12L0-3V20M0-3L21-14" stroke="#766B51" strokeWidth={2} fill="none" />
-        <Path d="M-16-4L-10-1V6L-16 3ZM7 1L13-2V5L7 8Z" fill={dark ? '#F1C774' : '#5B9EA6'} />
-        <Path d="M-6 17V6L-1 8V20Z" fill="#77684E" /><Path d="M10-37V-49H16V-39" fill="#9EAB9C" />
+      <G id={`${id}-hamlet`}>
+        <Path d="M-29 9L-4-5L29 9L4 23Z" fill={shadow} opacity={.27}/>
+        <Path d="M-24-12L-6-3V14L-24 6Z" fill={paper}/><Path d="M-6-3L13-13V4L-6 14Z" fill="#B6AB90"/>
+        <Path d="M-26-13L-8-23L15-13L-6-2Z" fill="#B77661" stroke={wood} strokeWidth={1.4}/>
+        <Path d="M-19-5l8 4m8 0l10-5" stroke="#648986" strokeWidth={3}/>
       </G>
       <G id={`${id}-mill`}>
         <Ellipse cx={8} cy={15} rx={28} ry={9} fill="#214A3F" opacity={.18}/>
@@ -81,27 +111,37 @@ export const WorldAtlas = memo(function WorldAtlas({ originX, originY, cell, hom
         <Path d="M-13-18V10M19-25V7" stroke="#E0DEC0" strokeWidth={2}/><Path d="M-22-13L-13-18L-7-15M9-20L19-25L25-21" stroke="#D8D9BB" strokeWidth={3}/>
       </G>
     </Defs>
+    {ATLAS_REGIONS.filter(region => region.x + region.rx >= bounds.min_x && region.x - region.rx <= bounds.max_x
+      && region.y + region.ry >= bounds.min_y && region.y - region.ry <= bounds.max_y).map(region =>
+      <Ellipse key={region.id} testID={`atlas-region-${region.id}`} cx={originX + region.x * cell} cy={originY + region.y * cell}
+        rx={region.rx * cell} ry={region.ry * cell} fill={`url(#${id}-${region.kind === 'desert' ? 'desert' : 'lake-country'})`} />)}
     {sectors.map(sector => <G key={`land-${sector.x}-${sector.y}`} transform={transform(sector.x, sector.y)}>
+      {atlasBiome(sector.x + 4, sector.y + 4) !== 'desert' && <Path d="M52 475C126 430 148 340 228 318S356 244 382 164S461 82 517 96"
+        stroke={dark ? '#B2AD86' : '#EFE2B8'} strokeWidth={5} strokeLinecap="round" strokeDasharray="7 13" fill="none" opacity={.55} />}
       <G transform={`translate(288,288) rotate(${sector.seed % 360}) translate(-288,-288)`}>
         <Path d="M-28 170C-34 42 122-17 257 58C383 7 565 61 581 180C638 300 499 341 519 448C448 577 296 520 175 565C34 527-29 421 45 318C-36 277 1 220-28 170Z"
-          fill={`url(#${id}-hill)`} opacity={sector.terrain === 'plains' ? .8 : .4} />
-        <Path d="M22 145C89 59 178 82 237 115S412 91 486 167M-2 159C91 71 173 95 237 129S415 102 476 178"
-          stroke={dark ? '#769477' : '#D3E2AD'} strokeWidth={1.5} fill="none" opacity={.45} />
+          fill={`url(#${id}-hill)`} opacity={atlasBiome(sector.x + 4, sector.y + 4) === 'desert' ? .11 : sector.terrain === 'plains' ? .48 : .32} />
+        {detailed && <Path d="M25 226C4 137 101 58 184 78S285 160 354 136S476 151 516 234
+          M54 226C35 157 110 83 183 102S283 181 355 158S451 160 490 230
+          M85 223C72 164 129 113 183 131S268 199 331 186
+          M121 219C111 182 150 144 184 159S238 201 261 207"
+          stroke={wood} strokeWidth={1.25} fill="none" opacity={dark ? .32 : .24}/>}
       </G>
       {sector.terrain === 'highlands' && <Path d="M68 66L153 18L300 93L371 40L514 140L479 210L314 175L222 231L94 187Z" fill={dark ? '#6F8174' : '#AABDA0'} opacity={.35} />}
-      {routes && <><Path d={atlasRoadPath(sector.x, sector.y)} stroke={roadEdge} strokeWidth={22} fill="none" opacity={.45} />
-        <Path d={atlasRoadPath(sector.x, sector.y)} stroke={road} strokeWidth={15} fill="none" />
-        <Path d={atlasRoadPath(sector.x, sector.y)} stroke={dark ? '#C1B697' : '#F2ECCD'} strokeWidth={2} fill="none" strokeDasharray="2 19" opacity={.8} /></>}
+      <Path d={sector.roadPath} stroke={roadEdge} strokeWidth={18} fill="none" />
+      <Path d={atlasRoadPath(sector.x, sector.y)} stroke={road} strokeWidth={12} fill="none" />
+      <Path d={atlasRoadPath(sector.x, sector.y)} stroke={paper} strokeWidth={1.2} fill="none" strokeDasharray="8 13" opacity={.9} />
     </G>)}
     {ATLAS_RIVERS.filter(x => x >= bounds.min_x - 2 && x <= bounds.max_x + 2).map(x => {
       const start = rows[0] ?? 0, length = (rows.at(-1) ?? start) + 8 - start;
       const path = atlasRiverPath(x, start, length);
       return <G key={`river-${x}`} transform={transform(x, start)}>
-        <Path d={path} fill="none" stroke={dark ? '#314E44' : '#6F9B6A'} strokeWidth={62} opacity={.6} />
-        <Path d={path} fill="none" stroke={dark ? '#91917A' : '#C9CCAB'} strokeWidth={49} />
-        <Path d={path} fill="none" stroke={`url(#${id}-water)`} strokeWidth={37} />
+        <Path d={path} fill="none" stroke={dark ? '#314E44' : '#80A278'} strokeWidth={75} opacity={.7} />
+        <Path d={path} fill="none" stroke={dark ? '#91917A' : '#D2C6A1'} strokeWidth={62} />
+        <Path d={path} fill="none" stroke={dark ? '#4F817A' : '#78BAB2'} strokeWidth={51} />
+        <Path d={path} fill="none" stroke={`url(#${id}-water)`} strokeWidth={42} />
         <Path d={path} fill="none" stroke={dark ? '#97C1BF' : '#C1E3D9'} opacity={.65} strokeWidth={1.5} strokeDasharray="16 37 4 49" />
-        {Array.from({length:Math.ceil(length/4)},(_,index)=>start+index*4+1).map(row=>{
+        {detailed && Array.from({length:Math.ceil(length/4)},(_,index)=>start+index*4+1).map(row=>{
           if(occupied(atlasRiverX(x,row)+.6,row))return null;
           return <G key={`shore-${row}`} transform={`translate(${(atlasRiverX(x,row)-x)*72},${(row-start)*72})`}>
             <Path d="M23 6L44-3L53 2L32 13Z" fill="#BCAA7D" stroke="#6E8B78" strokeWidth={1}/>
@@ -109,16 +149,16 @@ export const WorldAtlas = memo(function WorldAtlas({ originX, originY, cell, hom
             {row%3===0?<><Path d="M-7 7L7 1L9 10L0 16Z" fill="#E8DBB0" stroke="#3F7C82" strokeWidth={1}/><Path d="M0 8V-12L10 3Z" fill="#F3E5B5"/><Line x1={0} y1={10} x2={0} y2={-14} stroke="#65847C" strokeWidth={1.5}/></>:<Path d="M-27-6l-3-11m4 12l4-12M31-8l-2-12m3 13l5-9" fill="none" stroke={dark?'#9AA776':'#649257'} strokeWidth={2}/>}
           </G>;
         })}
-        {routes && rows.map(row => {
+        {rows.map(row => {
           let bridgeY = atlasRoadY(x, row);
           for (let i = 0; i < 3; i++) bridgeY = atlasRoadY(atlasRiverX(x, bridgeY), row);
-          return <G key={row} transform={`translate(${(atlasRiverX(x, bridgeY) - x) * 72},${(bridgeY - start) * 72})`}>
-          <Ellipse cy={12} rx={41} ry={14} fill="#243E39" opacity={.28} />
-          <Path d="M-37-7Q0-22 37-7V16Q0 2-37 16Z" fill="#777E70" />
-          <Path d="M-37-9Q0-24 37-9V8Q0-7-37 8Z" fill="#D8D7BD" stroke="#738375" strokeWidth={1} />
-          {[-28, -16, -4, 8, 20, 32].map(px => <Path key={px} d={`M${px} ${-17 + Math.abs(px) * .2}V${1 + Math.abs(px) * .2}`} stroke="#AEAC91" strokeWidth={1} />)}
-          <Path d="M-37-9Q0-24 37-9M-37 8Q0-7 37 8" stroke="#E8E3C8" strokeWidth={4} fill="none" />
-          {[-36, 36].map(px => <Rect key={px} x={px - 3} y={-14} width={6} height={29} rx={1} fill="#A7AB93" stroke="#687C6B" strokeWidth={1} />)}
+          const bridgeX = atlasRiverX(x, bridgeY), slope = (atlasRoadY(bridgeX + .02, row) - atlasRoadY(bridgeX - .02, row)) / .04;
+          return <G key={row} transform={`translate(${(bridgeX - x) * 72},${(bridgeY - start) * 72}) rotate(${Math.atan(slope) * 180 / Math.PI})`}>
+          <Path d="M-45 3H45V11H-45Z" fill={shadow} opacity={.36}/>
+          <Path d="M-45-6H45V6H-45Z" fill={road} stroke={wood} strokeWidth={1.6}/>
+          <Path d="M-41 2Q-28-1-21-23Q0-1 21-23Q28-1 41 2" fill="none" stroke={dark?'#D2A584':'#A56451'} strokeWidth={2.4}/>
+          <Path d="M-21 8V-25M21 8V-25M-12-13V0M-5-10V0M5-10V0M12-13V0" fill="none" stroke={wood} strokeWidth={1.75}/>
+          <Path d="M-24-25H-18M18-25H24M-40 5H40" stroke={paper} strokeWidth={2}/>
         </G>;
         })}
       </G>;
@@ -127,13 +167,31 @@ export const WorldAtlas = memo(function WorldAtlas({ originX, originY, cell, hom
       <Path d={`M${originX + home.x * cell} ${originY + home.y * cell} Q${originX + v.x * cell} ${originY + home.y * cell} ${originX + v.x * cell} ${originY + v.y * cell}`}
         stroke={dark ? '#2E493E' : '#6C9665'} strokeWidth={9 * scale} fill="none" opacity={.32} />
       <Path d={`M${originX + home.x * cell} ${originY + home.y * cell} Q${originX + v.x * cell} ${originY + home.y * cell} ${originX + v.x * cell} ${originY + v.y * cell}`}
-        stroke={road} strokeWidth={5 * scale} fill="none" opacity={.9} />
+        stroke={paper} strokeWidth={3 * scale} strokeDasharray={`${9*scale} ${6*scale}`} fill="none" opacity={.95} />
     </G>)}
     {sectors.map(sector => <G key={`features-${sector.x}-${sector.y}`} transform={transform(sector.x, sector.y)}>
-      {[...sector.features].sort((a, b) => a.y - b.y).map((point, index) => {
+      <AtlasSectorFeatures sector={sector} occupied={occupied} dark={dark} id={id} detailed={detailed} />
+    </G>)}
+  </G>;
+});
+
+const AtlasSectorFeatures = memo(function AtlasSectorFeatures({ sector, occupied, dark, id, detailed }: {
+  sector: { x: number; y: number; features: ReturnType<typeof landscapeFeatures> };
+  occupied: (x: number, y: number) => boolean; dark: boolean; id: string; detailed: boolean;
+}) {
+  return <G>{sector.features.map((point, index) => {
+        if (!detailed && index % 2 === 1 && (point.kind === 'grove' || point.kind === 'field')) return null;
         if (occupied(sector.x + point.x, sector.y + point.y)) return null;
         return <G key={index} transform={`translate(${point.x * 72},${point.y * 72}) scale(${point.size})`}>
-          {point.kind === 'pond' ? <G>
+          {point.kind === 'dunes' ? <G>
+            <Path d="M-47 12Q-30-9-10-3Q6-25 34-9Q45-5 49 8Q24 20-5 16Q-28 22-47 12Z" fill={dark?'#B29161':'#E8CC90'} opacity={.92}/>
+            <Path d="M-39 9Q-21-2-5 2M-4 5Q12-12 33-5M-30 15Q-12 20 7 14" fill="none" stroke={dark?'#D0AF79':'#F5E1B1'} strokeWidth={2} strokeLinecap="round"/>
+            <Path d="M26 16l3-7m-1 7l5-5" stroke={dark?'#697B59':'#9B9D68'} strokeWidth={2} fill="none"/>
+          </G> : point.kind === 'desert_rocks' ? <G>
+            <Ellipse cx={5} cy={13} rx={38} ry={9} fill="#6D5940" opacity={.18}/>
+            <Path d="M-35 8L-23-12L-8-14L0 0L13-17L27-13L38 8L15 18L-7 13L-22 17Z" fill={dark?'#8E7960':'#B99B70'} stroke={dark?'#716A55':'#967E59'} strokeWidth={2}/>
+            <Path d="M-23-12L-14 2L-8-14M13-17L20 1L27-13" fill="none" stroke={dark?'#B9A078':'#D9C094'} strokeWidth={2}/>
+          </G> : point.kind === 'pond' ? <G>
             <Path d="M-49-13C-32-40 8-37 28-23C62-16 57 12 30 19C8 40-30 24-45 12C-63 8-62-6-49-13Z" fill={dark ? '#8C967A' : '#CAD4AB'} stroke={dark ? '#314F43' : '#7BA26C'} strokeWidth={4} />
             <Path d="M-42-12C-25-32 8-28 24-18C50-14 48 7 25 12C6 29-24 20-39 8C-51 5-52-4-42-12Z" fill={`url(#${id}-water)`} />
             <Path d="M-27-8Q-13-15 0-10M9 8Q24 2 35 5" stroke="#BFDFD6" opacity={.8} strokeWidth={2} fill="none" />
@@ -143,11 +201,10 @@ export const WorldAtlas = memo(function WorldAtlas({ originX, originY, cell, hom
             <Use href={`#${id}-leaf`} x={-36} y={-8} /></G>
             : point.kind === 'ridge' ? <><Use href={`#${id}-ridge`} x={-16} y={-12} /><G transform="translate(28,18) scale(.65)"><Use href={`#${id}-ridge`} /></G><G transform="translate(-42,16) scale(.6)"><Use href={`#${id}-pine`} /></G>{index%5===0&&<G transform="translate(-24,22) scale(.6)"><Use href={`#${id}-ruins`}/></G>}</>
               : point.kind === 'hamlet' ? <><G transform="scale(.52)"><Use href={`#${id}-${index%3===0?'mill':'hamlet'}`} /></G><G transform="translate(24,12) scale(.42)"><Use href={`#${id}-leaf`} /></G></>
+                : !detailed ? <Use href={`#${id}-${index % 2 ? 'leaf' : 'pine'}`} />
                 : <><G transform="translate(-19,-12) scale(.85)"><Use href={`#${id}-${index % 3 ? 'pine' : 'leaf'}`} /></G><Use href={`#${id}-${index % 2 ? 'leaf' : 'pine'}`} x={17} y={9} /><G transform="translate(-13,28) scale(.65)"><Use href={`#${id}-pine`} /></G></>}
         </G>;
-      })}
-    </G>)}
-  </G>;
+      })}</G>;
 });
 
 export const VenueMarker = memo(function VenueMarker({ venue, x, y, zoom, level, active, hosting, selected, dark, onSelect }: {

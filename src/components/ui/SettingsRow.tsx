@@ -50,7 +50,7 @@ export interface SettingsRowProps {
   iconColor?:  string;
 }
 
-const SWITCH_TRACK_TRUE  = '#3FA524';
+const SWITCH_TRACK_TRUE  = '#347A61';
 const SWITCH_TRACK_FALSE = 'rgba(0,0,0,0.35)';
 
 export function SettingsRow({
@@ -60,7 +60,7 @@ export function SettingsRow({
   const language = useLanguage();
   const ink=useInk(),surface=useSurface();
 
-  const isPressable = !!(onPress || rightSlot?.type === 'chevron');
+  const isPressable = !!onPress;
 
   function handlePress() {
     if (disabled) return;
@@ -105,7 +105,9 @@ export function SettingsRow({
         />
       )}
       {rightSlot?.type === 'value' && (
-        <ValueSm size={13} ink="soft" numberOfLines={1}>{rightSlot.text}</ValueSm>
+        <View style={s.valueColumn}><ValueSm size={13} ink="soft" align={language.rtl ? 'left' : 'right'} numberOfLines={2}>
+          {rightSlot.text}
+        </ValueSm></View>
       )}
       {rightSlot?.type === 'chevron' && (
         <View style={language.rtl ? { transform: [{ scaleX: -1 }] } : undefined}><Icons.chevronRight size={20} color={ink.muted} /></View>
@@ -120,6 +122,8 @@ export function SettingsRow({
         disabled={disabled}
         accessibilityRole="button"
         accessibilityLabel={translateLabel(label)}
+        accessibilityHint={subtitle ? translateLabel(subtitle) : undefined}
+        accessibilityState={{ disabled: !!disabled }}
         style={({ pressed }) => (pressed ? s.pressed : undefined)}
       >
         {inner}
@@ -147,5 +151,6 @@ const s = StyleSheet.create({
   },
   dimmed:  { opacity: 0.45 },
   pressed: { opacity: 0.7 },
+  valueColumn: { maxWidth: '42%', minWidth: 0, flexShrink: 1 },
   labelCol: { flex: 1, minWidth: 0, gap: 2 },
 });

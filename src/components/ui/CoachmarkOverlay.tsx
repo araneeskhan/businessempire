@@ -75,7 +75,7 @@ const STEPS: StepDef[] = [
     key:     'empire-tab',
     step:    1,
     title:   'Welcome to Business Empire',
-    body:    'Open the Empire building to find your first property.',
+    body:    'Open Properties to find your first apartment.',
     cta:     'Got it',
     prefer:  'above',
     padding: 6,
@@ -84,7 +84,7 @@ const STEPS: StepDef[] = [
     key:     'buy-first-property',
     step:    2,
     title:   'Buy your first property',
-    body:    'Buy a property and wait for it to open. Income starts after the purchase finishes.',
+    body:    'Tap the apartment in your 3D district, then buy it in the details. Income starts when construction finishes.',
     cta:     'Got it',
     prefer:  'above',
     padding: 12,
@@ -93,7 +93,7 @@ const STEPS: StepDef[] = [
     key:     'property-card',
     step:    3,
     title:   'Manage your property',
-    body:    'Open a property to compare the cost and extra income before buying or upgrading.',
+    body:    'Explore your property details to review income, upgrades and repairs.',
     cta:     'Next',
     prefer:  'below',
     padding: 8,
@@ -120,7 +120,7 @@ const STEPS: StepDef[] = [
     key:     'portfolio-highlight',
     step:    6,
     title:   'Goals, stats, and rivals',
-    body:    'Claim goals and daily challenges for bonus cash, check your stats, and see how you stack up against rivals.',
+    body:    'Tap a building or use Places to explore goals, daily challenges and your stats.',
     cta:     'Next',
     prefer:  'below',
     padding: 6,
@@ -138,7 +138,7 @@ const STEPS: StepDef[] = [
     key:     'hq-highlight',
     step:    8,
     title:   'Advisors, research, and prestige',
-    body:    'Hire C-Suite advisors for passive bonuses, research upgrades in R&D, and prestige here once your empire is big enough.',
+    body:    'Tap a building or use Places to explore research, advisors and other headquarters services.',
     cta:     'Next',
     prefer:  'below',
     padding: 6,
@@ -284,6 +284,8 @@ export function CoachmarkOverlay() {
     fadeOut(() => {
       setVisible(false);
       setRect(null);
+      // Buying a property, rather than dismissing the hint, advances this step.
+      // Opening the property dialog registers its buy button as the next target.
       useGameStore.setState(state => ({ tutorialStep: nextTutorialStep(state.tutorialStep, guided, skip) }));
     });
   }, [guided, fadeOut]);

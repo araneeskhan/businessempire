@@ -313,8 +313,8 @@ const BARRACKS_IDENTITY: TierIdentity[] = [
   { name: 'Central Command',  icon: 'award',     unlocks: ['guard'],    blurb: 'A real headquarters, and an armoury to match. Wardens report here.' },
   { name: 'Fortress Complex', icon: 'warehouse', blurb: 'Self-sufficient, self-defending, and visible from orbit.' },
   { name: 'Citadel',          icon: 'crown',     unlocks: ['spy'],      blurb: 'Armies are raised here faster than most nations raise taxes. One wing has no signage.' },
-  { name: 'Bastion',          icon: 'barracks',  blurb: 'Layered defences, redundant everything. It has never been taken.' },
-  { name: 'War Capital',      icon: 'empire',    blurb: 'A city that exists to raise armies, and does nothing else at all.' },
+  { name: 'Bastion',          icon: 'barracks',  unlocks: ['heavy'], blurb: 'Layered defences and the facilities to field heavy troops.' },
+  { name: 'War Capital',      icon: 'empire',    unlocks: ['air'], blurb: 'A city built to train armies and launch aerial units.' },
   { name: 'Grand Marshalry',  icon: 'trophy',    blurb: 'You no longer recruit soldiers. You commission generations of them.' },
 ];
 

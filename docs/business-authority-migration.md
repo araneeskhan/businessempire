@@ -4,7 +4,7 @@
 
 The user chose actual server-owned businesses and purchases on 2026-10-18. Separate military logistics contracts are not the chosen substitute.
 
-The business SQL is **staging-only**, not a completed live economy migration. The foundation now has the complete 25-type catalog, server quotes/debits, timed purchase/upgrade jobs, baseline offline settlement and one-time grandfathering. It deliberately does not replace the current client business wallet or military supply regeneration. These migration files have not been deployed by this work.
+The business SQL remains **staging-only**. The foundation has the complete 25-type catalog, server quotes/debits, timed purchase and upgrade jobs, baseline offline settlement, and one-time grandfathering. The separate Army campaign update reads verified holdings to calculate military supply production. The business wallet cutover still requires the gates below.
 
 `cutover_ready` is hard-coded false in the snapshot and migration result. The client parser also rejects true or unknown versions. Applying this file cannot silently change a player's current economy. This is intentional: switching ownership while leaving client-controlled income and spending active would create an editable source of money for supposedly verified purchases.
 
@@ -44,7 +44,7 @@ The source save is retained unchanged. Reviewed ownership cannot be replaced by 
 3. Implement the authoritative business wallet and all income and spending paths that can fund properties/fleets: purchases, upgrades, sales, repairs, fleet fuel/upkeep, rewards, taxes, loans, markets, transfers, prestige and shared economy effects. Client tick income must never be uploaded as a trusted delta.
 4. Connect the implemented purchase/upgrade APIs to signed-in pending/error/retry UI only when the shared wallet is ready. Extend transactional APIs to sales, repairs, assignments and the rest of the economy. No optimistic local money award may become authoritative ownership.
 5. Extend the implemented bounded offline scheduler to split at every remaining rate change: sales, repairs, fleet assignments, boosts, taxes and upkeep. Existing baseline settlement already splits closings/upgrades and uses a server clock read after acquiring locks.
-6. Connect military supplies to verified productive properties and available fleet allocations. Define storage/rates in the server catalog and remove old regeneration only in the same coordinated release. Vehicles assigned to supplies cannot also claim the same capacity elsewhere.
+6. The Army campaign update calculates supply production from verified properties and unassigned fleet units. Confirm the live catalog, approved holdings, and final fleet assignment rules during economy rollout. The balance stays capped at 500 supplies in the current campaign.
 7. Replace signed-in economic selectors/actions behind a new versioned capability. Old clients must be blocked from conflicting mutations, not allowed to keep a second spendable wallet.
 8. Run staging multi-connection races, actual Android resume/network tests, migration rollback drills and balance comparisons. Only then publish a new capability/version that can enable cutover.
 
@@ -61,7 +61,7 @@ npx jest --runInBand --silent businessAuthority armyRoster WorldWarRoom
 
 The SQL script uses the existing test-only PGlite runtime at `node_modules/.cache/sql-validation`. It creates a disposable database and never reads `.env`, credentials or a remote database. It checks migration reapplication, role permissions, stale revisions, manifest validation, receipt replay, owner privacy and preservation of legacy saves. This single-connection test does not prove production race safety or deploy anything.
 
-Do not apply this foundation alone to production as an Army supply upgrade. Existing supplies and business gameplay are intentionally unchanged until the full cutover gates are met.
+Use the campaign migration in the Supabase README for Army supplies and keep the wallet cutover gated on the remaining economic work.
 
 ## Staging Apply Order
 

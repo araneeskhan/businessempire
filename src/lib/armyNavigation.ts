@@ -1,7 +1,7 @@
 import type { NotifDef, NotifFocus } from '../data/notifications';
 
 export type ArmyCommandTab = 'map' | 'forces' | 'reports' | 'activity' | 'operations';
-export type ArmyCommandSection = 'command' | 'training' | 'development' | 'medical' | 'treasury';
+export type ArmyCommandSection = 'command' | 'training' | 'development' | 'medical' | 'treasury' | 'inventory' | 'mines' | 'generals';
 export interface ArmyDestination { tab: ArmyCommandTab; section: ArmyCommandSection; }
 export const ARMY_HOME: ArmyDestination = { tab: 'forces', section: 'command' };
 
@@ -30,6 +30,9 @@ export function armyDestination(focus: NotifFocus): ArmyDestination {
     case 'world_medical': case 'hospital': return { ...ARMY_HOME, section: 'medical' };
     case 'world_development': case 'research': return { ...ARMY_HOME, section: 'development' };
     case 'world_treasury': return { ...ARMY_HOME, section: 'treasury' };
+    case 'world_inventory': return { ...ARMY_HOME, section: 'inventory' };
+    case 'world_mines': return { ...ARMY_HOME, section: 'mines' };
+    case 'world_generals': return { ...ARMY_HOME, section: 'generals' };
     default: return ARMY_HOME;
   }
 }
@@ -39,5 +42,5 @@ export function armyFocus(tab: ArmyCommandTab, section: ArmyCommandSection = 'co
   if (tab === 'activity') return 'world_activity_reports';
   if (tab === 'operations') return 'world_operations';
   return ({ command: 'world_command', training: 'world_training', development: 'world_development',
-    medical: 'world_medical', treasury: 'world_treasury' } as const)[section];
+    medical: 'world_medical', treasury: 'world_treasury', inventory: 'world_inventory', mines: 'world_mines', generals:'world_generals' } as const)[section];
 }

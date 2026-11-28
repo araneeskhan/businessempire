@@ -34,7 +34,9 @@ export function Input3D({ ink = 'primary', focusOutline = true, style, ...rest }
   const palette = useInk();
   const language = useLanguage();
   const [focused,setFocused]=useState(false);
-  const literalDirection = rest.keyboardType === 'email-address' || rest.keyboardType === 'numeric' || rest.secureTextEntry;
+  const literalDirection = ['email-address', 'numeric', 'number-pad', 'decimal-pad', 'phone-pad'].some(key => key === rest.keyboardType)
+    || rest.secureTextEntry;
+  const inputStyle = StyleSheet.flatten(style);
   return (
     <TextInput
       placeholderTextColor={palette.muted}
@@ -48,8 +50,8 @@ export function Input3D({ ink = 'primary', focusOutline = true, style, ...rest }
         {fontFamily:'Nunito_600SemiBold',fontSize:16},style,
         Platform.OS==='web'&&focused&&focusOutline?({outlineStyle:'solid',outlineWidth:2,outlineColor:palette.money,outlineOffset:3}as any):undefined,
         { color: palette[ink] },
-        localizedFont(language.code,{fontFamily:'Nunito_600SemiBold',...StyleSheet.flatten(style)}),
-        { writingDirection: literalDirection ? 'ltr' : language.rtl ? 'rtl' : 'auto', textAlign: literalDirection ? 'left' : language.rtl ? 'right' : 'left' },
+        localizedFont(language.code,{fontFamily:'Nunito_600SemiBold',...inputStyle}),
+        { writingDirection: literalDirection ? 'ltr' : language.rtl ? 'rtl' : 'auto', textAlign: inputStyle?.textAlign ?? (literalDirection || !language.rtl ? 'left' : 'right') },
       ]}
     />
   );

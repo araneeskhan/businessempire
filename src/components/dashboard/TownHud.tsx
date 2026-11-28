@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Menu, Moon, Sun } from 'lucide-react-native';
 import { AvatarCircle } from '../ProfileModal';
 import { Bar3D, IconBtn3D, T3D } from '../ui3d';
@@ -14,15 +14,25 @@ export function TownHud({name,avatarId,title,level,xp,notifications,onProfile,on
 }) {
   useLanguage();
   const dark=useSkinThemeName()==='dark';
+  const {width,fontScale}=useWindowDimensions();
+  const compact=width < 365 || fontScale > 1.3;
   return <View style={s.root} testID="town-hud">
     <View style={s.identityRow}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('Open profile')} onPress={onProfile} style={s.avatar}>
-        <AvatarCircle avatarId={avatarId} size={40} />
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Open profile')}
+        accessibilityHint={title} onPress={onProfile} style={({pressed})=>[s.profile,compact && s.compactProfile,pressed && {opacity:.8}]}>
+        <View style={[s.avatar,compact && s.smallAvatar]}><AvatarCircle avatarId={avatarId} size={compact ? 32 : 42}/></View>
+        <View style={s.identity}>
+          <T3D variant="heading" color="#FFF6DD" size={compact ? 17 : 20} stroke={0} style={s.name} numberOfLines={1}>{name}</T3D>
+          <View style={s.rankLine}>
+            <T3D variant="caption" size={11} color="#F6D899" stroke={0} numberOfLines={1} style={s.numeric}>{t('Level {{v1}}',{v1:level})}</T3D>
+            {!compact && <T3D localize variant="caption" size={11} color="#D6E4D3" stroke={0} style={s.rank} numberOfLines={1}>{title}</T3D>}
+          </View>
+          <View accessible accessibilityRole="progressbar" accessibilityLabel="XP"
+            accessibilityValue={{min:0,max:xpLevelSpan(level),now:xpIntoLevel(xp)}} style={s.bar}>
+            <Bar3D value={xpLevelPct(xp)} height={4} material="gold" animate={false}/>
+          </View>
+        </View>
       </Pressable>
-      <View style={s.identity}>
-        <T3D variant="heading" color="#FFF6DD" size={17} stroke={0} style={s.name} numberOfLines={1}>{name}</T3D>
-        <T3D localize variant="caption" color="#C3D4BB" size={11} stroke={0} style={s.rank} numberOfLines={1}>{title}</T3D>
-      </View>
       <View style={s.actions}>
         <IconBtn3D size={34} material="steel" shape="squircle" style={s.action} accessibilityLabel="Toggle light/dark skin"
           icon={dark?<Sun size={18} color="#F3CF82" />:<Moon size={18} color="#E4ECDD" />} onPress={toggleSkinTheme} />
@@ -32,19 +42,17 @@ export function TownHud({name,avatarId,title,level,xp,notifications,onProfile,on
           icon={<Menu size={19} color="#F2EACD" />} onPress={onMenu} />
       </View>
     </View>
-    <View style={s.experience}>
-      <T3D variant="caption" color="#F1D794" size={10} stroke={0} style={s.numeric}>{t('Level {{v1}}',{v1:level})}</T3D>
-      <Bar3D value={xpLevelPct(xp)} height={6} material="gold" style={s.bar} />
-      <T3D variant="caption" color="#C2D2BD" size={10} stroke={0} style={s.numeric}>{xpIntoLevel(xp)} / {xpLevelSpan(level)} XP</T3D>
-    </View>
+
   </View>;
 }
 const s=StyleSheet.create({
-  root:{paddingTop:10,paddingHorizontal:12,paddingBottom:6},
+  root:{paddingTop:8,paddingHorizontal:12,paddingBottom:3},
   identityRow:{flexDirection:'row',alignItems:'center',gap:8,width:'100%',maxWidth:960,alignSelf:'center'},
-  avatar:{width:44,height:44,justifyContent:'center',alignItems:'center'},identity:{flex:1,minWidth:0,gap:2},
-  name:{fontFamily:'Nunito_800ExtraBold',lineHeight:21,textShadowColor:'#10271F',textShadowOffset:{width:0,height:1},textShadowRadius:3},rank:{fontFamily:'Nunito_600SemiBold',lineHeight:16,textShadowColor:'#10271F',textShadowOffset:{width:0,height:1},textShadowRadius:3},
+  profile:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:10,minHeight:52},
+  compactProfile:{gap:6},smallAvatar:{width:38,height:38},
+  rankLine:{flexDirection:'row',alignItems:'center',gap:6},
+  avatar:{width:48,height:48,justifyContent:'center',alignItems:'center',borderRadius:24,borderWidth:2,borderColor:'#D5B277',backgroundColor:'#2F5144'},identity:{flex:1,minWidth:0,gap:2},
+  name:{fontFamily:'Nunito_800ExtraBold',lineHeight:24,textShadowColor:'#10271F',textShadowOffset:{width:0,height:1},textShadowRadius:3},rank:{flexShrink:1,fontFamily:'Nunito_600SemiBold',lineHeight:16,textShadowColor:'#10271F',textShadowOffset:{width:0,height:1},textShadowRadius:3},
   actions:{flexDirection:'row',alignItems:'center',gap:2,flexShrink:0},action:{width:44,height:44,alignItems:'center',justifyContent:'center'},
-  experience:{flexDirection:'row',alignItems:'center',gap:9,minHeight:22,width:'100%',maxWidth:960,alignSelf:'center'},
-  bar:{flex:1},numeric:{fontFamily:'Nunito_700Bold',fontVariant:['tabular-nums'],letterSpacing:0,textShadowColor:'#10271F',textShadowOffset:{width:0,height:1},textShadowRadius:3},
+  bar:{maxWidth:165,width:'100%',paddingTop:2},numeric:{fontFamily:'Nunito_700Bold',fontVariant:['tabular-nums'],letterSpacing:0,textShadowColor:'#10271F',textShadowOffset:{width:0,height:1},textShadowRadius:3},
 });

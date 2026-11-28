@@ -19,9 +19,10 @@ const METRIC_LABEL: Record<DistrictMetric, string> = {
   demand: 'Demand', occupancy: 'Occupancy', morale: 'Workforce morale', reputation: 'Local reputation',
 };
 
-export const LivingDistrictsPanel = memo(function LivingDistrictsPanel() {
-  const [expanded, setExpanded] = useState(false);
-  const [selected, setSelected] = useState<DistrictId>('civic_quarter');
+export const LivingDistrictsPanel = memo(function LivingDistrictsPanel({ district, initiallyExpanded = false }: { district?: DistrictId; initiallyExpanded?: boolean } = {}) {
+  const [expanded, setExpanded] = useState(initiallyExpanded);
+  const [selected, setSelected] = useState<DistrictId>(district ?? 'civic_quarter');
+  const [showAllProjects, setShowAllProjects] = useState(false);
   const owned = useGameStore(s => s.ownedProperties);
   const districts = useGameStore(s => s.livingDistricts);
   const reports = useGameStore(s => s.districtReports);
@@ -48,9 +49,9 @@ export const LivingDistrictsPanel = memo(function LivingDistrictsPanel() {
 
   return (
     <View style={styles.root}>
-      {expanded && <ControlNetworkBrief compact />}
+      {expanded && !district && <ControlNetworkBrief compact />}
       <Btn3D
-        label={`Districts · ${available.length} active`}
+        label={district ? active.name : `Districts · ${available.length} active`}
         sublabel={pendingRequests
           ? `${pendingRequests} local request${pendingRequests === 1 ? '' : 's'} awaiting response`
           : `${active.name}: ${METRIC_LABEL[weakest]} ${Math.round(state[weakest])}% · Yield ${Math.round(mult * 100)}%`}
@@ -62,13 +63,13 @@ export const LivingDistrictsPanel = memo(function LivingDistrictsPanel() {
       />
       {expanded && (
         <Panel title="District operations" headerTone="teal" padding={12} style={styles.panel}>
-          <Tabs3D
+          {!district && <Tabs3D
             tabs={available.map(d => ({ key: d.id, label: d.name.replace(' Quarter', '').replace(' Hub', '').replace(' Coast', '').replace(' Belt', '') }))}
             active={active.id}
             onChange={key => setSelected(key as DistrictId)}
             scrollable
             material="teal"
-          />
+          />}
           <View style={styles.titleRow}>
             <View style={styles.flex}>
               <T3D variant="heading" size={16}>{active.name}</T3D>
@@ -135,10 +136,13 @@ export const LivingDistrictsPanel = memo(function LivingDistrictsPanel() {
           {!project && cooldown > 0 && (
             <Caption localize size={11} style={styles.note}><GameLocalizedMessage message={"Operations reset in {{v1}}m"} values={{v1: (Math.ceil(cooldown / 60))}} /></Caption>
           )}
-          {DISTRICT_PROJECTS.map(option => {
+          {district && !showAllProjects && !project && <Caption localize size={11}>Recommended for your weakest local condition.</Caption>}
+          {DISTRICT_PROJECTS.filter(option => !district || showAllProjects || option.metric === weakest).map(option => {
             const cost = districtProjectCost({ ownedProperties: owned }, active.id, option.id);
             const locked = !!project || cooldown > 0;
             const short = money.lt(cost);
+            const projected = districtIncomeMultiplier({ ...state, [option.metric]: Math.min(100, state[option.metric] + option.boost) });
+            const change = Math.max(0, (projected - mult) * 100);
             return (
               <View key={option.id} style={styles.action}>
               <Btn3D
@@ -160,9 +164,11 @@ export const LivingDistrictsPanel = memo(function LivingDistrictsPanel() {
                 }}
               />
               <Caption localize size={10} style={styles.actionDetail}>{option.detail}</Caption>
+              <Caption localize size={10} style={styles.actionDetail}><GameLocalizedMessage message={"Estimated property income change: +{{v1}} points when complete. Conditions may change."} values={{v1: change.toFixed(1)}} /></Caption>
               </View>
             );
           })}
+          {district && <Btn3D label={showAllProjects ? 'Show less' : 'More options'} material="steel" size="sm" onPress={() => setShowAllProjects(value => !value)} />}
           {reports.some(r => r.districtId === active.id) && (
             <View style={styles.reports}>
               <Divider3D height={14} />

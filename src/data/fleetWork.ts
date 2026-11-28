@@ -12,8 +12,12 @@ interface FleetWorkBase {
   adRushed?: boolean;
 }
 
+export function workshopCreditUsed(durationMs: number, credit: number) {
+  return Math.min(Math.max(0, credit), Math.max(0, durationMs - 15_000));
+}
+
 export function applyWorkshopCredit<T extends FleetUpgradeJob>(job: T, credit: number): { job: T; remaining: number } {
-  const used = Math.min(Math.max(0, credit), Math.max(0, job.completesAt - job.startedAt - 15_000));
+  const used = workshopCreditUsed(job.completesAt - job.startedAt, credit);
   return { job: used ? { ...job, completesAt: job.completesAt - used, adRushed: true } : job, remaining: credit - used };
 }
 

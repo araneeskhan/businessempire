@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Minus, Plus, Scan, SlidersHorizontal } from 'lucide-react-native';
+import { Minus, Plus, Scan, Search } from 'lucide-react-native';
 import { IconBtn3D } from '../ui3d';
 
 export function SceneCameraTools({ onZoom, onReset, horizontal = false, size = 36 }: {
@@ -11,7 +11,7 @@ export function SceneCameraTools({ onZoom, onReset, horizontal = false, size = 3
     <IconBtn3D size={size} material="steel" shape="circle" accessibilityLabel="Reset view"
       icon={<Scan size={17} color="#FFF1D4" />} onPress={onReset} />
     <IconBtn3D size={size} material="steel" shape="circle" accessibilityLabel={expanded ? 'Hide zoom controls' : 'Show zoom controls'}
-      icon={<SlidersHorizontal size={17} color="#FFF1D4" />} onPress={() => setExpanded(value => !value)} />
+      icon={<Search size={17} color="#FFF1D4" />} onPress={() => setExpanded(value => !value)} />
     {expanded && <>
       <IconBtn3D size={size} material="steel" shape="circle" accessibilityLabel="Zoom in"
         icon={<Plus size={17} color="#FFF1D4" />} onPress={() => onZoom(.25)} />
@@ -20,4 +20,4 @@ export function SceneCameraTools({ onZoom, onReset, horizontal = false, size = 3
     </>}
   </View>;
 }
-const s = StyleSheet.create({ root: { gap: 6 }, horizontal: { flexDirection: 'row' } });
+const s = StyleSheet.create({ root: { gap: 8 }, horizontal: { flexDirection: 'row' } });

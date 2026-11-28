@@ -1,6 +1,6 @@
 import { useGameStore } from './gameStore';
 import { D } from '../lib/num';
-import { normalizeWorldVenues, stadiumTarget, stadiumPosition, venuePositions, WORLD_VENUES } from '../data/worldVenues';
+import { normalizeWorldVenues, stadiumTarget, stadiumPosition, stadiumPayout, venuePositions, WORLD_VENUES } from '../data/worldVenues';
 import { migrateSave, normalizeSaveFields } from './saveMigration';
 import { SAVE_KEYS } from './saveSchema';
 import { selectNotifications } from './notificationSelector';
@@ -44,7 +44,7 @@ describe('map venue transactions', () => {
     expect(state().worldVenues.stadium?.level).toBe(3);
     expect(state().developWorldVenue('stadium').ok).toBe(false);
   });
-  it('plays a five-shot skill challenge without granting free cash', () => {
+  it('pays an accuracy-based prize once after all five shots', () => {
     expect(state().enterStadium().ok).toBe(true);
     const ticket = state().stadiumMatch!.ticket, cash = state().money.toNumber();
     expect(ticket).toBe(150);
@@ -57,9 +57,18 @@ describe('map venue transactions', () => {
     expect(state().stadiumMatch).toBeNull();
     expect(state().stadiumBest).toBe(100); expect(state().xp).toBe(10);
     expect(state().livingDistricts.leisure_coast?.morale).toBe(70);
-    expect(state().money.toNumber()).toBe(cash);
+    expect(state().money.toNumber()).toBe(cash + stadiumPayout(ticket, 100));
+    expect(state().venueReports[0].detail).toContain('Prize 450');
     expect(state().takeStadiumShot().ok).toBe(false);
     expect(state().xp).toBe(10);
+    expect(state().money.toNumber()).toBe(cash + stadiumPayout(ticket, 100));
+  });
+  it('bounds match prizes and requires accuracy to earn back the ticket', () => {
+    expect(stadiumPayout(1000, 0)).toBe(500);
+    expect(stadiumPayout(1000, 20)).toBe(1000);
+    expect(stadiumPayout(1000, 100)).toBe(3000);
+    expect(stadiumPayout(1000, Infinity)).toBe(500);
+    expect(stadiumPayout(Infinity, 100)).toBe(0);
   });
   it('expires abandoned matches and limits entries to three per day', () => {
     for (let entry = 0; entry < 3; entry++) {

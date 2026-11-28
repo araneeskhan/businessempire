@@ -1,4 +1,4 @@
-import { worldArmyCount, worldArmyPower, type WorldArmy, type WorldAccount, type WorldUnit } from './world';
+import { WORLD_CAMPAIGN_UNITS, worldArmyCount, worldArmyPower, type WorldArmy, type WorldAccount, type WorldUnit } from './world';
 
 export type ObjectiveKind = 'depot' | 'recon' | 'extraction' | 'escort' | 'sabotage';
 // Matches the fixed objective titles in world_operations.sql; never player copy.
@@ -13,9 +13,14 @@ export const OBJECTIVE_RULES: Record<ObjectiveKind, { units: readonly WorldUnit[
   escort: { units: ['infantry', 'armor', 'artillery'], description: 'Infantry 5, armor 10, artillery 2 support; logistics adds 5% per level. At least one infantry required.', victoryLoss: 2, defeatLoss: 10 },
   sabotage: { units: ['infantry', 'spy'], description: 'Operatives 8 and infantry 2 support. Both are required; weapons research does not apply.', victoryLoss: 6, defeatLoss: 16 },
 };
+export function objectiveUnitsFor(kind: ObjectiveKind, campaign = false): readonly WorldUnit[] {
+  const units = OBJECTIVE_RULES[kind].units;
+  return campaign && kind !== 'recon' && kind !== 'sabotage' ? [...units, ...WORLD_CAMPAIGN_UNITS] : units;
+}
 export function objectivePower(kind: ObjectiveKind, army: WorldArmy, account: WorldAccount) {
   if (kind === 'recon') return army.spy * 3;
-  if (kind === 'escort') return Math.floor((army.infantry * 5 + army.armor * 10 + army.artillery * 2) * (1 + account.logistics_level * 0.05));
+  if (kind === 'escort') return Math.floor((army.infantry * 5 + army.armor * 10 + army.artillery * 2
+    + (army.raider ?? 0) * 4 + (army.warden ?? 0) * 7) * (1 + account.logistics_level * 0.05));
   if (kind === 'sabotage') return army.spy * 8 + army.infantry * 2;
   return Math.floor(worldArmyPower(army) * (1 + account.weapons_level * 0.06));
 }
@@ -23,6 +28,6 @@ export function objectiveFormationIssue(kind: ObjectiveKind, army: WorldArmy) {
   if (!worldArmyCount(army)) return 'Choose a formation';
   if (kind === 'escort' && !army.infantry) return 'Escort operations need infantry';
   if (kind === 'sabotage' && (!army.infantry || !army.spy)) return 'Sabotage needs infantry and operatives';
-  if ((Object.keys(army) as WorldUnit[]).some(unit => army[unit] && !OBJECTIVE_RULES[kind].units.includes(unit))) return 'This formation contains an unsupported unit';
+  if ((Object.keys(army) as WorldUnit[]).some(unit => army[unit] && !objectiveUnitsFor(kind,true).includes(unit))) return 'This formation contains an unsupported unit';
   return null;
 }

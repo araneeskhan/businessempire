@@ -40,7 +40,7 @@ export function OnlineArmyDistrict(props:Actions){
   const battleReports=session.snapshot?.reports.filter(row=>armyReportGroup(row)==='battle'),activityReports=session.snapshot?.reports.filter(row=>armyReportGroup(row)==='activity');
   const roster=account?armyRoster(account,jobs):null,working=jobs.filter(job=>job.status==='outbound'||job.status==='returning');
   const trains=working.filter(job=>job.kind==='train'),heals=working.filter(job=>job.kind==='heal'),developments=working.filter(job=>job.kind==='upgrade');
-  const project=(key:string)=>developments.find(job=>job.upgrade_key===key),at=(rows:typeof jobs)=>earliest(rows.map(job=>Date.parse(job.due_at)));
+  const project=(key:string)=>developments.find(job=>job.upgrade_key===key),at=(rows:typeof jobs)=>earliest(rows.map(job=>Date.parse(job.kind==='mine'&&job.returns_at?job.returns_at:job.due_at)));
   const facilities:FacilityInfo[]=[
     {id:'command',title:'Command HQ',description:'Army Command',value:account?number(account.power):'—',label:'Power'},
     {id:'barracks',title:'Barracks',description:'Recruit troops',value:account?`${trains.length}/${trainingSlots(account)}`:'—',label:'Queues',working:!!trains.length,upgrading:!!project('barracks'),finishAt:at(developments.filter(job=>job.upgrade_key==='barracks'))??at(trains),activity:project('barracks')?'Under construction':'Training'},
@@ -51,6 +51,9 @@ export function OnlineArmyDistrict(props:Actions){
     {id:'gate',title:'World Map',description:'World map',value:roster?number(roster.marching):'—',label:'Marching',working:!!roster?.marching,finishAt:at(working.filter(job=>!['train','heal','upgrade'].includes(job.kind))),activity:'Returns in'},
     {id:'reports',title:'Battle Reports',description:'Raids, defenses & reconnaissance',value:battleReports?number(battleReports.length):'—',label:'Reports',attention:battleReports?.filter(row=>reportIsUnread(row,readThrough,activityReadThrough)).length},
     {id:'activity',title:'Army Activity',description:'Training, recovery & upgrades',value:activityReports?number(activityReports.length):'—',label:'Reports',attention:activityReports?.filter(row=>reportIsUnread(row,readThrough,activityReadThrough)).length},
+    {id:'inventory',title:'Inventory',description:'Silver, peace treaties & speed-ups',value:number(session.snapshot?.army_inventory?.silver??0),label:'Silver'},
+    {id:'mines',title:'Expeditions',description:'Explore. Recover supplies. Grow your command.',value:number(session.snapshot?.mining_missions?.length??0),label:'Marching'},
+    {id:'generals',title:'Generals',description:'One commander. A clear advantage.',value:number(Object.keys(session.snapshot?.generals?.ranks??{}).length),label:'Recruited'},
   ];
   return <FacilityDistrict district="Army" facilities={entries(facilities,{supplies:'Military Treasury',walls:'Facilities & Research'})} metrics={[{label:'Troops',value:roster?`${number(roster.capacityUsed)}/${number(troopCapacity(account!))}`:'—'},{label:'Power',value:account?number(account.power):'—'},{label:'Wounded',value:roster?number(roster.wounded):'—',warning:!!roster?.wounded}]} mode="VERIFIED MULTIPLAYER" serverOffset={session.serverOffset}
     notice={session.error?'World connection unavailable':session.loading&&!account?'Loading':!account?'Establish your online command':undefined} {...props}/>;

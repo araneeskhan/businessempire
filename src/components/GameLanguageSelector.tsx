@@ -5,7 +5,7 @@ import { Caption, Slot3D, Surface3D, ValueSm } from './ui3d';
 import { useSkinTheme } from '../theme/skinTheme';
 import { haptics } from '../theme/haptics';
 import { fontFamily } from '../theme/tokens';
-import { setLanguage, useLanguageState } from '../i18n';
+import { setLanguage, t, useLanguageState } from '../i18n';
 import { LANGUAGES, languageInfo, type LanguageCode } from '../i18n/languages';
 import { directionProps } from '../i18n/layoutDirection';
 import { IllustratedEmblem } from './ui3d/IllustratedEmblem';
@@ -44,7 +44,7 @@ export function GameLanguageSelector({ onSelected, maxGridHeight, layout = 'grid
       <Slot3D size={54} material="gold" icon={<IllustratedEmblem name="globe" size={38} />} />
       <View style={s.previewCopy}>
         <ValueSm size={22} style={[s.native, { lineHeight: current.systemFont ? 34 : 28, writingDirection: current.rtl ? 'rtl' : 'ltr' }]}>{current.nativeName}</ValueSm>
-        <Caption localize size={12} ink="soft">Build Your Empire</Caption>
+        <Caption localize size={12} ink="soft">Current language</Caption>
       </View>
       <View style={s.status}>
         {state.saving ? <ActivityIndicator size="small" color={accent} /> : <Check size={20} strokeWidth={3} color={accent} />}
@@ -57,13 +57,13 @@ export function GameLanguageSelector({ onSelected, maxGridHeight, layout = 'grid
         {LANGUAGES.map(language => {
           const selected = language.code === state.code;
           return <Pressable key={language.code} accessibilityRole="radio"
-            accessibilityLabel={language.nativeName + ' (' + language.name + ')'}
+            accessibilityLabel={language.nativeName === language.name ? language.nativeName : language.nativeName + ' (' + language.name + ')'}
             accessibilityState={{ checked: selected, disabled: state.saving }}
             aria-checked={selected}
             onFocus={() => setFocused(language.code)} onBlur={() => setFocused(null)}
             disabled={state.saving} onPress={() => { void choose(language.code); }}
             testID={'language-choice-' + language.code}
-            style={({ pressed }) => [rows ? [s.languageRow, { borderBottomColor: light ? '#CBD1BA' : '#4C6658',
+            style={({ pressed }) => [rows ? [s.languageRow, { borderBottomColor: focused === language.code ? accent : light ? '#CBD1BA' : '#4C6658',
               backgroundColor: selected ? light ? '#DAEBD7' : '#244B3C' : 'transparent' }]
               : s.tile, { borderColor: focused === language.code ? accent : 'transparent' }, pressed && !state.saving && s.pressed]}>
             {rows ? <>
@@ -71,9 +71,9 @@ export function GameLanguageSelector({ onSelected, maxGridHeight, layout = 'grid
               <View style={s.rowCopy}>
                 <ValueSm size={16} style={[s.native, { fontFamily: language.systemFont ? nativeFont : fontFamily.semiBold,
                   writingDirection: language.rtl ? 'rtl' : 'ltr', textAlign: current.rtl ? 'right' : 'left' }]}>{language.nativeName}</ValueSm>
-                <Caption localize size={11}>{language.name}</Caption>
+                {language.nativeName !== t(language.name) && <Caption size={11}>{t(language.name)}</Caption>}
               </View>
-              <View style={[s.selection, { borderColor: selected ? accent : light ? '#94AEBB' : '#66808D',
+              <View style={[s.selection, { borderColor: selected ? accent : light ? '#869F8E' : '#89A99A',
                 backgroundColor: selected ? accent : 'transparent' }]}>
                 {selected && <Check size={13} strokeWidth={3} color={light ? '#FFFFFF' : '#183E35'} />}
               </View>

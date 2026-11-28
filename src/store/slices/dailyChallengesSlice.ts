@@ -1,7 +1,18 @@
 import type { StateCreator } from 'zustand';
-import { generateDailyChallenges, getDayString, type ChallengeDef, type ActiveChallenge } from '../../data/challenges';
+import { generateDailyChallenges, getDayString, getChallengeProgress, type ChallengeSnapshot, type ChallengeDef, type ActiveChallenge } from '../../data/challenges';
 import type { OwnedProperty } from '../../data/properties';
 import type { GameState } from '../types';
+
+export function challengeSnapshot(state: GameState): ChallengeSnapshot {
+  return {
+    totalEarned: state.totalEarned.toNumber(), totalUpg: state.totalUpgradesDone,
+    totalProps: Object.values(state.ownedProperties ?? {}).reduce((sum, p) => sum + p.count, 0),
+    contractsDone: state.contractsCompleted,
+    totalShares: Object.values(state.stockHoldings ?? {}).reduce((sum, count) => sum + count, 0),
+    ips: state.incomePerSecond().toNumber(), nw: state.netWorth(),
+    dailyClaimed: Date.now() - state.lastDailyBonus < 24 * 3600_000 && state.dailyStreak > 0,
+  };
+}
 
 export interface DailyChallengesSlice {
   dailyChallenges: ChallengeDef[];
@@ -9,7 +20,7 @@ export interface DailyChallengesSlice {
   lastChallengeDay: string;
   completedChallengeIds: string[];
   refreshDailyChallenges: () => void;
-  claimChallenge: (defId: string) => void;
+  claimChallenge: (defId: string) => boolean;
   checkChallenges: () => void;
 }
 
@@ -57,10 +68,11 @@ export const createDailyChallengesSlice: StateCreator<GameState, [], [], DailyCh
 
   claimChallenge: (defId) => {
     const state = get();
-    if (state.completedChallengeIds.includes(defId)) return;
+    if (state.lastChallengeDay !== getDayString()) { state.refreshDailyChallenges(); return false; }
+    if (state.completedChallengeIds.includes(defId)) return false;
     const def = state.dailyChallenges.find(d => d.id === defId);
     const ac  = state.activeChallenges.find(a => a.defId === defId);
-    if (!def || !ac || ac.claimed) return;
+    if (!def || !ac || ac.claimed || !(getChallengeProgress(def, ac, challengeSnapshot(state)) >= def.target)) return false;
 
     set(s => ({
       money: s.money.add(def.rewardCash),
@@ -72,6 +84,7 @@ export const createDailyChallengesSlice: StateCreator<GameState, [], [], DailyCh
       ),
     }));
     get()._logTx('challenge', `Challenge: ${def.title}`, def.rewardCash);
+    return true;
   },
 
   checkChallenges: () => {

@@ -15,6 +15,7 @@ import { resolveMaterial, type Material, type MaterialName } from '../../theme/s
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useAnimationActivity } from '../../hooks/useAnimationActivity';
 import { useSkinTheme } from '../../theme/skinTheme';
+import { translateLabel } from '../../i18n';
 
 export interface Bar3DProps {
   /** 0…1. Values outside the range are clamped. */
@@ -58,6 +59,9 @@ function Bar3DBase({
 
   return (
     <View
+      accessibilityRole="progressbar"
+      accessibilityLabel={label ? translateLabel(label) : undefined}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(pct * 100) }}
       style={[
         s.track,
         { height, borderRadius: radius, borderColor: bed.stroke, backgroundColor: bed.face[0] },

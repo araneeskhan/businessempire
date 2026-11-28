@@ -4,7 +4,7 @@ import * as RN from 'react-native';
 import { NavigationRouteContext } from '@react-navigation/native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { MonetizedTabBar } from '../navigation/MonetizedTabBar';
-import { GameModal } from './GameModal';
+import { GameModal, useOverlayDismissal } from './GameModal';
 import { useBannerPlacement } from '../hooks/useBannerPlacement';
 import { BANNER_PLACEMENTS, BANNER_DOCK_HEIGHT, bannerFitsScreen, bannerForRoute, blockBanners, getBannerState, requestBanner } from '../lib/bannerPlacement';
 import { setAdPresentation } from '../lib/adPresentation';
@@ -12,6 +12,7 @@ import { setAdPresentation } from '../lib/adPresentation';
 let mockLinked = true, mockBanner = 'banner-unit', mockTutorial = 100;
 jest.mock('../navigation/TabBar3D', () => ({ TabBar3D: () => null, TAB_BAR_TOTAL_H: 70, TAB_BAR_MIN_BOTTOM_PADDING: 10 }));
 jest.mock('../components/ui/CoachmarkOverlay', () => ({ TUTORIAL_DONE: 9 }));
+jest.mock('../hooks/useTabBadges', () => ({ useTabBadges: () => ({ Empire: 0, Army: 0, Crime: 0, Legal: 0, Portfolio: 0, HQ: 0 }) }));
 jest.mock('../store/gameStore', () => ({ useGameStore: (selector: any) => selector({ tutorialStep: mockTutorial }) }));
 jest.mock('../lib/adsSdk', () => ({ loadAdsSdk: () => mockLinked ? {} : null }));
 jest.mock('../lib/levelPlayConfig', () => ({ levelPlayConfig: () => ({ appKey: 'app', banner: mockBanner }) }));
@@ -91,6 +92,23 @@ it('blocks only visible native modals and cleans up on unmount', async () => {
   await act(async () => renderer!.update(React.createElement(GameModal, { visible: false })));
   expect(getBannerState().blockers.size).toBe(0);
 });
+it('routes native Back through the visible confirmation before dismissing its parent dialog', async () => {
+  const closeDialog = jest.fn(), closeConfirmation = jest.fn();
+  function Confirmation({ visible }: { visible: boolean }) {
+    useOverlayDismissal(visible, closeConfirmation);
+    return null;
+  }
+  const modal = (visible: boolean) => React.createElement(GameModal, { visible: true, onRequestClose: closeDialog },
+    React.createElement(Confirmation, { visible }));
+  await act(async () => { renderer = TestRenderer.create(modal(true)); });
+  await act(async () => renderer!.root.findAll(node => node.type === RN.Modal)[0].props.onRequestClose());
+  expect(closeConfirmation).toHaveBeenCalledTimes(1);
+  expect(closeDialog).not.toHaveBeenCalled();
+  await act(async () => renderer!.update(modal(false)));
+  await act(async () => renderer!.root.findAll(node => node.type === RN.Modal)[0].props.onRequestClose());
+  expect(closeDialog).toHaveBeenCalledTimes(1);
+});
+
 it('releases a section request on subsection changes and unmount', async () => {
   function Section({ warehouse }: { warehouse: boolean }) { useBannerPlacement(warehouse ? 'warehouse' : null); return null; }
   const tree = (warehouse: boolean) => React.createElement(NavigationRouteContext.Provider,

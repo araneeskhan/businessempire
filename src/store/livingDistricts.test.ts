@@ -7,6 +7,7 @@ import {
 import { calcOfflineIncome, useGameStore } from './gameStore';
 import { migrateSave, SAVE_VERSION } from './saveMigration';
 import { selectNotifications } from './notificationSelector';
+import { districtProjectCost } from './slices/livingDistrictsSlice';
 
 const apartment = { id: 'apartment', count: 1, upgradeLevel: 0, hasManager: false, upgradeCost: 0, nextCost: 145, condition: 100 };
 const T0 = new Date('2026-01-01T00:00:00Z').getTime();
@@ -62,6 +63,15 @@ describe('living districts', () => {
     expect(done.livingDistricts.civic_quarter?.occupancy).toBeGreaterThan(72);
     done.tickLivingDistricts();
     expect(useGameStore.getState().districtReports).toHaveLength(1);
+  });
+
+  it('keeps district work affordable and charges the current quoted cost', () => {
+    const store = useGameStore.getState(), before = store.money.toNumber();
+    const cost = districtProjectCost(store, 'civic_quarter', 'leasing_drive');
+    expect(cost).toBeGreaterThanOrEqual(25);
+    expect(cost).toBeLessThanOrEqual(100);
+    expect(store.startDistrictProject('civic_quarter', 'leasing_drive')).toBe(true);
+    expect(useGameStore.getState().money.toNumber()).toBe(before - cost);
   });
 
   it('turns local pressure into a timed request and a navigable alert', () => {

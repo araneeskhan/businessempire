@@ -54,7 +54,7 @@ export function useAdBoost(
     const fail = (failure: BoostFailure) => {
       const message = failureMessage(failure);
       haptics.warning();
-      toast.show({ variant: 'warning', title: message.title, subtitle: message.subtitle });
+      toast.show({ variant: 'warning', title: message.title, subtitle: message.subtitle, dismissAfter: 4500 });
       return false;
     };
     if (latest.current?.canRun === false) return fail(latest.current.blockedReason ?? 'maxed');
@@ -86,7 +86,7 @@ export function useAdBoost(
         }
       });
       if (result.status === 'pending') {
-        if (mounted.current) toast.show({ variant: 'info', title: 'Video closed', subtitle: 'Any confirmed reward will be applied automatically. Your allowance is only used for confirmed rewards.' });
+        if (mounted.current) toast.show({ variant: 'info', title: 'Video closed', subtitle: 'Any confirmed reward will be applied automatically. Your allowance is only used for confirmed rewards.', dismissAfter: 5500 });
         return granted;
       }
       if (result.status !== 'earned') return fail(result.status === 'dismissed' ? 'dismissed' : result.status === 'unavailable' ? 'unavailable' : 'error');

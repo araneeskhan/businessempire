@@ -401,11 +401,12 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     return Math.max(0.15, barracksAt(s.barracksLevel).trainTimeMult * (1 - Math.min(0.8, fromResearch)) * controlBenefits(s.controlSites, Date.now()).training);
   },
 
-  /** Combined hospital tier + Field Medicine. Lower = faster. */
+  /** Hospital tier, research, control sites and stocked biolab. Lower = faster. */
   healSpeedMult: () => {
     const s = get();
     const fromResearch = researchTargetTotal(s.militaryResearchLevels, 'reviveSpeed');
-    return Math.max(0.15, hospitalAt(s.hospitalLevel).recoverTimeMult * (1 - Math.min(0.8, fromResearch)) * controlBenefits(s.controlSites, Date.now()).healing);
+    const industrySpeed = Math.max(0, s.getDomesticIndustryBuffs().healBonus);
+    return Math.max(0.15, hospitalAt(s.hospitalLevel).recoverTimeMult * (1 - Math.min(0.8, fromResearch)) * controlBenefits(s.controlSites, Date.now()).healing / (1 + industrySpeed));
   },
 
   isTroopUnlocked: (classId) => unlockedTroops(get().barracksLevel).includes(classId),

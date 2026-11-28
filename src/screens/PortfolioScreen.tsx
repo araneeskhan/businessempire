@@ -9,6 +9,7 @@ import { View, StyleSheet, ScrollView, ActivityIndicator, Animated, Pressable } 
 import { DistrictScreen, DistrictStats } from '../components/town/DistrictScreen';
 import {PortfolioDistrict} from '../components/districts/ExecutiveDistricts';
 import {useFacilityBack,useFacilityRoute} from '../components/districts/FacilityDistrict';
+import {useDirectEntryBack} from '../hooks/useDirectEntryBack';
 import {
   useGameStore, PROPERTY_CATALOG, ACHIEVEMENT_DEFS,
   SYNERGIES, STOCK_CATALOG, RIVAL_CATALOG, getRivalNW,
@@ -21,9 +22,11 @@ import {
   ALL_GOALS, formatGoalAmount, getActiveGoals, getGuidedGoals, getClaimableGoals, getGoalProgress,
   getSystemGoals, getCurrentChapter, GOAL_CHAPTERS, GOAL_SYSTEMS, type GoalDef, type GoalSystem,
 } from '../data/goals';
-import type { ChallengeType } from '../data/challenges';
+import { activeChallengeFor, getChallengeProgress, type ChallengeSnapshot, type ChallengeType } from '../data/challenges';
 import { goalProgressState } from '../store/goalSelector';
-import { useFocusSection } from '../lib/navFocus';
+import { challengeSnapshot } from '../store/slices/dailyChallengesSlice';
+import { DailyBonusModal } from '../components/DailyBonusModal';
+import { requestFocus, useFocusSection } from '../lib/navFocus';
 import { ClockActivityProvider, useScreenNow } from '../context/ClockContext';
 import { useBannerPlacement } from '../hooks/useBannerPlacement';
 import { LedgerTab } from '../components/LedgerTab';
@@ -121,73 +124,14 @@ const DIFF_INK: Record<string, InkRole> = {
 };
 
 // ── Shared challenge progress (single source of truth) ──────────────────────
-interface ChallengeSnapshot {
-  totalEarned: number; totalProps: number; totalUpg: number;
-  contractsDone: number; totalShares: number; ips: number; nw: number;
-  dailyClaimed: boolean;
-}
-
-function getChallengeProgress(
-  def: { type: string },
-  ac: { startValue: number } | undefined,
-  snap: ChallengeSnapshot,
-): number {
-  if (!ac) return 0;
-  switch (def.type) {
-    case 'earn_cash':         return snap.totalEarned - ac.startValue;
-    case 'buy_properties':    return snap.totalProps - ac.startValue;
-    case 'upgrade_property':  return snap.totalUpg - ac.startValue;
-    case 'complete_contract': return snap.contractsDone - ac.startValue;
-    case 'buy_stocks':        return snap.totalShares - ac.startValue;
-    case 'reach_ips':         return snap.ips;
-    case 'reach_networth':    return snap.nw;
-    case 'collect_daily':     return snap.dailyClaimed ? 1 : 0;
-    default:                  return 0;
-  }
-}
-
-function useChallengeSnapshot(): ChallengeSnapshot {
-  const totalEarned          = useGameStore(s => s.totalEarned);
-  const ownedProperties      = useGameStore(s => s.ownedProperties);
-  const totalUpg             = useGameStore(s => s.totalUpgradesDone);
-  const contractsCompleted = useGameStore(s => s.contractsCompleted);
-  const stockHoldings        = useGameStore(s => s.stockHoldings);
-  const lastDailyBonus       = useGameStore(s => s.lastDailyBonus);
-  const dailyStreak          = useGameStore(s => s.dailyStreak);
-  const incomePerSecond      = useGameStore(s => s.incomePerSecond);
-  const netWorth             = useGameStore(s => s.netWorth);
-
-  return {
-    totalEarned: totalEarned.toNumber(),
-    totalProps:    Object.values(ownedProperties).reduce((sum, p) => sum + p.count, 0),
-    totalUpg,
-    contractsDone: contractsCompleted,
-    totalShares:   Object.values(stockHoldings).reduce((sum, n) => sum + n, 0),
-    ips:           incomePerSecond().toNumber(),
-    nw:            netWorth(),
-    dailyClaimed:  Date.now() - lastDailyBonus < 24 * 3600_000 && dailyStreak > 0,
-  };
-}
-
-// ── Badge computation & counter hook ─────────────────────────────────────────
 function getChallengeSnapshotFromStore(): ChallengeSnapshot {
-  const st = useGameStore.getState();
-  return {
-    totalEarned:   st.totalEarned.toNumber(),
-    totalProps:    Object.values(st.ownedProperties ?? {}).reduce((sum, p) => sum + p.count, 0),
-    totalUpg:      st.totalUpgradesDone,
-    contractsDone: st.contractsCompleted,
-    totalShares:   Object.values(st.stockHoldings ?? {}).reduce((sum, n) => sum + n, 0),
-    ips:           st.incomePerSecond().toNumber(),
-    nw:            st.netWorth(),
-    dailyClaimed:  Date.now() - st.lastDailyBonus < 24 * 3600_000 && st.dailyStreak > 0,
-  };
+  return challengeSnapshot(useGameStore.getState());
 }
 
 function computePortfolioBadges(
   claimedGoalIds: string[],
   dailyChallenges: { id: string; type: string; target: number }[],
-  activeChallenges: { startValue: number }[],
+  activeChallenges: { defId: string; startValue: number }[],
   completedChallengeIds: string[],
 ): Partial<Record<Tab, number>> {
   const progState = goalProgressState(useGameStore.getState());
@@ -198,7 +142,7 @@ function computePortfolioBadges(
   for (let i = 0; i < dailyChallenges.length; i++) {
     const def = dailyChallenges[i];
     if (completedChallengeIds.includes(def.id)) continue;
-    if (getChallengeProgress(def, activeChallenges[i], snap) >= def.target) challengesBadge++;
+    if (getChallengeProgress(def, activeChallengeFor(def.id, activeChallenges), snap) >= def.target) challengesBadge++;
   }
 
   return {
@@ -443,12 +387,22 @@ const PortfolioTabsBar = React.memo(function PortfolioTabsBar({
 });
 
 // ── Root screen ──────────────────────────────────────────────────────────────
-export default function PortfolioScreen() {
+type ChallengeDestination = 'properties' | 'stocks' | 'contracts';
+export default function PortfolioScreen({ navigation, route }: {
+  navigation?: { navigate: (name: string, params?: object) => void };
+  route?: { params?: { townEntry?: string } };
+} = {}) {
+  const openChallengeBusiness = useCallback((focus: ChallengeDestination) => {
+    if (!navigation) return;
+    requestFocus({ tab: 'Empire', focus });
+    navigation.navigate('Empire', { challengeEntry: focus, challengeFromTown: route?.params?.townEntry === 'challenges' });
+  }, [navigation, route?.params?.townEntry]);
   const step=useGameStore(s=>s.tutorialStep);
   const [districtOpen,setDistrictOpen]=useState(true);
-  const immersive=districtOpen&&(step===0||step>=10);
+  const immersive=districtOpen;
   useFacilityRoute(immersive);
-  useFacilityBack(!districtOpen&&(step===0||step>=10),()=>setDistrictOpen(true));
+  const exitSection=useDirectEntryBack(()=>setDistrictOpen(true));
+  useFacilityBack(!districtOpen,exitSection);
   const { guided } = useGuidedView();
   const [active, setActive] = useState<Tab>('goals');
   useBannerPlacement(immersive?null:active === 'goals' ? 'portfolioGoals' : active === 'stats' ? 'portfolioStats'
@@ -468,15 +422,15 @@ export default function PortfolioScreen() {
     if (PORTFOLIO_FOCUS.has(f)) {
       handleTabChange(f as Tab);
     }
-  });
+  }, () => setDistrictOpen(true));
 
   // New-player tour step 6 — spotlights this whole sub-tab row.
   const tabsRef = useRef<View>(null);
-  useRegisterCoachmark('portfolio-highlight', tabsRef);
+  useRegisterCoachmark(!immersive && step===6 ? 'portfolio-highlight' : null, tabsRef);
 
   if(immersive)return <PortfolioDistrict badges={badges} onEnter={id=>{if(PORTFOLIO_FOCUS.has(id)||id==='achievements')handleTabChange(id as Tab);}} onList={()=>setDistrictOpen(false)}/>;
   return (
-    <DistrictScreen district="Portfolio" eyebrow="Overview" title="Portfolio" onBack={step===0||step>=10?()=>setDistrictOpen(true):undefined}>
+    <DistrictScreen district="Portfolio" eyebrow="Overview" title="Portfolio" onBack={exitSection}>
 
       <PortfolioHero />
 
@@ -503,7 +457,7 @@ export default function PortfolioScreen() {
       </View>
       <View style={[s.tabPane, active !== 'challenges' && s.hidden]}>
         <ClockActivityProvider active={active === 'challenges'}>
-          {visitedTabs.has('challenges') && <ChallengesTab active={active === 'challenges'} />}
+          {visitedTabs.has('challenges') && <ChallengesTab active={active === 'challenges'} onOpenBusiness={openChallengeBusiness} />}
         </ClockActivityProvider>
       </View>
       <View style={[s.tabPane, active !== 'stats' && s.hidden]}>
@@ -919,11 +873,13 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
 });
 
 const fmtProgress = (def: { type: string }, cur: number, target: number): string => {
+  const safeTarget=Number.isFinite(target)?Math.max(0,target):0;
+  const progress=Number.isFinite(cur)?Math.max(0,Math.min(cur,safeTarget)):0;
   if (def.type === 'earn_cash' || def.type === 'reach_networth')
-    return `${fmt(Math.min(cur, target))} / ${fmt(target)}`;
+    return `${fmt(progress)} / ${fmt(safeTarget)}`;
   if (def.type === 'reach_ips')
-    return `${fmtIPS(Math.min(cur, target))} / ${fmtIPS(target)}`;
-  return `${Math.min(cur, target).toFixed(0)} / ${target}`;
+    return `${fmtIPS(progress)} / ${fmtIPS(safeTarget)}`;
+  return `${progress.toFixed(0)} / ${safeTarget}`;
 };
 
 const ChallengeCountdownCell = React.memo(function ChallengeCountdownCell() {
@@ -939,14 +895,15 @@ const ChallengeCard = React.memo(function ChallengeCard({
   def,
   cur,
   claimed,
-  onClaim,
+  onClaim, onGo,
 }: {
+  onGo: (type: ChallengeType) => void;
   def: { id: string; title: string; description: string; difficulty: string; type: ChallengeType; target: number; rewardCash: number; rewardXP: number };
   cur: number;
   claimed: boolean;
   onClaim: (id: string, title: string, cash: number, xp: number) => void;
 }) {
-  const pct = Math.min(cur / def.target, 1);
+  const pct = def.target > 0 && Number.isFinite(cur) ? Math.max(0, Math.min(cur / def.target, 1)) : 0;
   const ready = pct >= 1 && !claimed;
   const chMat: MaterialName = claimed ? 'green' : ready ? 'gold' : DIFF_MATERIAL[def.difficulty] ?? 'slate';
 
@@ -976,14 +933,16 @@ const ChallengeCard = React.memo(function ChallengeCard({
       />
 
       <View style={s.rewardRow}>
-        <ValueSm size={13} ink="money">{fmt(def.rewardCash)}</ValueSm>
-        <ValueSm localize size={13} ink="soft"><GameLocalizedMessage message={"+{{v1}} XP"} values={{v1: (def.rewardXP)}} /></ValueSm>
+        <View style={s.challengeReward}><Icon3D name="coins" size={17} material="gold" flat/><ValueSm size={13} ink="money">{fmt(def.rewardCash)}</ValueSm></View>
+        <View style={s.challengeReward}><Icon3D name="star" size={17} material="blue" flat/><ValueSm localize size={13} ink="soft"><GameLocalizedMessage message={"+{{v1}} XP"} values={{v1: (def.rewardXP)}} /></ValueSm></View>
         <View style={s.spacer} />
         <ValueSm localize size={13} ink={claimed ? 'good' : ready ? 'money' : 'muted'}>
           {claimed ? 'Claimed' : ready ? 'Ready' : `${(pct * 100).toFixed(0)}%`}
         </ValueSm>
       </View>
 
+      {!claimed && !ready && <Btn3D label={def.type === 'buy_stocks' ? 'Stock exchange' : def.type === 'complete_contract' ? 'Contracts'
+        : def.type === 'collect_daily' ? 'Daily reward' : 'Real Estate'} size="sm" material="teal" onPress={() => onGo(def.type)} />}
       {ready && (
         <View style={s.claimWrap}>
           <ClaimButton onPress={() => onClaim(def.id, def.title, def.rewardCash, def.rewardXP)} />
@@ -992,12 +951,16 @@ const ChallengeCard = React.memo(function ChallengeCard({
     </Panel>
   );
 }, (prev, next) => (
-  prev.def.id === next.def.id &&
-  prev.cur === next.cur &&
-  prev.claimed === next.claimed
+  prev.def === next.def && prev.onGo === next.onGo && prev.onClaim === next.onClaim &&
+  prev.cur === next.cur && prev.claimed === next.claimed
 ));
 
-const ChallengesTab = React.memo(function ChallengesTab({ active = true }: { active?: boolean }) {
+const ChallengesTab = React.memo(function ChallengesTab({ active = true, onOpenBusiness }: { active?: boolean; onOpenBusiness: (focus: ChallengeDestination) => void }) {
+  const [bonusOpen, setBonusOpen] = useState(false);
+  const goToTask = useCallback((type: ChallengeType) => {
+    if (type === 'collect_daily') setBonusOpen(true);
+    else onOpenBusiness(type === 'buy_stocks' ? 'stocks' : type === 'complete_contract' ? 'contracts' : 'properties');
+  }, [onOpenBusiness]);
   const dailyChallenges       = useGameStore(st => st.dailyChallenges);
   const activeChallenges      = useGameStore(st => st.activeChallenges);
   const completedChallengeIds = useGameStore(st => st.completedChallengeIds);
@@ -1023,7 +986,7 @@ const ChallengesTab = React.memo(function ChallengesTab({ active = true }: { act
   }, [dailyChallenges, activeChallenges, completedChallengeIds]);
 
   const handleClaim = useCallback((id: string, title: string, cash: number, xp: number) => {
-    claimChallenge(id);
+    if (!claimChallenge(id)) return;
     toast.show({
       variant: 'success',
       title: `${title} complete`,
@@ -1031,16 +994,41 @@ const ChallengesTab = React.memo(function ChallengesTab({ active = true }: { act
     });
   }, [claimChallenge, toast]);
 
-  const done  = completedChallengeIds.length;
+  const done  = dailyChallenges.filter(def => completedChallengeIds.includes(def.id)).length;
   const total = dailyChallenges.length;
-  const claimableNow = useMemo(() => dailyChallenges.reduce((sum, def, i) => {
+  const claimAll = () => {
+    for (const def of dailyChallenges) {
+      if (!completedChallengeIds.includes(def.id) && getChallengeProgress(def, activeChallengeFor(def.id, activeChallenges), snap) >= def.target)
+        claimChallenge(def.id);
+    }
+  };
+  const claimableNow = useMemo(() => dailyChallenges.reduce((sum, def) => {
     if (completedChallengeIds.includes(def.id)) return sum;
-    return getChallengeProgress(def, activeChallenges[i], snap) >= def.target ? sum + def.rewardCash : sum;
+    return getChallengeProgress(def, activeChallengeFor(def.id, activeChallenges), snap) >= def.target ? sum + def.rewardCash : sum;
   }, 0), [dailyChallenges, completedChallengeIds, activeChallenges, snap]);
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
+      {bonusOpen && <DailyBonusModal visible onClose={() => setBonusOpen(false)} />}
+      <Panel title="Daily challenges" headerTone="blue" padding={12}>
+        <View style={s.challengeSummary}>
+          <View style={s.challengeSummaryHeading}>
+            <View style={s.shrink}><Caption localize size={12}>Complete challenges and collect rewards.</Caption></View>
+            <ValueSm size={16} ink="good">{done}/{total}</ValueSm>
+          </View>
+          <Bar3D value={total ? done / total : 0} material="green" height={10} />
+          {claimableNow > 0 && <Btn3D label="Claim all" material="gold" size="sm" onPress={claimAll} />}
+          <View style={s.challengeSteps} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {dailyChallenges.map(def => {
+              const claimed=completedChallengeIds.includes(def.id);
+              const ready=!claimed&&getChallengeProgress(def,activeChallengeFor(def.id,activeChallenges),snap)>=def.target;
+              const material:MaterialName=claimed?'green':ready?'gold':'slate';
+              return <Slot3D key={def.id} size={34} material={material} icon={<Icon3D name={CHALLENGE_GLYPH[def.type]} size={16} material={glyphOn(material)} flat/>}/>;
+            })}
+          </View>
+        </View>
+      </Panel>
       <View style={s.tileRow}>
         <Cell icon="star"    value={`${done}/${total}`}   label="Done" />
         <ChallengeCountdownCell />
@@ -1056,11 +1044,12 @@ const ChallengesTab = React.memo(function ChallengesTab({ active = true }: { act
           </View>
         </Panel>
       ) : (
-        dailyChallenges.map((def, i) => (
+        dailyChallenges.map(def => (
           <ChallengeCard
             key={def.id}
             def={def}
-            cur={getChallengeProgress(def, activeChallenges[i], snap)}
+            onGo={goToTask}
+            cur={getChallengeProgress(def, activeChallengeFor(def.id, activeChallenges), snap)}
             claimed={completedChallengeIds.includes(def.id)}
             onClaim={handleClaim}
           />
@@ -1643,14 +1632,16 @@ const s = StyleSheet.create({
   // Cells
   cell:    { alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4, gap: 3 },
   tileRow: { flexDirection: 'row', gap: 8 },
+  challengeSummary:{gap:10},challengeSummaryHeading:{flexDirection:'row',alignItems:'center',gap:10},challengeSteps:{flexDirection:'row',alignItems:'center',gap:8},
 
   // Item cards
   itemHead:   { flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   bar:        { marginTop: 10 },
-  rewardRow:  { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8 },
+  rewardRow:  { flexDirection: 'row', flexWrap:'wrap', alignItems: 'center', gap: 12, marginTop: 8 },
+  challengeReward:{flexDirection:'row',alignItems:'center',gap:4},
   claimWrap:  { marginTop: 10 },
-  claimedDim: { opacity: 0.6 },
+  claimedDim: { opacity: 0.82 },
   emptyBox:   { alignItems: 'center', gap: 10, paddingVertical: 8 },
   sectionGap: { marginTop: 8, marginLeft: 4 },
 

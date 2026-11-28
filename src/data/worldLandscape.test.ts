@@ -1,4 +1,9 @@
-import { ATLAS_RIVERS, atlasRiverPath, atlasRiverX, atlasRoadPath, atlasRoadY, landscapeFeatures, landscapeSectors } from './worldLandscape';
+import { ATLAS_REGIONS, ATLAS_RIVERS, atlasBiome, atlasRiverPath, atlasRiverX, atlasRoadPath, atlasRoadY, landscapeFeatures, landscapeSectors } from './worldLandscape';
+it('places the same connected decorative regions for every viewer', () => {
+  for (const region of ATLAS_REGIONS) expect(atlasBiome(region.x, region.y)).toBe(region.kind);
+  expect(atlasBiome(48, 42)).toBe('countryside');
+  expect(atlasBiome(NaN, 3)).toBe('countryside');
+});
 it('uses the same geography for overlapping views, independent of player location',()=>{
   const a=landscapeSectors({min_x:0,min_y:0,max_x:24,max_y:24});
   const b=landscapeSectors({min_x:8,min_y:8,max_x:32,max_y:32});
@@ -56,7 +61,7 @@ it('generates bounded deterministic scenery, keeping river and road corridors cl
       for (const river of ATLAS_RIVERS) expect(Math.abs(atlasRiverX(river, sector.y + feature.y) - sector.x - feature.x)).toBeGreaterThan(.9);
     }
   }
-  expect([...kinds].sort()).toEqual(['field', 'grove', 'hamlet', 'pond', 'ridge']);
+  expect([...kinds].sort()).toEqual(['desert_rocks', 'dunes', 'field', 'grove', 'hamlet', 'pond', 'ridge']);
   const home = landscapeFeatures(sectors.find(sector => sector.x === 48 && sector.y === 48)!);
   expect(Math.max(...home.map(point => point.x)) - Math.min(...home.map(point => point.x))).toBeGreaterThan(4);
   expect(Math.max(...home.map(point => point.y)) - Math.min(...home.map(point => point.y))).toBeGreaterThan(4);

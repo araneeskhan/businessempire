@@ -89,7 +89,7 @@ export default function LegalDocumentScreen({ doc, onBack }: Props) {
 
 const s = StyleSheet.create({
   safe: { flex: 1 },
-  content: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
+  content: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 14, paddingTop: 12, gap: 12 },
 
   updatedWell: { paddingVertical: 8, paddingHorizontal: 12, gap: 1 },
 

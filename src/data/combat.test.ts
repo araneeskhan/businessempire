@@ -680,7 +680,7 @@ describe('facilities — troop unlock schedule', () => {
   it('unlocks every troop class exactly once, across reachable levels', () => {
     for (const def of TROOP_CATALOG) {
       const lvl = unlockLevelFor(def.id);
-      expect(lvl).toBeGreaterThanOrEqual(0);
+      expect(lvl).toBeGreaterThanOrEqual(1);
       expect(lvl).toBeLessThanOrEqual(BARRACKS_LEVELS.length);
     }
     const all = BARRACKS_LEVELS.flatMap(b => b.unlocks);
@@ -696,11 +696,14 @@ describe('facilities — troop unlock schedule', () => {
       .map(d => ({ id: d.id, at: unlockLevelFor(d.id) }))
       .sort((a, b) => a.at - b.at)
       .map(x => x.id);
-    expect(order.includes('heavy')).toBe(true);
+    expect(order).toEqual(['infantry', 'ranged', 'raider', 'guard', 'spy', 'heavy', 'air']);
   });
 
   it('accumulates unlocks as the barracks grows', () => {
-    expect(unlockedTroops(BARRACKS_LEVELS.length).length).toBe(5);
+    expect(unlockedTroops(7)).not.toContain('heavy');
+    expect(unlockedTroops(8)).toContain('heavy');
+    expect(unlockedTroops(9)).toContain('air');
+    expect(unlockedTroops(BARRACKS_LEVELS.length)).toHaveLength(TROOP_CATALOG.length);
   });
 
   it('clamps out-of-range levels instead of returning undefined', () => {

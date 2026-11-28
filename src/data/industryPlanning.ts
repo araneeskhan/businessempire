@@ -26,6 +26,7 @@ export function industryRouteBenefit(def: FacilityDef, route: OutputRoute) {
   if (route === 'military' && def.outputGood === 'munitions') return '6 local army supplies per unit / Not World Army';
   if (route === 'military' && def.id === 'aerospace') return '+10% fleet revenue above 10 stored units';
   if (route === 'military' && def.id === 'nuclear') return '+5% local army attack above 10 stored units';
+  if (route === 'domestic' && def.id === 'biolab') return '+15% local hospital recovery speed / Requires over 10 stored units';
   if (route === 'domestic' && ['foundry', 'refinery', 'semiconductor', 'biolab', 'gigafactory', 'motorworks'].includes(def.id)) return def.domesticBuffDesc + ' / Requires over 10 stored units';
   return FINISHED_GOODS[def.outputGood].name + ' retained for freight & mega-projects';
 }

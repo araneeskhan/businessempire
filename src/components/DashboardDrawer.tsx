@@ -5,12 +5,12 @@ import { useAuthStore } from '../store/authStore';
 import { Screen3D, IconBtn3D, Icon3D, Value, ValueSm, Caption, Label, Surface3D, Slot3D } from './ui3d';
 import { Icons } from '../theme/icons';
 import { useGameStore } from '../store/gameStore';
-import { UsersRound, CalendarDays, Map, Flag, ChevronRight, ChevronLeft } from 'lucide-react-native';
+import { UsersRound, CalendarDays, Map, Flag, ChevronRight, ChevronLeft, PackageOpen } from 'lucide-react-native';
 import { t, useLanguage } from '../i18n';
 import { useSkinTheme } from '../theme/skinTheme';
 import type { MaterialName } from '../theme/skin';
 
-export function DashboardDrawer({ visible, onClose, onEvents, onOperations, onControl, onWorld, onCommunity, onLeaderboard, onProfile, onSettings }: {
+export function DashboardDrawer({ visible, onClose, onEvents, onOperations, onControl, onWorld, onCommunity, onLeaderboard, onProfile, onSettings, onInventory }: {
   visible: boolean;
   onClose: () => void;
   onEvents: () => void;
@@ -21,6 +21,7 @@ export function DashboardDrawer({ visible, onClose, onEvents, onOperations, onCo
   onLeaderboard: () => void;
   onProfile: () => void;
   onSettings: () => void;
+  onInventory?: () => void;
 }) {
   const user = useAuthStore(s => s.user);
   const theme = useSkinTheme();
@@ -56,6 +57,7 @@ export function DashboardDrawer({ visible, onClose, onEvents, onOperations, onCo
           <ScrollView contentContainerStyle={styles.items} style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
             <Label localize size={10}>PLAY</Label>
             {row('World', 'Islands, match days, venues & estates', <Map size={19} color="#FFFFFF" />, 'teal', onWorld)}
+            {user&&onInventory&&row('Inventory','Silver, peace treaties & speed-ups',<PackageOpen size={19} color="#FFFFFF"/>,'steel',onInventory)}
             {row('Regional Command', 'Territory, supply lines & rival organizations', <Flag size={19} color="#FFFFFF" />, 'red', onControl)}
             {row('Events', hasEvent ? 'Decision pending' : 'No pending decisions', <CalendarDays size={19} color="#FFFFFF" />, 'blue', onEvents, hasEvent)}
             {row('Empire Operations', 'Tenants, freight & negotiations', <UsersRound size={19} color="#FFFFFF" />, 'green', onOperations)}

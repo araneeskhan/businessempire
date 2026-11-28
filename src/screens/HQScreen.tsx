@@ -4,6 +4,7 @@ import { FlashList } from '@shopify/flash-list';
 import { DistrictScreen, DistrictStats } from '../components/town/DistrictScreen';
 import {HeadquartersDistrict} from '../components/districts/ExecutiveDistricts';
 import {useFacilityBack,useFacilityRoute} from '../components/districts/FacilityDistrict';
+import {useDirectEntryBack} from '../hooks/useDirectEntryBack';
 import { useNavigation } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { CommandTab } from '../components/CommandTab';
@@ -228,7 +229,7 @@ const HQHero = memo(function HQHero() {
             {activeDecision.situation}
           </Caption>
           <Btn3D label="Review decision" size="sm" material="orange" fullWidth
-            onPress={() => navigation.navigate('Dashboard')} />
+            onPress={() => navigation.navigate('Dashboard',{view:'town'})} />
         </Panel>
       )}
     </View>
@@ -1538,9 +1539,10 @@ const HQTabsBar = memo(function HQTabsBar({
 export default function HQScreen() {
   const step=useGameStore(s=>s.tutorialStep);
   const [districtOpen,setDistrictOpen]=useState(true);
-  const immersive=districtOpen&&(step===0||step>=10);
+  const immersive=districtOpen;
   useFacilityRoute(immersive);
-  useFacilityBack(!districtOpen&&(step===0||step>=10),()=>setDistrictOpen(true));
+  const exitSection=useDirectEntryBack(()=>setDistrictOpen(true));
+  useFacilityBack(!districtOpen,exitSection);
   const { guided } = useGuidedView();
   const [activeTab, setActiveTab] = useState<Tab>('economy');
   useBannerPlacement(immersive?null:activeTab === 'economy' ? 'hqEconomy' : activeTab === 'advisors' ? 'hqAdvisors'
@@ -1557,15 +1559,15 @@ export default function HQScreen() {
   // "Research complete" lands on R&D. Guarded — see lib/navFocus.ts.
   useFocusSection('HQ', f => {
     if (HQ_FOCUS.has(f)) handleTabChange(f as Tab);
-  });
+  }, () => setDistrictOpen(true));
 
   // New-player tour step 8 — spotlights this whole sub-tab row.
   const tabsRef = useRef<View>(null);
-  useRegisterCoachmark('hq-highlight', tabsRef);
+  useRegisterCoachmark(!immersive && step===8 ? 'hq-highlight' : null, tabsRef);
 
   if(immersive)return <HeadquartersDistrict onEnter={id=>{if(HQ_FOCUS.has(id))handleTabChange(id as Tab);}} onList={()=>setDistrictOpen(false)}/>;
   return (
-    <DistrictScreen district="HQ" eyebrow="Headquarters" title="Empire HQ" onBack={step===0||step>=10?()=>setDistrictOpen(true):undefined}>
+    <DistrictScreen district="HQ" eyebrow="Headquarters" title="Empire HQ" onBack={exitSection}>
       <HQHero />
 
       {guided && <FeatureGuide message="Grow your property income first. Research and advisors are optional ways to improve it later." />}

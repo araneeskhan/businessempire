@@ -7,6 +7,7 @@ import { View, StyleSheet, ScrollView, Pressable } from "react-native";
 import { DistrictScreen } from '../components/town/DistrictScreen';
 import { LegalDistrict } from '../components/districts/DistrictBriefs';
 import { useFacilityBack,useFacilityRoute } from '../components/districts/FacilityDistrict';
+import { useDirectEntryBack } from '../hooks/useDirectEntryBack';
 import { useScreenNow, ClockActivityProvider } from "../context/ClockContext";
 import { OperationsBrief } from '../components/EmpireOperations';
 import { CaseworkBoard, RiskBrief } from "../components/RiskDesk";
@@ -1642,7 +1643,8 @@ const AlertsTab = memo(function AlertsTab() {
 export default function LegalScreen() {
   const [districtOpen,setDistrictOpen]=useState(true);
   useFacilityRoute(districtOpen);
-  useFacilityBack(!districtOpen,()=>setDistrictOpen(true));
+  const exitSection=useDirectEntryBack(()=>setDistrictOpen(true));
+  useFacilityBack(!districtOpen,exitSection);
   const { guided } = useGuidedView();
   const [tab, setTab] = useState<LegalTab>("overview");
   const [visitedTabs, setVisitedTabs] = useState<Set<LegalTab>>(
@@ -1660,7 +1662,7 @@ export default function LegalScreen() {
   // audit on Vault — the three things that notification could have meant.
   useFocusSection("Legal", (f) => {
     if (LEGAL_FOCUS.has(f)) {handleTabChange(f as LegalTab);setDistrictOpen(false);}
-  });
+  }, () => setDistrictOpen(true));
   const openCase = useGameStore((st) => st.activeLegalCase);
   const legalDebt = useGameStore((st) => st.legalDebt);
   const govTrust = useGameStore((st) => st.govTrust);
@@ -1690,7 +1692,7 @@ export default function LegalScreen() {
     <DistrictScreen district="Legal"
         eyebrow={`Trust ${govTrust}/100 · ${status.label}`}
         title={tab==='overview'?'Legal Affairs':tabs.find(row=>row.key===tab)?.label??'Legal Affairs'}
-        onBack={()=>setDistrictOpen(true)}
+        onBack={exitSection}
       >
 
       {tab === 'overview' && (!guided || openCase || legalDebt > 0 || auditActive || alertCount > 0) && <View style={s.cueWrap}>

@@ -1,12 +1,13 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Bell, BookOpen, CalendarCheck, ChartNoAxesCombined, Compass, Crown, FileText, Gift, History, Map, Target, Trophy, Users } from 'lucide-react-native';
+import { Bell, BookOpen, CalendarCheck, ChartNoAxesCombined, Compass, Crown, FileText, Gift, History, Map, Target, Trophy, Users, PackageOpen, Pickaxe } from 'lucide-react-native';
 import type { HubUtilityIcon } from '../../data/hubNavigation';
 
 export const HUB_UTILITY_ICONS = {
   history: History, report: FileText, chart: ChartNoAxesCombined, ledger: BookOpen,
   target: Target, calendar: CalendarCheck, strategy: Compass, people: Users,
   trophy: Trophy, crown: Crown, bell: Bell, gift: Gift, map: Map,
+  inventory: PackageOpen, mining: Pickaxe,general:Crown,
 };
 
 /** The parent toolbar button owns input; this medallion is decorative. */

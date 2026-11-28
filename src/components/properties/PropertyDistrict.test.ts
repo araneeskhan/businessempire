@@ -2,6 +2,8 @@ import React from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { PropertyDistrict } from './PropertyDistrict';
 import type { PropertyLot } from '../../data/propertyDistrict';
+import { useGameStore } from '../../store/gameStore';
+import { CoachmarkProvider, useCoachmarkContext } from '../../context/CoachmarkContext';
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('../../context/ClockContext', () => ({ useNow: () => 100000 }));
 
@@ -42,6 +44,22 @@ it('shows every type in one neighborhood and filters owned properties without ch
   expect(scene().props.lots).toHaveLength(6);
   expect(scene().props.lots.every((lot: PropertyLot) => lot.count > 0)).toBe(true);
 });
+it('registers the apartment as the first purchase target and releases it when the dialog opens', async () => {
+  const oldStep = useGameStore.getState().tutorialStep;
+  let context: ReturnType<typeof useCoachmarkContext> | undefined;
+  const Capture = () => { context = useCoachmarkContext(); return null; };
+  const apartment = [{ ...lots[0], id: 'apartment', count: 0 }];
+  const tree = (active: boolean) => React.createElement(CoachmarkProvider, { children: React.createElement(React.Fragment, null, React.createElement(Capture),
+    React.createElement(PropertyDistrict, { lots: apartment, active, onSelect, onList })) });
+  try {
+    await act(async () => { useGameStore.setState({ tutorialStep: 2 }); renderer.update(tree(true)); });
+    const stage = renderer.root.findAll(node => node.props.testID === 'property-district-stage' && node.props.onLayout)[0];
+    await act(async () => stage.props.onLayout({ nativeEvent: { layout: { width: 390, height: 800 } } }));
+    expect(context?.getRef('buy-first-property')).toBeDefined();
+    await act(async () => renderer.update(tree(false)));
+    expect(context?.getRef('buy-first-property')).toBeUndefined();
+  } finally { await act(async () => { useGameStore.setState({ tutorialStep: oldStep }); }); }
+});
 it('searches and selects only the matching property', async () => {
   const input = renderer.root.findAll(node => node.props.accessibilityLabel === 'Search properties' && typeof node.props.onChangeText === 'function')[0];
   await act(async () => input.props.onChangeText('Property 7'));
@@ -72,7 +90,7 @@ it('keeps the construction countdown on the building while opening its full deta
 it('marks worn owned properties, including collapsed labels, and clears the warning after repair', async () => {
   const worn = lots.map((lot, index) => ({ ...lot,
     count: [1, 2, 3, 4, 5].includes(index) ? 1 : 0,
-    condition: index === 4 ? 100 : index === 2 ? 99.9 : 20,
+    condition: index === 4 ? 50 : index === 2 ? 49.9 : 20,
     work: index === 3 ? 'refurbish' as const : lot.work,
   }));
   const refresh = async (next: PropertyLot[]) => act(async () => renderer.update(React.createElement(PropertyDistrict,

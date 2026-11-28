@@ -10,7 +10,7 @@ import { inkFor } from '../theme/skin';
 import { fmt, fmtTime } from '../theme/tokens';
 import { taxPolicy } from '../store/taxOffice';
 import { taxReviewQuote, TAX_REVIEW_MS } from '../data/taxFiling';
-import { GARNISH_RATE, arrearsEtaMs } from '../data/tax';
+import { GARNISH_RATE, OVERDUE_PENALTY, arrearsEtaMs } from '../data/tax';
 import { useToast } from './ui/Toast';
 import { AdRescueButton } from './AdRescueButton';
 import { Panel, Well, Btn3D, Bar3D, Modal3D, Input3D, Icon3D, Label, Caption, BodyBold, Value, ValueSm, glyphOn } from './ui3d';
@@ -97,7 +97,7 @@ export const TaxOffice = memo(function TaxOffice() {
         <Btn3D label="Part Pay" material="steel" size="sm" disabled={balance <= 0}
           onPress={() => { setPayment('filing'); setAmount(''); }} />
       </View>
-      {!automatic && balance > 0 && <Caption localize size={10} ink="warn">Unpaid filing balance attracts a 20% late fee at the deadline.</Caption>}
+      {!automatic && balance > 0 && <Caption localize size={10} ink="warn"><GameLocalizedMessage message="Unpaid tax adds a {{v1}}% late fee at the deadline." values={{ v1: Math.round(OVERDUE_PENALTY * 100) }} /></Caption>}
 
       <AdvancedOptions key={guided ? 'guided-tax' : 'full-tax'} title="Other tax options" initiallyOpen={!guided} forceOpen={!!review && !review.completed}>
       <View style={styles.section}>

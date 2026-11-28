@@ -6,9 +6,21 @@ import { reportIsUnread, type ArmyReportGroup } from '../data/armyReports';
 interface WorldInbox { userId: string | null; snapshot: WorldSnapshot | null; readThrough: string; activityReadThrough: string; serverOffset: number; }
 export const useWorldInbox = create<WorldInbox>(() => ({ userId: null, snapshot: null, readThrough: '', activityReadThrough: '', serverOffset: 0 }));
 const storageKey = (userId: string) => `world-reports-read:${userId}`;
+const pendingWrites = new Map<string, Promise<void>>();
+
+// AsyncStorage completion order is not guaranteed. Serialize writes per user so
+// an older marker can never overwrite a newer one after a quick sequence of reads.
+function saveMarkers(userId: string, battle: string, activity: string): Promise<void> {
+  const previous = pendingWrites.get(userId) ?? Promise.resolve();
+  const next = previous.then(() => AsyncStorage.setItem(storageKey(userId), JSON.stringify({ battle, activity }))).catch(() => {});
+  pendingWrites.set(userId, next);
+  void next.then(() => { if (pendingWrites.get(userId) === next) pendingWrites.delete(userId); });
+  return next;
+}
 
 export async function loadWorldInbox(userId: string) {
   if (useWorldInbox.getState().userId !== userId) useWorldInbox.setState({ userId, snapshot: null, readThrough: '', activityReadThrough: '', serverOffset: 0 });
+  await pendingWrites.get(userId);
   const mark = await AsyncStorage.getItem(storageKey(userId)).catch(() => null);
   if (useWorldInbox.getState().userId === userId && mark) {
     // Older releases saved a single timestamp. Preserve its read history in both archives.
@@ -20,7 +32,7 @@ export async function loadWorldInbox(userId: string) {
     useWorldInbox.setState(state => ({ readThrough: latest(state.readThrough, saved.battle), activityReadThrough: latest(state.activityReadThrough, saved.activity) }));
     const merged = useWorldInbox.getState();
     // A read can finish before storage hydration. Save the merged pair so a restart cannot undo it.
-    await AsyncStorage.setItem(storageKey(userId), JSON.stringify({ battle: merged.readThrough, activity: merged.activityReadThrough })).catch(() => {});
+    await saveMarkers(userId, merged.readThrough, merged.activityReadThrough);
   }
 }
 export function publishWorldInbox(userId: string, snapshot: WorldSnapshot) {
@@ -36,7 +48,7 @@ export function readWorldReports(userId: string, through: string, group: ArmyRep
   const activityReadThrough = group !== 'battle' && time > (Date.parse(current.activityReadThrough) || 0) ? through : current.activityReadThrough;
   if (readThrough === current.readThrough && activityReadThrough === current.activityReadThrough) return;
   useWorldInbox.setState({ readThrough, activityReadThrough });
-  void AsyncStorage.setItem(storageKey(userId), JSON.stringify({ battle: readThrough, activity: activityReadThrough })).catch(() => {});
+  void saveMarkers(userId, readThrough, activityReadThrough);
 }
 export function worldUnreadCount(userId: string | undefined): number {
   const inbox = useWorldInbox.getState();

@@ -440,6 +440,20 @@ describe('invalid actions return false and change nothing', () => {
     expect(store().healTroops('infantry', 10)).toBe(false);  // nobody wounded
   });
 
+  it('applies stocked biolab recovery speed to new local treatments without changing existing jobs', () => {
+    seedArmy({ hospitalLevel: 1, controlSites: {}, facilities: {}, warehouseStock: {}, hospital: { infantry: 20, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 } });
+    const baseline = store().healSpeedMult();
+    expect(store().healTroops('infantry', 10)).toBe(true);
+    const first = store().activeHealing[0];
+    const firstReadyAt = first.readyAt;
+    useGameStore.setState({ facilities: { biolab: { level: 1, active: true, route: 'domestic', progressMs: 0 } }, warehouseStock: { pharmaceuticals: 11 } } as never);
+    expect(store().healSpeedMult()).toBeCloseTo(baseline / 1.15);
+    expect(store().healTroops('infantry', 10)).toBe(true);
+    expect(store().activeHealing[0].readyAt).toBe(firstReadyAt);
+    expect(store().activeHealing[1].readyAt).toBeLessThan(firstReadyAt);
+    useGameStore.setState({ facilities: {}, warehouseStock: {} } as never);
+  });
+
   /**
    * Stepper spam must never charge for a batch that was refused. Barracks L1
    * has exactly one queue slot, so every call after the first is a rejection —

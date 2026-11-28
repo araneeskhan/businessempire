@@ -1,13 +1,13 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Animated, AppState, ScrollView, StyleSheet, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
-import { CircleDollarSign, Crosshair, Hammer, Trophy, X } from 'lucide-react-native';
+import { CircleDollarSign, Crosshair, Hammer, Trophy } from 'lucide-react-native';
 import Svg from 'react-native-svg';
 import { VenueArt } from './WorldAtlas';
-import { WORLD_VENUES, newVenue, venueQuote, stadiumTicket, stadiumTarget, stadiumPosition, type VenueId, type VenueSection, type StadiumMatch } from '../../data/worldVenues';
+import { WORLD_VENUES, newVenue, venueQuote, stadiumTicket, stadiumPayout, stadiumTarget, stadiumPosition, type VenueId, type VenueSection, type StadiumMatch } from '../../data/worldVenues';
 import { useGameStore } from '../../store/gameStore';
 import { useScreenNow } from '../../context/ClockContext';
-import { Bar3D, Btn3D, Caption, IconBtn3D, Label, Tabs3D, Value, ValueSm, Well, useInk } from '../ui3d';
+import { Bar3D, Btn3D, Caption, Label, Tabs3D, Value, ValueSm, Well, useInk } from '../ui3d';
 import { useToast } from '../ui/Toast';
 import { fmt } from '../../theme/tokens';
 import { militaryTime } from './WorldWarRoom';
@@ -15,8 +15,15 @@ import { VenueManagement } from '../EngagementPanels';
 import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
 
 
-export const VenuePanel = memo(function VenuePanel({ id, onClose, initialSection = 'manage' }: {
-  id: VenueId; onClose: () => void; initialSection?: VenueSection;
+const VENUE_OUTCOME: Record<VenueId, string> = {
+  stadium: 'Successful events lift Leisure Coast morale and occupancy.',
+  harbor: 'Successful trade events improve delivery reputation and district occupancy.',
+  exchange: 'Successful investments raise commercial demand and occupancy.',
+  laboratory: 'Research can reduce freight fuel use or improve new leases.',
+};
+
+export const VenuePanel = memo(function VenuePanel({ id, initialSection = 'manage', onReviewDistrict }: {
+  id: VenueId; initialSection?: VenueSection; onReviewDistrict?: () => void;
 }) {
   const rule = WORLD_VENUES.find(v => v.id === id)!;
   const venue = useGameStore(s => s.worldVenues[id]) ?? newVenue();
@@ -42,8 +49,8 @@ export const VenuePanel = memo(function VenuePanel({ id, onClose, initialSection
   const project = venue.project;
   return <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
     <View style={s.row}><View style={s.art}><Svg width={96} height={90} viewBox="-50 -53 100 95"><VenueArt id={id} /></Svg></View>
-      <View style={s.flex}><Label localize size={9}><GameLocalizedMessage message={"LOCAL DISTRICT VENUE / LEVEL {{v1}}"} values={{v1: (venue.level)}} /></Label><Value localize size={19}>{rule.name}</Value><Caption localize size={11}>{rule.detail}</Caption></View>
-      <IconBtn3D size={32} icon={<X size={16} color="#FFFFFF" />} accessibilityLabel="Close venue" material="steel" onPress={onClose} /></View>
+      <View style={s.flex}><Label localize size={9}><GameLocalizedMessage message={"LOCAL DISTRICT VENUE / LEVEL {{v1}}"} values={{v1: (venue.level)}} /></Label><Value localize size={19}>{rule.name}</Value><Caption localize size={11}>{VENUE_OUTCOME[id]}</Caption></View>
+    </View>
     <Tabs3D scrollable active={tab} onChange={setTab} tabs={[{ key: 'manage', label: 'Manage' }, ...(id === 'stadium' ? [{ key: 'play', label: 'Match Day' }] : []), { key: 'develop', label: 'Development' }, { key: 'record', label: 'Record' }]} material="teal" />
     {tab === 'manage' && <VenueManagement key={id} venue={id} />}
     {tab === 'play' && <>
@@ -51,7 +58,11 @@ export const VenuePanel = memo(function VenuePanel({ id, onClose, initialSection
         <View style={s.flex}><Label localize size={9}>MATCHES TODAY</Label><ValueSm size={20}>{today}/3</ValueSm></View></View>
       {match ? <StadiumChallenge match={match} /> : <>
         <View style={s.row}><Trophy size={20} color={ink.warn} /><ValueSm localize size={16}>Five-shot precision challenge</ValueSm></View>
-        <Caption localize size={12}>XP and Leisure Coast morale / No cash prize</Caption>
+        <Caption localize size={12}>Finish all five shots to earn a cash prize, XP and Leisure Coast morale.</Caption>
+        <Well contentStyle={s.project}><Label localize size={9}>MATCH REWARDS</Label>
+          <ValueSm size={16}>{`${fmt(stadiumPayout(ticket, 0))} – ${fmt(stadiumPayout(ticket, 100))}`}</ValueSm>
+          <Caption localize size={11}>Prize depends on accuracy. At 20% accuracy you earn back the ticket; 100% returns 300%. An unfinished match pays nothing.</Caption>
+        </Well>
         <Btn3D label={today >= 3 ? 'Stadium closed until tomorrow' : 'Play a match'} sublabel={`Ticket ${fmt(ticket)} / Business cash`} icon={<Trophy size={17} color="#FFFFFF" />} material="red" fullWidth
           disabled={today >= 3 || money.lt(ticket)} onPress={() => perform(enter, 'Match started')} />
         {money.lt(ticket) && <Caption localize size={10} ink="warn">Not enough business cash for the ticket</Caption>}
@@ -61,7 +72,8 @@ export const VenuePanel = memo(function VenuePanel({ id, onClose, initialSection
       <View style={s.row}><Hammer size={19} color={ink.good} /><ValueSm localize size={15}>{rule.project}</ValueSm></View>
       <Bar3D value={venue.level / 3} material="teal" height={8} />
       <Caption localize size={12}><GameLocalizedMessage message={"{{v1}} target +{{v2}} / +3 per completed level"} values={{v1: (rule.metric), v2: (venue.level * 3)}} /></Caption>
-      <Caption localize size={11}>District infrastructure supports linked properties. No standalone passive cash grant.</Caption>
+      <Caption localize size={11}>Completed development improves the district that contains this venue.</Caption>
+      {onReviewDistrict && <Btn3D label="Living City" size="sm" material="paper" onPress={onReviewDistrict} />}
       <View style={s.row}><CircleDollarSign size={16} color={ink.warn} /><Caption localize size={11}><GameLocalizedMessage message={"Capital committed {{v1}}"} values={{v1: (fmt(venue.invested))}} /></Caption></View>
       {project ? <Well contentStyle={s.project}><ValueSm localize size={14}><GameLocalizedMessage message={"Level {{v1}} under construction"} values={{v1: (project.level)}} /></ValueSm>
         <Bar3D value={(now - project.startedAt) / (project.completesAt - project.startedAt)} material="gold" height={7} />
@@ -114,13 +126,21 @@ function StadiumChallenge({ match }: { match: StadiumMatch }) {
   }, [focused, foreground, match.shotAt, match.expiresAt, progress]);
   return <View style={s.challenge}>
     <View style={s.row}><Crosshair size={20} color={ink.good} /><ValueSm localize size={15}><GameLocalizedMessage message={"Shot {{v1}}/5"} values={{v1: (shot + 1)}} /></ValueSm><View style={s.flex} /><Caption size={11}>{militaryTime((match.expiresAt - now) / 1000)}</Caption></View>
+    <Caption localize size={11}>Tap Shoot when the marker reaches the green zone.</Caption>
     <View style={s.scoreboard}>{Array.from({ length: 5 }, (_, i) => <View style={s.score} key={i}><Label size={8}>{i + 1}</Label><ValueSm size={13}>{match.scores[i] == null ? '-' : `${match.scores[i]}%`}</ValueSm></View>)}</View>
     <View style={[s.rail, { backgroundColor: ink.muted }]} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
       <View style={[s.target, { left: `${Math.max(0, target - 0.08) * 100}%`, width: '16%' }]} />
       <Animated.View style={[s.pointer, { transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [0, Math.max(1, width - 8)] }) }] }]} />
     </View>
     <Btn3D label="Shoot" icon={<Crosshair size={18} color="#FFFFFF" />} material="teal" fullWidth disabled={now >= match.expiresAt}
-      onPress={() => { const result = useGameStore.getState().takeStadiumShot(); if (!result.ok) toast.show({ variant: 'info', title: result.reason ?? 'Match ended', dismissAfter: 1500 }); else if (!useGameStore.getState().stadiumMatch) toast.show({ variant: 'success', title: 'Match complete', dismissAfter: 1500 }); }} />
+      onPress={() => {
+        const result = useGameStore.getState().takeStadiumShot();
+        if (!result.ok) toast.show({ variant: 'info', title: result.reason ?? 'Match ended', dismissAfter: 2500 });
+        else if (!useGameStore.getState().stadiumMatch) {
+          const report = useGameStore.getState().venueReports.find(entry => entry.id === `match-${match.id}`);
+          toast.show({ variant: 'success', title: 'Match complete', subtitle: report?.detail, dismissAfter: 5000 });
+        }
+      }} />
   </View>;
 }
 

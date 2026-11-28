@@ -595,7 +595,7 @@ export interface GameState extends
 
   // Daily Challenges
   refreshDailyChallenges: () => void;
-  claimChallenge: (defId: string) => void;
+  claimChallenge: (defId: string) => boolean;
   checkChallenges: () => void;
 
   // Crime system actions

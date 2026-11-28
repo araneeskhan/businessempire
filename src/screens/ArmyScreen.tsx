@@ -7,6 +7,7 @@ import { FlashList } from '@shopify/flash-list';
 import { DistrictScreen, DistrictStats } from '../components/town/DistrictScreen';
 import { LocalArmyDistrict,OnlineArmyDistrict } from '../components/districts/DistrictBriefs';
 import { useFacilityBack,useFacilityRoute } from '../components/districts/FacilityDistrict';
+import { useDirectEntryBack } from '../hooks/useDirectEntryBack';
 import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { useGameStore } from '../store/gameStore';
@@ -81,6 +82,7 @@ import { isShieldedUntil } from '../data/shield';
 import { fetchLeaderboard, type LeaderboardRow } from '../hooks/useCloudSync';
 import { toNumberSafe } from '../lib/num';
 import { recommendTraining, TRAINING_DOCTRINES, type TrainingDoctrine } from '../data/armyPlanning';
+import { t } from "../i18n";
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
 
@@ -1043,6 +1045,9 @@ function TrainTroopsTab() {
       */}
       <Panel padding={12} title="Logistics"
         titleIcon={<Icon3D name="truck" size={18} material="paper" flat />}>
+        <Caption localize size={11}>Choose a troop, set the quantity and check the cash and supplies cost before starting training.</Caption>
+        <Caption localize size={11}>Your properties and fleet produce supplies over time. Troops consume supplies, so expand production if the net rate is negative.</Caption>
+        {prod <= 0 && <Caption localize size={11} ink="warn">Buy a property or vehicle to start producing supplies, then return here to train troops.</Caption>}
         <View style={s.heroRow}>
           <Cell value={fmtN(troopsInBarracks())} label="Troops held" />
           <Cell value={fmtN(batchCap)} label="Max per batch" ink="warn" />
@@ -1065,6 +1070,16 @@ function TrainTroopsTab() {
             label={`${net >= 0 ? '+' : ''}${(net * 60).toFixed(1)}/min`}
             material={net > 0 ? 'green' : net < 0 ? 'red' : 'slate'}
           />
+        </View>
+      </Panel>
+
+      <Panel padding={10} title="Tactical Combat Advantage"
+        titleIcon={<Icon3D name="shield" size={18} material="red" flat />}>
+        <Caption size={11}>Deploying counter units grants up to +35% attack bonus in raids and defenses:</Caption>
+        <View style={s.compRow}>
+          <Caption size={10} ink="primary">🛡️ Enforcers beat Raiders (+35%)</Caption>
+          <Caption size={10} ink="primary">⚡ Raiders beat Sharpshooters (+35%)</Caption>
+          <Caption size={10} ink="primary">🎯 Sharpshooters beat Enforcers (+35%)</Caption>
         </View>
       </Panel>
 
@@ -2278,9 +2293,12 @@ function AttackPlanner({
   onClose: () => void;
   onLaunch: (army: ArmyComposition, stance: AttackStance) => void;
 }) {
-  const [force, setForce] = useState<ArmyComposition>(emptyComposition());
+  const suggest = () => suggestForce(troops, hasIntel ? target.army : emptyComposition(), marchSupplyCost, Math.max(1, Math.floor(supplies)));
+  const [force, setForce] = useState<ArmyComposition>(suggest);
   const [stance, setStance] = useState<AttackStance>('balanced');
-  const [shieldConfirmed, setShieldConfirmed] = useState(false);
+  const [confirmedPlan, setConfirmedPlan] = useState<string | null>(null);
+  const planKey = `${target.id}:${stance}:${COMBAT_CLASSES.map(id => force[id]).join(',')}`;
+  const shieldConfirmed = confirmedPlan === planKey;
   const shielded = useGameStore(st => st.isShielded)();
   const researchLevels = useGameStore(st => st.militaryResearchLevels);
   const garrisonLeft = COMBAT_CLASSES.reduce((sum, id) => sum + Math.max(0, (troops[id] ?? 0) - force[id]), 0);
@@ -2357,14 +2375,14 @@ function AttackPlanner({
           label={
             total === 0 ? 'Select a force'
             : !validForce ? 'Adjust force to available troops'
-            : supplies < supplyCost ? `Need ${supplyCost.toLocaleString()} supplies`
+            : supplies < supplyCost ? t('Need {{v1}} more supplies', {v1: Math.ceil(supplyCost - supplies).toLocaleString()})
             : shielded && !shieldConfirmed ? 'Confirm: end protection and march'
             : `March — ${total.toLocaleString()} troops`
           }
           material={actionMaterial(canLaunch, 'red')}
           size="lg" fullWidth muted={!canLaunch} disabled={!canLaunch} glow={canLaunch}
           onPress={() => {
-            if (shielded && !shieldConfirmed) { setShieldConfirmed(true); return; }
+            if (shielded && !shieldConfirmed) { setConfirmedPlan(planKey); return; }
             onLaunch(force, stance);
           }}
         />
@@ -2372,7 +2390,7 @@ function AttackPlanner({
     >
       <Label localize size={10}>ATTACK STANCE</Label>
       <Tabs3D tabs={Object.entries(ATTACK_STANCES).map(([key, rule]) => ({ key, label: rule.label }))}
-        active={stance} onChange={key => { setStance(key as AttackStance); setShieldConfirmed(false); }} material="red" style={s.mt6} />
+        active={stance} onChange={key => { setStance(key as AttackStance); setConfirmedPlan(null); }} material="red" style={s.mt6} />
       <Caption localize size={11} style={s.mt6}>
         {stance === 'assault' ? '+15% attack / -15% defense' : stance === 'cautious' ? '-10% attack / +20% defense / 20% longer journey' : 'Standard attack, defense and journey time'}
       </Caption>
@@ -2460,11 +2478,11 @@ function AttackPlanner({
       */}
       <View style={s.presetRow}>
         <Btn3D
-          label={hasIntel ? 'Suggest force' : 'Suggest (no intel)'}
+          label="Use affordable formation"
           size="sm" material={anyTroops ? 'blue' : 'dim'}
           muted={!anyTroops} disabled={!anyTroops}
           style={s.flex1}
-          onPress={() => setForce(suggestForce(troops, target.army, compositionPower, Infinity))}
+          onPress={() => { setForce(suggest()); setConfirmedPlan(null); }}
         />
         <Btn3D
             label="Clear" size="sm" material="slate" style={s.flex1}
@@ -4437,8 +4455,8 @@ function SectionCard({ def, stats, badge, nextUp, onPress }: {
     nextUp={nextUp ? <NextUp at={nextUp.at} verb={nextUp.verb} /> : undefined} onPress={onPress} />;
 }
 
-function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit,entryFacility }: {
-  initialFocus?: NotifFocus; routeSeq?: number; legacy?: boolean; onExit?: () => void;entryFacility?:'command'|'walls'|'supplies';
+function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, entryFacility, onOpenMap }: {
+  initialFocus?: NotifFocus; routeSeq?: number; legacy?: boolean; onExit?: () => void; entryFacility?: 'command' | 'walls' | 'supplies'; onOpenMap?: () => void;
 }) {
   const { guided } = useGuidedView();
   const [active, setActive] = useState<Section | null>(null);
@@ -4618,6 +4636,16 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit,en
           } else setActive(destination);
         }} />
         </AdvancedOptions>
+        <Panel padding={10} headerTone={activeMarch ? 'gold' : 'teal'}
+          title={activeMarch ? 'Active World Expedition' : 'World Operations & Map'}
+          titleIcon={<Icon3D name="target" size={18} material="paper" flat />}
+          titleRight={onOpenMap ? <Btn3D label={activeMarch ? 'Track on Map' : 'View World Map'} size="xs" material={activeMarch ? 'gold' : 'teal'} onPress={onOpenMap} /> : undefined}>
+          <Caption size={11} ink={activeMarch ? 'warn' : 'soft'}>
+            {activeMarch
+              ? `A force is currently deployed on the world map (${1 + additionalMarches.length}/3 marches active). Track their movement or manage operations.`
+              : `${fmtN(totalTroops)} troops ready in garrison. Scout rival estates, raid silver mines, or deploy reinforcements.`}
+          </Caption>
+        </Panel>
         <ActionCue
           eyebrow="COMMAND BOARD"
           title={unread > 0 ? `${unread} new field report${unread === 1 ? '' : 's'}`
@@ -4683,10 +4711,11 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit,en
 }
 
 export default function ArmyScreen() {
-  const [districtOpen,setDistrictOpen]=useState(true),[mapOpen,setMapOpen]=useState(false);
-  const [localFacility,setLocalFacility]=useState<'command'|'walls'|'supplies'>();
+  const [districtOpen, setDistrictOpen] = useState(false), [mapOpen, setMapOpen] = useState(false);
+  const [localFacility, setLocalFacility] = useState<'command' | 'walls' | 'supplies'>();
   useFacilityRoute(districtOpen);
-  useFacilityBack(!districtOpen,()=>setDistrictOpen(true));
+  const exitSection = useDirectEntryBack(() => setDistrictOpen(false));
+  useFacilityBack(!districtOpen, exitSection);
   const userId = useAuthStore(s => s.user?.id);
   const [destination, setDestination] = useState<ArmyDestination>(ARMY_HOME);
   const [sequence, setSequence] = useState(0);
@@ -4696,7 +4725,7 @@ export default function ArmyScreen() {
   const [contact, setContact] = useState<string | null>(null);
   const [targetCode, setTargetCode] = useState('');
   useEffect(() => {
-    setDistrictOpen(true);setMapOpen(false);setLocalFacility(undefined);
+    setDistrictOpen(false); setMapOpen(false); setLocalFacility(undefined);
     setLegacy(false); setDestination(ARMY_HOME); setLocalFocus(undefined);
     setTargetCode(''); setContact(null); setProfileOpen(false);
   }, [userId]);
@@ -4712,24 +4741,25 @@ export default function ArmyScreen() {
     setLocalFocus(focus.startsWith('world_') ? focus === 'world_reports' ? 'reports'
       : focus === 'world_training' ? 'barracks' : focus === 'world_medical' ? 'hospital'
         : focus === 'world_development' ? 'research' : undefined : focus);
-  });
-  const openFacility=(id:string)=>{
-    if(id==='gate'&&!userId){setMapOpen(true);return;}
-    setLegacy(false);setLocalFacility(!userId&&(id==='command'||id==='walls'||id==='supplies')?id:undefined);setSequence(n=>n+1);
-    if(userId){setDestination(id==='reports'?{...ARMY_HOME,tab:'reports'}:id==='activity'?{...ARMY_HOME,tab:'activity'}:id==='gate'?{...ARMY_HOME,tab:'map'}:id==='barracks'?{...ARMY_HOME,section:'training'}:id==='hospital'?{...ARMY_HOME,section:'medical'}:id==='research'||id==='walls'?{...ARMY_HOME,section:'development'}:id==='supplies'?{...ARMY_HOME,section:'treasury'}:ARMY_HOME);}
-    else setLocalFocus(id==='command'||id==='walls'||id==='supplies'?undefined:id as NotifFocus);
+  }, () => { setDistrictOpen(false); setMapOpen(false); setLocalFacility(undefined); setLegacy(false); setDestination(ARMY_HOME); setLocalFocus(undefined); setTargetCode(''); setContact(null); setProfileOpen(false); });
+  const openFacility = (id: string) => {
+    if (id === 'gate' && !userId) { setMapOpen(true); return; }
+    setLegacy(false); setLocalFacility(!userId && (id === 'command' || id === 'walls' || id === 'supplies') ? id : undefined); setSequence(n => n + 1);
+    if (userId) { setDestination(id === 'inventory' || id === 'mines' || id === 'generals' ? { ...ARMY_HOME, section: id } : id === 'reports' ? { ...ARMY_HOME, tab: 'reports' } : id === 'activity' ? { ...ARMY_HOME, tab: 'activity' } : id === 'gate' ? { ...ARMY_HOME, tab: 'map' } : id === 'barracks' ? { ...ARMY_HOME, section: 'training' } : id === 'hospital' ? { ...ARMY_HOME, section: 'medical' } : id === 'research' || id === 'walls' ? { ...ARMY_HOME, section: 'development' } : id === 'supplies' ? { ...ARMY_HOME, section: 'treasury' } : ARMY_HOME); }
+    else setLocalFocus(id === 'command' || id === 'walls' || id === 'supplies' ? undefined : id as NotifFocus);
     setDistrictOpen(false);
   };
-  const openList=()=>{setLegacy(false);setLocalFacility(undefined);setDestination(ARMY_HOME);setLocalFocus(undefined);setSequence(n=>n+1);setDistrictOpen(false);};
+  const openList = () => { setLegacy(false); setLocalFacility(undefined); setDestination(ARMY_HOME); setLocalFocus(undefined); setSequence(n => n + 1); setDistrictOpen(false); };
   return <>
-    {districtOpen ? userId?<OnlineArmyDistrict onEnter={openFacility} onList={openList}/>:<LocalArmyDistrict onEnter={openFacility} onList={openList}/>
-      : !userId || legacy ? <LocalArmyScreen initialFocus={localFocus} routeSeq={sequence} legacy={!!userId} entryFacility={!userId?localFacility:undefined}
-      onExit={() => { setLegacy(false); setDestination(ARMY_HOME);setDistrictOpen(true); }} />
-      : <WorldCommand embedded initialTab={destination.tab} initialWarSection={destination.section} initialPlayerCode={targetCode} routeSeq={sequence}
-        onClose={() => {}} onContact={setContact} onOpenProfile={() => setProfileOpen(true)}
-        onOpenHub={()=>setDistrictOpen(true)}
-        onOpenLegacy={() => { setLocalFocus(undefined); setLegacy(true); }} />}
-    {mapOpen&&<WorldModal initialTab="map" onClose={()=>setMapOpen(false)} onContact={code=>{setMapOpen(false);setContact(code);}} onOpenProfile={()=>setProfileOpen(true)}/>}
+    {districtOpen ? (userId ? <OnlineArmyDistrict onEnter={openFacility} onList={openList} /> : <LocalArmyDistrict onEnter={openFacility} onList={openList} />)
+      : (!userId || legacy ? <LocalArmyScreen initialFocus={localFocus} routeSeq={sequence} legacy={!!userId} entryFacility={!userId ? localFacility : undefined}
+        onExit={() => { setLegacy(false); setDestination(ARMY_HOME); exitSection(); }} onOpenMap={() => setMapOpen(true)} />
+        : <WorldCommand embedded initialTab={destination.tab} initialWarSection={destination.section} initialPlayerCode={targetCode} routeSeq={sequence}
+          onClose={() => {}} onContact={setContact} onOpenProfile={() => setProfileOpen(true)}
+          onOpenHub={exitSection}
+          onOpenLegacy={() => { setLocalFocus(undefined); setLegacy(true); }} />)}
+    {mapOpen&&<WorldModal initialTab="map" onClose={()=>setMapOpen(false)}
+      onCampaign={() => { setMapOpen(false); setLocalFocus('campaigns'); setSequence(n => n + 1); }} onContact={code=>{setMapOpen(false);setContact(code);}} onOpenProfile={()=>setProfileOpen(true)}/>}
     {profileOpen && <ProfileModal visible onClose={() => setProfileOpen(false)} onOpenWorld={() => { setProfileOpen(false);setMapOpen(false);setDistrictOpen(false); setLegacy(false); setDestination({ ...ARMY_HOME, tab: 'map' }); setSequence(n => n + 1); }} />}
     {contact !== null && <CommsModal visible initialQuery={contact} initialContactCode={contact} onClose={() => setContact(null)}
       onOpenWorld={code => { setContact(null);setDistrictOpen(false); setTargetCode(code); setDestination({ ...ARMY_HOME, tab: 'map' }); setSequence(n => n + 1); }} />}

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View } from 'react-native';
 import { Save, RotateCcw } from 'lucide-react-native';
-import { WORLD_UNITS, worldArmyCount, type WorldArmy } from '../../data/world';
+import { WORLD_UNITS, WORLD_CAMPAIGN_UNITS, WORLD_ALL_UNITS, worldArmyCount, worldUnitCount, type WorldArmy } from '../../data/world';
 import { Caption, IconBtn3D, Tabs3D } from '../ui3d';
 import { useToast } from '../ui';
 
@@ -17,7 +17,9 @@ export function WorldFormationPresets({ owner, army, available, onLoad }: { owne
       const parsed = JSON.parse(raw), valid: Record<string, WorldArmy> = {};
       for (const slot of ['1', '2', '3']) {
         const value = parsed?.[slot];
-        if (value && WORLD_UNITS.every(unit => Number.isSafeInteger(value[unit]) && value[unit] >= 0 && value[unit] <= 250) && worldArmyCount(value) <= 250) valid[slot] = value;
+        if (value && WORLD_UNITS.every(unit => Number.isSafeInteger(value[unit]) && value[unit] >= 0 && value[unit] <= 250)
+          && WORLD_CAMPAIGN_UNITS.every(unit => value[unit] === undefined || Number.isSafeInteger(value[unit]) && value[unit] >= 0 && value[unit] <= 250)
+          && worldArmyCount(value) <= 250) valid[slot] = value;
       }
       setPresets(valid);
     }).catch(() => {});
@@ -36,8 +38,9 @@ export function WorldFormationPresets({ owner, army, available, onLoad }: { owne
       <IconBtn3D icon={<Save size={16} color="#FFFFFF" />} size={36} accessibilityLabel="Save formation" onPress={() => { void save(); }} />
       <IconBtn3D icon={<RotateCcw size={16} color="#FFFFFF" />} size={36} accessibilityLabel="Load formation" disabled={!presets[slot]} onPress={() => {
         const saved = presets[slot]; if (!saved) return;
-        onLoad(Object.fromEntries(WORLD_UNITS.map(unit => [unit, Math.min(saved[unit], available[unit])])) as WorldArmy);
-        toast.show({ variant: 'success', title: 'Formation loaded', subtitle: 'Limited to currently ready troops' });
+        const units = WORLD_ALL_UNITS.filter(unit => available[unit] !== undefined);
+        onLoad(Object.fromEntries(units.map(unit => [unit, Math.min(worldUnitCount(saved,unit), worldUnitCount(available,unit))])) as WorldArmy);
+        toast.show({ variant: 'success', title: 'Formation loaded', subtitle: 'Limited to troops available after home reserves' });
       }} />
     </View></View>;
 }

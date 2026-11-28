@@ -31,9 +31,12 @@ import { DashboardRewards } from "../components/dashboard/DashboardRewards";
 import { DashboardMarkets } from "../components/dashboard/DashboardMarkets";
 import { DashboardSections, type DashboardSection } from "../components/dashboard/DashboardSections";
 import { TownHub } from '../components/dashboard/TownHub';
+import type { TownWorkRoute } from '../components/dashboard/townWork';
+import { PropertyDetailModal } from '../components/PropertyDetailModal';
+import { resetTownOnBlur } from '../navigation/townNavigation';
 import { TownHud } from '../components/dashboard/TownHud';
 import {TownSquareDistrict} from '../components/districts/CivicDistricts';
-import type { TownDestination } from '../data/town';
+import { townDestinationRoute, type TownDestination } from '../data/town';
 import { IllustratedEmblem } from '../components/ui3d/IllustratedEmblem';
 import { GuideViewSwitch } from '../components/GuideViewSwitch';
 import { NextStepCard } from '../components/NextStepCard';
@@ -47,11 +50,13 @@ import { CloudConflictPanel } from "../components/CloudConflictPanel";
 import { DashboardDrawer } from "../components/DashboardDrawer";
 import { ControlNetworkModal, ControlNetworkBrief, type ControlSection } from "../components/ControlNetwork";
 import { WorldModal } from "../components/world/WorldModal";
+import { DashboardInventory } from '../components/dashboard/DashboardInventory';
 import { WorldBrief } from "../components/world/WorldBrief";
 import { useAuthStore } from "../store/authStore";
 import { useWorldInbox } from "../store/worldStore";
 import { armyReportGroup, reportIsUnread } from '../data/armyReports';
 import { worldArmyCount } from "../data/world";
+import type { ArmyItem } from "../data/armyExpedition";
 import { armyFocus } from "../lib/armyNavigation";
 import { useArmyNavigation } from "../hooks/useArmyNavigation";
 import { EventsModal, EventBrief } from "../components/EventsModal";
@@ -509,14 +514,17 @@ export default function DashboardScreen() {
   const route = useRoute<any>();
   const squareView=route.params?.view==='square';
   const townView = route.params?.view !== 'overview'&&!squareView;
+  // A tab retains its params when it loses focus. Always return to the town
+  // after visiting another tab, rather than reopening a stale dashboard subview.
+  useEffect(() => resetTownOnBlur(navigation), [navigation]);
   useFocusEffect(useCallback(() => {
-    if (townView||squareView) return;
+    if (townView) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       navigation.setParams({ view: 'town' });
       return true;
     });
     return () => subscription.remove();
-  }, [navigation, townView,squareView]));
+  }, [navigation, townView]));
   const [profileOpen, setProfileOpen] = useState(false);
   const saveChoiceOpen = useSyncStore(s => s.choiceOpen);
   useEffect(() => {
@@ -548,12 +556,29 @@ export default function DashboardScreen() {
   const [walletOpen, setWalletOpen] = useState(false);
   const [eventsOpen, setEventsOpen] = useState(false);
   const [worldOpen, setWorldOpen] = useState(false);
+  const [worldResources, setWorldResources] = useState(false);
+  const [worldLootItem, setWorldLootItem] = useState<ArmyItem>();
+  const [townProperty, setTownProperty] = useState<string | null>(null);
+  const townUserId = useAuthStore(s => s.user?.id);
+  const sharedStep = useWorldInbox(s => {
+    if (!townUserId) return undefined;
+    if (s.userId !== townUserId || !s.snapshot?.account) return 'join' as const;
+    const { account, jobs, mining_receipts } = s.snapshot;
+    if (mining_receipts?.length || account.wins + account.losses > 0) return undefined;
+    if (account.troops.infantry + account.troops.armor + account.troops.artillery === 0 || jobs.some(job => job.kind === 'train'))
+      return 'training' as const;
+    return jobs.some(job => job.kind === 'mine') ? undefined : 'explore' as const;
+  });
+  const [inventoryOpen, setInventoryOpen] = useState(false);
   const [worldQuery, setWorldQuery] = useState('');
   const [commsContact, setCommsContact] = useState('');
+  const returnToWorldFromComms = useRef(false);
   const [notifPanelOpen, setNotifPanelOpen] = useState(false);
   const notifCount = useNotifBadge();
 
   const openWorldMap = useCallback(() => {
+    setWorldResources(false);
+    setWorldLootItem(undefined);
     setWorldQuery('');
     setWorldOpen(true);
   }, []);
@@ -562,20 +587,26 @@ export default function DashboardScreen() {
     (tab: NotifTab, focus?: NotifFocus) => {
       setNotifPanelOpen(false);
       if (tab === 'Dashboard') { setDashboardSection('today'); navigation.setParams({ view: 'overview' }); }
-      if (focus) requestFocus({ tab, focus });
-      navigation.navigate(tab);
+      if (tab !== 'Dashboard') requestFocus({ tab, focus });
+      navigation.navigate(tab, tab !== 'Dashboard' ? { townEntry: focus || undefined } : undefined);
     },
     [navigation]
   );
 
+  const openTownWork = useCallback((action: TownWorkRoute) => {
+    haptics.tap();
+    if (action.kind === 'property') setTownProperty(action.id);
+    else if (action.kind === 'world') openWorldMap();
+    else goTab(action.tab, action.focus);
+  }, [goTab, openWorldMap]);
   const openOperations = useCallback((section: OperationsSection) => {
     setOperationsPropertyId('');
     setOperationsSection(section);
   }, []);
   const openTownBuilding = useCallback((destination: TownDestination) => {
     if (destination === 'Overview') navigation.setParams({ view: 'square' });
-    else navigation.navigate(destination);
-  }, [navigation]);
+    else { const route = townDestinationRoute(destination); goTab(route.tab, route.focus); }
+  }, [navigation, goTab]);
   const openVenue = useCallback((id: VenueId, section: VenueSection = 'manage') => {
     setVenueSection(section);
     setVenueOpen(id);
@@ -700,7 +731,7 @@ export default function DashboardScreen() {
           </View>
       </View>}
 
-      {townView ? <TownHub onOpen={openTownBuilding} onWorld={openWorldMap} header={<TownHud
+      {townView ? <TownHub signedIn={Boolean(townUserId)} sharedStep={sharedStep} onWork={openTownWork} paused={worldOpen || inventoryOpen || profileOpen || settingsOpen || saveChoiceOpen || drawerOpen || notifPanelOpen || !!townProperty || commsOpen} onOpen={openTownBuilding} onWorld={openWorldMap} onDaily={()=>goTab('Portfolio','challenges')} onInventory={()=>setInventoryOpen(true)} onReports={()=>goTab('Army','reports')} header={<TownHud
         name={empireNamee.trim()?empireName(empireNamee):translateLabel('My Empire')} avatarId={avatarId}
         title={title} level={level} xp={xp} notifications={notifCount}
         onProfile={()=>{haptics.tap();setHasOpenedProfile(true);setProfileOpen(true);}}
@@ -878,7 +909,8 @@ export default function DashboardScreen() {
       {operationsSection && <OperationsModal initialSection={operationsSection} initialPropertyId={operationsPropertyId} onClose={() => setOperationsSection(null)} />}
       {venueOpen && <Modal3D visible title={WORLD_VENUES.find(v => v.id === venueOpen)?.name} maxWidth={600}
         bodyStyle={{ padding: 0, height: Math.max(180, Math.min(640, height - 180)) }} onClose={() => setVenueOpen(null)}>
-        <VenuePanel id={venueOpen} initialSection={venueSection} onClose={() => setVenueOpen(null)} />
+        <VenuePanel id={venueOpen} initialSection={venueSection}
+          onReviewDistrict={() => { setVenueOpen(null); goTab('Empire','city'); }} />
       </Modal3D>}
       {controlSection && <ControlNetworkModal initialSection={controlSection} onClose={() => setControlSection(null)} />}
       {eventsOpen && <EventsModal visible onClose={() => setEventsOpen(false)} onNavigate={goTab} />}
@@ -916,15 +948,31 @@ export default function DashboardScreen() {
         onControl={() => setControlSection('territory')}
         onEvents={() => setEventsOpen(true)}
         onWorld={openWorldMap}
+        onInventory={()=>setInventoryOpen(true)}
         onCommunity={() => { setCommsQuery(''); setCommsContact(''); setCommsOpen(true); }}
         onLeaderboard={() => setLeaderboardOpen(true)}
         onProfile={() => { setHasOpenedProfile(true); setProfileOpen(true); }}
         onSettings={() => setSettingsOpen(true)} />}
-      {worldOpen && <WorldModal initialPlayerCode={worldQuery} onClose={() => setWorldOpen(false)}
-        onContact={code => { setCommsQuery(code); setCommsContact(code); setCommsOpen(true); }}
+      {townProperty && <PropertyDetailModal propertyId={townProperty} immersive onClose={() => setTownProperty(null)} />}
+      {worldOpen && <WorldModal initialPlayerCode={worldQuery} initialResources={worldResources} initialLootItem={worldLootItem}
+        onClose={() => { setWorldOpen(false); setWorldResources(false); }}
+        onCampaign={() => { setWorldOpen(false); goTab('Army', 'campaigns'); }}
+        onContact={code => { returnToWorldFromComms.current = true; setCommsQuery(code); setCommsContact(code); setCommsOpen(true); }}
         onOpenProfile={() => { setHasOpenedProfile(true); setProfileOpen(true); }} />}
-      {commsOpen && <CommsModal visible initialQuery={commsQuery} initialContactCode={commsContact} onClose={() => { setCommsOpen(false); setCommsContact(''); }}
-        onOpenWorld={code => { setCommsOpen(false); setCommsContact(''); setWorldQuery(code); setWorldOpen(true); }}
+      {inventoryOpen && <DashboardInventory onClose={()=>setInventoryOpen(false)}
+        onOpenProfile={()=>{setInventoryOpen(false);setHasOpenedProfile(true);setProfileOpen(true);}}
+        onGenerals={()=>{setInventoryOpen(false);goTab('Army','world_generals');}}
+        onExplore={item => { setInventoryOpen(false); openWorldMap(); setWorldResources(true); setWorldLootItem(item); }}
+        onLoot={()=>{setInventoryOpen(false);goTab('Crime','loot');}}
+        onWorkshop={()=>{setInventoryOpen(false);goTab('Empire','transport');}} />}
+      {commsOpen && <CommsModal visible initialQuery={commsQuery} initialContactCode={commsContact} onClose={() => {
+        setCommsOpen(false); setCommsContact('');
+        if (returnToWorldFromComms.current) {
+          returnToWorldFromComms.current = false;
+          setWorldQuery(commsContact); setWorldOpen(true);
+        }
+      }}
+        onOpenWorld={code => { returnToWorldFromComms.current = false; setCommsOpen(false); setCommsContact(''); setWorldQuery(code); setWorldOpen(true); }}
         onOpenProfile={() => { setHasOpenedProfile(true); setProfileOpen(true); }} />}
       {spinModalOpen && (
         <DailySpinModal visible onClose={() => setSpinModalOpen(false)} />
@@ -1119,7 +1167,7 @@ function LocalArmyStatusPanel() {
           label={unread > 0 ? `${unread} NEW` : "COMMAND"}
           material={unread > 0 ? "green" : "blue"}
           size="sm"
-          onPress={() => navigation.navigate("Army")}
+          onPress={() => { requestFocus({tab:'Army'}); navigation.navigate("Army",{townEntry:undefined}); }}
         />
       </View>
     </Panel>
@@ -1192,7 +1240,7 @@ const ActiveGoalsCard = React.memo(function ActiveGoalsCard({
         );
       })}
       <View style={s.goalsFooter}><Btn3D label="All milestones" material="steel" size="sm" onPress={() => {
-        requestFocus({ tab: 'Portfolio', focus: 'goals' }); navigation.navigate('Portfolio');
+        requestFocus({ tab: 'Portfolio', focus: 'goals' }); navigation.navigate('Portfolio',{townEntry:'goals'});
       }} /></View>
     </Panel>
   );

@@ -32,7 +32,7 @@
 export const TAX_PERIOD_MS = 60 * 60 * 1000;
 
 /**
- * The late fee: 20% on top of the bill you failed to pay.
+ * The late fee: 5% on top of the bill you failed to pay.
  *
  * ⚠️ It is charged ONCE, on the bill that went overdue — never re-applied to
  * arrears that are already carrying it. Compounding a percentage onto a debt
@@ -41,18 +41,18 @@ export const TAX_PERIOD_MS = 60 * 60 * 1000;
  * mode `nemesis.ts` documents for the skim. `taxOffice` applies this only to
  * the unpaid filing balance, never the running debt.
  */
-export const OVERDUE_PENALTY = 0.20;
+export const OVERDUE_PENALTY = 0.05;
 
 /**
  * The share of income diverted to the debt while you are in arrears.
  *
  * Withholding is proportional to actual credited income and capped at debt,
- * leaving at least 70% of each payment available. A flat "$X/sec is taken" drain can
+ * leaving at least 80% of each payment available. A flat "$X/sec is taken" drain can
  * exceed income at low earnings and pin the player at zero forever, owing a
  * balance they now have no mechanism to clear. This is the identical rule
  * `MAX_SKIM` encodes in `data/nemesis.ts` — it must sting and never stall.
  */
-export const GARNISH_RATE = 0.30;
+export const GARNISH_RATE = 0.20;
 
 /**
  * How many hourly bills' worth of arrears you may carry before it stops being
@@ -60,7 +60,7 @@ export const GARNISH_RATE = 0.30;
  *
  * The audit still exists — ignoring the tax office indefinitely has to have a
  * ceiling — but it is now the end of a slope you can see coming, not the
- * response to one short cycle. At `GARNISH_RATE` 0.30, an untouched debt of
+ * response to one short cycle. At `GARNISH_RATE` 0.20, an untouched debt of
  * one bill clears in well under a cycle, so reaching six means the player has
  * been actively outrunning collection.
  */
@@ -84,7 +84,7 @@ export interface OverdueSettlement {
   settledInFull: boolean;
 }
 
-/** The 20% late fee on a bill. Never applied to arrears — see OVERDUE_PENALTY. */
+/** The current late fee on a bill. Never applied to arrears — see OVERDUE_PENALTY. */
 export function overduePenalty(bill: number): number {
   if (!Number.isFinite(bill) || bill <= 0) return 0;
   return Math.floor(bill * OVERDUE_PENALTY);

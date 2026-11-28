@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View, StyleSheet, useWindowDimensions,
-  ScrollView, Pressable, Animated, KeyboardAvoidingView,
+  ScrollView, Pressable, Animated, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'lucide-react-native';
@@ -44,7 +44,7 @@ const SLIDES: Slide[] = [
   {
     glyph: 'property',
     title: 'Build Your Empire',
-    body: 'Start with $5,000 and grow into a global tycoon. Buy properties, earn passive income, and reinvest to build an empire.',
+    body: 'Build an apartment to start earning rent.',
     material: 'indigo',
     tags: ['Apartments', 'Offices', 'Malls', 'Skyscrapers'],
   },
@@ -174,7 +174,7 @@ export default function OnboardingScreen({ onDone }: Props) {
   const isLastInfo = page === SLIDES.length - 1;
 
   return (
-    <KeyboardAvoidingView style={s.flex1}>
+    <KeyboardAvoidingView style={s.flex1} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <GameBackground style={s.root}>
         <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
 

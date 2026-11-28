@@ -113,7 +113,7 @@ export const materials = {
 
   // ── Light modal / dialog body ───────────────────────────────────────────
   paper: mat({
-    face: ['#FAFCF5', '#ECF0E4'],
+    face: ['#FFF9EA', '#F5ECD6'],
     edge: '#AAB59F',
     stroke: '#7D8D75',
     rim: 'rgba(255,255,255,0.90)',
@@ -126,7 +126,7 @@ export const materials = {
 
   // ── Light inset inside a paper panel ────────────────────────────────────
   paperWell: mat({
-    face: ['#E2E9DC', '#F0F4E8'],
+    face: ['#E9E3CF', '#F5F0DE'],
     edge: '#FFFAE9',
     stroke: '#B4BBA1',
     rim: 'rgba(0,0,0,0.06)',
@@ -261,9 +261,9 @@ export const materials = {
   // On a light canvas, `paper` doesn't separate enough — a near-white face
   // with a strong blue outline is what reads as "raised" against sky blue.
   paperRaised: mat({
-    face: ['#FFFFFF', '#F0F4EA'],
-    edge: '#B1BDA8',
-    stroke: '#90A086',
+    face: ['#FFFCF2', '#FCF5E6'],
+    edge: '#CFC4A8',
+    stroke: '#B6AD96',
     rim: 'rgba(255,255,255,1)',
     gloss: 0.08,
     ink: '#24353F',
@@ -396,7 +396,7 @@ export const canvas: CanvasSpec = {
 
 /** Cool porcelain canvas, with enough separation from white panel faces. */
 export const canvasLight: CanvasSpec = {
-  gradient: ['#EAF1DE', '#DAE6D0', '#C2D4BC'],
+  gradient: ['#F5F1E4', '#ECE7D7', '#DDD7BE'],
   locations: [0, 0.5, 1],
   glow: '#FFFFFF',
   glowOpacity: 0.14,
@@ -449,11 +449,11 @@ export const strokeWidth = {
 /** Compact radii for controls and panels; dialogs keep a softer frame. */
 export const round = {
   chip: 6,
-  btn: 6,
+  btn: 12,
   btnSm: 8,
-  panel: 8,
-  panelLg: 12,
-  well: 8,
+  panel: 16,
+  panelLg: 20,
+  well: 11,
   pill: 999,
   circle: 999,
 } as const;

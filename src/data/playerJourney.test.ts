@@ -69,6 +69,15 @@ it.each(['pendingPropertyPurchases', 'propertyUpgrades', 'propertyRefurbishments
     expect(nextJourneyStep(state)).toMatchObject({ kind: 'waiting', propertyId: 'apartment', cost: 0 });
   });
 
+it('guides players to the earliest finishing property job and identifies its work', () => {
+  const state = fresh({
+    pendingPropertyPurchases: { apartment: { propertyId: 'apartment', completesAt: 3000 } },
+    propertyUpgrades: { office: { propertyId: 'office', completesAt: 2000 } },
+    propertyRefurbishments: { mall: { propertyId: 'mall', completesAt: 1000 } },
+  } as unknown as Partial<JourneyState>);
+  expect(nextJourneyStep(state)).toMatchObject({ kind: 'waiting', propertyId: 'mall', workKind: 'refurbishment' });
+});
+
 it('applies purchase discounts to the quote and its affordability', () => {
   expect(nextJourneyStep(fresh({ money: D(80) }), 0.25)).toMatchObject({ cost: 75, affordable: true });
 });
@@ -80,7 +89,8 @@ it('does not recommend a purchase whose marginal income is negative after upkeep
 
 it('makes skip end the tutorial and limits the guided tour to three steps', () => {
   expect(nextTutorialStep(1, true)).toBe(2);
-  expect(nextTutorialStep(2, true)).toBe(3);
+  expect(nextTutorialStep(2, true)).toBe(2);
+  expect(nextTutorialStep(2, false, true)).toBe(10);
   expect(nextTutorialStep(3, true)).toBe(10);
   expect(nextTutorialStep(1, false, true)).toBe(10);
   expect(nextTutorialStep(1, true, true)).toBe(10);

@@ -843,7 +843,7 @@ export const OBJECT_FIELDS = [
   'ownedFleets', 'fleetSubUpgrades', 'fleetUpgradeJobs',
   'troops', 'hospital', 'intelDossiers', 'militaryResearchLevels', 'targetCooldowns', 'armyPresets', 'armyCampaignWins',
   'heroShards', 'heroXp', 'ownedHeroes', 'nextFreeRecruitAt',
-  'boostUses', 'warehouseStock', 'facilities', 'boardrooms', 'analystAffinity',
+  'boostUses', 'warehouseStock', 'facilities', 'industryUpgradeJobs', 'boardrooms', 'analystAffinity',
   'megaProjects', 'incorporatedHavens', 'ownedCollectibles', 'hiredExecs',
   'eventCareer', 'notifSnoozes', 'factionReputation', 'routeMarketShare', 'activeAdCampaigns', 'livingDistricts',
   'tenantLeases', 'leaseCampaigns', 'operationsCareer', 'riskCareer', 'controlSites', 'controlRivals', 'worldVenues',
@@ -941,6 +941,14 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
   out.pendingPropertyPurchases = normalizePropertyPurchases(out.pendingPropertyPurchases);
   out.propertyRefurbishments = normalizePropertyRefurbishments(out.propertyRefurbishments);
   out.propertyUpgrades = normalizePropertyUpgrades(out.propertyUpgrades);
+  out.industryUpgradeJobs = Object.fromEntries(Object.entries(out.industryUpgradeJobs as Record<string, unknown>).filter(([id, value]) => {
+    if (!value || typeof value !== 'object') return false;
+    const job = value as Record<string, unknown>;
+    return (id === 'warehouse' || Object.prototype.hasOwnProperty.call(out.facilities, id))
+      && typeof job.fromLevel === 'number' && Number.isSafeInteger(job.fromLevel) && job.fromLevel > 0
+      && typeof job.startedAt === 'number' && Number.isFinite(job.startedAt) && job.startedAt >= 0
+      && typeof job.completesAt === 'number' && Number.isFinite(job.completesAt) && job.completesAt > job.startedAt;
+  }));
   out.fleetUpgradeJobs = normalizeFleetUpgradeJobs(out.fleetUpgradeJobs);
   out.fleetUpgradeReports = normalizeFleetUpgradeReports(out.fleetUpgradeReports);
   delete out.earlyBirdDiscountExpiry;

@@ -13,17 +13,17 @@ export function SearchField3D({value,onChangeText,loading=false,style,clearLabel
   useLanguage();
   const [focused,setFocused]=useState(false);
   const ink=useInk(),light=useSurface().tone==='light';
-  return <View style={[s.root,{backgroundColor:light?'rgba(255,255,255,.72)':'rgba(10,35,30,.65)',borderColor:focused?ink.good:light?'#9FB4AA':'#668C7D'},style,
+  return <View style={[s.root,{backgroundColor:light?'rgba(255,255,255,.82)':'rgba(10,35,30,.78)',borderColor:focused?ink.good:light?'#9FB4AA':'#668C7D'},style,
     Platform.OS==='web'&&focused?{outlineStyle:'solid',outlineWidth:2,outlineOffset:1,outlineColor:light?'#90B6A0':'#699A83'}as any:undefined]} testID="search-field">
     <Search size={18} color={focused?ink.good:ink.soft} pointerEvents="none"/>
-    <Input3D autoCapitalize="none" autoCorrect={false} returnKeyType="search" {...props} focusOutline={false}
+    <Input3D autoCapitalize="none" autoCorrect={false} returnKeyType="search" accessibilityLabel={props.accessibilityLabel ?? props.placeholder ?? 'Search'} {...props} focusOutline={false}
       onFocus={event=>{setFocused(true);props.onFocus?.(event);}} onBlur={event=>{setFocused(false);props.onBlur?.(event);}}
       value={value} onChangeText={onChangeText} style={s.input}/>
     {loading&&<ActivityIndicator size="small" color={ink.soft} accessibilityLabel={t('Loading')}/>}
-    {!!value&&<Pressable accessibilityRole="button" accessibilityLabel={t(clearLabel)} onPress={()=>onChangeText('')} style={s.clear}>
+    {!!value&&<Pressable accessibilityRole="button" accessibilityLabel={t(clearLabel)} onPress={()=>onChangeText('')} disabled={props.editable === false} style={({ pressed }) => [s.clear, pressed && s.clearPressed]}>
       <X size={17} color={ink.primary}/>
     </Pressable>}
   </View>;
 }
-const s=StyleSheet.create({root:{minHeight:46,minWidth:0,flexDirection:'row',alignItems:'center',gap:8,paddingStart:12,borderRadius:8,borderWidth:1},
-  input:{flex:1,minWidth:0,height:44,fontSize:16,paddingVertical:8,paddingStart:0,paddingEnd:8},clear:{width:44,height:44,flexShrink:0,alignItems:'center',justifyContent:'center'}});
+const s=StyleSheet.create({root:{minHeight:46,minWidth:0,flexDirection:'row',alignItems:'center',gap:8,paddingStart:12,borderRadius:12,borderWidth:1,borderBottomWidth:2},
+  input:{flex:1,minWidth:0,height:44,fontSize:16,paddingVertical:8,paddingStart:0,paddingEnd:8},clear:{width:44,height:44,flexShrink:0,alignItems:'center',justifyContent:'center',borderRadius:10},clearPressed:{opacity:.55}});

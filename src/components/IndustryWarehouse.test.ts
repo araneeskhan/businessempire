@@ -7,8 +7,10 @@ import { D } from '../lib/num';
 
 const mockToast = { show: jest.fn() };
 jest.mock('../hooks/useGuidedView', () => ({ useGuidedView: () => ({ guided: false }) }));
+// The management content is rendered in isolation here, outside navigation.
+jest.mock('../context/ClockContext', () => ({ useScreenNow: () => Date.now() }));
 let mockState = {
-  facilities: {}, warehouseStock: { steel: 25 } as Record<string, number>, warehouseTier: 1,
+  facilities: {}, industryUpgradeJobs: {}, warehouseStock: { steel: 25 } as Record<string, number>, warehouseTier: 1,
   money: D(100_000), xp: 0, totalIndustryEarned: 0,
   getWarehouseCapacity: () => 150, getMegaProjectBuffs: () => ({ exportPriceBonusPct: 0.2 }),
   getWarehouseTotalItems: () => Object.values(mockState.warehouseStock).reduce((sum, qty) => sum + qty, 0),

@@ -67,3 +67,7 @@ scratch/
 scratch_*
 *.zip
 
+
+# Per-machine Claude Code settings and local logs
+.claude/settings.local.json
+*.log

@@ -70,6 +70,7 @@ function PanelBase({
   const body = resolveMaterial(tone ?? theme.panel);
   const isPaper = body.tone === 'light';
   const header = resolveMaterial(headerTone ?? 'blue');
+  const headerBackground = headerTone ? isPaper ? '#FBF8EF' : '#253C34' : undefined;
   const hasHeader = !!title || !!titleIcon || !!titleRight;
 
   return (
@@ -83,20 +84,19 @@ function PanelBase({
       // as a seam right under the header.
       gloss={hasHeader ? 0 : undefined}
       rim={!hasHeader}
-      texture
+      texture={ornament}
       ornament={ornament}
       contentStyle={s.face}
     >
       {hasHeader && (
-        <View onLayout={onHeaderLayout} style={[s.header, { borderBottomColor: isPaper ? 'rgba(53,77,48,0.12)' : 'rgba(218,231,208,0.12)' }]}>
-          <View pointerEvents="none" style={[s.accent,{backgroundColor:header.face[1]}]} />
+        <View onLayout={onHeaderLayout} style={[s.header, { backgroundColor: headerBackground, borderBottomColor: isPaper ? 'rgba(53,77,48,0.12)' : 'rgba(218,231,208,0.12)' }]}>
             {titleIcon&&<View style={[s.headerIcon,{backgroundColor:header.edge}]}><SurfaceProvider material={header}>{titleIcon}</SurfaceProvider></View>}
             {!!title && (
-              <T3D localize accessibilityRole="header" variant="title" size={16} numberOfLines={2} containerStyle={s.titleFlex} style={s.titleText}>
+              <T3D localize accessibilityRole="header" variant="title" size={17} numberOfLines={3} containerStyle={s.titleFlex} style={s.titleText}>
                 {title}
               </T3D>
             )}
-            <View style={s.headerRight}>{titleRight}</View>
+            {!!titleRight && <View style={s.headerRight}>{titleRight}</View>}
         </View>
       )}
 
@@ -141,20 +141,15 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    minHeight: 46,
+    minHeight: 48,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderBottomWidth: 1,
-  },
-  headerRim: {
-    ...StyleSheet.absoluteFillObject,
-    borderTopWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   titleFlex: { flex: 1, minWidth: 0 },
-  accent:{position:'absolute',start:0,top:10,bottom:10,width:3,borderTopEndRadius:2,borderBottomEndRadius:2},
-  headerIcon:{width:30,height:30,borderRadius:6,alignItems:'center',justifyContent:'center'},
+  headerIcon:{width:32,height:32,borderRadius:11,alignItems:'center',justifyContent:'center'},
   titleText: { flexShrink: 1 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '52%', gap: 6 },
   row: { paddingHorizontal: 14, paddingVertical: 11 },
 });
 

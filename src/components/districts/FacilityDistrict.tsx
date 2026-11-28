@@ -1,5 +1,5 @@
-import React,{memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {BackHandler,StyleSheet,View} from 'react-native';
+import React,{memo,useCallback,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {StyleSheet,View} from 'react-native';
 import {useIsFocused,useNavigation,useRoute} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {LinearGradient} from 'expo-linear-gradient';
@@ -20,16 +20,17 @@ import {SceneCameraTools} from './SceneCameraTools';
 import {SceneGestureOverlay,SceneLabel} from './SceneGestureOverlay';
 import {FixedUtilityRail} from './FixedUtilityRail';
 import {hubUtility} from '../../data/hubNavigation';
+import {SceneEntryMarker} from './SceneEntryMarker';
+import {useGameStore} from '../../store/gameStore';
+import {useRegisterCoachmark} from '../../context/CoachmarkContext';
+import {useFacilityBack} from '../../hooks/useFacilityBack';
+export {useFacilityBack} from '../../hooks/useFacilityBack';
 export type {HubMetric} from './DistrictReadout';
 
 export interface FacilityInfo {id:string;title:string;description:string;action?:string;value?:string;label?:string;activity?:string;finishAt?:number;working?:boolean;upgrading?:boolean;attention?:number;vacant?:boolean;}
 const TITLES:Record<OperationalDistrict,string>={Army:'Military Compound',Crime:'The Backstreets',Legal:'Civic Quarter',Portfolio:'Portfolio',HQ:'Empire HQ',City:'Living City',Square:'Town square'};
 const PALETTE={Army:{shade:'#263E32',accent:'#C9B778',ink:'#F3EACD'},Crime:{shade:'#293A40',accent:'#DDA6AC',ink:'#F6E8DE'},Legal:{shade:'#25483F',accent:'#A7D2C2',ink:'#F6EED4'},Portfolio:{shade:'#254740',accent:'#AAD7CD',ink:'#F6EED4'},HQ:{shade:'#30463F',accent:'#D9CD9A',ink:'#F6EED4'},City:{shade:'#244C41',accent:'#B9DEC4',ink:'#F4F4D9'},Square:{shade:'#344B48',accent:'#E9D69A',ink:'#FFF1D6'}};
 
-export function useFacilityBack(enabled:boolean,onBack:()=>void){
-  const focused=useIsFocused(),callback=useRef(onBack);callback.current=onBack;
-  useEffect(()=>{if(!enabled||!focused)return;const sub=BackHandler.addEventListener('hardwareBackPress',()=>{callback.current();return true;});return()=>sub.remove();},[enabled,focused]);
-}
 export function useFacilityRoute(immersive:boolean){
   const navigation=useNavigation<any>(),route=useRoute(),focused=useIsFocused();
   const applied=(route.params as {immersiveHub?:boolean}|undefined)?.immersiveHub;
@@ -51,6 +52,8 @@ export const FacilityDistrict=memo(function FacilityDistrict({district,facilitie
   const scene=useRef<PropertySceneHandle>(null),[size,setSize]=useState({width:0,height:0}),[headerHeight,setHeaderHeight]=useState(140),[markers,setMarkers]=useState<PropertyMarker[]>([]);
   const [selectedId,setSelectedId]=useState<string|null>(null),[failed,setFailed]=useState(false),[revision,setRevision]=useState(0);
   const [dockHeight,setDockHeight]=useState(82);
+  const tutorialStep=useGameStore(state=>state.tutorialStep),tutorialRef=useRef<View>(null);
+  useRegisterCoachmark(focused&&district==='Portfolio'&&tutorialStep===6?'portfolio-highlight':focused&&district==='HQ'&&tutorialStep===8?'hq-highlight':null,tutorialRef);
   const civic=district==='City'||district==='Square';
   const utilityLayout=facilities.filter(row=>hubUtility(district,row.id)).map(row=>row.id).join('|');
   const signature=facilities.map(row=>`${row.id}:${!!row.working}:${!!row.upgrading}:${!!row.vacant}`).join('|');
@@ -75,7 +78,7 @@ export const FacilityDistrict=memo(function FacilityDistrict({district,facilitie
           if(named)namedMarkers.push({...marker,labelHeight,labelWidth:markerWidth});
           return <SceneLabel key={row.id} accessibilityRole="button" accessibilityLabel={t(row.title)} accessibilityHint={t(row.description)} accessibilityState={{selected:row.id===selectedId}} testID={`facility-${row.id}`}
             onPress={()=>select(row.id)} style={[s.marker,{left:Math.max(3,Math.min(size.width-(named?markerWidth:44)-3,marker.x-(named?markerWidth/2:22))),top:marker.y-6,width:named?markerWidth:44}]}>
-            {named?<T3D localize variant="buttonSm" size={12} color={palette.ink} stroke={0} shadow={false} align="center" numberOfLines={2} style={s.name}>{row.title}</T3D>:<View style={[s.dot,{backgroundColor:row.attention?'#F2A58C':row.working?'#91D3B0':palette.accent}]}/>}
+            {named?<T3D localize variant="buttonSm" size={13} color={palette.ink} stroke={0} shadow={false} align="center" numberOfLines={2} style={s.name}>{row.title}</T3D>:<SceneEntryMarker color={row.attention?'#F2A58C':row.working?'#91D3B0':palette.accent}/>}
             {named&&<Caption localize size={10} color="#E0EBD7" numberOfLines={1} style={[s.name,{textShadowColor:'#102C22',textShadowRadius:3,textShadowOffset:{width:0,height:1}}]}>{row.action??row.description}</Caption>}
             {named&&row.finishAt?<FacilityTimer at={row.finishAt} offset={serverOffset} activity={row.activity} upgrading={row.upgrading}/>:named&&!!row.attention&&<View style={s.attention}><T3D size={10} color="#FFDEAE" stroke={0}>{row.attention>999?'999+':String(row.attention)}</T3D><Caption localize size={10} color="#FFDEAE">Needs attention</Caption></View>}
           </SceneLabel>;
@@ -93,7 +96,7 @@ export const FacilityDistrict=memo(function FacilityDistrict({district,facilitie
       {!failed&&<View pointerEvents="box-none" testID="facility-camera-tools" style={[s.tools,civic?{bottom:dockHeight+12,flexDirection:'row'}:{top:headerHeight+12}]}>
         <SceneCameraTools horizontal={civic} onZoom={amount=>scene.current?.zoom(amount)} onReset={()=>scene.current?.reset()}/>
       </View>}
-      <View pointerEvents="box-none" style={{position:'absolute',bottom:0,left:0,right:0,paddingHorizontal:12,paddingTop:8,paddingBottom:insets.bottom+8}}
+      <View ref={tutorialRef} collapsable={false} pointerEvents="box-none" style={{position:'absolute',bottom:0,left:0,right:0,paddingHorizontal:12,paddingTop:8,paddingBottom:insets.bottom+8}}
         onLayout={event=>setDockHeight(Math.round(event.nativeEvent.layout.height))}>
         <HubPlaces title={TITLES[district]} utilityScope={district} places={facilities} onOpen={select} onOverview={onList} offset={serverOffset}
           preferredId={district==='Portfolio'?'goals':district==='HQ'?'research':district==='Army'?'barracks':district==='Crime'?'crimes':'overview'}/>

@@ -1,7 +1,7 @@
 import { PROPERTY_CATALOG, type OwnedProperty, type PropertyTier } from './properties';
 
-export const FIRST_PROPERTY_PURCHASE_MS = 75_000;
-export const ADDITIONAL_PROPERTY_PURCHASE_MS = 40_000;
+export const FIRST_PROPERTY_PURCHASE_MS = 150_000;
+export const ADDITIONAL_PROPERTY_PURCHASE_MS = 90_000;
 const WORK_COMPLEXITY: Record<PropertyTier, number> = { apartment: 0, office: 1, mall: 2, skyscraper: 3, hotel: 3,
   casino: 4, airport: 5, space_station: 7, megayacht: 4, private_island: 5, oil_empire: 6, tech_megacorp: 7 };
 function complexity(id: string): number {
@@ -10,7 +10,7 @@ function complexity(id: string): number {
 }
 export function propertyPurchaseDurationMs(id: string, firstOfType: boolean): number {
   return (firstOfType ? FIRST_PROPERTY_PURCHASE_MS : ADDITIONAL_PROPERTY_PURCHASE_MS)
-    + complexity(id) * (firstOfType ? 15_000 : 8_000);
+    + complexity(id) * (firstOfType ? 30_000 : 20_000);
 }
 export function propertyUpgradeDurationMs(id: string, currentLevel: number): number {
   const level = Number.isFinite(currentLevel) ? Math.max(0, Math.min(5, Math.floor(currentLevel))) : 0;
@@ -81,7 +81,7 @@ export function normalizePropertyUpgrades(value: unknown): Record<string, Proper
 }
 export function refurbishmentDurationMs(condition: number, propertyId = 'apartment'): number {
   const missing = Math.min(100, Math.max(0, 100 - (Number.isFinite(condition) ? condition : 100)));
-  return Math.round(8 + 18 * missing / 100 + complexity(propertyId) * 1.5) * 1000;
+  return Math.round(45 + 90 * missing / 100 + complexity(propertyId) * 15) * 1000;
 }
 export function purchaseStage(progress: number): string {
   if (progress < 0.2) return 'Buying...';

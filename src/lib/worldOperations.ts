@@ -12,3 +12,9 @@ export type AllianceAction = 'create' | 'invite' | 'join' | 'leave' | 'role' | '
 export const readWorldOperations = () => callWorld<AllianceSnapshot>('world_operations_snapshot');
 export const commandWorldOperations = (action: AllianceAction, payload: Record<string, unknown>, id: string) =>
   callWorld<{ job_id?: string }>('world_operations_command', { action_name: action, payload, request_id: id });
+export interface AllianceDirectory { alliances: { id: string; name: string; member_count: number; power: number; applied: boolean }[];
+  requests: { code: string; name: string; created_at: string }[]; }
+export type AllianceApplicationAction = 'apply' | 'cancel' | 'accept' | 'decline';
+export const readAllianceDirectory = (term: string) => callWorld<AllianceDirectory>('world_alliance_directory', { search_term: term.trim() });
+export const commandAllianceApplication = (action: AllianceApplicationAction, payload: Record<string, unknown>, id: string) =>
+  callWorld('world_alliance_application', { action_name: action, payload, request_id: id });

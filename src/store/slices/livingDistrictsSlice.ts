@@ -29,7 +29,7 @@ export function districtProjectCost(state: Pick<GameState, 'ownedProperties'>, d
     const def = PROPERTY_CATALOG.find(p => p.id === tier);
     if (owned?.count && def) gross += getPropertyBaseGrossPerSecond(def, owned.count, owned.upgradeLevel, owned.hasManager);
   }
-  return Math.max(100, Math.ceil(gross * project.costSeconds));
+  return Math.max(25, Math.ceil(gross * project.costSeconds));
 }
 
 export function districtIncidentCost(state: Pick<GameState, 'ownedProperties'>, districtId: DistrictId): number {

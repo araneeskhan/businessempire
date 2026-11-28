@@ -1,8 +1,25 @@
-import type { WorldEstate } from './world';
+import type { WorldEstate, WorldJob } from './world';
 import { WORLD_VIEW_LIMIT } from './world';
 import { PROPERTY_CATALOG } from './properties';
 import { D } from '../lib/num';
 import { fmt } from '../theme/tokens';
+import { expeditionMapProgress } from './armyExpedition';
+import { clamp } from './worldCamera';
+
+export function marchRouteExtent(job: WorldJob): number {
+  return job.status === 'returning' && typeof job.recall_progress === 'number' && Number.isFinite(job.recall_progress)
+    ? clamp(job.recall_progress, 0, 1) : 1;
+}
+
+export function marchMapProgress(job: WorldJob, now: number): number {
+  if (job.status === 'outbound' && job.stationed_at) return 1;
+  const expedition = expeditionMapProgress(job, now);
+  if (expedition !== null) return expedition;
+  if (job.kind === 'mine' && (job.mining_phase === 'Mining silver' || job.mining_phase === 'Recovering supplies')) return 1;
+  const start = Date.parse(job.started_at), end = Date.parse(job.due_at);
+  const elapsed = Number.isFinite(now - start) && end > start ? clamp((now - start) / (end - start), 0, 1) : 0;
+  return job.status === 'returning' ? marchRouteExtent(job) * (1 - elapsed) : elapsed;
+}
 
 export type EstateArchitecture = 'headquarters' | 'tower' | 'resort' | 'industrial' | 'campus' | 'harbor' | 'orbital';
 const catalog = new Map(PROPERTY_CATALOG.map(p => [p.id, p]));

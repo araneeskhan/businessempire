@@ -3,7 +3,7 @@ import { ARMY_HOME, armyDestination, armyFocus, offlineArmySection, scopeArmyNot
 import type { NotifDef } from '../data/notifications';
 
 describe('canonical Army destinations', () => {
-  it.each<ArmyCommandSection>(['command', 'training', 'development', 'medical', 'treasury'])('round trips the %s section', section => {
+  it.each<ArmyCommandSection>(['command', 'training', 'development', 'medical', 'treasury','inventory','mines','generals'])('round trips the %s section', section => {
     expect(armyDestination(armyFocus('forces', section))).toEqual({ tab: 'forces', section });
   });
   it.each<ArmyCommandTab>(['map', 'reports', 'activity', 'operations'])('round trips the %s tab', tab => {

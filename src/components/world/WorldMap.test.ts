@@ -18,7 +18,10 @@ jest.mock('./WorldAtlas', () => {
 jest.mock('../ui3d', () => {
   const React = require('react'), { View, Text, Pressable } = require('react-native');
   const text = ({ children }: any) => React.createElement(Text, {}, children);
-  return { Surface3D: ({ children }: any) => React.createElement(View, {}, children), Caption: text, Label: text,
+  return { Surface3D: ({ children }: any) => React.createElement(View, {}, children), Caption: text, Label: text, ValueSm: text,
+    Tabs3D: ({ tabs, onChange }: any) => React.createElement(View, {}, tabs.map((tab: any) => React.createElement(Pressable, {
+      key: tab.key, accessibilityLabel: tab.label, accessibilityRole: 'tab', onPress: () => onChange(tab.key),
+    }))),
     IconBtn3D: () => null, Btn3D: ({ label, onPress }: any) => React.createElement(Pressable, {
       accessibilityRole: 'button', accessibilityLabel: label, onPress,
     }, React.createElement(Text, {}, label)) };
@@ -40,11 +43,21 @@ it('groups sector information and all filters in one compact map strip',async()=
   expect(test.button('World minimap')).toBeDefined();
  }finally{await act(async()=>test.renderer.unmount());}
 });
-async function render(estates: WorldEstate[], selected: string | null = null) {
+it('keeps map gestures available when the floating player browser covers map controls', async () => {
+ const test = await render([home], null, { chromeInset: 61, controlsCovered: true });
+ try {
+  expect(test.root.findAll(node => node.props.testID === 'map-overview-strip')).toHaveLength(0);
+  expect(test.button('World minimap')).toBeUndefined();
+  const surface = test.root.findAll(node => node.props.testID === 'world-map-gesture-surface')[0];
+  expect(surface.props.pointerEvents).toBe('auto');
+  expect(test.onRegion).toHaveBeenCalledTimes(1);
+ } finally { await act(async () => test.renderer.unmount()); }
+});
+async function render(estates: WorldEstate[], selected: string | null = null, extras: Partial<React.ComponentProps<typeof WorldMap>> = {}) {
   let renderer: ReactTestRenderer;
   const onSelect = jest.fn(), onRegion = jest.fn(), onVenueSelect = jest.fn();
   await act(async () => { renderer = TestRenderer.create(React.createElement(WorldMap, {
-    estates, selected, jobs: [], home, onSelect, onRegion, onVenueSelect,
+    estates, selected, jobs: [], home, onSelect, onRegion, onVenueSelect, online: true, ...extras,
   })); });
   const root = renderer!.root;
   await act(async () => root.findAll(n => typeof n.props.onLayout === 'function')[0].props.onLayout({
@@ -73,19 +86,45 @@ it('filters real estates and venues while retaining home and selected context', 
     expect(test.onSelect).not.toHaveBeenCalled();
   } finally { await act(async () => test.renderer.unmount()); }
 });
+it.each([['mine','Silver mine'],['camp','Raider camp'],['ruins','Ancient ruins'],['convoy','Supply convoy']] as const)('opens %s details through a native hit target and reserves scenery space',async(kind,name)=>{
+  const mine={id:'silver-test',world_id:1,x:49.5,y:48.5,level:1,busy_until:null,site_type:kind},onMineSelect=jest.fn();
+  const test=await render([home],null,{mines:[mine],onMineSelect});
+  try{
+    expect(test.atlas().occupiedSites).toEqual([mine]);
+    expect(test.root.findAll(node=>node.props.testID==='expedition-marker-silver-test').length).toBeGreaterThan(0);
+    await act(async()=>test.button(`${name}, Level 1`).props.onPress());
+    expect(onMineSelect).toHaveBeenCalledWith(mine);expect(test.onSelect).not.toHaveBeenCalled();
+    await act(async()=>test.button('Allies, 0 loaded').props.onPress());
+    expect(test.button(`${name}, Level 1`)).toBeUndefined();
+  }finally{await act(async()=>test.renderer.unmount());}
+});
 
-it('shows honest guest empty states without inventing allies or battles', async () => {
-  const test = await render([home]);
+it('gives a guest a campaign route without empty multiplayer filters', async () => {
+  const onCampaign = jest.fn();
+  const test = await render([home], null, { online: false, onCampaign, onVenueSelect: undefined });
   try {
-    await act(async () => test.button('Allies, 0 loaded').props.onPress());
-    expect(JSON.stringify(test.renderer.toJSON())).toContain('No allied estates loaded.');
-    expect(test.atlas().estates).toEqual([home]);
-    await act(async () => test.button('Contested, 0 loaded').props.onPress());
-    expect(JSON.stringify(test.renderer.toJSON())).toContain('No contested estates loaded.');
-    expect(JSON.stringify(test.renderer.toJSON())).toContain('Shared world unavailable in guest mode.');
-    expect(test.button('Locate matches')).toBeUndefined();
-    await act(async () => test.button('Show all estates').props.onPress());
-    expect(test.atlas().venues).toHaveLength(4);
+    expect(test.button('Allies, 0 loaded')).toBeUndefined();
+    expect(test.button('Contested, 0 loaded')).toBeUndefined();
+    expect(test.atlas().venues).toHaveLength(0);
+    await act(async () => test.button('Campaign').props.onPress());
+    expect(onCampaign).toHaveBeenCalledTimes(1);
+  } finally { await act(async () => test.renderer.unmount()); }
+});
+
+it('opens expedition destinations separately from optional local venues', async () => {
+  const mine = {id: 'silver', world_id: 1, x: 49, y: 50, level: 1, busy_until: null};
+  const onMineSelect = jest.fn(), onAlliance = jest.fn();
+  const test = await render([home], null, { onVenueSelect: undefined, mines: [mine, { ...mine, id: 'ruins', site_type: 'ruins', level: 2 }], onMineSelect, onAlliance });
+  try {
+    await act(async () => test.button('Expeditions').props.onPress());
+    expect(test.button('Explore venues')).toBeUndefined();
+    expect(test.button('Ancient ruins · Level 2 · 49:50 · Available')).toBeDefined();
+    await act(async () => test.button('Silver mine').props.onPress());
+    expect(test.button('Ancient ruins · Level 2 · 49:50 · Available')).toBeUndefined();
+    await act(async () => test.button('Silver mine · Level 1 · 49:50 · Available').props.onPress());
+    expect(onMineSelect).toHaveBeenCalledWith(mine);
+    await act(async () => test.button('Alliance').props.onPress());
+    expect(onAlliance).toHaveBeenCalledTimes(1);
   } finally { await act(async () => test.renderer.unmount()); }
 });
 
@@ -152,6 +191,24 @@ it('captures drags over marker buttons, moves the map, and suppresses accidental
   } finally { await act(async () => test.renderer.unmount()); create.mockRestore(); now.mockRestore(); }
 });
 
+it('keeps movement made before a marker releases the gesture', async () => {
+  const create = jest.spyOn(PanResponder, 'create');
+  const test = await render([home]);
+  const handlers = create.mock.calls[0][0];
+  const touch = (x: number, y: number) => ({ nativeEvent: { touches: [{ pageX: x, pageY: y }] } }) as GestureResponderEvent;
+  const state = (dx: number, dy: number) => ({ dx, dy }) as PanResponderGestureState;
+  try {
+    const before = test.onRegion.mock.calls.at(-1)[0];
+    await act(async () => {
+      handlers.onStartShouldSetPanResponderCapture!(touch(100, 100), state(0, 0));
+      handlers.onPanResponderGrant!(touch(250, 200), state(150, 100));
+      handlers.onPanResponderRelease!(touch(250, 200), state(150, 100));
+    });
+    expect(test.onRegion.mock.calls.at(-1)[0]).not.toEqual(before);
+    expect(test.onSelect).not.toHaveBeenCalled();
+  } finally { await act(async () => test.renderer.unmount()); create.mockRestore(); }
+});
+
 it.each(['android','web'] as const)('drags from passive scenery on %s while keeping native marker hit areas tappable',async platform=>{
   const os=jest.replaceProperty(Platform,'OS',platform),create=jest.spyOn(PanResponder,'create');
   const test=await render([home]);
@@ -201,4 +258,48 @@ it('keeps two-finger zoom available on the full map surface',async()=>{
     });
     expect(test.atlas().cell).toBeGreaterThan(before);
   }finally{await act(async()=>test.renderer.unmount());create.mockRestore();}
+});
+
+it('draws expedition routes without changing map drag targets',async()=>{
+  const job={id:'expedition',kind:'mine' as const,status:'outbound' as const,target_code:null,target_name:'Silver mine',
+    started_at:'2026-10-12T00:00:00Z',due_at:'2026-10-12T00:01:00Z',army:{infantry:10,armor:0,artillery:0,spy:0},from_x:48,from_y:48,to_x:49.5,to_y:48.5};
+  const test=await render([home],null,{jobs:[job]});
+  try{expect(test.root.findAll(node=>node.props.testID==='world-route-expedition').length).toBeGreaterThan(0);
+    expect(test.root.findAll(node=>node.props.testID==='world-map-gesture-surface')[0].props.pointerEvents).toBe('auto');
+  }finally{await act(async()=>test.renderer.unmount());}
+});
+
+it('filters expedition site types without hiding the player estate',async()=>{
+  const sites=[{id:'mine',world_id:1,x:49.5,y:48.5,level:1,busy_until:null,site_type:'mine' as const},
+    {id:'camp',world_id:1,x:50.5,y:48.5,level:1,busy_until:null,site_type:'camp' as const}];
+  const test=await render([home],null,{mines:sites,onMineSelect:jest.fn()});
+  try{
+    await act(async()=>test.button('Map settings').props.onPress());
+    await act(async()=>test.button('Raider camp').props.onPress());
+    expect(test.button('Raider camp, Level 1')).toBeUndefined();
+    expect(test.button('Silver mine, Level 1')).toBeDefined();
+    expect(test.button('home, 20 power')).toBeDefined();
+  }finally{await act(async()=>test.renderer.unmount());}
+});
+
+it('opens loot search from inventory, ranks matching camps by odds, and lets the player clear the filter', async () => {
+  const onMineSelect = jest.fn();
+  const near = { id:'near-camp', world_id:1, x:49, y:49, level:1, site_type:'camp' as const, busy_until:null };
+  const rich = { ...near, id:'rich-camp', x:50, level:4 };
+  const mine = { ...near, id:'other-mine', x:51, site_type:'mine' as const };
+  const test = await render([home], null, {
+    initialResources:true, initialLootItem:'assault_orders', mines:[near, rich, mine], onMineSelect,
+    loot:[{ source:'camp', item:'assault_orders', chance:5, per_level:5, quantity:1, per_tier:0 }],
+  });
+  const options = () => test.root.findAll(node => typeof node.props.testID === 'string'
+    && node.props.testID.startsWith('resource-option-') && typeof node.props.onPress === 'function'
+    && node.props.accessibilityRole === 'button');
+  try {
+    const ids = Array.from(new Set(options().map(node => node.props.testID)));
+    expect(ids).toEqual(['resource-option-rich-camp','resource-option-near-camp']);
+    await act(async () => test.button('Clear').props.onPress());
+    expect(options().some(node => node.props.testID === 'resource-option-other-mine')).toBe(true);
+    await act(async () => options().find(node => node.props.testID === 'resource-option-rich-camp')!.props.onPress());
+    expect(onMineSelect).toHaveBeenCalledWith(rich);
+  } finally { await act(async () => test.renderer.unmount()); }
 });

@@ -193,8 +193,8 @@ export function CommandTab() {
     {contactCode !== null && <CommsModal visible initialQuery={contactCode} initialContactCode={contactCode} onClose={() => setContactCode(null)}
       onOpenWorld={code => { setContactCode(null); setWorldQuery(code); setWorldOpen(true); }} />}
     {eventsOpen && <EventsModal visible onClose={() => setEventsOpen(false)} onNavigate={(tab, focus) => {
-      if (focus) requestFocus({ tab, focus });
-      navigation.navigate(tab);
+      if (tab === 'Dashboard') navigation.navigate('Dashboard',{view:'town'});
+      else { requestFocus({ tab, focus }); navigation.navigate(tab); }
     }} />}
     </>
   );

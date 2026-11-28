@@ -13,6 +13,7 @@ import { type ActionResult, type TenantSegment, leaseOccupancy, operationsFee, f
 import { FLEET_CATALOG, ROUTE_CATALOG } from '../data/transportation';
 import { FINISHED_GOODS } from '../data/industry';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { AdvancedOptions } from './AdvancedOptions';
 
 
 const timeLeft = (at: number, now: number) => {
@@ -54,6 +55,7 @@ export const VenueManagement = memo(function VenueManagement({ venue }: { venue:
     </> : <>
       <Tabs3D tabs={VENUE_PLANS[venue].map(p => ({ key: p.id, label: p.name }))} active={plan} onChange={setPlan} />
       <Caption localize>{VENUE_PLANS[venue].find(p => p.id === plan)?.detail}</Caption>
+      <AdvancedOptions title="Adjust terms" summary="Optional pricing, team and transport settings" compact>
       {commercial && <><Label localize>Ticket and stall pricing</Label><Tabs3D active={pricing} onChange={v => setPricing(v as VenuePricing)} tabs={[
         { key: 'accessible', label: 'Accessible' }, { key: 'market', label: 'Market' }, { key: 'premium', label: 'Premium' }]} /></>}
       <Label localize>{venue === 'laboratory' ? 'Research team' : venue === 'exchange' ? 'Due diligence' : 'Staffing and security'}</Label>
@@ -62,13 +64,17 @@ export const VenueManagement = memo(function VenueManagement({ venue }: { venue:
         <View style={s.row}><Caption localize style={s.flex}>Sponsor / +15% budget funding, -6 satisfaction</Caption><Switch value={sponsor} onValueChange={setSponsor} accessibilityLabel="Book event sponsor" trackColor={{ false: ink.muted, true: ink.good }} /></View>
         <Label localize>Event transport / 40 fuel</Label><Tabs3D scrollable active={chosenFleet} onChange={setFleet}
           tabs={[{ key: '', label: 'No transport' }, ...availableFleets.map(f => ({ key: f.id, label: f.name }))]} />
-        <View style={s.row}><Metric label="ATTENDANCE" value={`${quote.attendance}%`} /><Metric label="SATISFACTION" value={`${quote.satisfaction}%`} /></View>
       </>}
-      <View style={s.row}><Metric label="COMMITMENT" value={fmt(quote.cost)} /><Metric label="DURATION" value={`${quote.duration / 60}m`} /></View>
-      <Caption localize ink="warn"><GameLocalizedMessage message={"Setback risk {{v1}}%{{v2}}"} values={{v1: (Math.round(quote.risk * 100)), v2: (venue === 'laboratory' ? ' / Grant is spent in either outcome' : ` / Setback receipts ${fmt(quote.downside)}`)}} /></Caption>
-      {venue !== 'laboratory' && <><Caption localize><GameLocalizedMessage message={"Projected receipts {{v1}} / Net {{v2}}"} values={{v1: (fmt(quote.revenue)), v2: (fmt(quote.revenue - quote.cost))}} /></Caption>
-        <Caption localize size={10}><GameLocalizedMessage message={"Forecast uses current demand and venue level. {{v1}}"} values={{v1: (chosenFleet ? `Transport fuel adds ${fmt(40 * state.currentFuelPrice)} at the current price.` : 'Actual outcome may include a setback.')}} /></Caption></>}
-      {venue === 'laboratory' && <Caption localize><GameLocalizedMessage message={"Logistics {{v1}}/3 / Healthy buildings {{v2}}/3"} values={{v1: (research.efficiency), v2: (research.housing)}} /></Caption>}
+      </AdvancedOptions>
+      <Panel padding={12}><View style={s.section}>
+        <View style={s.row}><Metric label="COMMITMENT" value={fmt(quote.cost)} /><Metric label="DURATION" value={`${quote.duration / 60}m`} /></View>
+        {commercial && <View style={s.row}><Metric label="ATTENDANCE" value={`${quote.attendance}%`} /><Metric label="SATISFACTION" value={`${quote.satisfaction}%`} /></View>}
+        <Caption localize ink="warn"><GameLocalizedMessage message={"Setback risk {{v1}}%{{v2}}"} values={{v1: (Math.round(quote.risk * 100)), v2: (venue === 'laboratory' ? ' / Grant is spent in either outcome' : ` / Setback receipts ${fmt(quote.downside)}`)}} /></Caption>
+        {venue !== 'laboratory' && <><Caption localize><GameLocalizedMessage message={"Projected receipts {{v1}} / Net {{v2}}"} values={{v1: (fmt(quote.revenue)), v2: (fmt(quote.revenue - quote.cost))}} /></Caption>
+          <Caption localize ink="warn"><GameLocalizedMessage message={"If a setback occurs, net {{v1}}"} values={{v1: (fmt(quote.downside - quote.cost))}} /></Caption>
+          <Caption localize size={10}><GameLocalizedMessage message={"Forecast uses current demand and venue level. {{v1}}"} values={{v1: (chosenFleet ? `Transport fuel adds ${fmt(40 * state.currentFuelPrice)} at the current price.` : 'Actual outcome may include a setback.')}} /></Caption></>}
+        {venue === 'laboratory' && <Caption localize><GameLocalizedMessage message={"Logistics {{v1}}/3 / Healthy buildings {{v2}}/3"} values={{v1: (research.efficiency), v2: (research.housing)}} /></Caption>}
+      </View></Panel>
       <Btn3D label={venue === 'laboratory' ? 'Fund research trial' : venue === 'exchange' ? 'Sign investment terms' : 'Schedule activity'}
         icon={venue === 'laboratory' ? <FlaskConical size={16} color="#FFFFFF" /> : <CalendarDays size={16} color="#FFFFFF" />}
         material={venue === 'exchange' ? 'gold' : 'teal'} fullWidth disabled={!!reason}

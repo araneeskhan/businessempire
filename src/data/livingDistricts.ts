@@ -35,10 +35,10 @@ export const DISTRICT_PROJECTS: readonly {
   id: DistrictProjectId; name: string; detail: string; metric: DistrictMetric;
   boost: number; durationMs: number; costSeconds: number; cooldownMs: number;
 }[] = [
-  { id: 'leasing_drive', name: 'Leasing drive', detail: 'Fill vacant space with targeted offers', metric: 'occupancy', boost: 13, durationMs: 120_000, costSeconds: 100, cooldownMs: 180_000 },
-  { id: 'workforce_program', name: 'Workforce program', detail: 'Retention, training and benefits', metric: 'morale', boost: 15, durationMs: 180_000, costSeconds: 140, cooldownMs: 240_000 },
-  { id: 'public_realm', name: 'Public realm', detail: 'Upgrade streets and shared spaces', metric: 'demand', boost: 12, durationMs: 240_000, costSeconds: 180, cooldownMs: 300_000 },
-  { id: 'local_partnership', name: 'Local partnership', detail: 'Build trust with residents and merchants', metric: 'reputation', boost: 16, durationMs: 180_000, costSeconds: 160, cooldownMs: 240_000 },
+  { id: 'leasing_drive', name: 'Leasing drive', detail: 'Fill vacant space with targeted offers', metric: 'occupancy', boost: 13, durationMs: 120_000, costSeconds: 30, cooldownMs: 180_000 },
+  { id: 'workforce_program', name: 'Workforce program', detail: 'Retention, training and benefits', metric: 'morale', boost: 15, durationMs: 180_000, costSeconds: 20, cooldownMs: 240_000 },
+  { id: 'public_realm', name: 'Public realm', detail: 'Upgrade streets and shared spaces', metric: 'demand', boost: 12, durationMs: 240_000, costSeconds: 30, cooldownMs: 300_000 },
+  { id: 'local_partnership', name: 'Local partnership', detail: 'Build trust with residents and merchants', metric: 'reputation', boost: 16, durationMs: 180_000, costSeconds: 20, cooldownMs: 240_000 },
 ];
 
 export const DISTRICT_METRICS: readonly DistrictMetric[] = ['demand', 'occupancy', 'morale', 'reputation'];

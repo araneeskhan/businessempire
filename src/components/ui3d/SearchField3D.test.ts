@@ -15,7 +15,8 @@ it('preserves controlled input, keyboard search, clear and limits while loading'
  expect(StyleSheet.flatten(input.props.style).fontSize).toBe(16);
  await act(async()=>{input.props.onChangeText('mall');input.props.onSubmitEditing();});expect(change).toHaveBeenCalledWith('mall');expect(submit).toHaveBeenCalledTimes(1);
  const clear=tree!.root.findAll(n=>typeof n.props.onPress==='function'&&n.props.accessibilityLabel===t('Clear search'))[0];
- expect(StyleSheet.flatten(clear.props.style)).toMatchObject({width:44,height:44});
+ const clearStyle = typeof clear.props.style === 'function' ? clear.props.style({ pressed: false }) : clear.props.style;
+ expect(StyleSheet.flatten(clearStyle)).toMatchObject({width:44,height:44});
  await act(async()=>clear.props.onPress());expect(change).toHaveBeenLastCalledWith('');
 });
 it('updates translated controls and contrast without translating the typed query',async()=>{

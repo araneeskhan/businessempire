@@ -16,18 +16,19 @@
  */
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react-native';
-import { BackHandler, View, StyleSheet, Pressable,ScrollView,useWindowDimensions } from 'react-native';
+import { View, StyleSheet, Pressable,ScrollView,useWindowDimensions } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {t,useLanguage} from '../../i18n';
+import {useLanguage} from '../../i18n';
 import Animated, {
   useSharedValue, useAnimatedStyle, withSpring, withTiming, Easing,
 } from 'react-native-reanimated';
 import { Icons } from '../../theme/icons';
 import { haptics } from '../../theme/haptics';
-import { Panel, Slot3D, Btn3D, IconBtn3D, Body, T3D } from '../ui3d';
+import { Panel, Btn3D, IconBtn3D, Body } from '../ui3d';
 import { press as PRESS, type MaterialName } from '../../theme/skin';
 import { useSkinTheme } from '../../theme/skinTheme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useOverlayDismissal } from '../GameModal';
 import { useBannerBlocker } from '../../hooks/useBannerPlacement';
 
 export interface ConfirmDialogProps {
@@ -61,16 +62,13 @@ export function ConfirmDialog({
   const reduced = useReducedMotion();
   useLanguage();
   const window=useWindowDimensions(),insets=useSafeAreaInsets();
-  const { canvas } = useSkinTheme();
+  const { canvas, name } = useSkinTheme();
+  const verticalActions = window.width < 340 || window.fontScale > 1.25;
   const p = useSharedValue(0);
 
   const [mounted, setMounted] = useState(visible);
   useBannerBlocker(visible || mounted, true);
-  useEffect(() => {
-    if (!visible) return;
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => { onCancel(); return true; });
-    return () => listener.remove();
-  }, [visible, onCancel]);
+  useOverlayDismissal(visible, onCancel);
 
   useEffect(() => {
     if (visible) {
@@ -117,8 +115,8 @@ export function ConfirmDialog({
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onCancel}
-          accessibilityRole="button"
-          accessibilityLabel={t('Cancel')}
+          accessible={false}
+          importantForAccessibility="no"
         />
       </Animated.View>
 
@@ -143,14 +141,11 @@ export function ConfirmDialog({
           }
         >
           <View style={s.body}>
-            <View style={s.iconWrap}>
-              <Slot3D size={56} material={material} icon={<IconComp size={26} color="#FFFFFF" />} />
-            </View>
-            <Body localize align="center" size={14}>{description}</Body>
+            <Body localize size={14}>{description}</Body>
           </View>
-          <View style={s.footer}>
-            <View style={s.actions}>
-              <Btn3D label={cancelLabel} material="slate" fullWidth onPress={onCancel} style={s.flex1} />
+          <View style={[s.footer, { backgroundColor: name === 'light' ? '#F1ECD9' : '#20382E' }]}>
+            <View style={[s.actions, verticalActions && s.stackedActions]}>
+              <Btn3D label={cancelLabel} material="slate" fullWidth onPress={onCancel} style={!verticalActions && s.flex1} />
               <Btn3D label={confirmLabel} material={material} fullWidth onPress={onConfirm} style={s.flex1} />
             </View>
           </View>
@@ -178,19 +173,16 @@ const s = StyleSheet.create({
     padding: 16,
     gap: 12,
   },
-  iconWrap: {
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
   footer: {
     paddingHorizontal: 16,
     paddingBottom: 16,
-    paddingTop: 4,
+    paddingTop: 12,
   },
   actions: {
     flexDirection: 'row',
     gap: 10,
   },
+  stackedActions: { flexDirection: 'column' },
   flex1: {
     flex: 1,
   },

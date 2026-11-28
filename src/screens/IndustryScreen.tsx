@@ -12,12 +12,20 @@ import { ConfirmDialog, useToast } from '../components/ui';
 import { IndustryPlant } from '../components/IndustryPlant';
 import { Btn3D, IconBtn3D, Modal3D, T3D, Well } from '../components/ui3d';
 import { IndustryDistrict, type IndustryManagementTab } from '../components/industry/IndustryDistrict';
+import { useFacilityBack } from '../hooks/useFacilityBack';
 import { OperationsModal } from '../components/EmpireOperations';
 import { fmt } from '../theme/tokens';
 import { MegaProjectsContent } from './MegaProjectsScreen';
 import { AdRescueButton } from '../components/AdRescueButton';
 import { useBannerPlacement } from '../hooks/useBannerPlacement';
 import { FeatureGuide } from '../components/FeatureGuide';
+import { useScreenNow } from '../context/ClockContext';
+import { industryUpgradeDurationMs } from '../store/slices/industrySlice';
+
+function workTime(ms: number) {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  return seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
+}
 
 type IndustryTab = 'factories' | 'warehouse' | 'projects';
 type WarehouseSale = { good: FinishedGoodId; qty: number };
@@ -26,6 +34,7 @@ const statusNames = { unbuilt: 'UNBUILT', paused: 'PAUSED', inputs: 'NEEDS INPUT
 
 export function IndustryContent({onBack,onHome}:{onBack?:()=>void;onHome?:()=>void}={}) {
   const [management,setManagement]=useState<IndustryManagementTab|null>(null),[selected,setSelected]=useState<string|null>(null),[freight,setFreight]=useState(false);
+  useFacilityBack(!!management,()=>setManagement(null));
   const exportBonus=useGameStore(s=>s.getMegaProjectBuffs().exportPriceBonusPct??0),def=INDUSTRY_FACILITIES.find(site=>site.id===selected);
   if(management)return <SafeAreaView style={s.flex} edges={['top']}><View style={s.managementHeader}><IconBtn3D size={40} material="steel" accessibilityLabel="Back" icon={<ArrowLeft size={19} color="#F2E7BF"/>} onPress={()=>setManagement(null)}/><T3D localize variant="heading" size={20} containerStyle={s.flex}>Heavy Industry</T3D><IconBtn3D size={40} material="teal" accessibilityLabel="3D hub" icon={<Map size={19} color="#F2E7BF"/>} onPress={()=>setManagement(null)}/></View><IndustryManagementContent key={management} initialTab={management}/></SafeAreaView>;
   return <View style={s.flex}><IndustryDistrict active={!selected&&!freight} onOpenFactory={setSelected} onManage={setManagement} onFreight={()=>setFreight(true)} onBack={onBack} onHome={onHome}/>
@@ -50,7 +59,7 @@ export function IndustryManagementContent({initialTab='factories'}:{initialTab?:
   const shown = sites.filter(site => filter === 'all' || filter === 'owned' && site.facility || filter === 'blocked' && (site.status === 'inputs' || site.status === 'storage'));
   return <View style={s.flex}>
     <View style={s.tabBar}>
-    <DeskTabs tabs={[{ key: 'factories', label: 'Factories', badge: blocked.length }, { key: 'warehouse', label: 'Warehouse' }, { key: 'projects', label: 'Mega-projects' }]}
+    <DeskTabs tabs={[...(initialTab === 'factories' ? [{ key: 'factories', label: 'Factories', badge: blocked.length }] : []), { key: 'warehouse', label: 'Warehouse' }, { key: 'projects', label: 'Mega-projects' }]}
       active={tab} onChange={key => setTab(key as IndustryTab)} />
     </View>
     {tab === 'projects' ? <MegaProjectsContent onOpenIndustry={() => setTab('factories')} /> : <ScrollView key={tab} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
@@ -115,12 +124,13 @@ const RestockDesk = memo(function RestockDesk() {
   </DeskPanel>;
 });
 const FacilityCard = memo(function FacilityCard({ def, exportBonus, embedded=false }: { def: FacilityDef; exportBonus: number; embedded?:boolean }) {
+  const now = useScreenNow(1000);
   const palette = useDeskPalette(), toast = useToast();
   const state = useGameStore(useShallow(s => ({ facility: s.facilities[def.id], playerLevel: getPlayerLevel(s.xp),
     inputStock: s.facilities[def.id] ? s.warehouseStock[def.inputMaterial] ?? 0 : 0,
     outputStock: s.facilities[def.id] ? s.warehouseStock[def.outputGood] ?? 0 : 0,
     status: facilityStatus(def, s.facilities[def.id], s.warehouseStock, s.getWarehouseCapacity(), s.getWarehouseTotalItems()),
-    canAfford: s.money.gte(Math.floor(def.baseCost * Math.pow(def.costMult, s.facilities[def.id]?.level ?? 0))) })));
+    job: s.industryUpgradeJobs[def.id], canAfford: s.money.gte(Math.floor(def.baseCost * Math.pow(def.costMult, s.facilities[def.id]?.level ?? 0))) })));
   const facility = state.facility, level = facility?.level ?? 1, unlocked = state.playerLevel >= def.unlockLevel, status = state.status;
   const cost = facility ? Math.floor(def.baseCost * Math.pow(def.costMult, level)) : def.baseCost, canAfford = Number.isFinite(cost) && state.canAfford;
   const input = def.inputQtyPerTick * level, output = def.outputQtyPerTick * level, available = state.inputStock;
@@ -128,7 +138,7 @@ const FacilityCard = memo(function FacilityCard({ def, exportBonus, embedded=fal
   const seconds = Math.max(0, Math.ceil((def.tickDurationMs - (facility?.progressMs ?? 0)) / 1000)), cash = Math.floor(FINISHED_GOODS[def.outputGood].baseExportValue * output * (1 + exportBonus));
   const act = (upgrade: boolean) => {
     const store = useGameStore.getState(), ok = upgrade ? store.upgradeFacility(def.id) : store.buyFacility(def.id);
-    toast.show(ok ? { variant: 'success', title: def.name + (upgrade ? ' upgraded' : ' commissioned'), subtitle: 'Level ' + (upgrade ? level + 1 : 1) + ' / Inputs scale with capacity' }
+    toast.show(ok ? { variant: 'success', title: def.name + (upgrade ? ' upgrade started' : ' commissioned'), subtitle: upgrade ? 'Production continues at the current level until work finishes' : 'Level 1 / Inputs scale with capacity' }
       : { variant: 'warning', title: 'Facility order not completed', subtitle: 'Check current funds and unlock requirements' });
   };
   const content=<>
@@ -160,7 +170,8 @@ const FacilityCard = memo(function FacilityCard({ def, exportBonus, embedded=fal
           blockedLabel={facility.rushBatchReady ? 'Accelerated batch queued' : 'Resume and restock production'} />
       </> : <DeskCaption size={11}>{def.desc}</DeskCaption>}
       <View style={s.heading}><View style={s.flex}><DeskLabel>{facility ? 'NEXT LEVEL' : 'CONSTRUCTION'}</DeskLabel><DeskValue size={17}>{Number.isFinite(cost) ? fmt(cost) : 'Maximum expansion'}</DeskValue></View>
-        <DeskButton label={facility ? 'Upgrade' : 'Construct'} icon={<PlusIcon />} disabled={!canAfford} onPress={() => act(!!facility)} /></View>
+        <DeskButton label={state.job ? 'Upgrading' : facility ? 'Upgrade' : 'Construct'} icon={<PlusIcon />} disabled={!canAfford || !!state.job} onPress={() => act(!!facility)} /></View>
+      {facility && <DeskCaption size={11}>{state.job ? `Upgrade in progress · ${workTime(state.job.completesAt - now)} remaining` : `Upgrade time ${workTime(industryUpgradeDurationMs(level))} · production continues`}</DeskCaption>}
       {!canAfford && Number.isFinite(cost) && <DeskCaption size={10} ink="warn">More capital required</DeskCaption>}
     </>}
   </>;
@@ -169,8 +180,9 @@ const FacilityCard = memo(function FacilityCard({ def, exportBonus, embedded=fal
 function PlusIcon() { return <Factory size={15} color="#FFFFFF" />; }
 const WarehouseDesk = memo(function WarehouseDesk({ onRequestSale }: { onRequestSale: (sale: WarehouseSale) => void }) {
   const palette = useDeskPalette(), toast = useToast();
+  const now = useScreenNow(1000);
   const state = useGameStore(useShallow(s => ({ stock: s.warehouseStock, money: s.money, tier: s.warehouseTier, capacity: s.getWarehouseCapacity(),
-    exportBonus: s.getMegaProjectBuffs().exportPriceBonusPct ?? 0 })));
+    job: s.industryUpgradeJobs.warehouse, exportBonus: s.getMegaProjectBuffs().exportPriceBonusPct ?? 0 })));
   const total = Object.values(state.stock).reduce((sum, qty) => sum + qty, 0), next = WAREHOUSE_TIERS.find(tier => tier.tier === state.tier + 1);
   const buy = (id: RawMaterialId, qty: number) => {
     const ok = useGameStore.getState().buyRawMaterial(id, qty);
@@ -179,9 +191,9 @@ const WarehouseDesk = memo(function WarehouseDesk({ onRequestSale }: { onRequest
   };
   return <>
     <View style={s.heading}><View style={s.flex}><DeskTitle size={16}>Warehouse capacity</DeskTitle><DeskCaption size={11}>Tier {state.tier} / {WAREHOUSE_TIERS.length}{next ? ' / Next ' + next.capacity.toLocaleString() + ' base pallets' : ' / Fully expanded'}</DeskCaption></View>
-      {next && <DeskButton label="Expand" tone="secondary" icon={<Warehouse size={15} color={palette.blue} />} disabled={state.money.lt(next.cost)}
-        onPress={() => { const ok = useGameStore.getState().upgradeWarehouse(); toast.show(ok ? { variant: 'success', title: 'Warehouse expanded' } : { variant: 'warning', title: 'Expansion not completed', subtitle: 'Check current funds' }); }} />}</View>
-    {next && <DeskCaption size={11}>Expansion cost {fmt(next.cost)}</DeskCaption>}
+      {next && <DeskButton label={state.job ? 'Expanding' : 'Expand'} tone="secondary" icon={<Warehouse size={15} color={palette.blue} />} disabled={state.money.lt(next.cost) || !!state.job}
+        onPress={() => { const ok = useGameStore.getState().upgradeWarehouse(); toast.show(ok ? { variant: 'success', title: 'Warehouse expansion started' } : { variant: 'warning', title: 'Expansion not completed', subtitle: 'Check current funds or ongoing work' }); }} />}</View>
+    {next && <DeskCaption size={11}>{state.job ? `Expansion in progress · ${workTime(state.job.completesAt - now)} remaining` : `Expansion cost ${fmt(next.cost)} · ${workTime(industryUpgradeDurationMs(state.tier))}`}</DeskCaption>}
     <DeskTitle size={16}>Raw materials</DeskTitle>
     {(Object.keys(RAW_MATERIALS) as RawMaterialId[]).map(id => {
       const rule = RAW_MATERIALS[id], held = state.stock[id] ?? 0, free = Math.max(0, state.capacity - total);

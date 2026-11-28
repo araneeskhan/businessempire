@@ -75,11 +75,11 @@ export type NotifFocus =
   // Legal tabs
   | 'overview' | 'vault' | 'alerts' | 'casework'
   // Crime tabs
-  | 'crimes' | 'training' | 'crew' | 'operations'
+  | 'crimes' | 'training' | 'crew' | 'operations' | 'loot'
   // Army sections (`reports` opens the War Room ON its Reports tab)
   | 'barracks' | 'hospital' | 'war' | 'reports' | 'heroes' | 'campaigns'
   | 'world_command' | 'world_training' | 'world_development' | 'world_medical'
-  | 'world_treasury' | 'world_map' | 'world_reports' | 'world_activity_reports' | 'world_operations'
+  | 'world_treasury' | 'world_map' | 'world_reports' | 'world_activity_reports' | 'world_operations' | 'world_inventory' | 'world_mines' | 'world_generals'
   | 'offline_barracks' | 'offline_hospital' | 'offline_reports' | 'offline_heroes';
 
 /** What the row prints after the tab name. Exhaustive — see the note above. */
@@ -99,12 +99,12 @@ export const FOCUS_LABEL: Record<NotifFocus, string> = {
   overview: 'Overview', vault: 'Vault', alerts: 'Alerts',
   casework: 'Casework', operations: 'Operations',
 
-  crimes: 'Crimes', training: 'Training', crew: 'Crew',
+  crimes: 'Crimes', training: 'Training', crew: 'Crew', loot: 'Loot',
 
   barracks: 'Barracks', hospital: 'Field Hospital', war: 'War Room',
   reports: 'Battle Reports', heroes: 'Commanders', campaigns: 'Campaign',
   world_command: 'Army Command', world_training: 'Troop Training', world_development: 'Military Development',
-  world_medical: 'Army Hospital', world_treasury: 'Military Treasury', world_map: 'World Map',
+  world_medical: 'Army Hospital', world_treasury: 'Military Treasury', world_map: 'World Map', world_inventory: 'Inventory', world_mines: 'Expeditions',world_generals:'Generals',
   world_reports: 'Battle Reports', world_activity_reports: 'Army Activity', world_operations: 'Joint Operations',
   offline_barracks: 'Offline Barracks', offline_hospital: 'Offline Hospital',
   offline_reports: 'Offline Reports', offline_heroes: 'Offline Commanders',
@@ -206,6 +206,9 @@ export interface NotifSnapshot {
   atRiskContracts?: { title: string; expiresAt: number }[];
   completedVentureCount?: number;
   fleetCount?: number;
+  fuelFraction?: number;
+  affectedFleetCount?: number;
+  wornPropertyTypes?: number;
   activeRouteCount?: number;
   blockedIndustryCount?: number;
   readyProjectCount?: number;
@@ -288,8 +291,14 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
     title: 'Command sites need supplies', body: `${s.controlLowStockCount} site${s.controlLowStockCount > 1 ? 's' : ''} below 10 supplies. Review your supply lines.` });
 
   if (s.caseDeadlineAt) push({ id: 'legal_case', severity: s.caseDeadlineAt - now < 5 * 60_000 ? 'critical' : 'warn', glyph: 'legal', tab: 'Legal', focus: 'casework', title: 'Inquiry needs a response', body: `Filing deadline in ${dur(s.caseDeadlineAt - now)}. Prepare evidence or agree a settlement.` });
-  if ((s.legalDebt ?? 0) > 0) push({ id: 'legal_judgment', severity: 'critical', glyph: 'warning', tab: 'Legal', focus: 'casework', title: 'Unpaid legal judgment', body: `$${Math.round(s.legalDebt!).toLocaleString()} outstanding. New crime operations are blocked.` });
+  if ((s.legalDebt ?? 0) > 0) push({ id: 'legal_judgment', severity: 'critical', glyph: 'warning', tab: 'Legal', focus: 'casework', title: 'Unpaid legal judgment', body: `$${Math.round(s.legalDebt!).toLocaleString()} outstanding. Open Casework to make a payment.` });
   if (s.operationDecisionAt) push({ id: 'operation_choice', severity: 'critical', glyph: 'spy', tab: 'Crime', focus: 'operations', title: 'Field decision required', body: `Extraction window closes in ${dur(s.operationDecisionAt - now)}. Unanswered jobs withdraw without a haul.` });
+  if ((s.affectedFleetCount ?? 0)>0 && Number.isFinite(s.fuelFraction) && s.fuelFraction! < .2) push({
+    id:'transport_fuel', severity:s.fuelFraction!<=0?'critical':'warn', glyph:'truck', tab:'Empire', focus:'transport',
+    title:s.fuelFraction!<=0?'Out of fuel':'Low fuel', body:'Open transport to refuel your fleet.',
+  });
+  if ((s.wornPropertyTypes ?? 0)>0) push({id:'property_condition',severity:'warn',glyph:'warning',tab:'Empire',focus:'properties',
+    title:'Properties need refurbishment',body:'Properties below 50% condition need refurbishment.'});
 
   // ── CRITICAL — money is moving in the wrong direction right now ───────────
 

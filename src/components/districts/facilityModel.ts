@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {FACILITY_SITES,type FacilityLot} from '../../data/operationalDistricts';
 import {hubUtility} from '../../data/hubNavigation';
+import {terrainGrain} from './terrainGrain';
 
 export function createFacilityModel(lots:FacilityLot[],_wide:boolean,dark:boolean){
   const district=lots[0]?.district??'Army',military=district==='Army',crime=district==='Crime',portfolio=district==='Portfolio',headquarters=district==='HQ',city=district==='City',square=district==='Square';
@@ -26,9 +27,8 @@ export function createFacilityModel(lots:FacilityLot[],_wide:boolean,dark:boolea
     }};
   }
   const ground=military?'#607D66':crime?'#647B76':'#79A477',stone=military?'#B5B89A':crime?'#ACA99F':'#DBDDC4';
-  const pixels=new Uint8Array(128*128*4);let seed=4517;
-  for(let i=0;i<128*128;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const shade=206+(seed>>>27);pixels.set([shade,shade,shade,255],i*4);}
-  const grain=new THREE.DataTexture(pixels,128,128);grain.wrapS=grain.wrapT=THREE.RepeatWrapping;grain.repeat.set(44,48);grain.magFilter=THREE.LinearFilter;grain.minFilter=THREE.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;mat(ground).map=grain;
+  const pixels=terrainGrain(4517,military||crime?'gravel':'grass');
+  const grain=new THREE.DataTexture(pixels,128,128);grain.wrapS=grain.wrapT=THREE.RepeatWrapping;grain.repeat.set(22,24);grain.magFilter=THREE.LinearFilter;grain.minFilter=THREE.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;mat(ground).map=grain;
   const scenery=kit(root),b=scenery.box,p=scenery.part;
   b(ground,0,-.55,0,440,.8,560);
   const track=military?'#A0A38B':crime?'#465B60':'#CBD1B6';

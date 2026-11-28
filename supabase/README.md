@@ -1,5 +1,126 @@
 # Applying Database Updates
 
+Apply `world_march_recall_map.sql` after the world military updates to display
+the turning point of newly recalled marches. The migration is repeatable and
+does not change march times, balances, or existing jobs.
+
+## Allied transport
+
+Apply `world_supply_convoys.sql` after the current World Operations,
+Army foundation and march recall updates. It preserves existing jobs and
+continues using the existing scheduler. The updated app uses the
+`world_command_snapshot` capability when available. The updated app
+rechecks unavailable endpoints after a minute.
+Find allies on the World Map to transport 10–100 supplies with a timed
+escort. Barracks trains Logistics Crews and Armored Carriers for a dedicated
+100-unit support roster. They use the existing training lanes, cancellation
+and speed-ups. Undelivered cargo returns with its escort and waits for space
+if the sender's supplies are full. Older app builds can still send their
+legacy supply packages, with the same sender cooldown as convoys.
+Allied estates can also accept one 30-minute defensive assignment from
+Home Defense. The supporting formation adds up to 25% to an existing
+garrison’s defense in newly launched raids. Allied troops staff the outer
+defense posts and return safely. Revoking consent or leaving the alliance
+ends the station. The owner can recall their convoy or reinforcement
+from Army Command. Reports appear under Army Activity.
+
+## Campaign logistics and combat
+
+On a staging copy, apply `world_campaign_logistics.sql` after
+`world_supply_convoys.sql` and the earlier Army migrations. The new
+`world_campaign_snapshot` RPC advertises the campaign capability. Reapply
+the campaign script after reinstalling an earlier military definition.
+Verify with `node scripts/test-supply-convoys.mjs --campaign`.
+
+- Treasury shows 120 base supplies per hour, up to 60 per hour from the
+  verified business ledger, and upkeep of 0.12 per living combat unit per
+  hour. Balance settles through queued events in order. Supplies stay
+  between zero and 500. Shortages block new orders that require supplies.
+- Business production counts approved property holdings and unassigned
+  fleet units in enabled catalog entries. The optional business schema,
+  reviewed adoption and approved catalog configuration are separate.
+  Installing this migration does not switch cash, purchases or saves
+  to a new economy. Ownership changes begin producing supplies when the
+  military server next observes the verified holdings.
+- Raiders unlock at Barracks 2 and Wardens at Barracks 3. Newly sent
+  PvP marches use separate attack, defense, health and speed. The original
+  battle rules still apply to already-dispatched jobs. Normal healing and
+  reserve orders handle the new units.
+- Choose an available general in each march planner. The same general
+  cannot lead two concurrent formations. A mission keeps the rank and
+  bonuses captured when it left. Automatic assignment uses the home general
+  if available.
+- Expedition formations can take up to 25 cargo specialists. Base silver
+  capacity is 3,000 plus 40 per combat troop. Each Logistics Crew adds
+  2,500 and each Armored Carrier adds 6,000. The slowest unit sets the
+  march speed. Cargo specialists return with the formation after a successful
+  or failed encounter.
+
+Apply `world_campaign_activity.sql` after the campaign logistics migration.
+It hides active encounter outcomes from legacy and campaign snapshots,
+separates Battle Reports and Army Activity, and lists completed expeditions
+in Army Activity.
+
+An outbound expedition can turn back before reaching its site. Recall
+frees the site immediately. The combat troops and cargo units remain
+deployed until the return timer completes. A recalled expedition yields
+no silver, items or general XP. Verify recall, site reuse, and the archives
+with `node scripts/test-supply-convoys.mjs --campaign`.
+
+## Field resupply
+
+Apply `world_field_resupply.sql` after your campaign migrations. It exposes a
+Treasury and mission planner option when the stockpile is below 50 supplies
+and upkeep consumes all production. It exchanges 1,000 war credits for 50
+supplies and records the exchange in the military journal. Requests are
+safe to retry with the same request ID. The app reads support from the
+campaign snapshot.
+
+`node scripts/test-supply-convoys.mjs --campaign` verifies the migration
+and exchange using an isolated database.
+
+## Open campaign dispatch
+
+Apply `world_campaign_dispatch.sql` after the campaign logistics and activity
+updates. It adds 64 resource sites per world and advertises the updated rules
+from the campaign snapshot. Raids, challenges and level-one expeditions use
+zero supplies. Raid mobilization still spends military credits. Scouting,
+convoys and high-level expeditions keep their supply costs.
+
+`node scripts/test-supply-convoys.mjs --campaign` exercises the old and new
+rules and verifies migration reapplication.
+
+## Field loot
+
+Apply the complete `world_field_loot.sql` after `world_campaign_dispatch.sql`.
+The migration is transactional and repeatable. It preserves existing inventory,
+balances and queued expedition rewards. The campaign snapshot supplies the
+same drop table the server uses, so older deployments retain the existing loot
+flow and the app shows exact percentages once the new migration is installed.
+
+Raid and expedition launches spend zero war credits and zero supplies. Scouting,
+alliance convoys, training and combat losses keep their existing rules.
+
+New successful expeditions can deliver silver crates from mines, speed-ups
+and assault orders from raider camps, general and protection items from ruins,
+and crates and training orders from convoys. Camps, ruins and convoys guarantee
+a signature drop on victory, subject to stack space. Defeats and recalls
+grant no items. Winning player raids have a separate drop table for surviving
+attackers on return, with one roll per opponent per 24 hours. Raid drops do not
+come from the defender's inventory or vault.
+
+`node scripts/test-supply-convoys.mjs --campaign` runs the migration and reward
+settlement against a disposable PostgreSQL database.
+
+## Army hospital safety
+
+`world_triage_safety.sql` is an additive, repeatable update for an existing
+military deployment. It treats missing casualty types as zero during hospital
+admission. The same fix is included in `world_army_foundation_update.sql` for
+installations applying that consolidated update. Test against a staging copy
+first; changing these files does not update the hosted database. Do not rerun
+the older `world.sql` over a newer installation, as it replaces later functions.
+
 ## Player Identity Update
 
 Apply the complete `supabase/player_identity.sql` after the base and Community
@@ -16,6 +137,14 @@ a service-role key in the app.
 App code changes do not automatically update a hosted Supabase database.
 Open the SQL Editor for the same project configured in the app and run the
 complete scripts in this order:
+
+The alliance discovery update is in `supabase/alliance_discovery.sql`. Apply it
+after the existing `world.sql` and `world_operations.sql`; it adds applications
+and authenticated directory RPCs without replacing existing alliances or
+invitations. The updated app falls back to the existing invite flow if the RPC
+is unavailable. Test the complete migration on a staging copy before applying
+it to production. Do not reapply older versions of these scripts over newer
+military migrations without checking their documented order.
 
 1. `supabase_setup.sql` at the repository root (base tables and updated columns).
 2. `supabase/comms.sql` (player handles, conversations, messages and moderation).

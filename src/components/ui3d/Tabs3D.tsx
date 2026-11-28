@@ -11,7 +11,7 @@
  * their content instead of splitting the width evenly.
  */
 
-import React,{useCallback,useEffect,useRef} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { View, Pressable, ScrollView, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { Surface3D } from './Surface3D';
 import { SurfaceProvider, useSurface } from './SurfaceContext';
@@ -71,9 +71,11 @@ export function Tabs3D({
 }: Tabs3DProps) {
   const theme = useSkinTheme();
   const language=useLanguage(),reduced=useReducedMotion();
+  const [trackWidth, setTrackWidth] = useState(0);
+  const canScroll = scrollable || (trackWidth > 0 && tabs.length >= 4 && trackWidth / tabs.length < 64);
   const scroll=useRef<ScrollView>(null),viewport=useRef(0),layouts=useRef<Record<string,{x:number;width:number}>>({});
   // A destination opened from a building or notification must remain visible in its tab strip.
-  const reveal=useCallback(()=>{const box=layouts.current[active];if(scrollable&&box&&viewport.current>0)scroll.current?.scrollTo({x:Math.max(0,box.x-(viewport.current-box.width)/2),animated:!reduced});},[active,scrollable,reduced]);
+  const reveal=useCallback(()=>{const box=layouts.current[active];if(canScroll&&box&&viewport.current>0)scroll.current?.scrollTo({x:Math.max(0,box.x-(viewport.current-box.width)/2),animated:!reduced});},[active,canScroll,reduced]);
   useEffect(()=>{reveal();},[reveal]);
   const ambient = useSurface();
   const track = resolveMaterial(trackOverride ?? (ambient.tone === 'light' ? 'paperWell' : theme.well));
@@ -87,7 +89,7 @@ export function Tabs3D({
       material={material}
       trackMaterial={track}
       height={trackHeight - 4}
-      grow={!scrollable}
+      grow={!canScroll}
       onLayout={box=>{layouts.current[tab.key]=box;if(tab.key===active)reveal();}}
       onPress={() => {
         if (tab.key === active) return;
@@ -98,8 +100,8 @@ export function Tabs3D({
   ));
 
   return (
-    <View style={[s.track, { minHeight: trackHeight },style]}>
-      {scrollable ? (
+    <View accessibilityRole="tablist" onLayout={event => setTrackWidth(Math.round(event.nativeEvent.layout.width))} style={[s.track, { minHeight: trackHeight, backgroundColor: track.face[0], borderColor: track.stroke },style]}>
+      {canScroll ? (
         <ScrollView
           {...directionProps('ltr')}
           ref={scroll}
@@ -176,8 +178,8 @@ function Segment({
       {active ? (
         <Surface3D
           material={material}
-          radius={6}
-          depth={2}
+          radius={11}
+          depth={1}
           stroke={1}
           grow={false}
           contentStyle={s.segInner}
@@ -196,12 +198,16 @@ const s = StyleSheet.create({
   track: {
     flexDirection: 'row',
     alignItems: 'center',
+    minWidth: 0,
     paddingVertical: 3,
+    paddingHorizontal: 3,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
     gap: 4,
   },
   scrollContent: { flexDirection: 'row', alignItems: 'center', gap: 4,flexGrow:1 },
   segGrow: { flex: 1, minWidth: 0, justifyContent: 'center' },
-  segAuto: { alignSelf: 'stretch', justifyContent: 'center' },
+  segAuto: { alignSelf: 'stretch', justifyContent: 'center', flexGrow: 1, minWidth: 60 },
   pressed: { opacity: 0.7 },
   label: { flexShrink: 1,textAlign:'center' },
   segInner: { alignItems: 'center', justifyContent: 'center' },

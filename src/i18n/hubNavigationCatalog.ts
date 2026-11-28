@@ -1,5 +1,8 @@
 type Row = readonly [string, string, string, string, string, string, string, string, string, string];
 export const HUB_NAVIGATION_TRANSLATIONS: readonly Row[] = [
+  ['Choose your next stop','Elige tu próximo destino','Choisissez votre prochaine étape','Escolha seu próximo destino','选择下一个目的地','Scegli la prossima destinazione','Sonraki durağını seç','اختر وجهتك التالية','अपना अगला पड़ाव चुनें','اپنی اگلی منزل چنیں'],
+  ['{{count}} destinations','{{count}} destinos','{{count}} destinations','{{count}} destinos','{{count}}个目的地','{{count}} destinazioni','{{count}} hedef','{{count}} وجهات','{{count}} गंतव्य','{{count}} منزلیں'],
+  ['Try a different name','Prueba con otro nombre','Essayez un autre nom','Tente outro nome','尝试其他名称','Prova un altro nome','Başka bir ad dene','جرّب اسمًا آخر','कोई दूसरा नाम आज़माएँ','دوسرا نام آزمائیں'],
   ['Choose a goal', 'Elegir un objetivo', 'Choisir un objectif', 'Escolher uma meta', '选择目标', 'Scegli un obiettivo', 'Hedef seç', 'اختر هدفًا', 'लक्ष्य चुनें', 'ہدف چنیں'],
   ['Daily challenges', 'Desafíos diarios', 'Défis quotidiens', 'Desafios diários', '每日挑战', 'Sfide giornaliere', 'Günlük görevler', 'التحديات اليومية', 'दैनिक चुनौतियाँ', 'روزانہ چیلنجز'],
   ['View stats', 'Ver estadísticas', 'Voir les statistiques', 'Ver estatísticas', '查看统计', 'Vedi statistiche', 'İstatistikleri gör', 'عرض الإحصاءات', 'आँकड़े देखें', 'اعداد و شمار دیکھیں'],

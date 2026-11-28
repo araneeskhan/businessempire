@@ -7,7 +7,7 @@ import { withholdTaxDebt } from './taxFiling';
 import { getTaxRate } from './frontBusinesses';
 
 describe('base income tax', () => {
-  it.each([[0, 0.14], [29.99, 0.14], [30, 0.10], [59.99, 0.10], [60, 0.07], [100, 0.07]])(
+  it.each([[0, 0.09], [29.99, 0.09], [30, 0.06], [59.99, 0.06], [60, 0.04], [100, 0.04]])(
     'charges trust %s at rate %s', (trust, rate) => {
       expect(getTaxRate(trust)).toBe(rate);
     },
@@ -15,10 +15,10 @@ describe('base income tax', () => {
 });
 
 describe('the late fee', () => {
-  it('is 20%, per the product rule', () => {
-    expect(OVERDUE_PENALTY).toBe(0.20);
-    expect(overduePenalty(1_000)).toBe(200);
-    expect(overduePenalty(12_345)).toBe(2_469);
+  it('is 5%, per the product rule', () => {
+    expect(OVERDUE_PENALTY).toBe(0.05);
+    expect(overduePenalty(1_000)).toBe(50);
+    expect(overduePenalty(12_345)).toBe(617);
   });
 
   it('is zero for a zero, negative or non-finite bill', () => {
@@ -32,8 +32,8 @@ describe('the late fee', () => {
 describe('settleOverdue', () => {
   it('takes bill + penalty from cash when the player can cover it', () => {
     const r = settleOverdue(1_000, 5_000);
-    expect(r.total).toBe(1_200);
-    expect(r.fromCash).toBe(1_200);
+    expect(r.total).toBe(1_050);
+    expect(r.fromCash).toBe(1_050);
     expect(r.toArrears).toBe(0);
     expect(r.settledInFull).toBe(true);
   });
@@ -41,19 +41,19 @@ describe('settleOverdue', () => {
   it('takes everything it can and puts the rest in arrears', () => {
     const r = settleOverdue(1_000, 500);
     expect(r.fromCash).toBe(500);
-    expect(r.toArrears).toBe(700);      // 1200 owed − 500 paid
+    expect(r.toArrears).toBe(550);      // 1050 owed − 500 paid
     expect(r.settledInFull).toBe(false);
   });
 
   it('puts the whole thing in arrears when the player is broke', () => {
     const r = settleOverdue(1_000, 0);
     expect(r.fromCash).toBe(0);
-    expect(r.toArrears).toBe(1_200);
+    expect(r.toArrears).toBe(1_050);
   });
 
   it('never takes more than is owed, however rich the player is', () => {
     const r = settleOverdue(1_000, 1e15);
-    expect(r.fromCash).toBe(1_200);
+    expect(r.fromCash).toBe(1_050);
   });
 
   it('conserves the total: fromCash + toArrears === total, always', () => {
@@ -86,8 +86,8 @@ describe('settleOverdue', () => {
     const first  = settleOverdue(1_000, 0);
     const second = settleOverdue(1_000, 0);
     const debt   = first.toArrears + second.toArrears;
-    expect(debt).toBe(2_400);
-    expect(debt).toBeLessThan(1_200 * 1.2 + 1_200);   // strictly not geometric
+    expect(debt).toBe(2_100);
+    expect(debt).toBeLessThan(1_050 * (1 + OVERDUE_PENALTY) + 1_050);   // strictly not geometric
   });
 });
 

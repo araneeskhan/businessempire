@@ -241,6 +241,7 @@ export const SAVE_KEYS = [
   'warehouseStock',
   'warehouseTier',
   'facilities',
+  'industryUpgradeJobs',
   'totalIndustryEarned',
   'boardrooms',
   'activeElection',

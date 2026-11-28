@@ -28,7 +28,7 @@ export function DeskButton({ label, accessibilityLabel, icon, onPress, disabled 
   tone?: 'primary' | 'secondary' | 'danger' | 'gold'; compact?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const theme = themes[useSkinThemeName()];
-  const material = tone === 'secondary' ? theme.panel : tone === 'danger' ? 'red' : tone === 'gold' ? 'gold' : 'blue';
+  const material = tone === 'secondary' ? theme.panel : tone === 'danger' ? 'red' : tone === 'gold' ? 'gold' : 'teal';
   const content = loading ? <ActivityIndicator size="small" color={resolveMaterial(material).ink} /> : icon;
   return <View accessibilityState={{ disabled: disabled || loading, busy: loading }} style={style}>
     {label ? <Btn3D label={label} accessibilityLabel={accessibilityLabel ?? label} icon={content}

@@ -225,3 +225,21 @@ describe('crew settlement', () => {
     state().launderMoney(state().dirtyMoney); expect(state().totalEarned.toNumber()).toBe(earned);
   });
 });
+
+describe('operations and judgment repayments', () => {
+  it('lets an eligible player start an operation with an outstanding judgment', () => {
+    useGameStore.setState({ xp: xpForLevel(20), crimeStats: skilled, crimeEnergy: 100, legalDebt: 5000, money: D(100_000) });
+    const result = state().startPlannedOperation(RISK_OPERATIONS[0].id, 'patient', []);
+    expect(result.ok).toBe(true);
+    expect(state().plannedOperation?.phase).toBe('recon');
+    expect(state().legalDebt).toBe(5000);
+  });
+
+  it('accepts a partial judgment payment and rejects invalid amounts', () => {
+    useGameStore.setState({ legalDebt: 5000, money: D(2000) });
+    expect(state().payLegalDebt(-10).ok).toBe(false);
+    expect(state().payLegalDebt(500).ok).toBe(true);
+    expect(state().legalDebt).toBe(4500);
+    expect(state().money.toNumber()).toBe(1500);
+  });
+});

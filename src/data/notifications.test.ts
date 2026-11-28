@@ -12,6 +12,14 @@ function quiet(over: Partial<NotifSnapshot> = {}): NotifSnapshot {
 }
 
 describe('buildNotifications — nothing invented', () => {
+  it('groups low-condition properties and fuel into actionable warnings', () => {
+    const rows = buildNotifications(quiet({wornPropertyTypes:2,affectedFleetCount:1,fuelFraction:.1}));
+    expect(rows.find(row=>row.id==='property_condition')).toMatchObject({severity:'warn',focus:'properties'});
+    expect(rows.find(row=>row.id==='transport_fuel')).toMatchObject({severity:'warn',focus:'transport'});
+    expect(buildNotifications(quiet({affectedFleetCount:1,fuelFraction:0})).find(row=>row.id==='transport_fuel')?.severity).toBe('critical');
+    expect(buildNotifications(quiet({affectedFleetCount:0,fuelFraction:0})).find(row=>row.id==='transport_fuel')).toBeUndefined();
+    expect(buildNotifications(quiet({affectedFleetCount:1,fuelFraction:.2})).find(row=>row.id==='transport_fuel')).toBeUndefined();
+  });
   it('links construction blockades and commissioned-phase opportunities to Mega-Projects', () => {
     const rows = buildNotifications(quiet({ blockedProjectCount: 1, readyProjectCount: 2 }));
     expect(rows.find(row => row.id === 'megaprojects_blocked')).toMatchObject({ severity: 'warn', tab: 'Empire', focus: 'megaprojects' });

@@ -124,7 +124,7 @@ export function buildCommandBoard(s: CommandSnapshot): CommandRow[] {
   const rows: CommandRow[] = [];
   const now = n(s.now);
   if (s.caseDeadlineAt) rows.push({ id: 'casework', label: 'Legal casework', glyph: 'legal', state: s.caseDeadlineAt - now < 300_000 ? 'bad' : 'warn', status: `Response due in ${mins(s.caseDeadlineAt - now)}`, hint: 'Legal / Casework' });
-  if ((s.legalDebt ?? 0) > 0) rows.push({ id: 'judgment', label: 'Legal judgment', glyph: 'legal', state: 'bad', status: 'Unpaid balance blocks new operations', hint: 'Legal / Casework' });
+  if ((s.legalDebt ?? 0) > 0) rows.push({ id: 'judgment', label: 'Legal judgment', glyph: 'legal', state: 'bad', status: 'Payment available in Casework', hint: 'Legal / Casework' });
   if (s.fieldOperationPhase) rows.push({ id: 'fieldoperation', label: 'Field operation', glyph: 'crime', state: s.fieldOperationPhase === 'decision' ? 'bad' : 'active', status: s.fieldOperationPhase === 'decision' ? 'Extraction decision required' : s.fieldOperationPhase === 'recon' ? 'Reconnaissance underway' : 'Extraction committed', hint: 'Crime / Operations' });
   if (s.complianceEndsAt) rows.push({ id: 'compliance', label: 'Compliance review', glyph: 'legal', state: 'active', status: `Records review completes in ${mins(s.complianceEndsAt - now)}`, hint: 'Legal / Casework' });
 

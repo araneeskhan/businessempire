@@ -6,10 +6,11 @@ import { useSkinTheme } from '../../theme/skinTheme';
 import { t, useLanguage } from '../../i18n';
 import { LocalizedMessage } from '../../i18n/LocalizedText';
 import { armyRoster, MILITARY_UNIT_DETAILS, type TroopStateCounts } from '../../data/armyRoster';
-import { WORLD_UNITS, WORLD_UNIT_RULES, type WorldAccount, type WorldJob, type WorldUnit } from '../../data/world';
-import { attackMultiplier, defenseMultiplier, trainingQuote, WORLD_UNIT_UNLOCK } from '../../data/worldMilitary';
+import { WORLD_UNIT_RULES, WORLD_UNIT_SPEED, worldUnitsFor, type WorldAccount, type WorldJob, type WorldUnit } from '../../data/world';
+import { attackMultiplier, defenseMultiplier, trainingQuote, WORLD_COMBAT_STATS, WORLD_UNIT_UNLOCK } from '../../data/worldMilitary';
 import { WORLD_TERRAIN, worldTerrain } from '../../data/worldTactics';
 import { WorldUnitPortrait } from '../world/WorldUnitPortrait';
+import { ShowcaseCard } from '../ui3d/ShowcaseCard';
 import { CommandButton, CommandCaption, CommandLabel, CommandTitle, CommandValue, useCommandPalette } from '../world/CommandUI';
 
 const number = (n: number) => n.toLocaleString();
@@ -17,28 +18,30 @@ const states: { key: keyof TroopStateCounts; label: string }[] = [
   { key: 'ready', label: 'Ready' }, { key: 'marching', label: 'Deployed' }, { key: 'training', label: 'In training' },
   { key: 'wounded', label: 'Awaiting care' }, { key: 'healing', label: 'In treatment' },
 ];
+const unitAccents: Record<WorldUnit, string> = { infantry:'#BDCB8C', armor:'#D6A46D', artillery:'#D89076',
+  spy:'#B7ADC8', raider:'#D7B670', warden:'#8FC5B2' };
+const counteredBy: Partial<Record<WorldUnit,WorldUnit>> = { infantry:'armor', armor:'artillery', artillery:'infantry', raider:'warden', warden:'artillery' };
 export function ArmyRoster({ account, jobs, onSelect }: { account: WorldAccount; jobs: WorldJob[]; onSelect: (unit: WorldUnit) => void }) {
   const language = useLanguage();
   const theme = useSkinTheme(), palette = useCommandPalette(), { width } = useWindowDimensions();
   const roster = armyRoster(account, jobs);
   return <View style={s.section}>
     <View style={s.heading}><View style={s.flex}><CommandTitle localize size={18}>Army roster</CommandTitle>
-      <CommandCaption localize size={11}>Training is reserved capacity, not part of your living army.</CommandCaption></View>
+      <CommandCaption size={11}>{number(account.power)} {t('Power')}</CommandCaption></View>
       <View style={s.total}><CommandValue size={22}>{number(roster.living)}</CommandValue><CommandLabel localize>Total living</CommandLabel></View>
     </View>
-    <View style={s.grid}>{WORLD_UNITS.map(unit => {
+    <View style={s.grid}>{worldUnitsFor(account).map(unit => {
       const counts = roster.units[unit], locked = account.barracks_level < WORLD_UNIT_UNLOCK[unit];
       return <Pressable key={unit} accessibilityRole="button" accessibilityLabel={t('Inspect {{unit}}', { unit: t(WORLD_UNIT_RULES[unit].name) })}
         onPress={() => onSelect(unit)} style={({ pressed }) => [s.card, width < 360 && s.single, pressed && { opacity: 0.75 }]}>
         <Surface3D material={theme.panel} radius={8} depth={3} grow contentStyle={s.cardBody} style={s.fill}>
-          <View style={s.art}><WorldUnitPortrait unit={unit} size={90} /></View>
-          <CommandTitle localize size={16} style={s.name}>{WORLD_UNIT_RULES[unit].name}</CommandTitle>
-          <CommandCaption localize size={11} style={s.role}>{MILITARY_UNIT_DETAILS[unit].role}</CommandCaption>
-          <View style={s.readyRow}><CommandValue size={22} ink={counts.ready ? 'good' : 'primary'}>{number(counts.ready)}</CommandValue>
+          <ShowcaseCard compact title={WORLD_UNIT_RULES[unit].name} subtitle={MILITARY_UNIT_DETAILS[unit].role}
+            art={<WorldUnitPortrait unit={unit} size={84}/>} accent={unitAccents[unit]} testID={`troop-card-${unit}`} />
+            <View style={s.readyRow}><CommandValue size={22} ink={counts.ready ? 'good' : 'primary'}>{number(counts.ready)}</CommandValue>
             <CommandLabel localize>Ready</CommandLabel></View>
           <View style={[s.cardStates, { borderColor: palette.border }]}>
             <SmallStat label="Deployed" value={counts.marching} /><SmallStat label="Recovery" value={counts.wounded + counts.healing} />
-            <SmallStat label="In training" value={counts.training} /><SmallStat label="Total living" value={counts.living} />
+            <SmallStat label="In training" value={counts.training} />
           </View>
           <View style={s.cardFoot}><CommandCaption localize size={10} containerStyle={s.flex}>{locked
             ? <LocalizedMessage message="Unlocks at barracks level {{level}}" values={{ level: WORLD_UNIT_UNLOCK[unit] }} />
@@ -59,9 +62,9 @@ export function ArmyUnitDetails({ unit, account, jobs, busy, onBack, onTrain, on
   const defense = defenseMultiplier(account) * WORLD_TERRAIN[worldTerrain(account.x, account.y)].defense;
   return <View style={s.section}>
     <CommandButton label="Back to army" tone="secondary" icon={<ArrowLeft size={17} color={palette.soft} style={language.rtl ? { transform: [{ rotate: '180deg' }] } : undefined} />} onPress={onBack} />
-    <View style={s.detailHero}><WorldUnitPortrait unit={unit} size={148} />
-      <CommandLabel localize>{detail.role}</CommandLabel><CommandTitle localize size={24}>{rule.name}</CommandTitle>
+    <View style={s.detailHero}><ShowcaseCard title={rule.name} subtitle={detail.role} art={<WorldUnitPortrait unit={unit} size={142}/>} accent={unitAccents[unit]} testID="troop-detail-card" />
       <CommandCaption localize size={12}>{detail.counter}</CommandCaption>
+      {!!counteredBy[unit]&&<CommandCaption size={12}>{`${t('Weak against')}: ${t(WORLD_UNIT_RULES[counteredBy[unit]!].name)}`}</CommandCaption>}
       <CommandValue size={26}>{number(counts.living)}</CommandValue><CommandCaption localize>Total living</CommandCaption>
     </View>
     <CommandTitle localize size={16}>Troop states</CommandTitle>
@@ -72,12 +75,21 @@ export function ArmyUnitDetails({ unit, account, jobs, busy, onBack, onTrain, on
     </Surface3D>
     <CommandTitle localize size={16}>Battle contribution</CommandTitle>
     <View style={s.stats}>
-      <DetailStat icon={<Swords size={18} color={palette.bad} />} label="Attack before counters" value={unit === 'spy' ? '0' : (rule.power * attackMultiplier(account, 'balanced')).toFixed(2)} />
+      <DetailStat icon={<Swords size={18} color={palette.bad} />} label="Attack before counters" value={unit === 'spy' ? '0'
+        : ((account.campaign_version ? WORLD_COMBAT_STATS[unit].attack : rule.power) * attackMultiplier(account, 'balanced')).toFixed(2)} />
       <DetailStat icon={<Shield size={18} color={palette.blue} />} label="Home defense modifier" value={'x' + defense.toFixed(2)} />
+      {!!account.campaign_version && unit !== 'spy' && <>
+        <DetailStat label="Base defense" value={String(WORLD_COMBAT_STATS[unit].defense)} />
+        <DetailStat label="Health" value={String(WORLD_COMBAT_STATS[unit].health)} />
+      </>}
       <DetailStat label="Base power" value={String(rule.power)} />
       <DetailStat label="Loot capacity per survivor" value={String(detail.carry)} />
+      {(account.army_expansion_version??0)>=5 && <DetailStat label="March speed" value={`${WORLD_UNIT_SPEED[unit]}%`} />}
     </View>
-    <CommandCaption localize size={11}>Terrain and enemy formations change battle strength. Walls apply only when defending.</CommandCaption>
+    <CommandCaption localize size={11}>{account.campaign_version && unit !== 'spy'
+      ? 'Higher health means fewer casualties at the same battle pressure. Terrain, counters and walls change the outcome.'
+      : 'Terrain and enemy formations change battle strength. Walls apply only when defending.'}</CommandCaption>
+    {(account.army_expansion_version??0)>=5 && <CommandCaption localize size={11}>Infantry speed is 100%. A formation marches at the speed of its slowest troop type.</CommandCaption>}
     {unit === 'spy' && <CommandCaption localize size={11}>Operatives gather intelligence. They do not fight in the frontline or carry raid loot.</CommandCaption>}
     <CommandTitle localize size={16}>Recruitment</CommandTitle>
     <View style={s.stats}><DetailStat label="Credits per recruit" value={number(quote.credits)} />
@@ -105,7 +117,7 @@ const s = StyleSheet.create({
   cardBody: { padding: 12, gap: 7 }, art: { height: 96, alignItems: 'center', justifyContent: 'center' },
   name: { minHeight: 42 }, role: { minHeight: 30 }, readyRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' },
   cardStates: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 9, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  smallStat: { width: '45%', gap: 3 }, cardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, minHeight: 36 },
+  smallStat: { flexGrow: 1, flexBasis: 50, minWidth: 0, gap: 3 }, cardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, minHeight: 36 },
   detailHero: { alignItems: 'center', gap: 7, paddingVertical: 12 }, stateList: { padding: 12, gap: 12 },
   stateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 }, stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   detailStat: { width: '47%', flexGrow: 1, paddingVertical: 10, borderTopWidth: 1, gap: 6 }, statValue: { flexDirection: 'row', alignItems: 'center', gap: 7 },

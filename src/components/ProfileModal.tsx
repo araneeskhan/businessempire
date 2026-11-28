@@ -1,7 +1,8 @@
 import { getPlayerLevel, xpLevelPct, xpToNextLevel, xpIntoLevel } from '../data/properties';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { View, StyleSheet, ScrollView, Pressable, Keyboard, useWindowDimensions } from 'react-native';
-import { GameModal as Modal } from "./GameModal";
+import { GameModal as Modal, useOverlayDismissal } from "./GameModal";
 import { Pencil,Settings,LogOut,RotateCcw,X,UserRound,KeyRound,UserRoundPen,CloudUpload,Trophy } from 'lucide-react-native';
 import { DistrictScreen } from './town/DistrictScreen';
 import { t,useLanguage } from '../i18n';
@@ -54,6 +55,7 @@ import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText
 
 
 const EMPTY_ARRAY: any[] = [];
+const EMPTY_PROPERTY_RECORD = { totalProps: 0, totalRenovations: 0, avgCondition: 100, conditionMaterial: 'green' as MaterialName };
 
 interface Props {
   visible: boolean;
@@ -148,7 +150,8 @@ const InModalConfirmDialog = React.memo(function InModalConfirmDialog({
   onCancel: () => void;
   busy?: boolean;
 }) {
-  const window=useWindowDimensions();
+  const window = useWindowDimensions();
+  useOverlayDismissal(visible, () => { if (!busy) onCancel(); });
   if (!visible) return null;
   const mat: MaterialName = variant === 'danger' ? 'red' : 'orange';
 
@@ -164,7 +167,7 @@ const InModalConfirmDialog = React.memo(function InModalConfirmDialog({
             <Caption localize size={12} style={s.mt4}>{description}</Caption>
           </View>
         </View>
-        <View style={s.inModalActions}>
+        <View style={[s.inModalActions, (window.width < 340 || window.fontScale > 1.25) && s.stackedConfirmActions]}>
           <Btn3D label={cancelLabel} material="slate" size="sm" style={s.flex1} disabled={busy} onPress={onCancel} />
           <Btn3D label={busy ? 'Please wait...' : confirmLabel} material={mat} size="sm" style={s.flex1} disabled={busy} onPress={onConfirm} />
         </View>
@@ -482,7 +485,11 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   useEffect(() => { scrollRef.current?.scrollTo({ y: 0, animated: false }); }, [profileTab]);
   const openEvents = () => onOpenEvents ? onOpenEvents() : setEventsOpen(true);
 
-  const { panel: cardMaterial } = useSkinTheme();
+  const profileTheme = useSkinTheme();
+  const { width, fontScale } = useWindowDimensions();
+  const compactIdentity = width < 390 || fontScale > 1.2;
+  const showOverviewStats = profileTab === 'overview' && ready && !settingsOpen;
+  const cardMaterial = profileTheme.panel;
 
   const toast   = useToast();
   const user    = useAuthStore(s => s.user);
@@ -515,7 +522,6 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   const repayLoan          = useGameStore(s => s.repayLoan);
   const xp                 = useGameStore(s => s.xp);
   const reputation         = useGameStore(s => s.reputation);
-  const ownedProperties    = useGameStore(s => s.ownedProperties);
   const ownedSubs          = useGameStore(s => s.ownedSubBusinesses);
   const stockHoldings      = useGameStore(s => s.stockHoldings);
   const unlockedRegions    = useGameStore(s => s.unlockedRegions);
@@ -525,15 +531,17 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   const avatarId           = useGameStore(s => s.avatarId);
   const playerBio          = useGameStore(s => s.playerBio);
 
-  const totalCrimeEarnings = useGameStore(s => s.totalCrimeEarnings);
-  const dirtyMoney         = useGameStore(s => s.dirtyMoney);
+  const hasCrimeEarnings = useGameStore(s => showOverviewStats && (s.totalCrimeEarnings > 0 || s.dirtyMoney > 0));
+  const totalCrimeEarnings = useGameStore(s => showOverviewStats ? fmt(s.totalCrimeEarnings) : '');
+  const dirtyMoney = useGameStore(s => showOverviewStats ? fmt(s.dirtyMoney) : '');
   const infamy             = useGameStore(s => s.infamy);
   const hiredCrew          = useGameStore(s => s.hiredCrew);
   const ownedFleets        = useGameStore(s => s.ownedFleets);
   const activeRoutes       = useGameStore(s => s.activeRoutes);
   const builtHubs          = useGameStore(s => (s as any).builtHubs ?? EMPTY_ARRAY);
   const seizedFleets       = useGameStore(s => (s as any).seizedFleets ?? EMPTY_ARRAY);
-  const totalTransportEarned = useGameStore(s => s.totalTransportEarned);
+  const hasTransportEarnings = useGameStore(s => showOverviewStats && s.totalTransportEarned > 0);
+  const totalTransportEarned = useGameStore(s => showOverviewStats ? fmt(s.totalTransportEarned) : '');
   const troops             = useGameStore(s => s.troops);
   const totalBattlesWon    = useGameStore(s => s.totalBattlesWon);
   const totalBattlesLost   = useGameStore(s => s.totalBattlesLost);
@@ -546,19 +554,21 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
 
   const currentTitle = useMemo(() => [...TITLES].reverse().find(t => level >= t.minLevel) ?? TITLES[0], [level]);
 
-  const totalProps = useMemo(() => Object.values(ownedProperties ?? {}).reduce((sum, p) => sum + p.count, 0), [ownedProperties]);
+  const { totalProps, totalRenovations, avgCondition, conditionMaterial } = useGameStore(useShallow(state => {
+    if (!showOverviewStats) return EMPTY_PROPERTY_RECORD;
+    let totalProps = 0, totalRenovations = 0, conditionSum = 0;
+    for (const property of Object.values(state.ownedProperties ?? {})) {
+      if (property.count <= 0) continue;
+      totalProps += property.count;
+      totalRenovations += property.renovationIds?.length ?? 0;
+      conditionSum += Math.max(0, Math.min(100, property.condition ?? 100)) * property.count;
+    }
+    const condition = totalProps > 0 ? conditionSum / totalProps : 100;
+    const conditionMaterial: MaterialName = condition < 50 ? 'red' : condition < 80 ? 'orange' : 'green';
+    return { totalProps, totalRenovations, avgCondition: Math.round(condition), conditionMaterial };
+  }));
   const totalShares = useMemo(() => Object.values(stockHoldings ?? {}).reduce((sum, n) => sum + n, 0), [stockHoldings]);
-
-  const totalRenovations = useMemo(
-    () => Object.values(ownedProperties ?? {}).reduce((sum, p) => sum + (p.count > 0 ? p.renovationIds?.length ?? 0 : 0), 0),
-    [ownedProperties]
-  );
-  const activeSynergyCount = useGameStore(s => SYNERGIES.filter(syn => (s.activeSynergies[syn.id] ?? 0) > Date.now()).length);
-  const avgCondition = useMemo(() => {
-    const properties = Object.values(ownedProperties).filter(p => p.count > 0);
-    const units = properties.reduce((sum, p) => sum + p.count, 0);
-    return units > 0 ? properties.reduce((sum, p) => sum + Math.max(0, Math.min(100, p.condition ?? 100)) * p.count, 0) / units : 100;
-  }, [ownedProperties]);
+  const activeSynergyCount = useGameStore(state => showOverviewStats ? SYNERGIES.filter(syn => (state.activeSynergies[syn.id] ?? 0) > Date.now()).length : 0);
 
   const totalFleet   = useMemo(() => Object.values(ownedFleets ?? {}).reduce((sum, f) => sum + f.count, 0), [ownedFleets]);
   const totalTroops  = useMemo(() => Object.values(troops ?? {}).reduce((sum, n) => sum + n, 0), [troops]);
@@ -566,8 +576,8 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   const totalBattles = totalBattlesWon + totalBattlesLost;
   const winRate      = totalBattles > 0 ? Math.round((totalBattlesWon / totalBattles) * 100) : null;
 
-  const showUnderworld = totalCrimeEarnings > 0 || dirtyMoney > 0 || infamy > 0 || hiredCrew.length > 0;
-  const showLogistics  = totalFleet > 0 || totalTransportEarned > 0;
+  const showUnderworld = hasCrimeEarnings || infamy > 0 || hiredCrew.length > 0;
+  const showLogistics  = totalFleet > 0 || hasTransportEarnings;
   const showWarfare    = totalTroops > 0 || totalBattles > 0 || heroCount > 0 || totalLooted > 0;
   const repInk: InkRole = reputation >= 70 ? 'good' : reputation >= 40 ? 'warn' : 'bad';
 
@@ -690,7 +700,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
         else onClose();
       }}>
         <ToastPortal />
-        <DistrictScreen district="Portfolio" title="Profile" hideHeader compact style={s.profilePage}>
+        {settingsOpen ? <SettingsScreen onBack={() => setSettingsOpen(false)} /> : <DistrictScreen district="Portfolio" title="Profile" hideHeader compact style={s.profilePage}>
             <View style={s.flex1} pointerEvents={editingProfile ? 'none' : 'auto'}
               accessibilityElementsHidden={editingProfile} importantForAccessibility={editingProfile ? 'no-hide-descendants' : 'auto'}>
             <Header3D
@@ -721,30 +731,21 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
             <ScrollView ref={scrollRef} style={s.flex1} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
 
               {/* ══ ID CARD ═════════════════════════════════════════════════════ */}
-              <View style={s.identitySection} testID="profile-identity-section">
+              <View style={[s.identitySection, compactIdentity && s.identityCompact, {backgroundColor:profileTheme.name==='light'?'#F4F7EB':'#213F32',borderColor:profileTheme.name==='light'?'#B6C7A7':'#58755C'}]} testID="profile-identity-section">
+                <View pointerEvents="none" style={[s.identityGlow,{backgroundColor:profileTheme.name==='light'?'#D8E4C5':'#32563C'}]} />
                 <View style={s.idBody}>
-                  <View style={s.idTop}>
+                  <View style={[s.idTop, compactIdentity && s.idTopCompact]}>
                     <View style={s.avatarWrap}>
                       <Pressable onPress={openEdit} accessibilityRole="button" accessibilityLabel={t('Edit profile')}
                         disabled={accountBusy || hasCloudConflict} accessibilityState={{ disabled: accountBusy || hasCloudConflict }}>
-                      <AvatarCircle avatarId={avatarId} size={profileTab==='overview'?88:60} />
+                        <AvatarCircle avatarId={avatarId} size={profileTab === 'overview' ? compactIdentity ? 64 : 80 : 56} />
+                        <View pointerEvents="none" style={s.editBadge}><Pencil size={12} color="#F9EDCB" /></View>
                       </Pressable>
                       <View style={s.lvBadge} pointerEvents="none">
                         <Surface3D material="gold" radius={10} depth={2} stroke={2} grow={false}
                           contentStyle={s.lvBadgeBody}>
                           <T3D localize variant="badge" size={10} stroke={0}><GameLocalizedMessage message={"LV {{v1}}"} values={{v1: (level)}} /></T3D>
                         </Surface3D>
-                      </View>
-                      <View style={s.editBadge}>
-                        <IconBtn3D
-                          icon={<Pencil size={13} color="#FFFFFF" />}
-                          material="green"
-                          size={32}
-                          depth={2}
-                          accessibilityLabel="Edit profile"
-                          disabled={accountBusy || hasCloudConflict}
-                          onPress={openEdit}
-                        />
                       </View>
                     </View>
 
@@ -754,13 +755,11 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                       {!!playerName && playerName !== shownEmpireName && (
                         <Caption localize={!user} size={12} numberOfLines={1}>{playerName}</Caption>
                       )}
-                      {profileTab==='overview'&&!!playerBio && <Caption size={12} numberOfLines={3}>{playerBio}</Caption>}
 
-                      <View style={s.badgeRow}>
-                        <Caption localize size={11}>{av.label}</Caption>
-                      </View>
+                      {profileTab === 'account' && <Caption localize size={11}>{av.label}</Caption>}
                     </View>
                   </View>
+                  {profileTab==='overview'&&!!playerBio && <Caption size={12} numberOfLines={3} style={s.bioText}>{playerBio}</Caption>}
 
                   {profileTab==='overview'&&<><View style={s.xpLabels}>
                     <Label localize size={10}><GameLocalizedMessage2 message={"XP {{v1}}"} values={{v1: (xpIntoLevel(xp))}} /></Label>
@@ -848,7 +847,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                         <Cell glyph="store"     material="orange" value={String(Object.keys(ownedSubs ?? {}).length)} label="Sub-Biz" />
                         <Cell glyph="upgrade"   material="blue"   value={String(totalRenovations)}              label="Renovations" />
                         <Cell glyph="star"      material="green"  value={String(activeSynergyCount)}            label="Active Synergies" />
-                        <Cell glyph="shield"    material={avgCondition < 50 ? 'red' : avgCondition < 80 ? 'orange' : 'green'} value={`${Math.round(avgCondition)}%`} label="Avg Condition" ink={avgCondition < 50 ? 'bad' : 'primary'} />
+                        <Cell glyph="shield"    material={conditionMaterial} value={`${avgCondition}%`} label="Avg Condition" ink={conditionMaterial === 'red' ? 'bad' : 'primary'} />
                       </View>
                     </>
                   )}
@@ -878,8 +877,8 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                         <T3D localize variant="heading" size={15}>Underworld</T3D>
                       </View>
                       <View style={s.grid}>
-                        <Cell glyph="crime" material="purple" value={fmt(totalCrimeEarnings)} label="Crime Earned" ink="money" />
-                        <Cell glyph="money" material="purple" value={fmt(dirtyMoney)}         label="Dirty Money"  ink="money" />
+                        <Cell glyph="crime" material="purple" value={totalCrimeEarnings} label="Crime Earned" ink="money" />
+                        <Cell glyph="money" material="purple" value={dirtyMoney}         label="Dirty Money"  ink="money" />
                         <Cell glyph="star"  material="red"    value={String(Math.round(infamy))} label="Infamy" />
                         <Cell glyph="user"  material="purple" value={String(hiredCrew.length)} label="Crew" />
                       </View>
@@ -900,7 +899,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                         {seizedFleets.length > 0 && (
                           <Cell glyph="warning" material="red" value={String(seizedFleets.length)} label="Seized" ink="bad" />
                         )}
-                        <Cell glyph="trending" material="green" value={fmt(totalTransportEarned)}     label="Hauled" ink="good" />
+                        <Cell glyph="trending" material="green" value={totalTransportEarned}     label="Hauled" ink="good" />
                       </View>
                     </>
                   )}
@@ -1068,14 +1067,10 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
       />
 
 
-        </DistrictScreen>
+        </DistrictScreen>}
       </Modal>
 
       {/* Modal dialogs only mounted when actively opened */}
-      {settingsOpen && <Modal visible animationType="slide" statusBarTranslucent onRequestClose={() => setSettingsOpen(false)}>
-        <ToastPortal />
-        <SettingsScreen onBack={() => setSettingsOpen(false)} />
-      </Modal>}
       {eventsOpen && <EventsModal visible onClose={() => setEventsOpen(false)} />}
       {prestigeOpen && <PrestigeModal     visible onClose={() => setPrestigeOpen(false)} />}
       {dailyOpen    && <DailyBonusModal   visible onClose={() => setDailyOpen(false)} />}
@@ -1109,6 +1104,7 @@ const VerifiedMilitaryRecord = React.memo(function VerifiedMilitaryRecord({ user
 // STYLES
 // ─────────────────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
+  stackedConfirmActions: { flexDirection: 'column' },
   root:    { flex: 1 },
   safe:    { flex: 1 },
   profilePage:{maxWidth:'100%'},
@@ -1124,13 +1120,17 @@ const s = StyleSheet.create({
   idBanner:  { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderBottomWidth: 2 },
   bannerRim: { ...StyleSheet.absoluteFillObject, borderTopWidth: 1.5 },
   bannerRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  identitySection:{paddingHorizontal:4,paddingTop:8,paddingBottom:18,gap:10},
+  identitySection:{padding:14,paddingBottom:17,gap:10,borderWidth:1,borderBottomWidth:3,borderRadius:16,overflow:'hidden'},
+  identityGlow:{position:'absolute',width:180,height:180,borderRadius:90,top:-68,end:-48,opacity:.65},bioText:{marginTop:14,lineHeight:19},
   titleCopy:{flexShrink:1},
   idBody:    { paddingHorizontal: 6, paddingTop: 6, paddingBottom: 4 },
-  idTop:     { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  idTop:     { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  idTopCompact: { gap: 12 },
+  identityCompact: { paddingHorizontal: 10, paddingVertical: 12 },
   avatarWrap: { marginTop: 0 },
   idInfo:    { flex: 1, minWidth: 0, gap: 3 },
-  editBadge: { position: 'absolute', bottom: -2, right: -6 },
+  editBadge: { position: 'absolute', top: -3, end: -5, width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#2E634D', borderColor: '#D1DEC3', borderWidth: 1 },
   lvBadge:   { position: 'absolute', bottom: -4, left: -4 },
   lvBadgeBody: { paddingHorizontal: 7, paddingVertical: 2 },
   badgeRow:  { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },

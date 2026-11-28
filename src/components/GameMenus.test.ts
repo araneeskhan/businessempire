@@ -9,7 +9,7 @@ import { LANGUAGES } from '../i18n/languages';
 jest.mock('../store/authStore', () => ({ useAuthStore: (read: any) => read({ user: null }) }));
 jest.mock('../store/gameStore', () => ({ useGameStore: (read: any) => read({ empireNamee: 'My test empire', activeCeoEvent: {} }) }));
 jest.mock('../theme/haptics', () => ({ haptics: { tap: jest.fn(), success: jest.fn() } }));
-jest.mock('./GameModal', () => ({ GameModal: ({ children }: any) => children }));
+jest.mock('./GameModal', () => ({ ...jest.requireActual('./GameModal'), GameModal: ({ children }: any) => children }));
 jest.mock('./ui3d', () => {
   const React = require('react'), { View, Text, Pressable } = require('react-native');
   const copy = (props: any) => React.createElement(Text, props, props.children);
@@ -36,7 +36,8 @@ it('shows all ten native language choices and persists selection without game mu
   const radios = () => renderer.root.findAll(n => n.props.accessibilityRole === 'radio' && typeof n.props.onPress === 'function');
   expect(radios()).toHaveLength(10);
   for (const language of LANGUAGES) {
-    const choice = radios().find(n => n.props.accessibilityLabel === `${language.nativeName} (${language.name})`)!;
+    const label = language.nativeName === language.name ? language.nativeName : `${language.nativeName} (${language.name})`;
+    const choice = radios().find(n => n.props.accessibilityLabel === label)!;
     await act(async () => choice.props.onPress());
     expect(getLanguageState().code).toBe(language.code);
     expect(radios().filter(n => n.props.accessibilityState.checked)).toHaveLength(1);

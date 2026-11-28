@@ -6,6 +6,7 @@ import { View, StyleSheet, ScrollView, Pressable, useWindowDimensions } from 're
 import { DistrictScreen } from '../components/town/DistrictScreen';
 import { CrimeDistrict } from '../components/districts/DistrictBriefs';
 import { useFacilityBack,useFacilityRoute } from '../components/districts/FacilityDistrict';
+import { useDirectEntryBack } from '../hooks/useDirectEntryBack';
 import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
 import { useGameStore } from '../store/gameStore';
@@ -210,7 +211,7 @@ const PERK_TYPE_GLYPH: Record<string, GlyphName> = {
 type SubTab = 'overview' | 'operations' | 'crimes' | 'training' | 'shop' | 'crew' | 'loot';
 
 /** Which `NotifFocus` values name a tab on THIS screen. See useFocusSection. */
-const CRIME_FOCUS = new Set<string>(['overview', 'operations', 'crimes', 'training', 'crew']);
+const CRIME_FOCUS = new Set<string>(['overview', 'operations', 'crimes', 'training', 'crew', 'loot']);
 const SUB_TABS = [
   { key: 'overview', label: 'Overview', glyph: 'trending' as const },
   { key: 'operations', label: 'Operations', glyph: 'spy' as const },
@@ -1995,7 +1996,8 @@ function HeroCard({ onDrawer }: { onDrawer: () => void }) {
 export default function CrimeScreen() {
   const [districtOpen,setDistrictOpen]=useState(true);
   useFacilityRoute(districtOpen);
-  useFacilityBack(!districtOpen,()=>setDistrictOpen(true));
+  const exitSection=useDirectEntryBack(()=>setDistrictOpen(true));
+  useFacilityBack(!districtOpen,exitSection);
   const offlineCrimeReport = useGameStore(st => st.offlineCrimeReport);
   const dismissOfflineCrimeReport = useGameStore(st => st.dismissOfflineCrimeReport);
   // The offline report is written by the resume pass, whatever tab the player
@@ -2009,12 +2011,12 @@ export default function CrimeScreen() {
   // "3 crew members idle" lands on Crew. Guarded — see lib/navFocus.ts.
   useFocusSection('Crime', f => {
     if (CRIME_FOCUS.has(f)) {setActiveTab(f as SubTab);setDistrictOpen(false);}
-  });
+  }, () => {setDistrictOpen(true);setDrawerOpen(false);});
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   if(districtOpen)return <CrimeDistrict onEnter={id=>{setActiveTab(id as SubTab);setDistrictOpen(false);}} onList={()=>{setActiveTab('overview');setDistrictOpen(false);}}/>;
   return (
-    <DistrictScreen district="Crime" eyebrow="The Backstreets" title={SUB_TABS.find(row=>row.key===activeTab)?.label??'Crime'} onBack={()=>setDistrictOpen(true)}>
+    <DistrictScreen district="Crime" eyebrow="The Backstreets" title={SUB_TABS.find(row=>row.key===activeTab)?.label??'Crime'} onBack={exitSection}>
       {activeTab === 'overview' && <FeatureGuide message="Train skills, then choose an unlocked job. Check success chance, energy cost and risk before starting." />}
 
 

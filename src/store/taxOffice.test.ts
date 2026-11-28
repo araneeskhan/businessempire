@@ -2,7 +2,7 @@ import { useGameStore } from './gameStore';
 import { D } from '../lib/num';
 import { creditTaxIncome, settleTaxOffice, taxPolicy } from './taxOffice';
 import { freshTaxPeriod, normalizeTaxOffice, TAX_REVIEW_MS, taxBalance } from '../data/taxFiling';
-import { TAX_PERIOD_MS } from '../data/tax';
+import { GARNISH_RATE, TAX_PERIOD_MS } from '../data/tax';
 import { FRONT_CATALOG } from '../data/frontBusinesses';
 import { LEGISLATIVE_BILLS } from '../data/politics';
 import { getHavenTreatyStatus } from '../data/offshoreHavens';
@@ -38,22 +38,22 @@ beforeEach(() => {
 
 it('assesses actual credited profit, not a full hour forecast', () => {
   earn(1000);
-  expect(state().taxBillAmount).toBe(100);
+  expect(state().taxBillAmount).toBe(60);
   expect(state().taxPeriod?.earned).toBe(1000);
   expect(state().money.toNumber()).toBe(101_000);
   expect(state().totalTaxPaid).toBe(0);
 });
 it('retains fractional assessment until enough tax has accrued', () => {
   for (let i = 0; i < 100; i++) earn(0.25, NOW + i * 1000, NOW + (i + 1) * 1000);
-  expect(state().taxPeriod?.assessed).toBeCloseTo(2.5);
-  expect(state().taxBillAmount).toBe(2);
+  expect(state().taxPeriod?.assessed).toBeCloseTo(1.5);
+  expect(state().taxBillAmount).toBe(1);
 });
 it('preserves an existing assessment and partial payment while taxing new income at the lower rate', () => {
   seedBill(2000);
   state().payTax(500);
   earn(1000);
-  expect(state().taxPeriod).toMatchObject({ assessed: 2100, paid: 500, earned: 1000 });
-  expect(state().taxBillAmount).toBe(1600);
+  expect(state().taxPeriod).toMatchObject({ assessed: 2060, paid: 500, earned: 1000 });
+  expect(state().taxBillAmount).toBe(1560);
   expect(state().totalTaxPaid).toBe(500);
   expect(state().money.toNumber()).toBe(100_500);
   expect(state().taxDueAt).toBe(NOW + TAX_PERIOD_MS);
@@ -87,16 +87,16 @@ it('charges only the uncovered balance when automatic filing is short', () => {
   seedBill(1000, { money: D(500) });
   jest.setSystemTime(NOW + TAX_PERIOD_MS); state().tickTaxOffice();
   expect(state().money.toNumber()).toBe(0);
-  expect(state().taxArrears).toBe(600);
-  expect(state().taxReceipts[0]).toMatchObject({ paid: 500, penalty: 100, debt: 600 });
+  expect(state().taxArrears).toBe(525);
+  expect(state().taxReceipts[0]).toMatchObject({ paid: 500, penalty: 25, debt: 525 });
 });
 it('cannot bypass the late fee by manually paying or changing modes after the deadline', () => {
   seedBill(1000, { taxAutoPay: false });
   jest.setSystemTime(NOW + TAX_PERIOD_MS);
   expect(state().payTax(1000)).toBe(false);
   state().setTaxAutoPay(true);
-  expect(state().money.toNumber()).toBe(98_800);
-  expect(state().taxReceipts[0]).toMatchObject({ paid: 1200, penalty: 200, status: 'late' });
+  expect(state().money.toNumber()).toBe(98_950);
+  expect(state().taxReceipts[0]).toMatchObject({ paid: 1050, penalty: 50, status: 'late' });
   expect(state().taxStreak).toBe(0);
 });
 it('caps withholding at the remaining debt and credits both sides atomically', () => {
@@ -117,17 +117,17 @@ it('does not forgive debt during idle legal ticks or empty offline time', () => 
 it('withholds only from the reduced offline income actually credited', () => {
   useGameStore.setState({ taxArrears: 10_000 });
   const result = earn(1000 * 0.0125, NOW, NOW + 30 * 60_000, 0.0125);
-  expect(result.withheld).toBe(3.75);
-  expect(state().taxArrears).toBe(9996.25);
-  expect(state().money.toNumber()).toBe(100_008.75);
+  expect(result.withheld).toBe(2.5);
+  expect(state().taxArrears).toBe(9997.5);
+  expect(state().money.toNumber()).toBe(100_010);
 });
 it('splits earnings into the right filing across a deadline', () => {
   useGameStore.setState({ taxDueAt: NOW + 1000 });
   earn(10_000, NOW, NOW + 2000);
-  expect(state().taxReceipts[0]).toMatchObject({ earned: 5000, paid: 500 });
+  expect(state().taxReceipts[0]).toMatchObject({ earned: 5000, paid: 300 });
   expect(state().taxPeriod?.earned).toBe(5000);
-  expect(state().taxBillAmount).toBe(500);
-  expect(state().money.toNumber()).toBe(109_500);
+  expect(state().taxBillAmount).toBe(300);
+  expect(state().money.toNumber()).toBe(109_700);
 });
 it('uses actual property completion times rather than spreading offline profit into an earlier filing', () => {
   useGameStore.setState({ taxDueAt: NOW + 1000 });
@@ -136,7 +136,7 @@ it('uses actual property completion times rather than spreading offline profit i
   useGameStore.setState(credit.patch);
   expect(state().taxReceipts).toHaveLength(0);
   expect(state().taxPeriod?.earned).toBe(10_000);
-  expect(state().taxBillAmount).toBe(1000);
+  expect(state().taxBillAmount).toBe(600);
 });
 it('applies proportional front allowance and shared government, haven, and legislation reductions', () => {
   const front = FRONT_CATALOG.find(f => f.taxShieldPerHour > 0)!;
@@ -147,7 +147,7 @@ it('applies proportional front allowance and shared government, haven, and legis
     incorporatedHavens: { caymans: { active: true, incorporatedAt: NOW, routingPct: 0.3, vaultBalance: 0 } } });
   const treaty = getHavenTreatyStatus('caymans', NOW).isExposed ? 0.5 : 1;
   const policy = taxPolicy(state(), NOW);
-  expect(policy.rate).toBeCloseTo(0.1 * 0.9 * (1 - 0.1 * treaty) * (1 - bill.taxCutPct!));
+  expect(policy.rate).toBeCloseTo(0.06 * 0.9 * (1 - 0.1 * treaty) * (1 - bill.taxCutPct!));
   earn(100_000, NOW, NOW + 60_000);
   const shelter = Math.min(100_000, front.taxShieldPerHour / 60 + 100_000 * 0.3 * treaty);
   expect(state().taxPeriod?.sheltered).toBeCloseTo(shelter);
@@ -157,7 +157,7 @@ it('stops applying a legislative tax cut at its expiry within offline earnings',
   const bill = Object.values(LEGISLATIVE_BILLS).find(b => (b.taxCutPct ?? 0) > 0)!;
   useGameStore.setState({ enactedBills: [{ billId: bill.id, expiresAt: NOW + 1000 }] });
   earn(10_000, NOW, NOW + 2000);
-  expect(state().taxPeriod?.assessed).toBeCloseTo(5000 * 0.1 * (1 - bill.taxCutPct!) + 5000 * 0.1);
+  expect(state().taxPeriod?.assessed).toBeCloseTo(5000 * 0.06 * (1 - bill.taxCutPct!) + 5000 * 0.06);
 });
 it('charges records counsel once and applies only a bounded filing credit', () => {
   seedBill(2000);
@@ -188,7 +188,7 @@ it('does not restart active audits and permits debt payments during audits', () 
   expect(state().auditEndsAt).toBe(endsAt);
   useGameStore.setState({ money: D(100) });
   expect(state().payTaxArrears(1000)).toBe(100);
-  expect(state().taxArrears).toBe(7100);
+  expect(state().taxArrears).toBe(6950);
 });
 it('does not accrue frozen vault interest retroactively after an audit', () => {
   useGameStore.setState({ auditActive: true, auditEndsAt: NOW + TAX_PERIOD_MS, legalVaultBalance: 100_000 });
@@ -215,9 +215,9 @@ it('credits interest and debt withholding before withdrawing the principal', () 
   jest.setSystemTime(NOW + TAX_PERIOD_MS / 2);
   expect(state().withdrawFromVault(1000)).toBe(true);
   const gross = 100_000 * 0.01 / 48;
-  expect(state().legalVaultBalance).toBeCloseTo(99_000 + gross * 0.7);
-  expect(state().taxArrears).toBeCloseTo(100 - gross * 0.3);
-  expect(state().totalTaxPaid).toBeCloseTo(gross * 0.3);
+  expect(state().legalVaultBalance).toBeCloseTo(99_000 + gross * (1 - GARNISH_RATE));
+  expect(state().taxArrears).toBeCloseTo(100 - gross * GARNISH_RATE);
+  expect(state().totalTaxPaid).toBeCloseTo(gross * GARNISH_RATE);
   expect(state().money.toNumber()).toBe(100_800);
 });
 it('keeps earned tax liabilities through prestige', () => {
@@ -248,7 +248,7 @@ it('does not inherit another local empire tax records from a partial cloud save'
 it('does not apply discounts from unknown or prototype-named havens', () => {
   useGameStore.setState({ incorporatedHavens: JSON.parse('{"__proto__":{"active":true,"routingPct":1,"vaultBalance":0}}') });
   expect(taxPolicy(state(), NOW).routing).toBe(0);
-  earn(1000); expect(state().taxBillAmount).toBe(100);
+  earn(1000); expect(state().taxBillAmount).toBe(60);
 });
 it('recovers malformed tax fields without negative balances or NaN', () => {
   const result = normalizeTaxOffice({ taxBillAmount: 100, taxPeriod: { assessed: NaN }, taxDueAt: NaN, taxArrears: -50 }, NOW);
@@ -264,4 +264,13 @@ it('cannot extend a closed filing through a rewarded ad', () => {
 it('leaves zero-income state untouched when no filing deadline or task is ready', () => {
   expect(creditTaxIncome(state(), 0, NOW, NOW + 1000).patch).toEqual({});
   expect(settleTaxOffice(state(), NOW)).toEqual({});
+});
+
+it('does not trigger a new audit after a fully paid filing when old arrears remain', () => {
+  seedBill(1000, { money: D(1000), taxArrears: 12_000 });
+  jest.setSystemTime(NOW + TAX_PERIOD_MS);
+  state().tickTaxOffice();
+  expect(state().taxReceipts[0]).toMatchObject({ status: 'automatic', paid: 1000, debt: 0 });
+  expect(state().taxArrears).toBe(12_000);
+  expect(state().auditActive).toBe(false);
 });

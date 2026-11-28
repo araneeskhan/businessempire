@@ -23,7 +23,7 @@ jest.mock('../ui3d',()=>{
  const React=require('react'),{Text,View,Pressable,TextInput}=require('react-native');
  const text=({children}:any)=>React.createElement(Text,{},children);
  return {T3D:text,Caption:text,Input3D:(props:any)=>React.createElement(TextInput,props),SearchField3D:(props:any)=>React.createElement(TextInput,props),
-  Modal3D:({visible,children,footer}:any)=>visible?React.createElement(View,{},children,footer):null,
+  Modal3D:({visible,children,footer,headerContent}:any)=>visible?React.createElement(View,{},headerContent,children,footer):null,
   Btn3D:({label,onPress}:any)=>React.createElement(Pressable,{accessibilityLabel:label,onPress}),
   IconBtn3D:({accessibilityLabel,onPress}:any)=>React.createElement(Pressable,{accessibilityLabel,onPress}),
   Tabs3D:({tabs,onChange}:any)=>React.createElement(View,{},tabs.map((tab:any)=>React.createElement(Pressable,{key:tab.key,accessibilityLabel:tab.label,onPress:()=>onChange(tab.key)}))),
@@ -91,7 +91,7 @@ it('searches translated names, clears empty results and keeps camera/list/town a
  await act(async()=>input().props.onChangeText('zzzz'));expect(scene()).toBeUndefined();await act(async()=>button('All districts').props.onPress());expect(scene().props.lots).toHaveLength(13);
  await act(async()=>button('Show zoom controls').props.onPress());
  for(const label of ['Zoom in','Zoom out','Reset view'])await act(async()=>button(label).props.onPress());expect(mockCamera.reset).toHaveBeenCalled();
- await act(async()=>button('Places').props.onPress());await act(async()=>button('All systems').props.onPress());expect(onList).toHaveBeenCalledTimes(1);await act(async()=>button('Return to town').props.onPress());expect(onHome).toHaveBeenCalledTimes(1);
+ await act(async()=>button('Places').props.onPress());expect(onList).not.toHaveBeenCalled();await act(async()=>button('Return to town').props.onPress());expect(onHome).toHaveBeenCalledTimes(1);
 });
 it('recovers from graphics failure and respects reduced motion',async()=>{
  mockReduced=true;await act(async()=>scene().props.onSelect('city'));expect(scene().props.motionEnabled).toBe(false);

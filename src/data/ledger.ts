@@ -239,7 +239,7 @@ export function buildLedger(s: LedgerSnapshot): Ledger {
 
   // ── Liabilities ───────────────────────────────────────────────────────────
   const liabilities: LiabilityLine[] = [];
-  if (n(s.legalDebt) > 0) liabilities.push({ id: 'legal_debt', label: 'Legal judgment debt', glyph: 'legal', amount: n(s.legalDebt), detail: 'Outstanding judgment; operations blocked until paid', severity: 'bad' });
+  if (n(s.legalDebt) > 0) liabilities.push({ id: 'legal_debt', label: 'Legal judgment debt', glyph: 'legal', amount: n(s.legalDebt), detail: 'Outstanding judgment payable in Casework', severity: 'bad' });
   if (n(s.loanOutstanding) > 0) {
     liabilities.push({
       id: 'loans', label: 'Outstanding loans', glyph: 'coins',

@@ -29,13 +29,46 @@ export function worldRequestId(): string {
   });
 }
 export const enterWorld = () => callWorld<WorldSnapshot>('world_enter');
-export const readWorld = () => callWorld<WorldSnapshot>('world_snapshot');
+// Recheck missing capabilities after rollout without probing both RPCs on
+// every 15-second poll of an older server.
+const capabilityRetryMs = 60_000;
+let retryCommandSnapshotAt = 0;
+let retryCampaignSnapshotAt = 0;
+export async function readWorld(): Promise<WorldSnapshot> {
+  if (Date.now() >= retryCampaignSnapshotAt) {
+    try {
+      const snapshot = await callWorld<WorldSnapshot>('world_campaign_snapshot');
+      retryCampaignSnapshotAt = 0;
+      return snapshot;
+    } catch (error) {
+      if (!(error instanceof WorldUnavailableError)) throw error;
+      retryCampaignSnapshotAt = Date.now() + capabilityRetryMs;
+    }
+  }
+  if (Date.now() >= retryCommandSnapshotAt) {
+    try {
+      const snapshot = await callWorld<WorldSnapshot>('world_command_snapshot');
+      retryCommandSnapshotAt = 0;
+      return snapshot;
+    } catch (error) {
+      if (!(error instanceof WorldUnavailableError)) throw error;
+      retryCommandSnapshotAt = Date.now() + capabilityRetryMs;
+    }
+  }
+  try { return await callWorld<WorldSnapshot>('world_army_snapshot'); }
+  catch (error) { if (!(error instanceof WorldUnavailableError)) throw error; return callWorld<WorldSnapshot>('world_snapshot'); }
+}
 export const readWorldRegion = (worldId: number, bounds: WorldBounds) =>
   callWorld<WorldRegion>('world_region', { target_world: worldId, ...bounds });
 export const searchWorld = (query: string) => callWorld<WorldEstate[]>('world_search', { query_text: query.trim() });
 export const readWorldPlayers = (offset = 0) => callWorld<WorldPlayerPage>('world_players', { page_offset: offset, page_size: 24 });
 export const commandWorld = (action: WorldAction, payload: Record<string, unknown>, requestId: string) =>
-  callWorld<{ job_id: string | null }>('world_command', { action_name: action, payload, request_id: requestId });
+  action === 'transport' ? callWorld<{ job_id: string | null }>('world_send_supply_convoy', { payload, request_id: requestId })
+    : action === 'train_support' ? callWorld<{ job_id: string | null }>('world_train_logistics', { payload, request_id: requestId })
+    : action === 'support_orders' ? callWorld<{ job_id: string | null }>('world_set_allied_defense', { payload, request_id: requestId })
+    : action === 'field_resupply' ? callWorld<{ job_id: string | null }>('world_field_resupply', { payload, request_id: requestId })
+    : action === 'recall_expedition' ? callWorld<{ job_id: string | null }>('world_recall_expedition', { payload, request_id: requestId })
+    : callWorld<{ job_id: string | null }>(['mine','use_item','buy_item','general_recruit','general_upgrade','general_equip'].includes(action)||action==='train'&&payload.cohort===true?'world_army_command':'world_command', { action_name: action, payload, request_id: requestId });
 
 // Older deployed servers retain their local-world behavior until the map migration is applied.
 export async function enrollWorldEstate() {

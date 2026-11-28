@@ -11,7 +11,9 @@ import { STOCK_CATALOG } from '../data/stocks';
 import { getPropertyBaseNetPerSecond, PROPERTY_CATALOG } from '../data/properties';
 import { MEGA_PROJECTS_LIST } from '../data/megaProjects';
 import { COLLECTIBLES_LIST } from '../data/collectibles';
-import { useFocusSection } from '../lib/navFocus';
+import { requestFocus, useFocusSection } from '../lib/navFocus';
+import { isDirectTownEntry } from '../navigation/townNavigation';
+import { useFacilityBack } from '../hooks/useFacilityBack';
 import { useSkinTheme } from '../theme/skinTheme';
 import {
   Panel, Well, Btn3D, Slot3D, IconBtn3D, Surface3D, Divider3D, resolveMaterial,
@@ -382,24 +384,35 @@ const EmpireHubView = React.memo(function EmpireHubView({
   );
 });
 
-export default function EmpireScreen({ navigation }: { navigation?: { setParams: (params: object) => void; navigate: (name: string, params?: object) => void } } = {}) {
+export default function EmpireScreen({ navigation, route }: { navigation?: { setParams: (params: object) => void; navigate: (name: string, params?: object) => void }; route?: { params?: { townEntry?: string; challengeEntry?: string; challengeFromTown?: boolean } } } = {}) {
   const [active, setActive] = useState<EmpireSection | null>(null);
   const [cityEntry,setCityEntry]=useState<'people'|undefined>(undefined);
   const [capital,setCapital]=useState(true);
   const tutorialStep = useGameStore(s => s.tutorialStep);
-  const immersiveProperties = active === 'properties' && tutorialStep >= 10;
+  const immersiveProperties = active === 'properties';
   const immersiveTransport = active === 'transport';
   const immersiveIndustry = active === 'industry';
   const immersiveCity = active === 'city';
   const immersive = immersiveProperties || immersiveTransport || immersiveIndustry || immersiveCity;
   const immersiveCapital=active===null&&capital;
+  const goBack = () => {
+    if (active && route?.params?.challengeEntry === active) {
+      requestFocus({ tab: 'Portfolio', focus: 'challenges' });
+      navigation?.navigate('Portfolio', { townEntry: route.params.challengeFromTown ? 'challenges' : undefined });
+      return;
+    }
+    if (active !== null && isDirectTownEntry(active, route?.params?.townEntry)) navigation?.navigate('Dashboard', {view:'town'});
+    else setActive(null);
+  };
+  // Living City manages its own nested Android Back stack.
+  useFacilityBack(active !== null && active !== 'city', goBack);
   useEffect(()=>{if(active!=='city')setCityEntry(undefined);},[active]);
   useEffect(() => { navigation?.setParams({ immersiveProperties, immersiveTransport, immersiveIndustry,immersiveCapital,immersiveCity }); }, [immersiveProperties, immersiveTransport, immersiveIndustry,immersiveCapital,immersiveCity, navigation]);
   useEffect(() => { if (tutorialStep === 2) setActive('properties'); }, [tutorialStep]);
 
   useFocusEffect(useCallback(() => {
-    return () => setActive(null);
-  }, []));
+    return () => { setActive(null); navigation?.setParams({townEntry:undefined,challengeEntry:undefined,challengeFromTown:undefined}); };
+  }, [navigation]));
 
   // A notification that says "3 contracts at risk" now lands ON Contracts
   // rather than on the sector grid. `EMPIRE_FOCUS` is a runtime guard because
@@ -408,17 +421,17 @@ export default function EmpireScreen({ navigation }: { navigation?: { setParams:
   useFocusSection('Empire', f => {
     if(f==='city_people'){setCityEntry('people');setActive('city');}
     else if (EMPIRE_FOCUS.has(f)){setCityEntry(undefined);setActive(f as EmpireSection);}
-  });
+  }, () => {setActive(null);setCapital(true);});
 
   // ── Drill-down view ────────────────────────────────────────────────────────
   if (active !== null) {
     return (
-      <DistrictScreen district="Empire" compact hideHeader={immersive} fullBleed={immersive} title={SECTION_LABELS[active]} onBack={() => setActive(null)}>
+      <DistrictScreen district="Empire" compact hideHeader={immersive} fullBleed={immersive} title={SECTION_LABELS[active]} onBack={goBack}>
         <View style={s.flex1}>
-          {active === 'city' && <LivingCityContent onOpen={setActive} initialTab={cityEntry}/>}
-          {active === 'properties'   && <PropertiesContent onBack={immersiveProperties ? () => setActive(null) : undefined} onHome={() => navigation?.navigate('Dashboard', { view: 'town' })} />}
-          {active === 'transport'    && <TransportationContent onBack={()=>setActive(null)} onHome={()=>navigation?.navigate('Dashboard',{view:'town'})}/>}
-          {active === 'industry'     && <IndustryContent onBack={()=>setActive(null)} onHome={()=>navigation?.navigate('Dashboard',{view:'town'})}/>}
+          {active === 'city' && <LivingCityContent onOpen={setActive} initialTab={cityEntry} onDirectBack={route?.params?.townEntry==='city_people'?()=>navigation?.navigate('Dashboard',{view:'town'}):undefined}/>}
+          {active === 'properties'   && <PropertiesContent onBack={immersiveProperties ? goBack : undefined} onHome={() => navigation?.navigate('Dashboard', { view: 'town' })} />}
+          {active === 'transport'    && <TransportationContent onBack={goBack} onHome={()=>navigation?.navigate('Dashboard',{view:'town'})}/>}
+          {active === 'industry'     && <IndustryContent onBack={goBack} onHome={()=>navigation?.navigate('Dashboard',{view:'town'})}/>}
           {active === 'megaprojects' && <MegaProjectsContent onOpenIndustry={() => setActive('industry')} />}
           {active === 'collectibles' && <CollectiblesContent />}
           {active === 'blackmarket'  && <BlackMarketContent />}
@@ -433,7 +446,7 @@ export default function EmpireScreen({ navigation }: { navigation?: { setParams:
     );
   }
 
-  const hub=<EmpireHubView onSelectSector={setActive} capital={capital} onList={()=>setCapital(false)} onCapital={()=>setCapital(true)} onHome={()=>navigation?.navigate('Dashboard',{view:'town'})}/>;
+  const hub=<EmpireHubView onSelectSector={section=>{navigation?.setParams({townEntry:undefined});setActive(section);}} capital={capital} onList={()=>setCapital(false)} onCapital={()=>setCapital(true)} onHome={()=>navigation?.navigate('Dashboard',{view:'town'})}/>;
   return hub;
 }
 

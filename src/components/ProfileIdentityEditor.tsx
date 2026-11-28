@@ -37,7 +37,7 @@ export function ProfileIdentityEditor({
   return <View style={[styles.overlay, { backgroundColor: theme.canvas.gradient[1] }]} accessibilityViewIsModal>
     <CanvasBackdrop canvas={theme.canvas} />
     <SurfaceProvider material={theme.panel}>
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Header3D title="Edit Profile" onBack={close} style={styles.page} />
         <ScrollView style={styles.fill} contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>

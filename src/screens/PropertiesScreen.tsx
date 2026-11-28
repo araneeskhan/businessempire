@@ -26,10 +26,13 @@ import {
 } from '../components/ui3d';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { useGuidedView } from '../hooks/useGuidedView';
-import { Building2, List } from 'lucide-react-native';
 import { PropertyDistrict } from '../components/properties/PropertyDistrict';
 import type { PropertyLot } from '../data/propertyDistrict';
 
+function workDuration(ms: number) {
+  const seconds = Math.ceil(ms / 1000);
+  return seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
+}
 
 // ×NEXT = buy exactly enough to reach the next milestone
 const BUY_OPTS = [
@@ -253,7 +256,7 @@ const PropertyCard = memo(function PropertyCard({
                   />
                   <Btn3D
                     label={repair ? 'Refurbishing...' : condition < 100 ? `Refurbish (${condition}%)` : 'Refurbish'}
-                    sublabel={repair ? 'Work underway' : `${fmt(refurbishCost)} · ${refurbishmentDurationMs(owned?.condition ?? 100, def.id) / 1000}s`}
+                    sublabel={repair ? 'Work underway' : `${fmt(refurbishCost)} · ${workDuration(refurbishmentDurationMs(owned?.condition ?? 100, def.id))}`}
                     material="gold"
                     size="sm"
                     block
@@ -272,7 +275,7 @@ const PropertyCard = memo(function PropertyCard({
                       }
                       const ok = useGameStore.getState().refurbishProperty(def.id);
                       if (ok) {
-                        toast.show({ variant: 'success', title: 'Refurbishment started', subtitle: `${def.name} · ${refurbishmentDurationMs(owned?.condition ?? 100, def.id) / 1000}s` });
+                        toast.show({ variant: 'success', title: 'Refurbishment started', subtitle: `${def.name} · ${workDuration(refurbishmentDurationMs(owned?.condition ?? 100, def.id))}` });
                       } else {
                         toast.show({ variant: 'error', title: 'Cannot Refurbish', subtitle: 'Failed to refurbish' });
                       }
@@ -290,7 +293,7 @@ const PropertyCard = memo(function PropertyCard({
               label={purchase ? 'Buying...' : repair ? 'Repairs underway' : upgrade ? 'Improvements underway' : canAffordThis
                 ? (buyCount === -1 && nextMile ? `Buy ×${nextMile - count} to milestone` : `Buy${buyCount > 1 ? ` ×${buyCount}` : ''}`)
                 : 'Not enough cash'}
-              sublabel={purchase ? `${purchase.quantity} pending · paid ${fmt(purchase.cost)}` : repair ? 'Available after refurbishment' : upgrade ? 'Available after improvements' : hasDiscount ? `${fmt(totalCost)} (-${Math.round(discountPct * 100)}%)` : `${fmt(totalCost)} / ${propertyPurchaseDurationMs(def.id, count < 1) / 1000}s closing`}
+              sublabel={purchase ? `${purchase.quantity} pending · paid ${fmt(purchase.cost)}` : repair ? 'Available after refurbishment' : upgrade ? 'Available after improvements' : `${fmt(totalCost)}${hasDiscount ? ` (-${Math.round(discountPct * 100)}%)` : ''} / ${workDuration(propertyPurchaseDurationMs(def.id, count < 1))} closing`}
               material={buyCount === -1 ? 'gold' : hasDiscount ? 'gold' : 'blue'}
               size="md"
               fullWidth
@@ -359,8 +362,8 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
   // Coachmark refs — registered globally so CoachmarkOverlay can measure them
   const buyBtnRef = useRef<View>(null);
   const cardRef   = useRef<View>(null);
-  useRegisterCoachmark('buy-first-property', buyBtnRef);
-  useRegisterCoachmark('property-card', cardRef);
+  useRegisterCoachmark(view === 'list' && tutorialStep === 2 ? 'buy-first-property' : null, buyBtnRef);
+  useRegisterCoachmark(view === 'list' && tutorialStep === 3 ? 'property-card' : null, cardRef);
 
   // Auto-advance step 2 → 3 when the first property is purchased
   const hasAnyOwned = useMemo(
@@ -390,7 +393,7 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
       work: pendingPurchases[def.id] ? 'purchase' : refurbishmentJobs[def.id] ? 'refurbish' : upgradeJobs[def.id] ? 'upgrade' : 'none',
       startedAt: job?.startedAt, completesAt: job?.completesAt };
   }), [ownedProperties, totalDiscount, enterprises, pendingPurchases, refurbishmentJobs, upgradeJobs]);
-  const tutorialList = tutorialStep >= 0 && tutorialStep < 10;
+  const tutorialList = false;
   const districtView = view === 'district' && !tutorialList;
 
   const multiCost = useCallback((id: string, n: number): { total: number; rawTotal: number } => {
@@ -497,10 +500,7 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
           </Caption>
         )}
 
-        {!tutorialList && <Tabs3D tabs={[
-          { key: 'district', label: '3D district', icon: <Building2 size={16} color={view === 'district' ? '#FFFFFF' : '#578174'} /> },
-          { key: 'list', label: 'List', icon: <List size={16} color={view === 'list' ? '#FFFFFF' : '#578174'} /> },
-        ]} active={view} onChange={setView} material="teal" />}
+        {!tutorialList && <Btn3D label="3D district" material="teal" size="sm" onPress={() => setView('district')} />}
         {!guided && !districtView && <Tabs3D
           tabs={BUY_OPTS.map(o => ({ key: o.key, label: o.label }))}
           active={buyKey}

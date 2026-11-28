@@ -40,7 +40,8 @@ export function AllianceProjectPanel({ account, role, refreshWorld, onObjectives
       await commandAllianceProject(action, pending.current.payload, pending.current.id);
       if (ticket !== live.current || useAuthStore.getState().user?.id !== owner) return;
       pending.current = null; toast.show({ variant: 'success', title: action === 'contribute' ? 'Contribution recorded' : action === 'schedule' ? 'Rally scheduled' : 'Attendance updated', dismissAfter: 1500 });
-      await refresh(); await refreshWorld();
+      try { await refresh(); await refreshWorld(); }
+      catch { if (ticket === live.current) toast.show({ variant: 'warning', title: 'Action completed', subtitle: 'The latest alliance data could not be refreshed. Refresh to try again.' }); }
     } catch (e) { if (ticket === live.current) toast.show({ variant: 'warning', title: 'Action not confirmed', subtitle: e instanceof Error ? e.message : 'Retry shortly' }); }
     finally { if (ticket === live.current) { sending.current = false; setBusy(false); } }
   };

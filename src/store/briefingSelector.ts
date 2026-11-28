@@ -46,7 +46,7 @@ export function selectBriefingItems(s: GameState, now = Date.now()): BriefingIte
       subtitle: 'Poaching attempt by ' + poacher,
       glyph: 'warning',
       material: 'red',
-      tab: 'Portfolio',
+      tab: 'Empire',
       focus: 'contracts',
     });
   }
@@ -62,7 +62,8 @@ export function selectBriefingItems(s: GameState, now = Date.now()): BriefingIte
       subtitle: topGoal.title,
       glyph: 'star',
       material: 'green',
-      tab: 'Dashboard',
+      tab: 'Portfolio',
+      focus: 'goals',
     });
   }
 
@@ -74,7 +75,7 @@ export function selectBriefingItems(s: GameState, now = Date.now()): BriefingIte
       let tab = 'Empire';
       let focus = 'properties';
       if (topPick.category === 'fleet' || topPick.category === 'fleetUpgrade') focus = 'transport';
-      if (topPick.category === 'advisor') tab = 'HQ';
+      if (topPick.category === 'advisor') { tab = 'HQ'; focus = 'advisors'; }
       
       items.push({
         id: 'analyst_' + topPick.id,

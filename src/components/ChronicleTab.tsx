@@ -49,8 +49,8 @@ export function ChronicleTab() {
                   onPress={() => {
                     if (entry.tab) {
                       haptics.tap();
-                      if (entry.focus) requestFocus({ tab: entry.tab, focus: entry.focus });
-                      navigation.navigate(entry.tab);
+                      if (entry.tab === 'Dashboard') navigation.navigate('Dashboard',{view:'town'});
+                      else { requestFocus({ tab: entry.tab, focus: entry.focus }); navigation.navigate(entry.tab); }
                     }
                   }}
                 >

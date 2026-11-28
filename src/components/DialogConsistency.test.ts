@@ -12,7 +12,7 @@ import {setLanguage,t} from '../i18n';
 const mockTakeover=jest.fn(),mockClaim=jest.fn();
 jest.mock('../store/gameStore',()=>({useGameStore:(read:any)=>read({stockPrices:{},stockHoldings:{},boardrooms:{},getBoardroomTakeoverRequirement:()=>51000,takeoverBoardroom:mockTakeover,setDividendPolicy:jest.fn(),claimBoardroomDividends:mockClaim})}));
 jest.mock('./ui',()=>({useToast:()=>({show:jest.fn()})}));
-jest.mock('./GameModal',()=>({GameModal:(props:any)=>require('react').createElement(require('react-native').View,{...props,testID:'dialog-window'})}));
+jest.mock('./GameModal',()=>({...jest.requireActual('./GameModal'),GameModal:(props:any)=>require('react').createElement(require('react-native').View,{...props,testID:'dialog-window'})}));
 jest.mock('./ui/Toast',()=>({ToastPortal:()=>null}));
 jest.mock('../hooks/useReducedMotion',()=>({useReducedMotion:()=>true}));
 jest.mock('../hooks/useBannerPlacement',()=>({useBannerBlocker:jest.fn()}));

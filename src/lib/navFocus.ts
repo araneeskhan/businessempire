@@ -31,7 +31,7 @@ import type { NotifTab, NotifFocus } from '../data/notifications';
 
 export interface FocusRequest {
   tab: NotifTab;
-  /** Absent means "just the tab" — the screen keeps whatever it was showing. */
+  /** Absent requests the tab's main district instead of a nested page. */
   focus?: NotifFocus;
 }
 
@@ -40,8 +40,8 @@ const subs = new Set<() => void>();
 
 /** Call immediately BEFORE `navigation.navigate(tab)`. */
 export function requestFocus(req: FocusRequest): void {
-  pending = req.focus ? req : null;
-  if (pending) subs.forEach(f => f());
+  pending = req;
+  subs.forEach(f => f());
 }
 
 /**
@@ -51,9 +51,11 @@ export function requestFocus(req: FocusRequest): void {
  * re-subscribing on every render — the subscription's identity must not depend
  * on the callback's, or a request emitted during that render window is missed.
  */
-export function useFocusSection(tab: NotifTab, apply: (focus: NotifFocus) => void): void {
+export function useFocusSection(tab: NotifTab, apply: (focus: NotifFocus) => void, openHub?: () => void): void {
   const applyRef = useRef(apply);
   applyRef.current = apply;
+  const hubRef = useRef(openHub);
+  hubRef.current = openHub;
 
   useEffect(() => {
     const run = () => {
@@ -61,6 +63,7 @@ export function useFocusSection(tab: NotifTab, apply: (focus: NotifFocus) => voi
       const focus = pending.focus;
       pending = null;                 // cleared BEFORE apply, so a setState that
       if (focus) applyRef.current(focus); // re-renders cannot re-enter this.
+      else hubRef.current?.();
     };
     run();
     subs.add(run);

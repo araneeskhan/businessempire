@@ -26,7 +26,7 @@ jest.mock('./city/LivingCityScene', () => {
   return { LivingCityScene: (props: any) => React.createElement(View, { ...props, testID: 'city-scene' }), CityContactArt: () => null };
 });
 jest.mock('./RivalStrategyDesk', () => ({ RivalStrategyDesk: () => null }));
-jest.mock('./LivingDistrictsPanel', () => ({ LivingDistrictsPanel: () => null }));
+jest.mock('./LivingDistrictsPanel', () => { const React = require('react'), { View } = require('react-native'); return { LivingDistrictsPanel: (props: any) => React.createElement(View, { ...props, testID: 'district-operations' }) }; });
 jest.mock('./EmpireOperations', () => ({ OperationsModal: () => null }));
 jest.mock('./world/AllianceLandmarkArt', () => ({ AllianceLandmarkArt: () => null, ALLIANCE_LANDMARK_NAMES: ['Camp', 'Depot', 'Exchange', 'Observatory'] }));
 jest.mock('./ui', () => {
@@ -60,6 +60,13 @@ beforeEach(() => {
     chooseCityStory: jest.fn().mockReturnValue({ ok: true }), commissionCityPlan: jest.fn().mockReturnValue({ ok: true }), customizeCityDistrict: jest.fn().mockReturnValue({ ok: true }) };
 });
 afterEach(async () => { if (renderer) await act(async () => renderer!.unmount()); renderer = undefined; quiet.mockRestore(); });
+
+it('returns directly when People was opened from the dashboard',async()=>{
+  const onDirectBack=jest.fn();
+  await act(async()=>{renderer=TestRenderer.create(React.createElement(LivingCityHub,{onOpen:jest.fn(),initialTab:'people',onDirectBack}));});
+  const shell=renderer!.root.findAll(node=>node.props.testID==='living-city-desk-shell'&&typeof node.props.onBack==='function')[0];
+  await act(async()=>shell.props.onBack());expect(onDirectBack).toHaveBeenCalledTimes(1);
+});
 
 it('requires a viewport-level confirmation before spending on a masterplan', async () => {
   await render(); await act(async () => button('Commission Community masterplan').props.onPress());
@@ -119,6 +126,14 @@ it('opens the next chronicle decision without mutating the campaign', async () =
   expect(button('Choose Train apprentices')).toBeDefined();
   expect(mockState.chooseCityStory).not.toHaveBeenCalled();
 });
+it('shows property income and the selected district operations together', async () => {
+  await render();
+  const operations = renderer!.root.findAll(node => node.props.testID === 'district-operations')[0];
+  expect(operations.props.district).toBe('civic_quarter');
+  expect(operations.props.initiallyExpanded).toBe(true);
+  expect(renderer!.root.findAll(node => node.props.children === 'Local conditions affect income from properties in this district.').length).toBeGreaterThan(0);
+  expect(mockState.commissionCityPlan).not.toHaveBeenCalled();
+});
 
 it('puts the story first in guided view and keeps development available without committing it', async () => {
   mockGuided = true;
@@ -137,10 +152,14 @@ it('puts the story first in guided view and keeps development available without 
 it('opens city management from the 3D hub and returns without changing progress',async()=>{
   const open=jest.fn();await act(async()=>{renderer=TestRenderer.create(React.createElement(LivingCityHub,{onOpen:open}));});
   let hub=renderer!.root.findAll(node=>node.props.testID==='living-city-hub')[0];
-  await act(async()=>hub.props.onEnter('financial_hub'));expect(open).toHaveBeenCalledWith('properties');
+  await act(async()=>hub.props.onEnter('financial_hub'));expect(open).not.toHaveBeenCalled();
+  expect(button('Browse properties')).toBeDefined();
+  await act(async()=>button('Browse properties').props.onPress());expect(open).toHaveBeenCalledWith('properties');
+  let shell=renderer!.root.findAll(node=>node.props.testID==='living-city-desk-shell')[0];await act(async()=>shell.props.onBack());
+  hub=renderer!.root.findAll(node=>node.props.testID==='living-city-hub')[0];
   await act(async()=>hub.props.onEnter('civic_quarter'));expect(button('Commission Community masterplan')).toBeDefined();
   expect(mockState.commissionCityPlan).not.toHaveBeenCalled();
-  const shell=renderer!.root.findAll(node=>node.props.testID==='living-city-desk-shell')[0];await act(async()=>shell.props.onBack());
+  shell=renderer!.root.findAll(node=>node.props.testID==='living-city-desk-shell')[0];await act(async()=>shell.props.onBack());
   hub=renderer!.root.findAll(node=>node.props.testID==='living-city-hub')[0];expect(hub).toBeDefined();
   await act(async()=>hub.props.onEnter('people'));expect(button('Choose Train apprentices')).toBeDefined();expect(mockState.chooseCityStory).not.toHaveBeenCalled();
 });

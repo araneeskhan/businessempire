@@ -98,6 +98,19 @@ describe('shared verified Army snapshot', () => {
     await loadWorldInbox('bob'); await loadWorldInbox('alice');
     expect(useWorldInbox.getState()).toMatchObject({readThrough:iso(5),activityReadThrough:iso(3)});
   });
+  it('serializes rapid writes so a late older write cannot restore unread reports', async () => {
+    await loadWorldInbox('alice');
+    let release!: () => void;
+    const setItem = AsyncStorage.setItem as jest.Mock;
+    setItem.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
+    readWorldReports('alice', iso(2), 'battle');
+    await Promise.resolve();
+    readWorldReports('alice', iso(5), 'battle');
+    expect(setItem).toHaveBeenCalledTimes(1);
+    release();
+    await loadWorldInbox('alice');
+    expect(JSON.parse((await AsyncStorage.getItem('world-reports-read:alice'))!)).toMatchObject({ battle: iso(5) });
+  });
   it.each(['null','[]','{"battle":{},"activity":42}','bad-json'])('ignores malformed saved marker %s', async mark=>{
     await AsyncStorage.setItem('world-reports-read:alice',mark);
     await loadWorldInbox('alice');

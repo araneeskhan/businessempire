@@ -8,7 +8,8 @@ import { t, useLanguage } from '../../i18n';
 export const WorldUnitPortrait = memo(function WorldUnitPortrait({ unit, size = 48 }: { unit: WorldUnit; size?: number }) {
   useLanguage();
   const palette = useCommandPalette();
-  if (unit === 'infantry' || unit === 'spy') return <TroopPortrait troop={unit} size={size} material={unit === 'spy' ? 'gold' : 'teal'} />;
+  if (unit === 'infantry' || unit === 'spy' || unit === 'raider' || unit === 'warden') return <TroopPortrait troop={unit} size={size}
+    material={unit === 'spy' ? 'gold' : unit === 'raider' ? 'red' : unit === 'warden' ? 'blue' : 'teal'} />;
   return <Svg width={size} height={size} viewBox="0 0 64 64" accessibilityLabel={t(WORLD_UNIT_RULES[unit].name)}>
     <Circle cx="32" cy="32" r="30" fill={palette.inset} stroke={palette.border} />
     <Ellipse cx="32" cy="51" rx="23" ry="5" fill={palette.primary} opacity="0.12" />

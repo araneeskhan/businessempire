@@ -1,5 +1,20 @@
-import { worldArmyCount, type WorldReport } from './world';
+import { WORLD_ALL_UNITS, worldArmyCount, type WorldArmy, type WorldReport, type WorldUnit } from './world';
 import { WORLD_TERRAIN } from './worldTactics';
+
+/** Read recorded losses by type. Older reports may omit a field entirely. */
+export function battleLossBreakdown(report: WorldReport) {
+  const read = (army: WorldArmy | undefined, unit: WorldUnit): number | null => {
+    const value = army?.[unit];
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+  };
+  return WORLD_ALL_UNITS.map(unit => {
+    const casualties = read(report.army, unit), wounded = read(report.wounded, unit);
+    const recordedLost = read(report.killed, unit);
+    const lost = recordedLost ?? (casualties !== null && wounded !== null ? Math.max(0, casualties - wounded) : null);
+    const returned = read(report.returned_army, unit);
+    return { unit, wounded, lost, returned };
+  }).filter(row => (row.wounded ?? 0) > 0 || (row.lost ?? 0) > 0 || (row.returned ?? 0) > 0);
+}
 
 export function intelFreshness(report: WorldReport, now: number) {
   const captured = Date.parse(report.captured_at ?? report.created_at), expires = Date.parse(report.expires_at ?? '');

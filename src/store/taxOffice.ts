@@ -95,7 +95,7 @@ export function settleTaxOffice(state: GameState, now: number): Partial<GameStat
     patch.taxDueAt = startedAt + TAX_PERIOD_MS;
     patch.taxPeriod = freshTaxPeriod(startedAt);
     patch.taxBillAmount = 0;
-    if (!state.auditActive && !state.activeWaivers?.includes('audit_exemption') && arrearsTriggerAudit(patch.taxArrears, assessed)) {
+    if (debt > 0 && !state.auditActive && !state.activeWaivers?.includes('audit_exemption') && arrearsTriggerAudit(patch.taxArrears, assessed)) {
       patch.auditActive = true; patch.auditEndsAt = now + 8 * TAX_PERIOD_MS;
       notifications.unshift(notification(`tax_audit_${period.startedAt}`, 'Repeated tax default inquiry',
         'Outstanding tax debt crossed the filing limit. The vault is frozen; debt payments remain available.', now, 'danger', 'audit_triggered'));

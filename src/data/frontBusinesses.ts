@@ -159,9 +159,9 @@ export function getLoanRateModifier(rating: CreditRating): number {
 }
 
 export function getTaxRate(trust: number): number {
-  if (trust >= 60) return 0.07;   // Green — reward for compliance
-  if (trust >= 30) return 0.10;   // Neutral — standard rate
-  return 0.14;                     // Red — surcharge for evaders
+  if (trust >= 60) return 0.04;   // Green — reward for compliance
+  if (trust >= 30) return 0.06;   // Neutral — standard rate
+  return 0.09;                     // Red — surcharge for evaders
 }
 
 export function getVaultInterestRate(trust: number): number {

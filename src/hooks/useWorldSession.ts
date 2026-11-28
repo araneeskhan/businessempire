@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/authStore';
 import { commandWorld, enrollWorldEstate, enterWorld, readWorld, WorldUnavailableError, worldRequestId } from '../lib/world';
 import type { WorldAction, WorldSnapshot } from '../data/world';
 import { normalizeWorldSnapshot, WORLD_MILITARY_VERSION } from '../data/worldMilitary';
+import { armyJobsWithExpeditions } from '../data/armyExpedition';
 import { loadWorldInbox, publishWorldInbox, useWorldInbox } from '../store/worldStore';
 
 export function useWorldSession() {
@@ -28,17 +29,22 @@ export function useWorldSession() {
     const serverTime = Date.parse(data.server_now);
     if (!Number.isFinite(serverTime)) return;
     const normalized = normalizeWorldSnapshot(data);
+    const missions = Array.isArray(data.mining_missions) ? data.mining_missions : [];
+    normalized.jobs = armyJobsWithExpeditions(normalized.jobs, missions, serverTime);
     setError(''); setUnavailable(false);
     if (userId) publishWorldInbox(userId, normalized);
   }, [userId]);
   const refresh = useCallback(async () => {
-    if (!userId || reading.current) return;
+    if (!userId || reading.current || submitting.current) return;
     const ticket = epoch.current;
     reading.current = true;
     try {
       let data = await readWorld();
-      if (!data.account && ticket === epoch.current) { await enrollWorldEstate(); data = await readWorld(); }
-      if (ticket === epoch.current) accept(data);
+      if (!data.account && ticket === epoch.current && !submitting.current) {
+        await enrollWorldEstate();
+        data = await readWorld();
+      }
+      if (ticket === epoch.current && !submitting.current) accept(data);
     }
     catch (e) {
       if (ticket === epoch.current) {
@@ -77,7 +83,13 @@ export function useWorldSession() {
   const join = useCallback(async () => {
     if (!userId || submitting.current) return;
     const ticket = epoch.current; submitting.current = true; setBusy(true);
-    try { const data = await enterWorld(); if (ticket === epoch.current) accept(data); }
+    try {
+      const entered = await enterWorld();
+      if (ticket !== epoch.current) return;
+      let data = entered;
+      try { data = await readWorld(); } catch { /* Keep the successfully enrolled estate visible. */ }
+      if (ticket === epoch.current) accept(data);
+    }
     catch (e) { if (ticket === epoch.current) setError(e instanceof Error ? e.message : 'Could not enter world'); }
     finally { if (ticket === epoch.current) { submitting.current = false; setBusy(false); } }
   }, [userId, accept]);
@@ -87,7 +99,7 @@ export function useWorldSession() {
     commandFailure.current = '';
     const shared = useWorldInbox.getState();
     if ((shared.userId !== userId || shared.snapshot?.military_version !== WORLD_MILITARY_VERSION) && action !== 'appearance') {
-      commandFailure.current = 'Military server update required. Reapply supabase/world.sql, then refresh.';
+      commandFailure.current = 'Military server update required. Please contact support and refresh.';
       setError(commandFailure.current);
       return false;
     }
@@ -99,7 +111,7 @@ export function useWorldSession() {
     pending.current = request;
     const ticket = epoch.current; submitting.current = true; setBusy(true);
     try {
-      await commandWorld(action, { ...payload, requested_at: request.requestedAt }, request.id);
+      await commandWorld(action, { ...payload, ...(action==='train'&&shared.snapshot?.account?.army_expansion_version?{cohort:true}:{}), requested_at: request.requestedAt }, request.id);
       if (ticket !== epoch.current) return false;
       pending.current = null;
       // A refresh failure must not turn a successful command into a failed command.

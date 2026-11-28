@@ -11,11 +11,13 @@ import { OPERATIONAL_DISTRICT_TRANSLATIONS } from './operationalDistrictCatalog'
 import {PROFILE_TRANSLATIONS} from './profileCatalog';
 import { UPDATE_TRANSLATIONS } from './updateCatalog';
 import { HUB_NAVIGATION_TRANSLATIONS } from './hubNavigationCatalog';
+import { ARMY_EXPEDITION_TRANSLATIONS } from './armyExpeditionCatalog';
 
 // English source, Spanish, French, Brazilian Portuguese, Simplified Chinese,
 // Italian, Turkish, Arabic, Hindi, Urdu. Keep each row complete.
 type TranslationRow = readonly [string, string, string, string, string, string, string, string, string, string];
 export const UI_TRANSLATIONS: readonly TranslationRow[] = [
+  ...ARMY_EXPEDITION_TRANSLATIONS,
   ['Base filing rate {{v1}}%', 'Tasa impositiva base: {{v1}}%', 'Taux d’imposition de base : {{v1}} %', 'Alíquota base: {{v1}}%', '基础税率：{{v1}}%', 'Aliquota base: {{v1}}%', 'Temel vergi oranı: %{{v1}}', 'معدل الضريبة الأساسي {{v1}}%', 'मूल कर दर {{v1}}%', 'بنیادی ٹیکس کی شرح {{v1}}%'],
   ...HUB_NAVIGATION_TRANSLATIONS,
   ...UPDATE_TRANSLATIONS,

@@ -1,6 +1,6 @@
 import React from 'react';
 import {StyleSheet,View} from 'react-native';
-import {Modal3D,Btn3D,BodyBold,Caption,Value,Icon3D,T3D} from '../ui3d';
+import {Modal3D,Btn3D,BodyBold,Caption,Value,Icon3D,T3D,Divider3D} from '../ui3d';
 import {AmountText} from './AmountText';
 
 export interface ReportLineItem {label:string;value:number;suffix?:string;isDeduction?:boolean;}
@@ -21,9 +21,9 @@ export function ReportModal({visible,onClose,title,subtitle,icon,sections,grandT
         <View style={s.amount}><AmountText value={item.isDeduction?-Math.abs(item.value):item.value} size="body" mode={item.isDeduction?'semantic':'gold'}/>
           {!!item.suffix&&<Caption localize size={12}>{item.suffix}</Caption>}</View>
       </View>)}
-      {section.total!==undefined&&<View style={s.row}><BodyBold localize size={13} style={s.label}>Subtotal</BodyBold><AmountText value={section.total} mode="gold" size="emphasized"/></View>}
+      {section.total!==undefined&&<><Divider3D height={1}/><View style={s.row}><BodyBold localize size={13} style={s.label}>Subtotal</BodyBold><AmountText value={section.total} mode="gold" size="emphasized"/></View></>}
     </View>)}
-    {grandTotal!==undefined&&<View style={[s.row,s.total]}><BodyBold localize size={14} style={s.label}>TOTAL EARNED</BodyBold><AmountText value={grandTotal} mode="gold" size="title"/></View>}
+    {grandTotal!==undefined&&<><Divider3D height={1}/><View style={[s.row,s.total]}><BodyBold localize size={14} style={s.label}>TOTAL EARNED</BodyBold><AmountText value={grandTotal} mode="gold" size="title"/></View></>}
   </Modal3D>;
 }
-const s=StyleSheet.create({section:{gap:8,paddingVertical:8},heading:{flexDirection:'row',alignItems:'center',gap:8},row:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:12,paddingVertical:7},label:{flex:1,minWidth:100},amount:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:5},total:{paddingTop:16}});
+const s=StyleSheet.create({section:{gap:8,paddingVertical:8},heading:{flexDirection:'row',alignItems:'center',gap:8},row:{flexDirection:'row',alignItems:'baseline',flexWrap:'wrap',columnGap:12,rowGap:3,paddingVertical:6},label:{flexGrow:1,flexShrink:1,flexBasis:100},amount:{maxWidth:'100%',flexDirection:'row',alignItems:'baseline',justifyContent:'flex-end',flexWrap:'wrap',gap:5},total:{paddingTop:6}});

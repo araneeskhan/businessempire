@@ -39,6 +39,18 @@ it('shows replacement direction, confirms explicitly, and resets a stale selecti
   await act(async () => renderer.update(React.createElement(CloudSaveChoiceModal, { visible: true })));
   expect(button('Choose a save').props.disabled).toBe(true);
 });
+it('shows recognizable empire details for each copy', async () => {
+  mockSync.conflict.save.empireNamee = 'Harbor Empire';
+  mockSync.conflict.save.xp = 200;
+  mockSync.conflict.save.prestigeCount = 2;
+  await act(async () => { renderer = TestRenderer.create(React.createElement(CloudSaveChoiceModal, { visible: true })); });
+  const content = JSON.stringify(renderer.toJSON());
+  expect(content).toContain('Harbor Empire');
+  expect(content).toContain('Level');
+  expect(content).toContain('Properties');
+  expect(content).toContain('Prestige');
+  expect(mockResolve).not.toHaveBeenCalled();
+});
 it('counts only valid owned-property quantities in a save preview', () => {
   expect(savePreview({ money: '900', ownedProperties: { a: { count: 3 }, b: { count: -5 }, c: null, d: { count: 'oops' } } })).toEqual({ cash: '$900', properties: 3 });
   expect(savePreview({ money: null, ownedProperties: null })).toEqual({ cash: '$0.00', properties: 0 });

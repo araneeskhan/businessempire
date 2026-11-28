@@ -2,6 +2,8 @@
 
 Status: design proposal, not a deployed migration. Reviewed against repository code on 2026-10-18.
 
+2026-10-27 extension: larger online training cohorts, silver-mine expeditions, inventory, speed-ups and peace treaties are implemented in the additive `world_army_expansion.sql` migration and the client. Activation requires applying that migration. See `army-expansion.md` for current rules and deployment checks. The other proposed ownership and reinforcement work below retains its existing status.
+
 Implementation update: the user approved moving actual business ownership and purchases server-side, rather than introducing separate logistics contracts. The first increment adds reconciled troop-state summaries, interactive online unit cards, facility comparisons and a staged ownership-migration foundation. Purchase/income cutover, supply production, inventory and reinforcement extensions are not activated. See `business-authority-migration.md` for the migration gate and remaining work.
 
 Continuation: the complete property/fleet catalog, transactional staged purchases/upgrades and bounded baseline settlement now exist. The user chose full-cloud one-time grandfathering, implemented with private full-save preservation and no partial grants. The shared map now has coordinate-stable illustrated terrain, automatic protected estates and global cross-world discovery; see `shared-world-map.md`. These additions do not activate the unfinished business-economy cutover or expand cross-world combat.
