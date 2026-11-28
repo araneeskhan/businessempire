@@ -24,7 +24,8 @@ export type CoachmarkKey =
   | 'empire-tab' | 'buy-first-property' | 'property-card' | 'sub-businesses'
   | 'portfolio-tab' | 'portfolio-highlight'
   | 'hq-tab' | 'hq-highlight'
-  | 'crime-tab';
+  | 'crime-tab'
+  | 'boss-order';
 type RegMap = Partial<Record<CoachmarkKey, RefObject<View | null>>>;
 
 interface CoachmarkCtx {

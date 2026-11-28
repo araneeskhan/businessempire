@@ -19,8 +19,9 @@
  *   6 = 'portfolio-highlight' — Portfolio's own sub-tab bar (Goals/Daily/Stats/Rivals/Trophies)
  *   7 = 'hq-tab'              — tap the HQ tab
  *   8 = 'hq-highlight'        — HQ's own sub-tab bar (Economy/C-Suite/R&D/Upgrades/Legacy)
- *   9 = 'crime-tab'           — closing preview of jobs, training and risk
- *   ≥TUTORIAL_DONE = done
+ *   9 = 'crime-tab'           — closing preview of jobs, training and risk (skipped while Crime is HQ-locked)
+ *  10 = 'boss-order'          — the pinned Boss's Order; last step of BOTH tours
+ *   ≥TUTORIAL_DONE (11) = done. Saves that finished the old tour sit at 10 and see step 10 once.
  *
  * Every step waits on the SAME ref-registration retry path (see the onRegister
  * effect below) rather than needing bespoke "did they navigate yet?" logic —
@@ -50,13 +51,13 @@ import {
 import { duration }           from '../../theme/motion';
 import { LocalizedText as GameLocalizedText } from "../../i18n/LocalizedText";
 import { useGuidedView } from '../../hooks/useGuidedView';
-import { nextTutorialStep, tutorialStepAvailable } from '../../data/playerJourney';
+import { nextTutorialStep, tutorialStepAvailable, TUTORIAL_COMPLETE } from '../../data/playerJourney';
 import { isFeatureUnlocked } from '../../data/empireHQ';
 
 
 // ─── step catalogue ──────────────────────────────────────────────────────────
 
-export const TUTORIAL_DONE = 10;   // tutorialStep value meaning "all done"
+export const TUTORIAL_DONE = TUTORIAL_COMPLETE;   // tutorialStep value meaning "all done"
 
 interface StepDef {
   key:        CoachmarkKey;
@@ -152,6 +153,15 @@ const STEPS: StepDef[] = [
     cta:     "Let's go!",
     prefer:  'above',
     padding: 6,
+  },
+  {
+    key:     'boss-order',
+    step:    10,
+    title:   "Your Boss's Order",
+    body:    'This is always your next step. Each HQ level needs your businesses and your army, and opens new parts of your empire.',
+    cta:     'Got it',
+    prefer:  'below',
+    padding: 8,
   },
 ];
 

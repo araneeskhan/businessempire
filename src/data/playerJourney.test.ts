@@ -14,7 +14,9 @@ it('does not resume the old advanced tutorial over the guided interface', () => 
   expect(tutorialStepAvailable(4, false)).toBe(true);
   expect(tutorialStepAvailable(9, false)).toBe(true);
   expect(tutorialStepAvailable(0, false)).toBe(false);
-  expect(tutorialStepAvailable(10, false)).toBe(false);
+  expect(tutorialStepAvailable(10, false)).toBe(true);
+  expect(tutorialStepAvailable(10, true)).toBe(true);
+  expect(tutorialStepAvailable(11, false)).toBe(false);
 });
 
 it('starts beginners in guided view without inventing earned progress', () => {
@@ -90,13 +92,15 @@ it('does not recommend a purchase whose marginal income is negative after upkeep
 it('makes skip end the tutorial and limits the guided tour to three steps', () => {
   expect(nextTutorialStep(1, true)).toBe(2);
   expect(nextTutorialStep(2, true)).toBe(2);
-  expect(nextTutorialStep(2, false, true)).toBe(10);
-  expect(nextTutorialStep(3, true)).toBe(10);
-  expect(nextTutorialStep(1, false, true)).toBe(10);
-  expect(nextTutorialStep(1, true, true)).toBe(10);
+  expect(nextTutorialStep(2, false, true)).toBe(11);
+  expect(nextTutorialStep(3, true)).toBe(10); // guided tour ends on the Boss's Order step
+  expect(nextTutorialStep(1, false, true)).toBe(11);
+  expect(nextTutorialStep(1, true, true)).toBe(11);
   expect(nextTutorialStep(3, false)).toBe(4);
   expect(nextTutorialStep(9, false)).toBe(10);
-  expect(nextTutorialStep(10, false)).toBe(10);
+  expect(nextTutorialStep(10, true)).toBe(11);
+  expect(nextTutorialStep(10, false)).toBe(11);
+  expect(nextTutorialStep(11, false)).toBe(11);
 });
 
 test('the full tour skips the Crime preview while the Empire HQ keeps Crime locked', () => {

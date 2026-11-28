@@ -11,7 +11,7 @@
  * here returns a primitive (the NemesisCard rule). The card is `memo`'d so the
  * Dashboard's once-a-second re-render (money ticking) never rebuilds it.
  */
-import React, { memo, useCallback, useMemo } from 'react';
+import React, { memo, useCallback, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useGameStore } from '../store/gameStore';
 import { selectHQSnapshot } from '../store/hqSelector';
@@ -27,6 +27,8 @@ import { fmt } from '../theme/tokens';
 import { haptics } from '../theme/haptics';
 import { showToastImperative } from '../lib/toastDispatch';
 import { t, translateLabel, useLanguage } from '../i18n';
+import { useRegisterCoachmark } from '../context/CoachmarkContext';
+import { TUTORIAL_BOSS_STEP } from '../data/playerJourney';
 
 const FEATURE_LABEL: Record<HQFeature, string> = {
   army: 'Army', crime: 'Crime', legal: 'Legal', ventures: 'Ventures', blackMarket: 'Black Market', auctions: 'Auction House',
@@ -40,6 +42,14 @@ const title = (level: number) => translateLabel(hqLevelDef(level).title);
 
 export interface EmpireHQCardProps {
   onGo: (destination: HQDestination) => void;
+}
+
+/** The final tutorial step spotlights whichever pinned-order surface is on screen. */
+function useBossOrderCoachmark() {
+  const ref = useRef<View>(null);
+  const active = useGameStore(s => s.tutorialStep === TUTORIAL_BOSS_STEP);
+  useRegisterCoachmark(active ? 'boss-order' : null, ref);
+  return ref;
 }
 
 /** Shared by the card and the town banner: one imperative snapshot per 2s tick. */
@@ -90,6 +100,7 @@ export const EmpireHQCard = memo(function EmpireHQCard({ onGo }: EmpireHQCardPro
   useLanguage();
   const { hqLevel, progress, order, side, protection } = useHQView();
   const onUpgrade = useUpgradeAction();
+  const coachRef = useBossOrderCoachmark();
   const def = hqLevelDef(hqLevel);
   const next = progress.next;
 
@@ -116,7 +127,7 @@ export const EmpireHQCard = memo(function EmpireHQCard({ onGo }: EmpireHQCardPro
       {next && <Bar3D value={progress.fraction} material="gold" height={12} style={s.bar}
         label={t('Next: {{v1}}', { v1: title(next.level) })} />}
 
-      <Well style={s.order} contentStyle={s.orderInner}>
+      <View ref={coachRef} collapsable={false}><Well style={s.order} contentStyle={s.orderInner}>
         <View style={s.orderHead}>
           <Icon3D name={SIDE_GLYPH[order.side]} size={22} material={order.side === 'military' ? 'red' : order.side === 'business' ? 'blue' : 'gold'} />
           <View style={s.headCopy}>
@@ -132,7 +143,7 @@ export const EmpireHQCard = memo(function EmpireHQCard({ onGo }: EmpireHQCardPro
               : `${Math.floor(order.current).toLocaleString()} / ${order.target.toLocaleString()}`}</Caption>
         </>}
         {action}
-      </Well>
+      </Well></View>
 
       {protection && <ProtectionRow verdict={protection.verdict} atRisk={protection.atRisk} cover={protection.cover} />}
 
@@ -179,13 +190,14 @@ export const BossOrderBanner = memo(function BossOrderBanner({ onGo }: EmpireHQC
   useLanguage();
   const { hqLevel, order } = useHQView();
   const onUpgrade = useUpgradeAction();
+  const coachRef = useBossOrderCoachmark();
   const button = order.kind === 'upgrade'
     ? <Btn3D label="Upgrade" material="green" size="sm" glow onPress={onUpgrade} />
     : order.destination
       ? <Btn3D label="Go" material="teal" size="sm" onPress={() => { haptics.tap(); onGo(order.destination!); }} />
       : null;
   return (
-    <Panel padding={8} radius={8} style={s.banner}>
+    <View ref={coachRef} collapsable={false}><Panel padding={8} radius={8} style={s.banner}>
       <View style={s.bannerRow}>
         <Icon3D name="crown" size={22} material="gold" />
         <View style={s.headCopy}>
@@ -196,7 +208,7 @@ export const BossOrderBanner = memo(function BossOrderBanner({ onGo }: EmpireHQC
         </View>
         {button}
       </View>
-    </Panel>
+    </Panel></View>
   );
 });
 
