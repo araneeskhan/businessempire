@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import {
-  ChevronRight, House, Building2, Shield, Eye, Scale, BriefcaseBusiness, Landmark
+  ChevronRight, House, Building2, Shield, Eye, Scale, BriefcaseBusiness, Landmark, Lock
 } from 'lucide-react-native';
 import { T3D, Icon3D } from '../components/ui3d';
 import { useSkinTheme } from '../theme/skinTheme';
@@ -16,6 +16,11 @@ import { haptics } from '../theme/haptics';
 import { DISTRICT_COLORS } from '../data/townDistricts';
 import type { TownDestination } from '../data/town';
 import { directionProps } from '../i18n/layoutDirection';
+import { featureUnlockLevel, isFeatureUnlocked, type HQFeature } from '../data/empireHQ';
+import { showToastImperative } from '../lib/toastDispatch';
+
+/** Shortcuts gated by the Empire HQ. The screens themselves are also wrapped by withHQGate. */
+const HUB_FEATURE: Partial<Record<HubShortcut['route'], HQFeature>> = { Army: 'army', Crime: 'crime', Legal: 'legal' };
 
 export function hasTownReturn(state: BottomTabBarProps['state']): boolean {
   const route = state.routes[state.index];
@@ -48,6 +53,8 @@ export function TownReturnDock({ state, navigation }: BottomTabBarProps) {
   const scrollShortcuts = width < 340 || fontScale > 1.2;
   const badges = useTabBadges();
   const step = useGameStore(s => s.tutorialStep);
+  const hqLevel = useGameStore(s => s.hqLevel);
+  const hqLegacy = useGameStore(s => s.hqLegacyAccess);
   const ref = useRef<View>(null);
   const current = state.routes[state.index].name;
   const next = townTutorialDestination(step);
@@ -75,16 +82,25 @@ export function TownReturnDock({ state, navigation }: BottomTabBarProps) {
 
   const shortcuts = HUB_SHORTCUTS.map(hub => {
     const isActive = current === hub.route;
-    const Icon = hub.icon;
-    const badgeCount = badges[hub.route];
+    const feature = HUB_FEATURE[hub.route];
+    const locked = !!feature && !isFeatureUnlocked(hqLevel, feature, hqLegacy);
+    const Icon = locked ? Lock : hub.icon;
+    const badgeCount = locked ? 0 : badges[hub.route];
+    const onPress = locked && feature
+      ? () => {
+        haptics.tap();
+        showToastImperative({ variant: 'info', title: t(hub.label),
+          subtitle: t('Upgrade your HQ to level {{v1}} to open this', { v1: featureUnlockLevel(feature) }) });
+      }
+      : () => go(hub.route);
 
     return (
       <Pressable
         key={hub.route}
         accessibilityRole="button"
-        accessibilityLabel={t(hub.label)}
-        accessibilityState={{ selected: isActive }}
-        onPress={() => go(hub.route)}
+        accessibilityLabel={locked ? `${t(hub.label)}, ${t('Locked')}` : t(hub.label)}
+        accessibilityState={{ selected: isActive, disabled: locked }}
+        onPress={onPress}
         style={({ pressed }) => [
           s.hubButton,
           scrollShortcuts && s.scrollingItem,
@@ -109,7 +125,7 @@ export function TownReturnDock({ state, navigation }: BottomTabBarProps) {
           numberOfLines={2}
           align="center"
         >
-          {hub.label}
+          {locked && feature ? `HQ ${featureUnlockLevel(feature)}` : hub.label}
         </T3D>
       </Pressable>
     );

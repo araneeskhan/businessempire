@@ -257,3 +257,20 @@ it('keeps the utility dock compact without duplicating town buildings',async()=>
   await act(async()=>places[0].props.onPress());
   expect(renderer!.root.findAll(node=>node.props.title==='Places' && node.props.visible===true).length).toBeGreaterThan(0);
 });
+
+it('shows HQ-locked shortcuts as locked and explains instead of navigating, then opens them at the right HQ level', async () => {
+  const navigation = { navigate: jest.fn() };
+  mockBusiness = { hqLevel: 1, hqLegacyAccess: [] };
+  await act(async () => { renderer = TestRenderer.create(React.createElement(TownReturnDock, { state: { routes, index: 1 }, navigation } as any)); });
+  const army = renderer!.root.findAll(n => n.props.accessibilityLabel === 'Army, Locked' && typeof n.props.onPress === 'function')[0];
+  expect(army).toBeTruthy();
+  await act(async () => army.props.onPress());
+  expect(navigation.navigate).not.toHaveBeenCalledWith('Army', undefined);
+  await act(async () => renderer!.unmount()); renderer = undefined;
+
+  mockBusiness = { hqLevel: 3, hqLegacyAccess: [] };
+  await act(async () => { renderer = TestRenderer.create(React.createElement(TownReturnDock, { state: { routes, index: 1 }, navigation } as any)); });
+  const open = renderer!.root.findAll(n => n.props.accessibilityLabel === 'Army' && typeof n.props.onPress === 'function')[0];
+  await act(async () => open.props.onPress());
+  expect(navigation.navigate).toHaveBeenCalledWith('Army', undefined);
+});
