@@ -15,6 +15,7 @@ import {
   HQ_MAX_LEVEL, METRIC_DESTINATION, METRIC_SIDE, hqProgress,
   type HQDestination, type HQMetric, type HQRequirement, type HQSide, type HQSnapshot,
 } from './empireHQ';
+import type { GateKind } from './nemesis';
 
 export type OrderKind = 'requirement' | 'upgrade' | 'save' | 'complete';
 
@@ -31,6 +32,22 @@ export interface BossOrder {
 }
 
 type Money = (n: number) => string;
+
+/** Vale's live chapter objective, so a Vale requirement names the concrete next step. */
+export interface ValeObjective {
+  chapter: number;
+  label: string;
+  kind: GateKind;
+  current: number;
+  target: number;
+  met: boolean;
+}
+
+const VALE_DESTINATION: Record<ValeObjective['kind'], HQDestination> = {
+  properties: { tab: 'Empire', focus: 'properties' }, netWorth: { tab: 'Empire', focus: 'properties' },
+  officials: { tab: 'Crime' }, laundered: { tab: 'Crime' }, infamy: { tab: 'Crime' }, fleet: { tab: 'Empire', focus: 'transport' },
+  troops: { tab: 'Army', focus: 'barracks' }, battle: { tab: 'Army', focus: 'war' },
+};
 
 const COUNT = (n: number) => Math.floor(n).toLocaleString('en-US');
 
@@ -52,13 +69,22 @@ export function requirementMessage(req: HQRequirement, money: Money) {
 }
 
 /** The pinned order. Requirements first (in authored order), then cash, then the upgrade. */
-export function mainOrder(level: number, snap: HQSnapshot, cash: number, money: Money): BossOrder {
+export function mainOrder(level: number, snap: HQSnapshot, cash: number, money: Money, vale: ValeObjective | null = null): BossOrder {
   const p = hqProgress(level, snap, cash);
   if (!p.next || level >= HQ_MAX_LEVEL) {
     return { kind: 'complete', message: 'Your empire is at the top. Prestige to build it again, stronger.',
       values: {}, current: 1, target: 1, fraction: 1, side: 'hq', destination: { tab: 'HQ' } };
   }
   const open = p.requirements.find(r => !r.met);
+  if (open && open.metric === 'valeChapter' && vale) {
+    // Point at Vale's CURRENT objective — "reach chapter 3" is not an action, "own 25 properties" is.
+    if (vale.met) return { kind: 'requirement', message: 'Vale is ready for chapter {{v1}}. Confront him on the Dashboard.',
+      values: { v1: vale.chapter + 1 }, current: open.current, target: open.target, fraction: open.fraction,
+      side: 'military', destination: { tab: 'Dashboard' } };
+    const fraction = vale.target > 0 ? Math.max(0, Math.min(1, vale.current / vale.target)) : 0;
+    return { kind: 'requirement', message: 'Vale, chapter {{v1}}: {{v2}}', values: { v1: vale.chapter, v2: vale.label },
+      current: vale.current, target: vale.target, fraction, side: 'military', destination: VALE_DESTINATION[vale.kind] };
+  }
   if (open) {
     const { message, values } = requirementMessage(open, money);
     return { kind: 'requirement', message, values, current: open.current, target: open.target,

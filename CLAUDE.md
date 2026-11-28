@@ -51,6 +51,13 @@ price in `data/worldFunding.ts`, then calls `world_business_funding`
 client caps equal the SQL constants. Server SQL is tested with
 `scripts/test-world-sql.sh` (local Postgres 16, never hosted).
 
+**Balance harness (Phase 4):** `data/balanceSim.ts` replays the real property
+economy with a greedy buyer and reports when each HQ level becomes affordable
+(conservative: no upgrades/managers). `balanceSim.test.ts` pins pacing bands and
+proves no Vale chapter the HQ asks for needs a system opened only at or above
+that level. Retune HQ costs/targets → run it; a stall or a trivial ladder fails.
+Measured today: HQ3 ≈15 min, HQ6 ≈1.3 h, HQ10 ≈21 h, HQ12 ≈7 d active play.
+
 **This redesign never goes to the Play Store.** Don't suggest releases or rollouts.
 
 **Budget phones:** HQ UI reads the snapshot imperatively on a 2s

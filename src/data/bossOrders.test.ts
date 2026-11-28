@@ -37,4 +37,13 @@ describe("Boss's Orders", () => {
       expect(order.fraction).toBeLessThanOrEqual(1);
     }
   });
+
+  it('a Vale requirement names his CURRENT objective and where to work on it', () => {
+    // HQ 5 → 6 needs Vale chapter 2; give every other requirement so Vale is the open one.
+    const snap = { ...emptyHQSnapshot(), netWorth: 1e9, battlesWon: 99, valeChapter: 1 };
+    const vale = { chapter: 1, label: 'Own 25 properties', kind: 'properties' as const, current: 12, target: 25, met: false };
+    expect(mainOrder(5, snap, 0, money, vale)).toMatchObject({ message: 'Vale, chapter {{v1}}: {{v2}}',
+      values: { v1: 1, v2: 'Own 25 properties' }, current: 12, target: 25, destination: { tab: 'Empire', focus: 'properties' } });
+    expect(mainOrder(5, snap, 0, money, { ...vale, met: true, current: 25 })).toMatchObject({ destination: { tab: 'Dashboard' } });
+  });
 });

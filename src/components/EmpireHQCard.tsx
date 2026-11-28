@@ -19,7 +19,7 @@ import { useScreenNow } from '../context/ClockContext';
 import { hqLevelDef, hqProgress, isFeatureUnlocked, HQ_MAX_LEVEL, type HQDestination, type HQFeature } from '../data/empireHQ';
 import { mainOrder, sideOrders, requirementMessage, type BossOrder } from '../data/bossOrders';
 import { protectionStatus, type ProtectionVerdict } from '../data/protection';
-import { deriveValeArmy } from '../data/nemesis';
+import { chapterFor, deriveValeArmy } from '../data/nemesis';
 import { compositionPower } from '../data/combat';
 import { COMBAT_CLASSES } from '../data/troops';
 import { Panel, Btn3D, T3D, Caption, Label, Bar3D, Well, Icon3D, type GlyphName } from './ui3d';
@@ -48,13 +48,17 @@ function useHQView() {
     const snap = selectHQSnapshot(s);
     const cash = s.money.toNumber();
     const troopCount = COMBAT_CLASSES.reduce((n, id) => n + (s.troops?.[id] ?? 0), 0);
+    const ch = s.nemesisIntroduced && !s.nemesisDefeated ? chapterFor(s.nemesisChapter) : null;
+    const gate = ch ? s.nemesisGate() : null;
+    const vale = ch && gate ? { chapter: ch.index, label: translateLabel(ch.gate.label), kind: ch.gate.kind,
+      current: gate.current, target: gate.target, met: gate.met } : null;
     return {
       protection: isFeatureUnlocked(hqLevel, 'army', s.hqLegacyAccess) ? protectionStatus({
         cashOnHand: cash, vault: s.legalVaultBalance ?? 0, garrisonPower: s.armyPower(),
         threatPower: compositionPower(deriveValeArmy(s.nemesisChapter, troopCount)),
       }) : null,
       progress: hqProgress(hqLevel, snap, cash),
-      order: mainOrder(hqLevel, snap, cash, n => fmt(n)),
+      order: mainOrder(hqLevel, snap, cash, n => fmt(n), vale),
       side: sideOrders(hqLevel, snap, cash, n => fmt(n)),
     };
     // `now` is the refresh clock; the snapshot is read imperatively on purpose.
