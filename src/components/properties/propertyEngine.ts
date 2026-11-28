@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { createPropertyModel } from './propertyModel';
 import { districtAppearanceKey, type PropertyLot } from '../../data/propertyDistrict';
 import { renderSceneFrame } from '../../lib/graphics';
+import { ambientActive, ambientFrameMs, type GraphicsQuality } from '../../data/sceneMotion';
 
 export interface PropertyMarker { id: string; x: number; y: number }
 export interface PropertySceneProps {
   width: number; height: number; dark: boolean; active: boolean; lots: PropertyLot[];
   preview?: boolean;
   motionEnabled?: boolean;
+  /** Ambient-life budget (data/sceneMotion.ts); motionEnabled=false forces 'low'. */
+  graphics?: GraphicsQuality;
   selectedId?: string | null; onDeselect?: () => void;
   topInset?: number; bottomInset?: number; locked?: boolean;
   onMarkers: (markers: PropertyMarker[]) => void; onSelect: (id: string) => void; onFailure: () => void;
@@ -34,7 +37,9 @@ export function createDistrictEngine<Item extends { id: string }>(renderer: THRE
   const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, .1, 600), raycaster = new THREE.Raycaster();
   let yaw = .18, zoom = props.preview ? 1 : .9, panX = 0, panY = 0, disposed = false, active = false, selected: string | null = null, previousMarkers = '';
   let boundsKey = '';
-  let animationFrame: number | null = null, lastAnimation = 0;
+  let animationFrame: number | null = null, lastAnimation = 0, wokeAt = 0;
+  const quality: GraphicsQuality = props.motionEnabled === false ? 'low' : props.graphics ?? 'balanced';
+  const frameMs = ambientFrameMs(quality);
   const center = new THREE.Vector3(), extent = new THREE.Vector3();
   function frameCamera() {
     const topInset = Math.min(props.topInset ?? 0, props.height * .45);
@@ -60,7 +65,7 @@ export function createDistrictEngine<Item extends { id: string }>(renderer: THRE
   }
   function draw() {
     if (disposed) return;
-    if (props.motionEnabled !== false) model.animate?.(Date.now()/1000);
+    if (quality !== 'low') model.animate?.(Date.now()/1000);
     if (!renderSceneFrame(renderer, scene, camera, present)) { active = false; stopAnimation(); props.onFailure(); return; }
     const markers = [...model.anchors].map(([id, anchor]) => {
       const point = anchor.clone().project(camera);
@@ -70,14 +75,17 @@ export function createDistrictEngine<Item extends { id: string }>(renderer: THRE
     if (nextMarkers !== previousMarkers) { previousMarkers = nextMarkers; props.onMarkers(markers); }
   }
   function scheduleAnimation() {
-    if (!active || disposed || !model.animate || props.motionEnabled === false || animationFrame !== null || typeof requestAnimationFrame !== 'function') return;
+    if (!active || disposed || !model.animate || frameMs === null || animationFrame !== null || typeof requestAnimationFrame !== 'function') return;
+    if (!ambientActive(quality, wokeAt, Date.now())) return;
     animationFrame=requestAnimationFrame(time=>{
       animationFrame=null;
       if (!active || disposed || !model.animate) return;
-      if (time-lastAnimation>=65) {lastAnimation=time;draw();}
+      if (time-lastAnimation>=frameMs) {lastAnimation=time;draw();}
       scheduleAnimation();
     });
   }
+  /** Ambient life runs for a short window after the scene opens or is touched. */
+  function wake() { wokeAt = Date.now(); scheduleAnimation(); }
   function stopAnimation(){if(animationFrame!==null){cancelAnimationFrame(animationFrame);animationFrame=null;}}
   function highlight(id: string | null, force = false) {
     if (!force && selected === id) return;
@@ -88,7 +96,7 @@ export function createDistrictEngine<Item extends { id: string }>(renderer: THRE
   }
   frameCamera();
   return {
-    draw, start() { active = true; draw(); scheduleAnimation(); }, stop() { active = false; stopAnimation(); },
+    draw, wake, start() { active = true; draw(); wake(); }, stop() { active = false; stopAnimation(); },
     // Static lighting and on-demand rendering keep the district idle between interactions.
     setLots(lots: Item[]) {
       const next = appearanceKey(lots); if (next === signature || disposed) return;
@@ -98,16 +106,16 @@ export function createDistrictEngine<Item extends { id: string }>(renderer: THRE
       signature = next; scene.remove(model.root); model.dispose(); model = makeModel(lots, wide, props.dark, props.preview); scene.add(model.root);
       renderer.shadowMap.needsUpdate = true; frameCamera();
       if (active) highlight(selected, true);
-      if (active) scheduleAnimation();
+      if (active) wake();
     },
-    turn(amount: number) { if (disposed) return; yaw = THREE.MathUtils.clamp(yaw + amount, -.2, .65); frameCamera(); draw(); },
+    turn(amount: number) { if (disposed) return; yaw = THREE.MathUtils.clamp(yaw + amount, -.2, .65); frameCamera(); draw(); wake(); },
     pan(dx: number, dy: number) {
       if (disposed || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
       panX = THREE.MathUtils.clamp(panX - dx * (camera.right - camera.left) / props.width, -25, 25);
       panY = THREE.MathUtils.clamp(panY + dy * (camera.top - camera.bottom) / props.height, -25, 25);
-      frameCamera(); draw();
+      frameCamera(); draw(); wake();
     },
-    zoom(amount: number) { if (disposed || !Number.isFinite(amount)) return; zoom = THREE.MathUtils.clamp(zoom + amount, .65, 3.5); frameCamera(); draw(); },
+    zoom(amount: number) { if (disposed || !Number.isFinite(amount)) return; zoom = THREE.MathUtils.clamp(zoom + amount, .65, 3.5); frameCamera(); draw(); wake(); },
     reset() { if (disposed) return; yaw = .18; panX = panY = 0; zoom = props.preview ? 1 : .9; frameCamera(); draw(); }, highlight,
     pick(x: number, y: number) {
       if (disposed) return null;

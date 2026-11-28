@@ -38,6 +38,7 @@ export const TownScene = forwardRef<TownSceneHandle,TownSceneProps>(function Tow
     };
     const start = (event: PointerEvent) => {
       if (event.button !== 0) return;
+      engine.current?.wake();
       dragged = pointers.size > 0;
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       element.setPointerCapture(event.pointerId);
@@ -85,7 +86,7 @@ export const TownScene = forwardRef<TownSceneHandle,TownSceneProps>(function Tow
       element.removeEventListener('pointercancel',cancel);element.removeEventListener('pointerleave',leave);element.removeEventListener('wheel',wheel);element.removeEventListener('webglcontextlost',lost);document.removeEventListener('visibilitychange',visibility);
       engine.current?.dispose();engine.current=null;
     };
-  },[props.width,props.height,props.dashboard,sceneTop,sceneBottom,props.district,props.dark,props.reduced,ready,running]);
+  },[props.width,props.height,props.dashboard,sceneTop,sceneBottom,props.district,props.dark,props.reduced,props.graphics,ready,running]);
   return React.createElement('canvas',{ref:canvas,'data-testid':'town-3d-canvas','aria-hidden':true,
     style:{position:'absolute',inset:0,width:'100%',height:'100%',display:'block',touchAction:'none',cursor:'grab'}});
 });

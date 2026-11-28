@@ -18,6 +18,7 @@ import { SceneCameraTools } from '../districts/SceneCameraTools';
 import { visibleTownLabels } from './townLabels';
 import { useTownProgress, useTownWork, type TownWorkRoute } from './townWork';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useGraphicsQuality } from '../../hooks/useGraphicsQuality';
 import { useScreenNow } from '../../context/ClockContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t, translateLabel, useLanguage } from '../../i18n';
@@ -144,7 +145,7 @@ export const TownHub = memo(function TownHub({
   paused?: boolean;
 }) {
   const language = useLanguage(), theme = useSkinTheme(), focused = useIsFocused();
-  const insets = useSafeAreaInsets(), badges = useTabBadges(), reduced = useReducedMotion();
+  const insets = useSafeAreaInsets(), badges = useTabBadges(), reduced = useReducedMotion(), graphics = useGraphicsQuality();
   const scene = useRef<TownSceneHandle>(null), guideRef = useRef<View>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [hudHeight, setHudHeight] = useState(112), [dockHeight, setDockHeight] = useState(122);
@@ -214,7 +215,7 @@ export const TownHub = memo(function TownHub({
 
   return <View {...directionProps(language.rtl ? 'rtl' : 'ltr', [s.root, { backgroundColor: dark ? '#30493D' : '#A6B884' }])} testID="town-hub">
     <View {...directionProps('ltr', s.stage)} onLayout={measure} testID="town-scene">
-      {hasScene && <TownScene ref={scene} {...viewport} dark={dark} reduced={reduced} dashboard active={!paused}
+      {hasScene && <TownScene ref={scene} {...viewport} dark={dark} reduced={reduced} graphics={graphics} dashboard active={!paused}
         topInset={hudHeight} bottomInset={dockHeight} construction={!!finishAt} preferred={priority}
         onMarkers={setMarkers} onSelect={open} onFailure={() => setFailed(true)} />}
       {failed && <ScrollView style={[s.unavailable, { top: hudHeight + 10, bottom: dockHeight + 8 }]}

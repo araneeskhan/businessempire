@@ -84,7 +84,7 @@ const ownsSession = (id: string) => useAuthStore.getState().user?.id === id;
 // Only ignore setup preferences and automatically generated clocks/market data.
 // Every other saved field must still match a fresh game before it can be replaced.
 const FRESH_IGNORED = new Set(['saveVersion', 'saveOwnerId', 'analyticsConsent', 'musicEnabled', 'sfxEnabled', 'hapticsEnabled',
-  'reducedMotion', 'notificationsEnabled', 'tutorialStep', 'empireNamee', 'avatarId', 'playerBio',
+  'reducedMotion', 'graphicsQuality', 'notificationsEnabled', 'tutorialStep', 'empireNamee', 'avatarId', 'playerBio',
   'gameStartTime', 'lastTickTime', 'lastStockTick', 'lastDividendTick', 'lastSalaryTick', 'lastPrestigeAt',
   'lastEnergyRegen', 'lastWantedDecay', 'lastCrimeTick', 'lastHeatDecay', 'lastContrabandPriceTick', 'lastInfluenceTick', 'lastRaidCheck', 'lastTransportTick', 'lastTransportSalaryTick', 'lastDemandEventCheck',
   'lastVaultInterestTick', 'lastLifestyleCheck', 'lastSuspicionDecay', 'lastTrustPassiveTick', 'lastFrontIncomeAt',

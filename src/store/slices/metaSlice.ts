@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand';
+import { DEFAULT_GRAPHICS, sanitizeGraphics, type GraphicsQuality } from '../../data/sceneMotion';
 import { track } from '../../lib/analytics';
 import { tutorialBucket } from '../../data/telemetry';
 import { Decimal, D, toNumberSafe } from '../../lib/num';
@@ -36,6 +37,8 @@ export interface MetaSlice {
   sfxEnabled: boolean;
   hapticsEnabled: boolean;
   reducedMotion: boolean;
+  /** 3D scene motion budget (data/sceneMotion.ts). Device setting, persisted. */
+  graphicsQuality: GraphicsQuality;
   tutorialStep: number;
   notificationsEnabled: boolean;
   money: Decimal;
@@ -95,6 +98,7 @@ export interface MetaSlice {
   setSfxEnabled: (v: boolean) => void;
   setHapticsEnabled: (v: boolean) => void;
   setReducedMotion: (v: boolean) => void;
+  setGraphicsQuality: (v: GraphicsQuality) => void;
   advanceTutorial: () => void;
   resetTutorial: () => void;
   setNotificationsEnabled: (v: boolean) => void;
@@ -108,6 +112,7 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
   sfxEnabled:      true,
   hapticsEnabled:  true,
   reducedMotion:   false,
+  graphicsQuality: DEFAULT_GRAPHICS,
   tutorialStep:    0,
   notificationsEnabled: true,
   money: D(5000),
@@ -299,6 +304,7 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
   setSfxEnabled:      (v: boolean) => set({ sfxEnabled: v }),
   setHapticsEnabled:  (v: boolean) => set({ hapticsEnabled: v }),
   setReducedMotion:   (v: boolean) => set({ reducedMotion: v }),
+  setGraphicsQuality: (v: GraphicsQuality) => set({ graphicsQuality: sanitizeGraphics(v) }),
   advanceTutorial: () => {
     set((s: GameState) => ({ tutorialStep: s.tutorialStep + 1 }));
     track('tutorial_step', { bucket: tutorialBucket(get().tutorialStep) });

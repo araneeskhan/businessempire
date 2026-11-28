@@ -32,6 +32,7 @@ import { normalizeFleetUpgradeJobs, normalizeFleetUpgradeReports } from '../data
 import { normalizeRouteCampaigns, normalizeRouteShares } from '../data/transportOperations';
 import { normalizeCityLife } from '../data/cityLife';
 import { clampHQLevel, earnedHQLevel, sanitizeLegacyAccess, type HQFeature } from '../data/empireHQ';
+import { sanitizeGraphics } from '../data/sceneMotion';
 import { hqSnapshotOf } from './hqSelector';
 import { validateSaveRecords } from './saveValidation';
 
@@ -46,7 +47,7 @@ function defaultElection(): Record<string, unknown> {
   };
 }
 
-export const SAVE_VERSION = 44;
+export const SAVE_VERSION = 45;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -794,6 +795,8 @@ export function migrateSave(
   if (v < 42) s.routeCampaigns = normalizeRouteCampaigns(s.routeCampaigns);
   if (v < 43) s.cityLife = normalizeCityLife(s.cityLife);
   if (v < 44) Object.assign(s, migrateToEmpireHQ(s));
+  // v45: 3D motion budget. Every existing save starts on the lighter default.
+  if (v < 45) s.graphicsQuality = sanitizeGraphics(s.graphicsQuality);
   s.saveVersion = SAVE_VERSION;
   return s;
 }
@@ -877,6 +880,7 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
   out.cityLife = normalizeCityLife(out.cityLife);
   out.hqLevel = clampHQLevel(out.hqLevel);
   out.hqLegacyAccess = sanitizeLegacyAccess(out.hqLegacyAccess);
+  out.graphicsQuality = sanitizeGraphics(out.graphicsQuality);
   out.routeCampaigns = normalizeRouteCampaigns(out.routeCampaigns);
   out.routeMarketShare = normalizeRouteShares(out.routeMarketShare);
   if (!['balanced', 'fortified', 'mobile'].includes(String(out.armyDefensePosture))) out.armyDefensePosture = 'balanced';

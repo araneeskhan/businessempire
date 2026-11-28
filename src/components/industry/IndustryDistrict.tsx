@@ -16,6 +16,7 @@ import {t,useLanguage} from '../../i18n';
 import {directionProps} from '../../i18n/layoutDirection';
 import {useSkinTheme} from '../../theme/skinTheme';
 import {useReducedMotion} from '../../hooks/useReducedMotion';
+import {useGraphicsQuality} from '../../hooks/useGraphicsQuality';
 import {useNow} from '../../context/ClockContext';
 import {fmt} from '../../theme/tokens';
 import {IndustryScene} from './IndustryScene';
@@ -28,7 +29,7 @@ export type IndustryManagementTab='factories'|'warehouse'|'projects';
 export const IndustryDistrict=memo(function IndustryDistrict({active,onOpenFactory,onManage,onFreight,onBack,onHome}:{
   active:boolean;onOpenFactory:(id:string)=>void;onManage:(tab:IndustryManagementTab)=>void;onFreight:()=>void;onBack?:()=>void;onHome?:()=>void;
 }){
-  const language=useLanguage(),theme=useSkinTheme(),insets=useSafeAreaInsets(),reducedMotion=useReducedMotion(),scene=useRef<PropertySceneHandle>(null);
+  const language=useLanguage(),theme=useSkinTheme(),insets=useSafeAreaInsets(),reducedMotion=useReducedMotion(),graphics=useGraphicsQuality(),scene=useRef<PropertySceneHandle>(null);
   const [size,setSize]=useState({width:0,height:0}),[headerHeight,setHeaderHeight]=useState(180),[markers,setMarkers]=useState<PropertyMarker[]>([]),[selectedId,setSelectedId]=useState<string|null>(null);
   const [filter,setFilter]=useState('all'),[failed,setFailed]=useState(false),[revision,setRevision]=useState(0);
   const state=useGameStore(useShallow(s=>({facilities:s.facilities,stock:s.warehouseStock,tier:s.warehouseTier,xp:s.xp,capacity:s.getWarehouseCapacity(),lastTick:s.lastIndustryTick,projects:s.megaProjects})));
@@ -45,7 +46,7 @@ export const IndustryDistrict=memo(function IndustryDistrict({active,onOpenFacto
   const blocked=all.filter(lot=>['inputs','storage'].includes(lot.status)).length,producing=all.filter(lot=>lot.status==='running').length;
   return <View style={s.root} testID="industry-district">
     <View {...directionProps('ltr',s.stage)} testID="industry-district-stage" onLayout={event=>{const width=Math.round(event.nativeEvent.layout.width),height=Math.round(event.nativeEvent.layout.height);setSize(previous=>previous.width===width&&previous.height===height?previous:{width,height});}}>
-      {!failed&&lots.length>0&&size.width>0&&size.height>0&&<IndustryScene key={revision} ref={scene} width={size.width} height={size.height} lots={lots} active={active} dark={theme.name==='dark'} motionEnabled={!reducedMotion}
+      {!failed&&lots.length>0&&size.width>0&&size.height>0&&<IndustryScene key={revision} ref={scene} width={size.width} height={size.height} lots={lots} active={active} dark={theme.name==='dark'} motionEnabled={!reducedMotion} graphics={graphics}
         topInset={headerHeight+10} bottomInset={insets.bottom+(short?90:160)} selectedId={selected?.id??null} onSelect={select} onDeselect={deselect} onMarkers={updateMarkers} onFailure={fail}/>}
       <SceneGestureOverlay testID="industry-label-gestures" onPan={(dx,dy)=>scene.current?.pan(dx,dy)} onZoom={amount=>scene.current?.zoom(amount)}>
       {!failed&&(()=>{const occupied:{x:number;y:number}[]=[];let names=0;return [...markers].sort((a,b)=>Number(b.id===selectedId)-Number(a.id===selectedId)).map(marker=>{

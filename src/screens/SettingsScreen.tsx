@@ -34,7 +34,8 @@ import { SettingsRow }     from '../components/ui/SettingsRow';
 import { SettingsSection } from '../components/ui/SettingsSection';
 import { getAvatar } from '../data/avatars';
 import { useOverlayDismissal } from '../components/GameModal';
-import { AvatarEmblem, Panel, Chip3D, Btn3D, Value, Caption } from '../components/ui3d';
+import { AvatarEmblem, Panel, Chip3D, Btn3D, Value, Caption, Tabs3D } from '../components/ui3d';
+import { GRAPHICS_QUALITIES, type GraphicsQuality } from '../data/sceneMotion';
 import LegalDocumentScreen, { type LegalDocKind } from './LegalDocumentScreen';
 import { SUPPORT_EMAIL } from '../data/legalDocs';
 import { GoldCoinsModal } from '../components/GoldCoinsModal';
@@ -118,6 +119,8 @@ export default function SettingsScreen({ onBack }: Props) {
   const setSfxEnabled          = useGameStore(s => s.setSfxEnabled);
   const setHapticsEnabled      = useGameStore(s => s.setHapticsEnabled);
   const setReducedMotion       = useGameStore(s => s.setReducedMotion);
+  const graphicsQuality        = useGameStore(s => s.graphicsQuality);
+  const setGraphicsQuality     = useGameStore(s => s.setGraphicsQuality);
   const setAnalyticsConsent    = useGameStore(s => s.setAnalyticsConsent);
   const setNotificationsEnabled = useGameStore(s => s.setNotificationsEnabled);
 
@@ -387,6 +390,20 @@ export default function SettingsScreen({ onBack }: Props) {
             icon="eyeOff"
             iconColor={SETTINGS_ACCENT}
             rightSlot={{ type: 'switch', value: reducedMotion, onToggle: setReducedMotion }}
+          />
+          <SettingsRow
+            label="3D Graphics"
+            subtitle={reducedMotion ? 'Reduced Motion keeps 3D scenes still'
+              : graphicsQuality === 'high' ? 'Town life always moves. Uses the most battery'
+              : graphicsQuality === 'low' ? 'Still scenes. Smoothest on older phones'
+              : 'Town life moves for a few seconds after you touch it'}
+            icon="eye"
+            iconColor={SETTINGS_ACCENT}
+          />
+          <Tabs3D
+            tabs={GRAPHICS_QUALITIES.map(q => ({ key: q, label: q === 'high' ? 'High' : q === 'low' ? 'Low' : 'Balanced' }))}
+            active={graphicsQuality}
+            onChange={key => setGraphicsQuality(key as GraphicsQuality)}
           />
           <SettingsRow
             label="Analytics"

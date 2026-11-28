@@ -73,7 +73,7 @@ return forwardRef<PropertySceneHandle, DistrictSceneProps<Item>>(function Distri
       element.removeEventListener('pointercancel', cancel); element.removeEventListener('wheel', wheel); element.removeEventListener('webglcontextlost', lost);
       document.removeEventListener('visibilitychange', visibility); engine.current?.dispose(); engine.current = null;
     };
-  }, [props.width, props.height, props.dark, props.preview, props.topInset, props.bottomInset, props.motionEnabled,ready,running]);
+  }, [props.width, props.height, props.dark, props.preview, props.topInset, props.bottomInset, props.motionEnabled, props.graphics,ready,running]);
   return React.createElement('canvas', { ref: canvas, 'data-testid': 'property-3d-canvas', 'aria-hidden': true,
     style: { position: 'absolute', inset: 0, display: 'block', width: '100%', height: '100%', touchAction: props.locked ? 'pan-y' : 'none', cursor: props.locked ? 'default' : 'grab' } });
 });

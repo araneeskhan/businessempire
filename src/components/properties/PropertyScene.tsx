@@ -43,9 +43,9 @@ return forwardRef<PropertySceneHandle, DistrictSceneProps<Item>>(function Distri
   const Container = props.locked ? Pressable : View;
   return <Container style={StyleSheet.absoluteFill} {...(props.locked ? { onPress: (event: any) => {
     const id = engine.current?.pick(event.nativeEvent.locationX, event.nativeEvent.locationY); if (id) callbacks.current.onSelect(id);
-  }, accessible: false } : pan.panHandlers)}><GLView key={`${props.width}:${props.height}:${props.dark}:${props.preview}:${props.topInset}:${props.bottomInset}:${props.motionEnabled}`} style={StyleSheet.absoluteFill}
+  }, accessible: false } : pan.panHandlers)}><GLView key={`${props.width}:${props.height}:${props.dark}:${props.preview}:${props.topInset}:${props.bottomInset}:${props.motionEnabled}:${props.graphics ?? ''}`} style={StyleSheet.absoluteFill}
     onContextCreate={(gl: any) => {
-      if (!mounted.current || callbacks.current.width !== props.width || callbacks.current.height !== props.height || callbacks.current.dark !== props.dark || callbacks.current.preview !== props.preview || callbacks.current.topInset !== props.topInset || callbacks.current.bottomInset !== props.bottomInset || callbacks.current.motionEnabled !== props.motionEnabled) return;
+      if (!mounted.current || callbacks.current.width !== props.width || callbacks.current.height !== props.height || callbacks.current.dark !== props.dark || callbacks.current.preview !== props.preview || callbacks.current.topInset !== props.topInset || callbacks.current.bottomInset !== props.bottomInset || callbacks.current.motionEnabled !== props.motionEnabled || callbacks.current.graphics !== props.graphics) return;
       engine.current?.dispose(); let renderer: THREE.WebGLRenderer | undefined;
       try {
         renderer = createNativeRenderer(gl);

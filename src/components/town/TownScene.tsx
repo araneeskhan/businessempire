@@ -29,7 +29,7 @@ export const TownScene=forwardRef<TownSceneHandle,TownSceneProps>(function TownS
   const mounted=useRef(true);
   const running = useTownLifecycle(engine, props.active !== false);
   const insetKey = props.dashboard ? 'dashboard' : `${props.topInset}:${props.bottomInset}`;
-  const layoutKey = `${props.width}:${props.height}:${insetKey}:${props.district}:${props.dark}:${props.reduced}`;
+  const layoutKey = `${props.width}:${props.height}:${insetKey}:${props.district}:${props.dark}:${props.reduced}:${props.graphics ?? ''}`;
   const currentLayout = useRef(layoutKey);
   currentLayout.current = layoutKey;
   useEffect(() => {
@@ -43,6 +43,7 @@ export const TownScene=forwardRef<TownSceneHandle,TownSceneProps>(function TownS
   const pan=useRef(PanResponder.create({
     onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,
     onPanResponderGrant:event=>{
+      engine.current?.wake();
       previousX.current=0;
       previousTouch.current=touchFrame(event);
       dragged.current=(previousTouch.current?.count ?? 0)>1;

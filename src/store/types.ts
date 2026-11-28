@@ -80,6 +80,7 @@ export interface GameState extends
   sfxEnabled:      boolean;
   hapticsEnabled:  boolean;
   reducedMotion:   boolean;
+  graphicsQuality: import('../data/sceneMotion').GraphicsQuality;
   avatarId:        string;
   // Tutorial / coachmark progress (0 = not started, 1–3 = step completed, 99 = all done)
   tutorialStep:    number;
@@ -510,6 +511,7 @@ export interface GameState extends
   setSfxEnabled:      (v: boolean) => void;
   setHapticsEnabled:  (v: boolean) => void;
   setReducedMotion:   (v: boolean) => void;
+  setGraphicsQuality: (v: import('../data/sceneMotion').GraphicsQuality) => void;
   advanceTutorial:    () => void;
   resetTutorial:      () => void;
   setNotificationsEnabled: (v: boolean) => void;

@@ -1,6 +1,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useGraphicsQuality } from '../../hooks/useGraphicsQuality';
 import { directionProps } from '../../i18n/layoutDirection';
 import { useSkinThemeName } from '../../theme/skinTheme';
 import type { TownDestination } from '../../data/town';
@@ -15,7 +16,7 @@ export function TownExplorer({ onClose, onOpen }: {
   onClose: () => void; onOpen: (id: TownDestination) => void;
 }) {
   const scene = useRef<TownSceneHandle>(null);
-  const reduced = useReducedMotion(), dark = useSkinThemeName() === 'dark';
+  const reduced = useReducedMotion(), graphics = useGraphicsQuality(), dark = useSkinThemeName() === 'dark';
   const {height} = useWindowDimensions();
   const [size, setSize] = useState({width:0,height:0});
   const [failed, setFailed] = useState(false);
@@ -30,7 +31,7 @@ export function TownExplorer({ onClose, onOpen }: {
         <T3D localize variant="heading" stroke={0} color="#233F34">3D view unavailable</T3D>
         <Btn3D label="Retry" material="teal" onPress={() => setFailed(false)}/>
       </View> : <>
-        {size.width > 0 && size.height > 0 && <TownScene ref={scene} {...size} dark={dark} reduced={reduced}
+        {size.width > 0 && size.height > 0 && <TownScene ref={scene} {...size} dark={dark} reduced={reduced} graphics={graphics}
           onSelect={onOpen} onMarkers={ignoreMarkers} onFailure={fail}/>}
         <View style={s.camera} pointerEvents="box-none">
           <SceneCameraTools size={36} onReset={() => scene.current?.reset()} onZoom={n => scene.current?.zoom(n)}/>

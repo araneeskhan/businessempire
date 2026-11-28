@@ -20,12 +20,13 @@ import { SceneGestureOverlay, SceneLabel } from '../districts/SceneGestureOverla
 import { SceneEntryMarker } from '../districts/SceneEntryMarker';
 import { SceneWarningBadge } from '../districts/SceneWarningBadge';
 import { useRegisterCoachmark } from '../../context/CoachmarkContext';
+import { useGraphicsQuality } from '../../hooks/useGraphicsQuality';
 
 export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, onSelect, onList, onBack, onHome }: {
   lots: PropertyLot[]; active: boolean; onSelect: (id: string) => void; onList: () => void;
   onBack?: () => void; onHome?: () => void;
 }) {
-  const language = useLanguage(), theme = useSkinTheme(), scene = useRef<PropertySceneHandle>(null);
+  const language = useLanguage(), theme = useSkinTheme(), scene = useRef<PropertySceneHandle>(null), graphics = useGraphicsQuality();
   const [query, setQuery] = useState(''), [owned, setOwned] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 }), [markers, setMarkers] = useState<PropertyMarker[]>([]), [failed, setFailed] = useState(false), [revision, setRevision] = useState(0);
@@ -71,7 +72,7 @@ export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, o
       setSize(previous => previous.width === Math.round(width) && previous.height === Math.round(height) ? previous : { width: Math.round(width), height: Math.round(height) });
     }}>
       {visible.length > 0 && size.width > 0 && size.height > 0 && !failed && <PropertyScene key={revision} ref={scene}
-        width={size.width} height={size.height} topInset={headerHeight + 10} bottomInset={insets.bottom + (short ? 75 : 135)} dark={dark} active={active} lots={visible} selectedId={selected?.id ?? null} onDeselect={deselect} onMarkers={updateMarkers} onSelect={select} onFailure={fail} />}
+        width={size.width} height={size.height} topInset={headerHeight + 10} bottomInset={insets.bottom + (short ? 75 : 135)} dark={dark} graphics={graphics} active={active} lots={visible} selectedId={selected?.id ?? null} onDeselect={deselect} onMarkers={updateMarkers} onSelect={select} onFailure={fail} />}
       <SceneGestureOverlay testID="property-label-gestures" onPan={(dx,dy)=>scene.current?.pan(dx,dy)} onZoom={amount=>scene.current?.zoom(amount)}>
       {!failed && visible.length > 0 && (() => {
         const occupied: { x:number; y:number }[] = [];

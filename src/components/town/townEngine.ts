@@ -3,6 +3,7 @@ import { createTownModel } from './townModel';
 import type { TownDestination } from '../../data/town';
 import { renderSceneFrame } from '../../lib/graphics';
 import { townCameraFrustum } from '../../data/townLandscape';
+import { ambientActive, ambientFrameMs, type GraphicsQuality } from '../../data/sceneMotion';
 
 export interface TownMarker { destination: TownDestination; x: number; y: number }
 export interface TownSceneProps {
@@ -11,6 +12,8 @@ export interface TownSceneProps {
   district?: TownDestination;
   dashboard?: boolean;
   active?: boolean;
+  /** Ambient-life budget (data/sceneMotion.ts). `reduced` forces 'low'. */
+  graphics?: GraphicsQuality;
   construction?: boolean;
   preferred?: TownDestination;
   onMarkers: (markers: TownMarker[]) => void;
@@ -46,6 +49,10 @@ export function createTownEngine(renderer: THREE.WebGLRenderer, props: TownScene
   const camera = new THREE.OrthographicCamera(-10,10,10,-10,.1,150);
   const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
   let yaw=0,zoom=1,frame=0,running=false,disposed=false,last=0,previousMarkers='',projectionDirty=true;
+  // Draw on demand; ambient life (traffic, people, water) only within the motion budget.
+  const quality: GraphicsQuality = props.reduced ? 'low' : props.graphics ?? 'balanced';
+  const frameMs = ambientFrameMs(quality);
+  let animating=false,wokeAt=0;
   let topInset = props.topInset ?? 0, bottomInset = props.bottomInset ?? 0;
   let panX = 0, panY = 0;
   let preferred = props.preferred ?? null, hovered: TownDestination | null = null;
@@ -124,16 +131,23 @@ export function createTownEngine(renderer: THREE.WebGLRenderer, props: TownScene
     const signature=JSON.stringify(markers);if(signature!==previousMarkers){previousMarkers=signature;props.onMarkers(markers);}
   }
   function loop() {
-    if(!running||disposed)return;
+    if(!running||disposed||frameMs===null){animating=false;return;}
     const now=performance.now();
-    if(now-last>=33){draw(now);last=now;}
-    if(running)frame=requestAnimationFrame(loop);
+    if(!ambientActive(quality,wokeAt,now)){animating=false;draw(now);return;}
+    if(now-last>=frameMs){draw(now);last=now;}
+    frame=requestAnimationFrame(loop);
   }
-  function refresh() { if (!props.dashboard || props.reduced || !running) draw(); }
+  function wake() {
+    wokeAt=performance.now();
+    if(running&&!disposed&&!animating&&frameMs!==null){animating=true;frame=requestAnimationFrame(loop);}
+  }
+  // A static frame between interactions; the ambient loop already draws while it runs.
+  function refresh() { if (!animating) draw(); }
   return {
     draw,
-    start() {if(disposed||running)return;running=true;draw();if(running&&!props.reduced)frame=requestAnimationFrame(loop);},
-    stop() {running=false;cancelAnimationFrame(frame);},
+    start() {if(disposed||running)return;running=true;draw();wake();},
+    stop() {running=false;animating=false;cancelAnimationFrame(frame);},
+    wake,
     turn(amount: number) {yaw=THREE.MathUtils.clamp(yaw+amount,-.48,.48);positionCamera();refresh();},
     zoom(amount: number) {zoom=THREE.MathUtils.clamp(zoom+amount,.82,props.dashboard?1.75:1.5);positionCamera();refresh();},
     pan(dx: number,dy: number) {
@@ -173,7 +187,7 @@ export function createTownEngine(renderer: THREE.WebGLRenderer, props: TownScene
       }
       return null;
     },
-    dispose() {if(disposed)return;running=false;cancelAnimationFrame(frame);disposed=true;model.dispose();sun.shadow.dispose();renderer.dispose();},
+    dispose() {if(disposed)return;running=false;animating=false;cancelAnimationFrame(frame);disposed=true;model.dispose();sun.shadow.dispose();renderer.dispose();},
   };
 }
 export type TownEngine = ReturnType<typeof createTownEngine>;
