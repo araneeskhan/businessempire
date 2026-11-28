@@ -25,13 +25,13 @@ export interface ControlReport { id: string; at: number; title: string; detail: 
 export const CONTROL_STOCK_CAP = 200;
 export const CONTROL_SITES = [
   { districtId: 'civic_quarter', name: 'Civic Supply Depot', campaignId: 'campaign_checkpoint', minTroops: 10,
-    benefit: '+8% army supply production', rivalId: 'harbor_union', x: 74, y: 68 },
+    benefit: '+8% army supply · +15% Civic Quarter income', rivalId: 'harbor_union', x: 74, y: 68 },
   { districtId: 'financial_hub', name: 'Exchange Command Post', campaignId: 'campaign_overpass', minTroops: 20,
-    benefit: '+4 district demand', rivalId: 'glass_consortium', x: 270, y: 76 },
+    benefit: '+4 district demand · +15% Financial Hub income', rivalId: 'glass_consortium', x: 270, y: 76 },
   { districtId: 'leisure_coast', name: 'Coastal Recovery Center', campaignId: 'campaign_skyline', minTroops: 30,
-    benefit: '8% faster hospital treatment', rivalId: 'harbor_union', x: 96, y: 208 },
+    benefit: '8% faster healing · +15% Leisure Coast income', rivalId: 'harbor_union', x: 96, y: 208 },
   { districtId: 'innovation_belt', name: 'Industrial Training Ground', campaignId: 'campaign_citadel', minTroops: 40,
-    benefit: '8% faster troop training', rivalId: 'iron_compact', x: 284, y: 216 },
+    benefit: '8% faster training · +15% Innovation Belt income', rivalId: 'iron_compact', x: 284, y: 216 },
 ] as const;
 export const CONTROL_RIVALS = [
   { id: 'harbor_union', name: 'Harbor Union', specialty: 'Cargo interception', agenda: 'Keep control of the depot and coastal routes.', warning: 'An interception crew is probing your routes.' },
@@ -63,6 +63,17 @@ export function controlBenefits(sites: Partial<Record<DistrictId, ControlSite>>,
     healing: controlSiteActive(sites.leisure_coast, now) ? 0.92 : 1,
     training: controlSiteActive(sites.innovation_belt, now) ? 0.92 : 1,
     demand: controlSiteActive(sites.financial_hub, now) ? 4 : 0 };
+}
+/**
+ * Expand pillar — a controlled site pays the BUSINESS, not just the army.
+ * The four control sites sit on the four living districts, so an active site
+ * lifts income from every property in its own district. A capped multiplier on
+ * existing income (never a grant), and it lapses whenever the site does
+ * (support < 45, no stock, or an under-strength garrison).
+ */
+export const CONTROL_INCOME_BONUS = 0.15;
+export function controlIncomeMultiplier(sites: Partial<Record<DistrictId, ControlSite>>, districtId: DistrictId | null, now: number): number {
+  return districtId && controlSiteActive(sites[districtId], now) ? 1 + CONTROL_INCOME_BONUS : 1;
 }
 export function advanceControlSite(site: ControlSite, district: DistrictState | undefined, now: number): ControlSite {
   if (now <= site.settledAt) return site;

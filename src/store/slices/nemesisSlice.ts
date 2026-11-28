@@ -7,7 +7,8 @@ import {
   grudgeAfterProgress, tauntFor, raidMessage, makeMessage, pushMessage,
   type GateSnapshot, type GateProgress, type NemesisMessage,
 } from '../../data/nemesis';
-import { resolveBattle, NO_MODS, rngForBattle, compositionTotal, type BattleResult } from '../../data/combat';
+import { resolveBattle, NO_MODS, rngForBattle, compositionTotal, compositionPower, type BattleResult } from '../../data/combat';
+import { raidCover, coveredTake } from '../../data/protection';
 import { COMBAT_CLASSES } from '../../data/troops';
 import { netWorth } from '../derived';
 import type { GameState } from '../types';
@@ -172,7 +173,12 @@ export const createNemesisSlice: StateCreator<GameState, [], [], NemesisSlice> =
     const due = nextRaidAt(s.nemesisChapter, lastRaidAt, s.nemesisDefeated);
     if (due !== null && now >= due) {
       const cashOnHand = toNumberSafe(s.money);
-      const take = raidTake(s.nemesisChapter, grudge, cashOnHand, s.dirtyMoney ?? 0, false);
+      const raw = raidTake(s.nemesisChapter, grudge, cashOnHand, s.dirtyMoney ?? 0, false);
+      // Protect pillar: the standing garrison covers part of every raid (data/protection.ts).
+      const troopCount = COMBAT_CLASSES.reduce((n, id) => n + (s.troops?.[id] ?? 0), 0);
+      const cover = raidCover(s.armyPower(), compositionPower(deriveValeArmy(s.nemesisChapter, troopCount)));
+      const cash = coveredTake(raw.cash, cover), dirty = coveredTake(raw.dirty, cover);
+      const take = { cash, dirty, empty: cash <= 0 && dirty <= 0 };
       lastRaidAt = now;
       seq += 1;
       inbox = pushMessage(inbox, makeMessage('raid', now, s.nemesisChapter,
@@ -184,7 +190,7 @@ export const createNemesisSlice: StateCreator<GameState, [], [], NemesisSlice> =
         patch.money = s.money.subtract(Math.min(take.cash, cashOnHand));
         patch.dirtyMoney = Math.max(0, (s.dirtyMoney ?? 0) - take.dirty);
         stolen += take.cash + take.dirty;
-        track('nemesis_raid', { chapter: s.nemesisChapter, cash: take.cash, dirty: take.dirty });
+        track('nemesis_raid', { chapter: s.nemesisChapter, cash: take.cash, dirty: take.dirty, cover: Math.round(cover * 100) });
       }
     } else if (elapsed >= TICK_MS * 8) {
       // Idle taunt, only when he has been quiet for a while — the inbox should

@@ -16,8 +16,12 @@ import { StyleSheet, View } from 'react-native';
 import { useGameStore } from '../store/gameStore';
 import { selectHQSnapshot } from '../store/hqSelector';
 import { useScreenNow } from '../context/ClockContext';
-import { hqLevelDef, hqProgress, HQ_MAX_LEVEL, type HQDestination, type HQFeature } from '../data/empireHQ';
+import { hqLevelDef, hqProgress, isFeatureUnlocked, HQ_MAX_LEVEL, type HQDestination, type HQFeature } from '../data/empireHQ';
 import { mainOrder, sideOrders, requirementMessage, type BossOrder } from '../data/bossOrders';
+import { protectionStatus, type ProtectionVerdict } from '../data/protection';
+import { deriveValeArmy } from '../data/nemesis';
+import { compositionPower } from '../data/combat';
+import { COMBAT_CLASSES } from '../data/troops';
 import { Panel, Btn3D, T3D, Caption, Label, Bar3D, Well, Icon3D, type GlyphName } from './ui3d';
 import { fmt } from '../theme/tokens';
 import { haptics } from '../theme/haptics';
@@ -43,7 +47,12 @@ function useHQView() {
     const s = useGameStore.getState();
     const snap = selectHQSnapshot(s);
     const cash = s.money.toNumber();
+    const troopCount = COMBAT_CLASSES.reduce((n, id) => n + (s.troops?.[id] ?? 0), 0);
     return {
+      protection: isFeatureUnlocked(hqLevel, 'army', s.hqLegacyAccess) ? protectionStatus({
+        cashOnHand: cash, vault: s.legalVaultBalance ?? 0, garrisonPower: s.armyPower(),
+        threatPower: compositionPower(deriveValeArmy(s.nemesisChapter, troopCount)),
+      }) : null,
       progress: hqProgress(hqLevel, snap, cash),
       order: mainOrder(hqLevel, snap, cash, n => fmt(n)),
       side: sideOrders(hqLevel, snap, cash, n => fmt(n)),
@@ -72,7 +81,7 @@ function useUpgradeAction() {
 
 export const EmpireHQCard = memo(function EmpireHQCard({ onGo }: EmpireHQCardProps) {
   useLanguage();
-  const { hqLevel, progress, order, side } = useHQView();
+  const { hqLevel, progress, order, side, protection } = useHQView();
   const onUpgrade = useUpgradeAction();
   const def = hqLevelDef(hqLevel);
   const next = progress.next;
@@ -118,6 +127,8 @@ export const EmpireHQCard = memo(function EmpireHQCard({ onGo }: EmpireHQCardPro
         {action}
       </Well>
 
+      {protection && <ProtectionRow verdict={protection.verdict} atRisk={protection.atRisk} cover={protection.cover} />}
+
       {next && <View style={s.checklist}>
         {progress.requirements.map(r => {
           const copy = requirementMessage(r, n => fmt(n));
@@ -137,6 +148,21 @@ export const EmpireHQCard = memo(function EmpireHQCard({ onGo }: EmpireHQCardPro
     </Panel>
   );
 });
+
+const VERDICT_INK: Record<ProtectionVerdict, 'bad' | 'warn' | 'good'> = { exposed: 'bad', partial: 'warn', guarded: 'good' };
+
+/** Protect pillar at a glance: what a raid can reach and how much the army blocks. */
+function ProtectionRow({ verdict, atRisk, cover }: { verdict: ProtectionVerdict; atRisk: number; cover: number }) {
+  return <View style={s.protect}>
+    <Icon3D name="shield" size={18} material={verdict === 'guarded' ? 'green' : verdict === 'partial' ? 'gold' : 'red'} flat />
+    <View style={s.headCopy}>
+      <Caption size={12} ink={VERDICT_INK[verdict]}>
+        {t('Cash at risk {{v1}} · your army blocks {{v2}}% of a raid', { v1: fmt(atRisk), v2: Math.round(cover * 100) })}
+      </Caption>
+      {verdict !== 'guarded' && <Caption localize size={10} ink="muted">Train troops or bank cash in the Legal › Vault to keep it safe.</Caption>}
+    </View>
+  </View>;
+}
 
 /**
  * Compact pinned order for the illustrated town view (the Dashboard's default
@@ -178,6 +204,7 @@ const s = StyleSheet.create({
   orderInner: { padding: 12, gap: 8 },
   orderHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   checklist: { marginTop: 12, gap: 6 },
+  protect: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   checkText: { flex: 1, minWidth: 0 },
   unlocks: { marginTop: 4 },

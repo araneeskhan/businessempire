@@ -36,6 +36,10 @@ const NO_TROOPS = { infantry: 0, ranged: 0, raider: 0, guard: 0, spy: 0, heavy: 
 /** A fully deterministic baseline for each test. */
 function seedArmy(over: Record<string, unknown> = {}) {
   useGameStore.setState({
+    // The Army is open (Empire HQ 2) in every army scenario; HQ-1 behaviour is
+    // covered by store/economyArmyLink.test.ts.
+    hqLevel: 2,
+    hqLegacyAccess: [],
     money: D(50_000_000),
     dirtyMoney: 250_000,
     legalVaultBalance: 9_000_000,

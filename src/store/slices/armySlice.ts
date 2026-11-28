@@ -33,6 +33,7 @@ import {
   armyPower as _armyPowerCached,
   suppliesPerSecAt,
 } from '../derived';
+import { isFeatureUnlocked } from '../../data/empireHQ';
 import type { GameState } from '../types';
 import { ATTACK_STANCES, DEFENSE_POSTURES, attackStanceMods, defensePostureMods,
   type AttackStance, type DefensePosture } from '../../data/armyDoctrine';
@@ -1114,7 +1115,12 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     if (resolveRaid && now - s.lastArmyRaidCheck >= RAID_CHECK_SEC * 1000) {
       updates.lastArmyRaidCheck = now;
       const garrison = combatOnly(troops);
-      const hasArmy = compositionTotal(garrison) > 0 || allMarches.length > 0;
+      // ⚠️ Raids used to need `hasArmy` — so building troops was what INVITED
+      // attacks and an undefended empire was safe. Inverted: once the Army is
+      // open (Empire HQ), everyone is a target and an empty garrison simply
+      // loses. Loot stays bounded by the raider's carry capacity, so a loss
+      // stings and never stalls; the Vault is never touched.
+      const hasArmy = isFeatureUnlocked(s.hqLevel, 'army', s.hqLegacyAccess);
       const shielded = s.isShielded();
 
       // Seeded on the raid WINDOW, so the same raid check always produces the

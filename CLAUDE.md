@@ -35,6 +35,16 @@ the next HQ level: first unmet requirement → save cash → upgrade. Shown by
 every system it could already reach into `hqLegacyAccess`. Any NEW gate must
 do the same.
 
+**Protect & Expand links (Phase 2):** rival army raids roll for EVERY empire
+once the Army is open (`hasArmy` now means "Army unlocked", not "has troops" —
+the old rule made troops the thing that invited attacks). A garrison covers up
+to `MAX_RAID_COVER` (75%) of each Vale raid, linear in power vs Vale's army
+(`data/protection.ts`). An active control site multiplies its district's
+property income by 1 + `CONTROL_INCOME_BONUS` (15%) inside `_computeIncomePerSecond`.
+Offline earnings (`calcOfflineIncome`) do NOT include it yet.
+
+**This redesign never goes to the Play Store.** Don't suggest releases or rollouts.
+
 **Budget phones:** HQ UI reads the snapshot imperatively on a 2s
 `useScreenNow` tick, every selector returns a primitive, components are memo'd.
 

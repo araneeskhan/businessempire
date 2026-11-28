@@ -14,7 +14,7 @@
 // Net effect: repeated calls within one render pass collapse to one walk.
 // ─────────────────────────────────────────────────────────────────────────────
 import { leaseIncomeMultiplier } from '../data/empireOperations';
-import { controlBenefits, networkTroops } from '../data/controlNetwork';
+import { controlBenefits, controlIncomeMultiplier, networkTroops } from '../data/controlNetwork';
 import type { GameState } from './types';
 import { districtForProperty, districtIncomeMultiplier } from '../data/livingDistricts';
 import { Decimal, D, toNumberSafe } from '../lib/num';
@@ -214,7 +214,8 @@ function _computeIncomePerSecond(state: GameState): Decimal {
       const synergy = districtSynergies.get(def.tier) || 0;
       
       const districtId = districtForProperty(id);
-      const districtMult = districtId ? districtIncomeMultiplier(state.livingDistricts?.[districtId]) : 1;
+      const districtMult = (districtId ? districtIncomeMultiplier(state.livingDistricts?.[districtId]) : 1)
+        * controlIncomeMultiplier(state.controlSites ?? {}, districtId, propertyNow);
       let income = grossIncome * (1 - maintenanceRate) * conditionMult * careCostMult * (1 + renBonus + synergy) * districtMult
         * leaseIncomeMultiplier(state.tenantLeases?.[id], owned, propertyNow);
 
