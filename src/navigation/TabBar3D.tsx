@@ -1,6 +1,13 @@
 /**
  * TabBar3D — the bottom navigation bar in the 3D game skin.
  *
+ * ⚠️ NOT RENDERED (Nov 2026). The live navigation is `MonetizedTabBar` (banner)
+ * plus `TownReturnDock` (the hub shortcut row) and the town view. A change made
+ * here — e.g. an HQ lock on a tab — never reaches a player; make it in
+ * `TownReturnDock.tsx`, and gate screens with `withHQGate` (components/HQGate).
+ * Kept because the NavigationLocalization / BannerPlacement / adBoosts tests
+ * import it; keep-or-delete is decided in the UI phase.
+ *
  * Layout note: the active tab's icon lifts ABOVE the bar's top edge, so it must
  * not be clipped. The bar's painted surface and the row of tab items are two
  * sibling layers rather than parent/child — the surface clips its own gloss,

@@ -71,3 +71,18 @@ scratch_*
 # Per-machine Claude Code settings and local logs
 .claude/settings.local.json
 *.log
+
+# One-off scripts and dumps. 78 patch scripts (fix_*.cjs, update_*.cjs …) and a
+# 3.7 MB code dump piled up in the root before Nov 2026. Root configs are .js/.ts
+# (jest, metro, app.config) and are not matched; a real root .cjs config would
+# need `git add -f`. Put tooling in scripts/ instead.
+/*.cjs
+/*.py
+/*.bat
+/fix_*
+/update_*.js
+/null
+/project_full_codebase.md
+
+# git bundles used to move commits between machines
+*.bundle
