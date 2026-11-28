@@ -23,7 +23,7 @@ import {
 import { DistrictScreen } from '../components/town/DistrictScreen';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { useGameStore, resetGameToFresh }  from '../store/gameStore';
+import { useGameStore, restartEmpire }  from '../store/gameStore';
 import { useAuthStore }  from '../store/authStore';
 import { useSyncStore, pushSave, pullSave } from '../hooks/useCloudSync';
 import { SaveRecoveryPanel } from '../components/SaveRecoveryPanel';
@@ -181,9 +181,7 @@ export default function SettingsScreen({ onBack }: Props) {
   // ── handlers ──
 
   const handleResetProgress = useCallback(() => {
-    const { avatarId, musicEnabled, sfxEnabled, hapticsEnabled, reducedMotion, analyticsConsent, notificationsEnabled } = useGameStore.getState();
-    resetGameToFresh();
-    useGameStore.setState({ avatarId, musicEnabled, sfxEnabled, hapticsEnabled, reducedMotion, analyticsConsent, notificationsEnabled });
+    restartEmpire(['avatarId']);
     setResetDialog(false);
     toast.show({ variant: 'info', title: 'Progress reset', subtitle: 'Your empire has been wiped.' });
   }, [toast]);

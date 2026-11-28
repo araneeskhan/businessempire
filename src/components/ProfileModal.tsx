@@ -16,7 +16,7 @@ import { WorldBrief } from './world/WorldBrief';
 import { ProfileIdentityEditor } from './ProfileIdentityEditor';
 import SettingsScreen from '../screens/SettingsScreen';
 import {
-  useGameStore, resetGameToFresh, ACHIEVEMENT_DEFS, LOAN_TIERS,
+  useGameStore, restartEmpire, ACHIEVEMENT_DEFS, LOAN_TIERS,
 } from '../store/gameStore';
 import { useAuthStore } from '../store/authStore';
 import { useWorldInbox } from '../store/worldStore';
@@ -686,10 +686,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
 
   const doReset = () => {
     if (accountBusy || hasCloudConflict) return;
-    const { avatarId, empireNamee, playerBio, musicEnabled, sfxEnabled, hapticsEnabled, reducedMotion, analyticsConsent, notificationsEnabled } = useGameStore.getState();
-    resetGameToFresh();
-    useGameStore.setState({ avatarId, empireNamee, playerBio, saveOwnerId: useAuthStore.getState().user?.id ?? null,
-      musicEnabled, sfxEnabled, hapticsEnabled, reducedMotion, analyticsConsent, notificationsEnabled });
+    restartEmpire(['avatarId', 'empireNamee', 'playerBio'], { saveOwnerId: useAuthStore.getState().user?.id ?? null });
     setConfirmResetOpen(false);
     onClose();
   };

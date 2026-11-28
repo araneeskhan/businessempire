@@ -359,6 +359,26 @@ export function resetGameToFresh(): void {
   useGameStore.setState({ ...getFreshGameState(), _hasHydrated: true }, true);
 }
 
+/**
+ * Device preferences a restart must never touch. They describe the PHONE, not
+ * the empire — a player who restarts has not asked for their sound back on or
+ * their 3D detail reset. Both restart buttons (Profile and Settings) go through
+ * `restartEmpire`, so a new device setting is added here once.
+ */
+export const DEVICE_SETTING_KEYS = [
+  'musicEnabled', 'sfxEnabled', 'hapticsEnabled', 'reducedMotion', 'graphicsQuality',
+  'analyticsConsent', 'notificationsEnabled',
+] as const satisfies readonly (keyof GameState)[];
+
+/** Fresh empire, keeping device settings plus any listed profile fields. */
+export function restartEmpire(keep: readonly (keyof GameState)[] = [], extra: Partial<GameState> = {}): void {
+  const before = useGameStore.getState();
+  const kept: Partial<GameState> = {};
+  for (const key of [...DEVICE_SETTING_KEYS, ...keep]) (kept as Record<string, unknown>)[key] = before[key];
+  resetGameToFresh();
+  useGameStore.setState({ ...kept, ...extra });
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // DEV-ONLY store handle.
 //
