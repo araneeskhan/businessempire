@@ -16,7 +16,7 @@ import { WorldBrief } from './world/WorldBrief';
 import { ProfileIdentityEditor } from './ProfileIdentityEditor';
 import SettingsScreen from '../screens/SettingsScreen';
 import {
-  useGameStore, restartEmpire, ACHIEVEMENT_DEFS, LOAN_TIERS,
+  useGameStore, restartEmpire, ACHIEVEMENT_DEFS,
 } from '../store/gameStore';
 import { useAuthStore } from '../store/authStore';
 import { useWorldInbox } from '../store/worldStore';
@@ -43,17 +43,7 @@ import { empireName, empireNameError, normalizeIdentityName, normalizePlayerBio,
 import { usePlayerName } from '../hooks/usePlayerProfile';
 import { getAvatar } from '../data/avatars';
 import { SYNERGIES } from '../data/synergies';
-import {
-  MAX_LOANS_PER_HOUR,
-  getRecentLoanTimestamps,
-  getTimeUntilNextLoan,
-  loanPrincipal,
-  loanTotalDue,
-  loanDueAt,
-  canTakeTier,
-  LOAN_GARNISH_RATE,
-  type ActiveLoan,
-} from '../data/loans';
+import { outstandingDebt, overdueBalance } from '../data/loans';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
 
@@ -69,6 +59,8 @@ interface Props {
   onOpenLeaderboard?: () => void;
   onOpenEvents?: () => void;
   onOpenWorld?: () => void;
+  /** Portfolio › Ledger, where the loan desk lives. */
+  onOpenLedger?: () => void;
 }
 
 const WEALTH_MILESTONES = [
@@ -266,195 +258,29 @@ const PrestigeActionBtn = React.memo(function PrestigeActionBtn({
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MEMOIZED ACTIVE DEBT SECTION (Isolates money cash ticks)
+// DEBT LINE — the loan desk lives in Portfolio › Ledger; Profile only says what
+// is owed and where to act on it. Hidden while nothing is owed.
 // ─────────────────────────────────────────────────────────────────────────────
-const ActiveDebtSection = React.memo(function ActiveDebtSection({
-  loans,
-  repayLoan,
-  toast,
-}: {
-  loans: ActiveLoan[];
-  repayLoan: (id: string) => boolean;
-  toast: { show: (opts: any) => void };
-}) {
-  const money = useGameStore(s => s.money);
-  const now = useScreenNow(30_000);
-  const totalDebt = useMemo(() => loans.reduce((sum, l) => sum + l.totalDue, 0), [loans]);
-
-  if (totalDebt <= 0) return null;
-
+const ProfileDebtLine = React.memo(function ProfileDebtLine({ onOpen }: { onOpen?: () => void }) {
+  const owed = useGameStore(s => outstandingDebt(s.loans));
+  const overdue = useGameStore(s => overdueBalance(s.loans) > 0);
+  if (owed <= 0) return null;
   return (
-    <Panel flush title="Active Debt" titleIcon={<Icon3D name="warning" size={20} material="red" />}
-      headerTone="red" style={s.sectionHead}>
-      <Panel.Row first>
-        <View style={s.rowBetween}>
-          <Caption localize size={13}>Total outstanding</Caption>
-          <ValueSm size={15} ink="bad">{fmt(totalDebt)}</ValueSm>
-        </View>
-      </Panel.Row>
-
-      {loans.map(loan => {
-        const tier     = LOAN_TIERS.find(t => t.id === loan.tierId);
-        const canRepay = money.gte(loan.totalDue);
-        return (
-          <Panel.Row key={loan.id}>
-            <View style={s.rowGap}>
-              <View style={s.shrink}>
-                <ValueSm localize size={13}><GameLocalizedMessage2 message={"{{v1}} · owe {{v2}}"} values={{v1: (tier?.name ?? 'Loan'), v2: (fmt(loan.totalDue))}} /></ValueSm>
-                {loan.overdue
-                  ? <Caption localize size={11} ink="bad"><GameLocalizedMessage2 message={"Overdue · {{v1}}% of income withheld"} values={{v1: (Math.round(LOAN_GARNISH_RATE * 100))}} /></Caption>
-                  : <Caption localize size={11}><GameLocalizedMessage2 message={"Due in {{v1}} · collected from cash"} values={{v1: (fmtTime(Math.max(0, loanDueAt(loan) - now)))}} /></Caption>}
-                {!canRepay && (
-                  <Caption localize size={11}><GameLocalizedMessage2 message={"Short by {{v1}}"} values={{v1: (fmt(loan.totalDue - money.toNumber()))}} /></Caption>
-                )}
-              </View>
-              <Btn3D
-                label={canRepay ? 'Repay' : 'No Funds'}
-                material="green" size="sm" muted={!canRepay} disabled={!canRepay}
-                onPress={() => {
-                  const ok = repayLoan(loan.id);
-                  toast.show(ok ? { variant: 'success', title: 'Loan repaid', subtitle: `${tier?.name ?? 'Loan'} cleared` }
-                    : { variant: 'warning', title: 'Repayment declined', subtitle: 'Your available cash or loan balance changed' });
-                }}
-              />
-            </View>
-          </Panel.Row>
-        );
-      })}
-    </Panel>
-  );
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// MEMOIZED LOANS SECTION (Isolated clock ticker to keep profile modal buttery-smooth)
-// ─────────────────────────────────────────────────────────────────────────────
-const LoansSection = React.memo(function LoansSection({
-  loans,
-  recentLoanTimestamps,
-  takeLoan,
-  toast,
-}: {
-  loans: ActiveLoan[];
-  recentLoanTimestamps: number[];
-  takeLoan: (tierId: string) => boolean;
-  toast: { show: (opts: any) => void };
-}) {
-  const now = useScreenNow(1000);
-  const ips = useGameStore(s => s.incomePerSecond().toNumber());
-  const recent = getRecentLoanTimestamps(recentLoanTimestamps, now);
-  const remainingThisHour = Math.max(0, MAX_LOANS_PER_HOUR - recent.length);
-  const msUntilNext = getTimeUntilNextLoan(recentLoanTimestamps, now);
-  const timerStr = msUntilNext > 0 ? fmtTime(msUntilNext) : '';
-
-  const atActiveCap = loans.length >= MAX_LOANS_PER_HOUR;
-  const isHourlyCapped = remainingThisHour === 0;
-
-  return (
-    <Panel
-      flush
-      title="Commercial Loans"
-      headerTone="blue"
-      titleIcon={<Icon3D name="briefcase" size={18} material="blue" />}
-      titleRight={
-        <Caption localize size={11} ink={isHourlyCapped || atActiveCap ? 'warn' : 'soft'}>
-          {isHourlyCapped ? <GameLocalizedMessage message={"Limit 0/{{v1}}"} values={{v1: (MAX_LOANS_PER_HOUR)}} /> : <GameLocalizedMessage message={"{{v1}}/{{v2}} available"} values={{v1: (remainingThisHour), v2: (MAX_LOANS_PER_HOUR)}} />}
-        </Caption>
-      }
-      style={s.sectionHead}
-    >
-      {isHourlyCapped ? (
-        <Panel.Row first>
-          <View style={s.rowGap}>
-            <Slot3D size={34} material="gold" icon={<Icon3D name="clock" size={17} material="gold" />} />
-            <View style={s.shrink}>
-              <ValueSm localize size={13} ink="money">Hourly Limit Reached (4/4)</ValueSm>
-              <Caption localize size={11} ink="warn"><GameLocalizedMessage2 message={"Next loan available in {{v1}}"} values={{v1: (timerStr)}} /></Caption>
-            </View>
-          </View>
-        </Panel.Row>
-      ) : atActiveCap ? (
-        <Panel.Row first>
-          <View style={s.rowGap}>
-            <Slot3D size={34} material="red" icon={<Icon3D name="warning" size={17} material="red" />} />
-            <View style={s.shrink}>
-              <ValueSm localize size={13} ink="bad">Active Loan Limit (4/4)</ValueSm>
-              <Caption localize size={11}>Repay an existing loan above to borrow more.</Caption>
-            </View>
-          </View>
-        </Panel.Row>
-      ) : null}
-
-      {LOAN_TIERS.map((tier, i) => {
-        const amount = loanPrincipal(tier, ips);
-        const taken = !canTakeTier(loans, tier.id);
-        const disabled = taken || atActiveCap || isHourlyCapped || amount <= 0;
-        const totalDue = loanTotalDue(tier, amount);
-        const btnLabel = taken
-          ? 'Active'
-          : atActiveCap
-          ? 'At Cap'
-          : isHourlyCapped
-          ? 'Wait'
-          : amount <= 0
-          ? 'Need income'
-          : 'Borrow';
-
-        return (
-          <Panel.Row
-            key={tier.id}
-            first={i === 0 && !isHourlyCapped && !atActiveCap}
-            style={disabled ? s.dimRow : undefined}
-          >
-            <View style={s.rowGap}>
-              <Slot3D
-                size={36}
-                material={materialForColor(tier.color, 'blue')}
-                icon={<Icon3D name="briefcase" size={17} material={materialForColor(tier.color, 'blue')} />}
-              />
-              <View style={s.shrink}>
-                <ValueSm localize size={14}>{tier.name}</ValueSm>
-                <Caption localize size={11} numberOfLines={2}><GameLocalizedMessage2 message={"Borrow {{v1}} · repay {{v2}} within 4h ({{v3}}%)"} values={{v1: (fmt(amount)), v2: (fmt(totalDue)), v3: ((tier.interestRate * 100).toFixed(0))}} /></Caption>
-              </View>
-              <Btn3D
-                label={btnLabel}
-                material={disabled ? 'slate' : 'blue'}
-                size="sm"
-                disabled={disabled}
-                onPress={() => {
-                  const ok = takeLoan(tier.id);
-                  if (ok) {
-                    toast.show({
-                      variant: 'success',
-                      title: `${tier.name} approved`,
-                      subtitle: `${fmt(amount)} deposited`,
-                    });
-                  } else if (isHourlyCapped) {
-                    toast.show({
-                      variant: 'error',
-                      title: 'Hourly Limit (4/4)',
-                      subtitle: `Max 4 loans per hour. Next loan available in ${timerStr}`,
-                    });
-                  } else {
-                    toast.show({
-                      variant: 'error',
-                      title: 'Loan declined',
-                      subtitle: 'One loan of each kind at a time, and you need income',
-                    });
-                  }
-                }}
-              />
-            </View>
-          </Panel.Row>
-        );
-      })}
-    </Panel>
+    <Well contentStyle={s.debtLine}>
+      <Icon3D name="warning" size={22} material={overdue ? 'red' : 'orange'} flat />
+      <View style={s.shrink}>
+        <ValueSm localize size={14} ink="bad"><GameLocalizedMessage2 message={"You owe {{v1}}"} values={{v1: fmt(owed)}} /></ValueSm>
+        <Caption localize size={11}>{overdue ? 'A loan is overdue. Part of your income is withheld until it is paid.' : 'Repaid from cash when each loan falls due.'}</Caption>
+      </View>
+      {onOpen && <Btn3D label="Ledger" material="blue" size="sm" onPress={onOpen} />}
+    </Well>
   );
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MAIN MODAL
 // ─────────────────────────────────────────────────────────────────────────────
-function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderboard, onOpenEvents, onOpenWorld }: Props) {
+function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderboard, onOpenEvents, onOpenWorld, onOpenLedger }: Props) {
   useLanguage();
   // Phase 1 (instant 0ms mount): ID card + quick actions + financial overview
   // Phase 2 (at 60ms): remaining scrollable sections below the fold
@@ -528,10 +354,6 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
   const dailyStreak        = useGameStore(s => s.dailyStreak);
   const dailyReady         = useGameStore(s => s.isDailyBonusReady());
   const pendingEventTitle  = useGameStore(s => s.activeCeoEvent?.title ?? null);
-  const loans              = useGameStore(s => s.loans);
-  const recentLoanTimestamps = useGameStore(s => s.recentLoanTimestamps ?? EMPTY_ARRAY);
-  const takeLoan           = useGameStore(s => s.takeLoan);
-  const repayLoan          = useGameStore(s => s.repayLoan);
   const xp                 = useGameStore(s => s.xp);
   const reputation         = useGameStore(s => s.reputation);
   const ownedSubs          = useGameStore(s => s.ownedSubBusinesses);
@@ -837,6 +659,7 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
               </>}
 
               {profileTab === 'overview' && <ProfileFinancialOverview />}
+              {profileTab === 'overview' && <ProfileDebtLine onOpen={onOpenLedger} />}
 
               {/* ══ PHASE 2: BELOW-THE-FOLD SECTIONS (Rendered smoothly after 60ms) ═ */}
               {profileTab === 'overview' && <RiskCareerPanel />}
@@ -875,8 +698,6 @@ function ProfileModalComponent({ visible, onClose, onOpenSettings, onOpenLeaderb
                     <Cell glyph="research"  material="purple" value={String(completedResearch.length)}       label="Research" />
                   </View>
 
-                  <ActiveDebtSection loans={loans} repayLoan={repayLoan} toast={toast} />
-                  <LoansSection loans={loans} recentLoanTimestamps={recentLoanTimestamps} takeLoan={takeLoan} toast={toast} />
 
                   {/* ══ UNDERWORLD ═════════════════════════════════════════════════ */}
                   {showUnderworld && (
@@ -1205,6 +1026,7 @@ const s = StyleSheet.create({
   },
 
   bottomPad: { height: 32 },
+  debtLine: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
   sectionHead: { marginTop: 6 },
   sectionRow:  { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 6 },
 

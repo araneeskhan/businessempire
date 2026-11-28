@@ -883,6 +883,7 @@ export default function DashboardScreen() {
           }}
           onOpenEvents={() => { setProfileOpen(false); setEventsOpen(true); }}
           onOpenWorld={() => { setProfileOpen(false); openWorldMap(); }}
+          onOpenLedger={() => { setProfileOpen(false); goTab('Portfolio', 'ledger'); }}
           onOpenLeaderboard={() => {
             setProfileOpen(false);
             setLeaderboardOpen(true);

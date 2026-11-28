@@ -21,6 +21,7 @@ import { View, ScrollView, StyleSheet } from 'react-native';
 import { useGameStore } from '../store/gameStore';
 import { OperatingMetrics } from './OperatingMetrics';
 import { RiskBrief } from './RiskDesk';
+import { LoanDesk } from './LoanDesk';
 import { selectLedger } from '../store/ledgerSelector';
 import type { Severity, LedgerGlyph } from '../data/ledger';
 import { useScreenNow } from '../context/ClockContext';
@@ -210,6 +211,10 @@ export function LedgerTab() {
           </Panel>
         </>
       )}
+
+      {/* ══ LOAN DESK — acts on the debt listed above ═══════════════════════ */}
+      <SectionTitle title="Loan desk" action="Borrow against income" />
+      <LoanDesk />
 
       {/* ══ RISK ════════════════════════════════════════════════════════════ */}
       <SectionTitle title="What can cost you" action={`${L.risks.length} tracked`} />
