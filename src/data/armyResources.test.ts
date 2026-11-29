@@ -47,3 +47,16 @@ describe('troop costs', () => {
     expect(maxTrainable('infantry', 100, 1e12, 1e9, 0, 0).max).toBe(100); // infantry ignores both
   });
 });
+
+describe('crime gear drops', () => {
+  const { CRIME_RESOURCE_DROP, addCapped } = require('./armyResources');
+  it('climb with the job tier, petty brings none', () => {
+    expect(CRIME_RESOURCE_DROP.petty.materials + CRIME_RESOURCE_DROP.petty.fuel).toBe(0);
+    expect(CRIME_RESOURCE_DROP.elite.materials).toBeGreaterThan(CRIME_RESOURCE_DROP.organized.materials);
+    expect(CRIME_RESOURCE_DROP.organized.fuel).toBeGreaterThan(CRIME_RESOURCE_DROP.street.fuel);
+  });
+  it('fill to the cap and never cut a stock above it', () => {
+    expect(addCapped(90, 30, 100)).toBe(100);
+    expect(addCapped(150, 30, 100)).toBe(150);
+  });
+});

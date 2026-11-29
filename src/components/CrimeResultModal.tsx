@@ -20,6 +20,8 @@ export interface CrimeResult {
   clean:        number;
   dirty:        number;
   xpGained:     number;
+  materialsGained?: number;
+  fuelGained?:  number;
   loot:         { itemId: string; qty: number }[];
   witnessed:    boolean;
   witnessCount: number;
@@ -144,6 +146,8 @@ export function CrimeResultModal({ result, onDismiss }: Props) {
           <Label localize>Stats</Label>
           <Well contentStyle={s.well}>
             <Row label="XP Gained"      value={`+${result.xpGained}`}              ink="good" icon="sparkle" />
+            {(result.materialsGained ?? 0) > 0 && <Row label="Materials" value={`+${result.materialsGained}`} ink="good" icon="factory" />}
+            {(result.fuelGained ?? 0) > 0 && <Row label="Fuel" value={`+${result.fuelGained}`} ink="good" icon="truck" />}
             <Row label="Heat Generated" value={`+${result.heatGained.toFixed(1)}`} ink="bad"  icon="warning" />
           </Well>
 

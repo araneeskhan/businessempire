@@ -46,6 +46,23 @@ export const FLEET_FUEL_RATE = 0.04;
  */
 export const RESOURCE_START = 150;
 
+/**
+ * A successful crime job also brings back gear: materials and fuel, flat by the
+ * job's tier (never by its pay or the player's income). Petty jobs bring none.
+ */
+export const CRIME_RESOURCE_DROP: Record<'petty' | 'street' | 'organized' | 'elite', Record<ArmyResource, number>> = {
+  petty: { materials: 0, fuel: 0 },
+  street: { materials: 8, fuel: 8 },
+  organized: { materials: 30, fuel: 30 },
+  elite: { materials: 90, fuel: 90 },
+};
+
+/** Add a drop without cutting a stock already above the cap. */
+export function addCapped(stock: number, amount: number, cap: number): number {
+  const s = Number.isFinite(stock) ? Math.max(0, stock) : 0;
+  return s >= cap ? s : Math.min(cap, s + Math.max(0, amount));
+}
+
 export interface OwnedForResources {
   /** Count of owned properties by tier. */
   tierCounts: Partial<Record<PropertyTier, number>>;

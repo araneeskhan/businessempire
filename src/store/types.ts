@@ -605,7 +605,7 @@ export interface GameState extends
   checkChallenges: () => void;
 
   // Crime system actions
-  attemptCrime: (crimeId: string, deployedCrew: string[]) => { success: boolean; payout: number; loot: { itemId: string; qty: number }[]; message: string; cooldownMin: number; dirty: number; clean: number; xpGained: number; witnessed: boolean; witnessCount: number; finePaid: number; dirtyLost: number; repLost: number; heatGained: number; outcome: 'success' | 'busted' | 'slipped' | 'blocked' };
+  attemptCrime: (crimeId: string, deployedCrew: string[]) => { success: boolean; payout: number; loot: { itemId: string; qty: number }[]; message: string; cooldownMin: number; dirty: number; clean: number; xpGained: number; witnessed: boolean; witnessCount: number; finePaid: number; dirtyLost: number; repLost: number; heatGained: number; outcome: 'success' | 'busted' | 'slipped' | 'blocked'; materialsGained?: number; fuelGained?: number };
   launderMoney: (amount: number) => boolean;
   hireCrew: (crewId: string) => boolean;
   fireCrew: (crewId: string) => void;

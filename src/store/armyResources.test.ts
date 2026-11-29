@@ -41,3 +41,17 @@ it('v47 opens an old save with the starting stock', () => {
   expect(out.materials).toBe(RESOURCE_START);
   expect(out.fuel).toBe(RESOURCE_START);
 });
+
+it('a successful street job brings back materials and fuel', () => {
+  const spy = jest.spyOn(Math, 'random').mockReturnValue(0.01);
+  try {
+    const { CRIME_CATALOG } = require('../data/crimes');
+    const job = CRIME_CATALOG.find((c: { tier: string }) => c.tier === 'street');
+    useGameStore.setState({ hqLevel: 12, xp: 10_000_000, crimeEnergy: 90, crimeMaxEnergy: 90, bustUntil: 0, materials: 0, fuel: 0,
+      crimeStats: { strength: 99, iq: 99, agility: 99, charisma: 99 } } as never);
+    const r = st().attemptCrime(job.id, []);
+    expect(r.outcome).toBe('success');
+    expect(r.materialsGained).toBeGreaterThan(0);
+    expect(st().fuel).toBeGreaterThan(0);
+  } finally { spy.mockRestore(); }
+});

@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand';
+import { CRIME_RESOURCE_DROP, addCapped } from '../../data/armyResources';
 import { Decimal, D } from '../../lib/num';
 import { CRIME_CATALOG, calcBailCost, calcLawyerCost } from '../../data/crimes';
 import { CREW_CATALOG } from '../../data/crewMembers';
@@ -48,7 +49,7 @@ export interface CrimeSlice {
     gapSeconds: number;
   } | null;
 
-  attemptCrime: (crimeId: string, deployedCrew: string[]) => { success: boolean; payout: number; loot: { itemId: string; qty: number }[]; message: string; cooldownMin: number; dirty: number; clean: number; xpGained: number; witnessed: boolean; witnessCount: number; finePaid: number; dirtyLost: number; repLost: number; heatGained: number; outcome: 'success' | 'busted' | 'slipped' | 'blocked' };
+  attemptCrime: (crimeId: string, deployedCrew: string[]) => { success: boolean; payout: number; loot: { itemId: string; qty: number }[]; message: string; cooldownMin: number; dirty: number; clean: number; xpGained: number; witnessed: boolean; witnessCount: number; finePaid: number; dirtyLost: number; repLost: number; heatGained: number; outcome: 'success' | 'busted' | 'slipped' | 'blocked'; materialsGained?: number; fuelGained?: number };
   launderMoney: (amount: number) => boolean;
   launderViaFronts: (amount: number) => boolean;
   hireCrew: (crewId: string) => boolean;
@@ -199,7 +200,15 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
       const actualHeat = Math.min(100 - state.heat, plan.heatGain);
 
       newTimeline[0].payout = payout;
+      const drop = CRIME_RESOURCE_DROP[def.tier as keyof typeof CRIME_RESOURCE_DROP] ?? CRIME_RESOURCE_DROP.petty;
+      const resourceCap = get().suppliesCap();
+      const materialsAfter = addCapped(state.materials ?? 0, drop.materials, resourceCap);
+      const fuelAfter = addCapped(state.fuel ?? 0, drop.fuel, resourceCap);
+      const materialsGained = Math.max(0, Math.floor(materialsAfter - (state.materials ?? 0)));
+      const fuelGained = Math.max(0, Math.floor(fuelAfter - (state.fuel ?? 0)));
       set(s => ({
+        materials:          materialsAfter,
+        fuel:               fuelAfter,
         crimeEnergy:        newEnergy,
         lastEnergyRegen:    state.crimeEnergy === state.crimeMaxEnergy ? now : state.lastEnergyRegen,
         money:              s.money.add(clean),
@@ -222,7 +231,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
         // underground all write to it.
         heat:               Math.min(100, s.heat + plan.heatGain),
       }));
-      return { success: true, payout, loot, message: spotted ? 'Job completed, but witnesses spotted you.' : 'Job completed without witnesses.', cooldownMin: 0, dirty, clean, xpGained: def.xpGain, witnessed: spotted, witnessCount, finePaid: 0, dirtyLost: 0, repLost: 0, heatGained: actualHeat, outcome: 'success' as const };
+      return { success: true, payout, loot, message: spotted ? 'Job completed, but witnesses spotted you.' : 'Job completed without witnesses.', cooldownMin: 0, dirty, clean, xpGained: def.xpGain, witnessed: spotted, witnessCount, finePaid: 0, dirtyLost: 0, repLost: 0, heatGained: actualHeat, outcome: 'success' as const, materialsGained, fuelGained };
 
     } else {
       // Fail: bust is a risk, not a certainty — heat from the botched job plus
