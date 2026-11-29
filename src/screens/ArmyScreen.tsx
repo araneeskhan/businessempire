@@ -955,7 +955,7 @@ function ArmyHero() {
   return (
     <View style={s.heroWrap}>
       <DistrictStats items={[{value:fmtN(armyPower()),label:'Local power',ink:'warn'},{value:fmtN(troopsInBarracks()),label:'Local troops'},
-        {value:fmtN(Math.floor(supplies)),label:'Local supplies',ink:'money'},{value:`${net>=0?'+':''}${net.toFixed(1)}/s`,label:'Net supply',ink:netInk}]} />
+        {value:fmtN(Math.floor(supplies)),label:'Food',ink:'money'},{value:`${net>=0?'+':''}${net.toFixed(1)}/s`,label:'Net food',ink:netInk}]} />
     </View>
   );
 }
@@ -1072,9 +1072,9 @@ function TrainTroopsTab() {
       */}
       <Panel padding={12} title="Logistics"
         titleIcon={<Icon3D name="truck" size={18} material="paper" flat />}>
-        <Caption localize size={11}>Choose a troop, set the quantity and check the cash and supplies cost before starting training.</Caption>
-        <Caption localize size={11}>Your properties and fleet produce supplies over time. Troops consume supplies, so expand production if the net rate is negative.</Caption>
-        {prod <= 0 && <Caption localize size={11} ink="warn">Buy a property or vehicle to start producing supplies, then return here to train troops.</Caption>}
+        <Caption localize size={11}>Choose a troop, set the quantity and check the cash, food, materials and fuel cost before starting training.</Caption>
+        <Caption localize size={11}>Your properties and fleet produce food, materials and fuel over time. Troops eat food, so expand production if the net rate is negative.</Caption>
+        {prod <= 0 && <Caption localize size={11} ink="warn">Buy a property or vehicle to start producing food, then return here to train troops.</Caption>}
         <View style={s.heroRow}>
           <Cell value={fmtN(troopsInBarracks())} label="Troops held" />
           <Cell value={fmtN(batchCap)} label="Max per batch" ink="warn" />
@@ -1112,7 +1112,7 @@ function TrainTroopsTab() {
       </Panel>
 
       {net < 0 && (
-        <Panel padding={12} title="Supply crisis" headerTone="red">
+        <Panel padding={12} title="Food shortage" headerTone="red">
           <View style={s.row}>
             <Slot3D size={38} material="red" icon={<Icons.warning size={18} color="#FFFFFF" />} />
             <View style={s.shrink}>
@@ -1349,7 +1349,7 @@ function DischargeTroopsTab() {
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
       <Panel padding={12} title="Discharge Troops" headerTone="red">
         <Caption localize size={11}>
-          Discharging troops instantly removes them from your roster. Use this to manage your upkeep if supplies are running low.
+          Discharging troops instantly removes them from your roster. Use this to manage your upkeep if food is running low.
         </Caption>
       </Panel>
       {COMBAT_CLASSES.map(id => {
@@ -1401,7 +1401,7 @@ function BarracksUpgradeTab() {
     { label: 'Max batch size',  value: d.maxBatchSize.toLocaleString() },
     { label: 'Training queues', value: String(d.queueSlots) },
     { label: 'Training time',   value: `${Math.round(d.trainTimeMult * 100)}%` },
-    { label: 'Supply stockpile', value: fmtN(d.supplyCap) },
+    { label: 'Resource stockpile', value: fmtN(d.supplyCap) },
   ];
 
   return (
@@ -2610,7 +2610,7 @@ function AttackPlanner({
       <SectionTitle title="The march" />
       <Well contentStyle={s.wellPad}>
         <View style={s.rowBetween}>
-          <Caption localize size={11}>Supplies needed</Caption>
+          <Caption localize size={11}>Food needed</Caption>
           <ValueSm size={12} ink={supplies >= supplyCost ? 'primary' : 'bad'}>
             {supplyCost.toLocaleString()} / {Math.floor(supplies).toLocaleString()}
           </ValueSm>
@@ -4472,8 +4472,8 @@ function StarvationBanner() {
           <View style={s.shrink}>
             <ValueSm localize size={12} ink="bad" numberOfLines={1}>
               {supplies <= 0
-                ? 'Supplies exhausted — troops are deserting'
-                : <GameLocalizedMessage message={"Supplies empty in {{v1}}"} values={{v1: (fmtDuration(secondsLeft * 1000))}} />}
+                ? 'Food exhausted — troops are deserting'
+                : <GameLocalizedMessage message={"Food runs out in {{v1}}"} values={{v1: (fmtDuration(secondsLeft * 1000))}} />}
             </ValueSm>
             <Caption localize size={11} numberOfLines={2}><GameLocalizedMessage2 message={"Your army eats {{v1}}/s more than the empire makes. Buy property or dismiss troops."} values={{v1: ((-net).toFixed(1))}} /></Caption>
           </View>
@@ -4670,7 +4670,7 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
         <ArmyForcesSummary />
         <ShieldBanner />
         <StarvationBanner />
-        <FeatureGuide message="Train a small force first. Scout before a raid, keep supplies available and treat wounded troops afterward." />
+        <FeatureGuide message="Train a small force first. Scout before a raid, keep food stocked and treat wounded troops afterward." />
         <AdvancedOptions key={guided ? 'guided-command' : 'full-command'} title="Command details" initiallyOpen={!guided}>
         <ControlNetworkBrief compact />
         <ArmyCommandDesk onOpen={destination => {
