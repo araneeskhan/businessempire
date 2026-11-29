@@ -634,10 +634,12 @@ const FLEET_SUPPLY_RATE = 0.08;
 function _computeSuppliesPerSec(state: GameState, now = Date.now()): number {
   let total = 0;
 
-  for (const owned of Object.values(state.ownedProperties ?? {})) {
+  // Keyed like income (the map key IS the property id), so an entry saved
+  // without its own `id` field still feeds the army instead of silently 0.
+  for (const [key, owned] of Object.entries(state.ownedProperties ?? {})) {
     const o = owned as OwnedProperty;
     if (!o || o.count < 1) continue;
-    const def = PROPERTY_CATALOG.find(p => p.id === o.id);
+    const def = PROPERTY_CATALOG.find(p => p.id === (o.id ?? key));
     if (!def) continue;
     total += (TIER_SUPPLY_RATE[def.tier] ?? 0.02) * o.count;
   }
@@ -659,10 +661,10 @@ function _computeSuppliesPerSec(state: GameState, now = Date.now()): number {
  */
 export function armyResourceRatesAt(state: GameState, now = Date.now()): Record<ArmyResource, number> {
   const tierCounts: Partial<Record<PropertyTier, number>> = {};
-  for (const owned of Object.values(state.ownedProperties ?? {})) {
+  for (const [key, owned] of Object.entries(state.ownedProperties ?? {})) {
     const o = owned as OwnedProperty;
     if (!o || o.count < 1) continue;
-    const def = PROPERTY_CATALOG.find(p => p.id === o.id);
+    const def = PROPERTY_CATALOG.find(p => p.id === (o.id ?? key));
     if (def) tierCounts[def.tier] = (tierCounts[def.tier] ?? 0) + o.count;
   }
   let fleetUnits = 0;

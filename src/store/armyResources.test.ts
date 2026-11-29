@@ -6,7 +6,7 @@ import { RESOURCE_START } from '../data/armyResources';
 import { D } from '../lib/num';
 
 const st = () => useGameStore.getState();
-const office = { office: { id: 'office', count: 10, upgradeLevel: 0, hasManager: false, nextCost: 1, upgradeCost: 1 } };
+const office = { office: { count: 10, upgradeLevel: 0, hasManager: false, nextCost: 1, upgradeCost: 1 } };
 
 beforeEach(() => {
   useGameStore.setState({ ...useGameStore.getInitialState(), money: D(1e12), supplies: 10_000, barracksLevel: 10,
@@ -30,7 +30,7 @@ it('cancelling refunds materials and fuel', () => {
   expect(st().fuel).toBe(500);
 });
 
-it('the supply tick accrues materials from owned offices', () => {
+it('the supply tick accrues materials from owned offices (keyed by id, even without an id field)', () => {
   useGameStore.setState({ ownedProperties: office, materials: 0, lastSupplyTick: Date.now() - 100_000 } as never);
   st().tickArmy();
   expect(st().materials).toBeGreaterThan(0);
