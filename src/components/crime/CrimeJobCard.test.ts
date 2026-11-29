@@ -73,7 +73,7 @@ it('opens the job at its Empire HQ level with no XP at all', async () => {
 });
 
 it('offers a capacity upgrade without a misleading natural recovery timer', async () => {
-  const { renderer, button, onPrepare } = await render(10, crime.minPlayerLevel, { ...crime, energyCost: 15 });
+  const { renderer, button, onPrepare } = await render(10, crime.minPlayerLevel, { ...crime, energyCost: 35 }); // above the 30 base tank
   try {
     const json = JSON.stringify(renderer.toJSON());
     expect(json).toContain('Expand capacity');
