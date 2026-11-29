@@ -111,7 +111,9 @@ export function planCrime(crime: CrimeDef, state: CrimeContext, deployedCrew: st
   const cooldownMult = state.bribedOfficials.reduce((m, id) => m * (CORRUPT_OFFICIALS.find(o => o.id === id)?.bustCooldownMult ?? 1), 1)
     * ((state.unlockedInfamyPerks ?? []).includes('iron_will') ? 0.6 : 1) * (state.crimeStats.iq >= 10 ? 0.8 : 1);
   const cash = Math.max(0, state.money.toNumber());
-  const arrestFine = Math.min(cash, Math.floor(cash * 0.05 + crime.cashMax * 3 * hqScale));
+  // Priced on the JOB, never on the bank balance: 5% of cash made every job a
+  // guaranteed loss for an established empire (a $40K shoplift risked $1B).
+  const arrestFine = Math.min(cash, Math.floor(crime.cashMax * 3 * hqScale));
   const dirtySeized = Math.floor(state.dirtyMoney * 0.20);
   const escapeCost = Math.min(cash, Math.floor(crime.cashMax * 0.75 * hqScale));
   const expectedPayout = successRate * (payoutMin + payoutMax) / 2;

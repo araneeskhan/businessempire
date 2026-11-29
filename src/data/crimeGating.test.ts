@@ -72,3 +72,17 @@ describe('crime pay climbs with the HQ', () => {
     expect(calcBailCost('bank_heist', 0, false, 12)).toBeGreaterThan(calcBailCost('bank_heist', 0, false, 9));
   });
 });
+
+describe('an arrest fine is priced on the job, not the bank balance', () => {
+  const { planCrime } = require('./crimePlanning');
+  const { CRIME_CATALOG } = require('./crimes');
+  const { useGameStore } = require('../store/gameStore');
+  const { D } = require('../lib/num');
+  it('the same job carries the same fine whether you hold $1M or $1T', () => {
+    const job = CRIME_CATALOG.find((c: { id: string }) => c.id === 'shoplifting');
+    const base = { ...useGameStore.getInitialState(), hqLevel: 6, crimeEnergy: 30 };
+    const poor = planCrime(job, { ...base, money: D(1e6) }, [], Date.now());
+    const rich = planCrime(job, { ...base, money: D(1e12) }, [], Date.now());
+    expect(rich.arrestFine).toBe(poor.arrestFine);
+  });
+});
