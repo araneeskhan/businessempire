@@ -30,8 +30,8 @@ the next HQ level: first unmet requirement → save cash → upgrade. Shown by
 `components/EmpireHQCard.tsx` (Dashboard overview) and `BossOrderBanner`
 (the default town view, via `TownHud`'s `pinned` slot).
 
-**Nothing is ever taken from a player.** `SAVE_VERSION` is **46** (v45 adds the
-`graphicsQuality` device setting; v46 doubles the crime tank, see Crime below); the v44 step
+**Nothing is ever taken from a player.** `SAVE_VERSION` is **47** (v45 adds the
+`graphicsQuality` device setting; v46 doubles the crime tank; v47 opens materials/fuel at 150); the v44 step
 (`migrateToEmpireHQ`) opens a save at the HQ level it already earns and puts
 every system it could already reach into `hqLegacyAccess`. Any NEW gate must
 do the same.
@@ -104,6 +104,15 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   5% of cash made every job negative for a rich empire. The screen opens on the
   job list; planned operations are its 'Operations' filter (`OperationBoard
   embedded`). Troop-resource drops wait for the army resource system (step 7).
+- *Army resources* (step 7, Phase A): troops cost cash + **food** (the existing
+  `supplies` stock, renamed on screen) + **materials** + **fuel**
+  (`data/armyResources.ts`, owner-approved names). Materials/fuel come from owned
+  property tiers and vehicles (flat per unit, never income), share the barracks
+  stockpile cap and accrue on the supply tick (`armyResourceRatesAt`). Per-class
+  costs live on `TroopClassDef` (`trainCostMaterials`/`trainCostFuel`); the
+  starter class needs neither. Army production keys properties by the MAP KEY
+  (an entry without an `id` field used to feed the army nothing). Guests: the
+  World map stays locked until sign-in (owner decision).
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.
