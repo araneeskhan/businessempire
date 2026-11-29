@@ -343,6 +343,8 @@ export interface GameState extends
   troops: Record<TroopClassId, number>;
   trainingQueue: TrainingBatch[];
   supplies: number;
+  materials: number;
+  fuel: number;
   lastSupplyTick: number;
   hospital: Record<CombatClassId, number>;
   activeHealing: HealingBatch[];
@@ -372,6 +374,7 @@ export interface GameState extends
   armyIntroSeen: boolean;
 
   suppliesPerSec: () => number;
+  armyResourceRates: () => Record<'materials' | 'fuel', number>;
   armyUpkeepPerSec: () => number;
   armyPower: () => number;
   maxBatchSize: () => number;

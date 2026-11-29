@@ -208,6 +208,8 @@ export const SAVE_KEYS = [
   'troops',
   'trainingQueue',
   'supplies',
+  'materials',
+  'fuel',
   'lastSupplyTick',
   'hospital',
   'activeHealing',

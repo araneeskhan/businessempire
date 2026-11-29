@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand';
+import { accrue, RESOURCE_START, type ArmyResource } from '../../data/armyResources';
 import { Decimal, D, toNumberSafe } from '../../lib/num';
 import {
   TROOP_BY_ID, TROOP_CATALOG, COMBAT_CLASSES,
@@ -32,6 +33,7 @@ import {
   armyUpkeepPerSec as _armyUpkeepPerSecCached,
   armyPower as _armyPowerCached,
   suppliesPerSecAt,
+  armyResourceRatesAt,
 } from '../derived';
 import { isFeatureUnlocked } from '../../data/empireHQ';
 import type { GameState } from '../types';
@@ -185,6 +187,9 @@ export interface ArmySlice {
   troops: Record<TroopClassId, number>;
   trainingQueue: TrainingBatch[];
   supplies: number;
+  /** Army resources besides food (data/armyResources.ts); same cap, same tick as supplies. */
+  materials: number;
+  fuel: number;
   lastSupplyTick: number;
   hospital: Record<CombatClassId, number>;
   activeHealing: HealingBatch[];
@@ -238,6 +243,7 @@ export interface ArmySlice {
 
   // Memoised in derived.ts — these walk the full property/fleet/troop catalogs.
   suppliesPerSec: () => number;
+  armyResourceRates: () => Record<ArmyResource, number>;
   armyUpkeepPerSec: () => number;
   armyPower: () => number;
 
@@ -324,6 +330,8 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   troops: emptyTroops(),
   trainingQueue: [],
   supplies: 0,
+  materials: RESOURCE_START,
+  fuel: RESOURCE_START,
   lastSupplyTick: Date.now(),
   hospital: emptyHospital(),
   activeHealing: [],
@@ -366,6 +374,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   activeMilitaryResearch: null,
 
   suppliesPerSec:   () => _suppliesPerSecCached(get()),
+  armyResourceRates: () => armyResourceRatesAt(get()),
   armyUpkeepPerSec: () => _armyUpkeepPerSecCached(get()),
   armyPower:        () => _armyPowerCached(get()),
 
@@ -471,11 +480,14 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     const cost = trainingCost(classId, count);
     if (s.money.lt(cost.money)) return false;
     if (s.supplies < cost.supplies) return false;
+    if ((s.materials ?? 0) < cost.materials || (s.fuel ?? 0) < cost.fuel) return false;
 
     const durationSec = trainingDurationSec(classId, count, s.trainSpeedMult());
     set(st => ({
       money: st.money.subtract(cost.money),
       supplies: st.supplies - cost.supplies,
+      materials: (st.materials ?? 0) - cost.materials,
+      fuel: (st.fuel ?? 0) - cost.fuel,
       trainingQueue: [
         ...st.trainingQueue,
         { classId, count, startedAt: Date.now(), completesAt: Date.now() + durationSec * 1000 },
@@ -495,6 +507,8 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     set(st => ({
       money: st.money.add(Math.floor(cost.money * 0.5)),
       supplies: Math.min(st.suppliesCap(), st.supplies + cost.supplies),
+      materials: Math.min(Math.max(st.suppliesCap(), st.materials ?? 0), (st.materials ?? 0) + cost.materials),
+      fuel: Math.min(Math.max(st.suppliesCap(), st.fuel ?? 0), (st.fuel ?? 0) + cost.fuel),
       trainingQueue: st.trainingQueue.filter((_, i) => i !== index),
     }));
     return true;
@@ -921,6 +935,11 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       }, elapsedSec);
 
       supplies = outcome.supplies;
+      const rates = armyResourceRatesAt(s, now);
+      const materials = accrue(s.materials ?? 0, rates.materials, elapsedSec, suppliesCapNow);
+      const fuel = accrue(s.fuel ?? 0, rates.fuel, elapsedSec, suppliesCapNow);
+      if (materials !== s.materials) updates.materials = materials;
+      if (fuel !== s.fuel) updates.fuel = fuel;
       if (outcome.deserted > 0) {
         troops = outcome.troops;
         troopsChanged = true;

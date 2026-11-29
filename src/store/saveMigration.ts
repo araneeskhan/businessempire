@@ -14,6 +14,7 @@
 //   - Returning the state object at the end of every case falls through to the next.
 
 import { migrateCrimeEnergyCap } from '../data/crimePlanning';
+import { RESOURCE_START } from '../data/armyResources';
 import { normalizeOperations } from '../data/empireOperations';
 import { normalizeControlNetwork } from '../data/controlNetwork';
 import { normalizeWorldVenues } from '../data/worldVenues';
@@ -48,7 +49,7 @@ function defaultElection(): Record<string, unknown> {
   };
 }
 
-export const SAVE_VERSION = 46;
+export const SAVE_VERSION = 47;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -123,6 +124,8 @@ export function migrateSave(
       if (typeof s.hospitalLevel !== 'number' || s.hospitalLevel < 1) s.hospitalLevel = 1;
       if (s.activeMilitaryResearch === undefined) s.activeMilitaryResearch = null;
       if (typeof s.supplies !== 'number')          s.supplies = 0;
+      if (typeof s.materials !== 'number' || !Number.isFinite(s.materials)) s.materials = 0;
+      if (typeof s.fuel !== 'number' || !Number.isFinite(s.fuel)) s.fuel = 0;
       if (typeof s.lastSupplyTick !== 'number')    s.lastSupplyTick = Date.now();
       if (typeof s.totalBattlesWon !== 'number')   s.totalBattlesWon = 0;
       if (typeof s.totalBattlesLost !== 'number')  s.totalBattlesLost = 0;
@@ -799,6 +802,8 @@ export function migrateSave(
   // v45: 3D motion budget. Every existing save starts on the lighter default.
   if (v < 45) s.graphicsQuality = sanitizeGraphics(s.graphicsQuality);
   if (v < 46) s.crimeMaxEnergy = migrateCrimeEnergyCap(s.crimeMaxEnergy);
+  // v47: materials and fuel open at a small flat stock — nothing to take, nothing income-scaled.
+  if (v < 47) { s.materials = RESOURCE_START; s.fuel = RESOURCE_START; }
   s.saveVersion = SAVE_VERSION;
   return s;
 }
@@ -883,6 +888,7 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
   out.hqLevel = clampHQLevel(out.hqLevel);
   out.hqLegacyAccess = sanitizeLegacyAccess(out.hqLegacyAccess);
   out.graphicsQuality = sanitizeGraphics(out.graphicsQuality);
+  for (const key of ['materials', 'fuel'] as const) { const v = (out as Record<string, unknown>)[key]; (out as Record<string, unknown>)[key] = typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0; }
   out.routeCampaigns = normalizeRouteCampaigns(out.routeCampaigns);
   out.routeMarketShare = normalizeRouteShares(out.routeMarketShare);
   if (!['balanced', 'fortified', 'mobile'].includes(String(out.armyDefensePosture))) out.armyDefensePosture = 'balanced';

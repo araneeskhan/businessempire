@@ -31,6 +31,9 @@ export interface TroopClassDef {
   trainCostMoney: number;
   /** Up-front supplies ("kit") consumed per unit at recruitment. */
   trainCostSupplies: number;
+  /** Materials and fuel per unit (data/armyResources.ts). 0 = none needed. */
+  trainCostMaterials: number;
+  trainCostFuel: number;
   /** Seconds PER UNIT, strictly linear — a batch of N takes N × this. */
   trainSecPerUnit: number;
   upkeepSuppliesPerSec: number;
@@ -102,6 +105,8 @@ export const TROOP_CATALOG: TroopClassDef[] = [
     carryCapacity: 1_200,
     trainCostMoney: 2_500,
     trainCostSupplies: 10,
+    trainCostMaterials: 0,
+    trainCostFuel: 0,
     trainSecPerUnit: 15,
     upkeepSuppliesPerSec: perMin(0.5),
     hospitalRate: 0.45,
@@ -118,6 +123,8 @@ export const TROOP_CATALOG: TroopClassDef[] = [
     carryCapacity: 800,
     trainCostMoney: 9_000,
     trainCostSupplies: 20,
+    trainCostMaterials: 6,
+    trainCostFuel: 0,
     trainSecPerUnit: 45,
     upkeepSuppliesPerSec: perMin(0.8),
     hospitalRate: 0.40,
@@ -134,6 +141,8 @@ export const TROOP_CATALOG: TroopClassDef[] = [
     carryCapacity: 6_500,
     trainCostMoney: 6_000,
     trainCostSupplies: 25,
+    trainCostMaterials: 0,
+    trainCostFuel: 6,
     trainSecPerUnit: 75,
     upkeepSuppliesPerSec: perMin(1.0),
     hospitalRate: 0.30,
@@ -150,6 +159,8 @@ export const TROOP_CATALOG: TroopClassDef[] = [
     carryCapacity: 200,
     trainCostMoney: 12_000,
     trainCostSupplies: 35,
+    trainCostMaterials: 12,
+    trainCostFuel: 0,
     trainSecPerUnit: 90,
     upkeepSuppliesPerSec: perMin(1.2),
     hospitalRate: 0.70,
@@ -168,6 +179,8 @@ export const TROOP_CATALOG: TroopClassDef[] = [
     carryCapacity: 0,
     trainCostMoney: 25_000,
     trainCostSupplies: 15,
+    trainCostMaterials: 0,
+    trainCostFuel: 0,
     trainSecPerUnit: 105,
     upkeepSuppliesPerSec: perMin(1.5),
     hospitalRate: 0,
@@ -184,6 +197,8 @@ export const TROOP_CATALOG: TroopClassDef[] = [
     carryCapacity: 3000,
     trainCostMoney: 35_000,
     trainCostSupplies: 45,
+    trainCostMaterials: 15,
+    trainCostFuel: 10,
     trainSecPerUnit: 120,
     upkeepSuppliesPerSec: perMin(2.5),
     hospitalRate: 0.60,
@@ -200,6 +215,8 @@ export const TROOP_CATALOG: TroopClassDef[] = [
     carryCapacity: 1500,
     trainCostMoney: 55_000,
     trainCostSupplies: 15,
+    trainCostMaterials: 5,
+    trainCostFuel: 20,
     trainSecPerUnit: 95,
     upkeepSuppliesPerSec: perMin(1.8),
     hospitalRate: 0.25,
@@ -256,12 +273,14 @@ export function trainingDurationSec(
   return Math.ceil(def.trainSecPerUnit * count * speedMult);
 }
 
-export function trainingCost(classId: TroopClassId, count: number): { money: number; supplies: number } {
+export function trainingCost(classId: TroopClassId, count: number): { money: number; supplies: number; materials: number; fuel: number } {
   const def = TROOP_BY_ID[classId];
   const n = Math.max(0, Math.floor(count));
   return {
     money: def.trainCostMoney * n,
     supplies: def.trainCostSupplies * n,
+    materials: def.trainCostMaterials * n,
+    fuel: def.trainCostFuel * n,
   };
 }
 
@@ -278,7 +297,7 @@ export function trainingCost(classId: TroopClassId, count: number): { money: num
  * the roster. Run more batches (more queue slots, or the same slot again once
  * it frees up) to keep growing the army; nothing here ever blocks that.
  */
-export type TrainGate = 'batchCap' | 'cash' | 'supplies' | 'none';
+export type TrainGate = 'batchCap' | 'cash' | 'supplies' | 'materials' | 'fuel' | 'none';
 
 export interface TrainCapacityInfo {
   max: number;
@@ -291,19 +310,25 @@ export function maxTrainable(
   batchCap: number,
   cash: number,
   supplies: number,
+  materials = Infinity,
+  fuel = Infinity,
 ): TrainCapacityInfo {
   const def = TROOP_BY_ID[classId];
   const byBatchCap = Math.max(0, Math.floor(batchCap));
   const byCash     = Math.max(0, Math.floor(cash / def.trainCostMoney));
   const bySupplies = Math.max(0, Math.floor(supplies / def.trainCostSupplies));
+  const byMaterials = def.trainCostMaterials > 0 ? Math.max(0, Math.floor(materials / def.trainCostMaterials)) : Infinity;
+  const byFuel      = def.trainCostFuel > 0 ? Math.max(0, Math.floor(fuel / def.trainCostFuel)) : Infinity;
 
-  const max = Math.min(byBatchCap, byCash, bySupplies);
+  const max = Math.min(byBatchCap, byCash, bySupplies, byMaterials, byFuel);
 
   // Report the tightest gate. Ties resolve batchCap → supplies → cash, because
   // that is the order the player can actually do something about right now.
   let gate: TrainGate = 'none';
   if (max === byBatchCap)      gate = 'batchCap';
   else if (max === bySupplies) gate = 'supplies';
+  else if (max === byMaterials) gate = 'materials';
+  else if (max === byFuel)     gate = 'fuel';
   else if (max === byCash)     gate = 'cash';
 
   return { max, gate };
@@ -312,6 +337,8 @@ export function maxTrainable(
 export const TRAIN_GATE_LABEL: Record<TrainGate, string> = {
   batchCap: 'Capped by max batch size',
   cash:     'Capped by cash',
-  supplies: 'Capped by supplies',
+  supplies: 'Capped by food',
+  materials: 'Capped by materials',
+  fuel:     'Capped by fuel',
   none:     '',
 };

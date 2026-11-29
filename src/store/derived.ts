@@ -13,6 +13,7 @@
 //
 // Net effect: repeated calls within one render pass collapse to one walk.
 // ─────────────────────────────────────────────────────────────────────────────
+import { resourceRates, type ArmyResource } from '../data/armyResources';
 import { leaseIncomeMultiplier } from '../data/empireOperations';
 import { controlBenefits, controlIncomeMultiplier, networkTroops } from '../data/controlNetwork';
 import type { GameState } from './types';
@@ -649,6 +650,26 @@ function _computeSuppliesPerSec(state: GameState, now = Date.now()): number {
 
   const logistics = researchTargetTotal(state.militaryResearchLevels ?? {}, 'supplies');
   return total * (1 + logistics) * controlBenefits(state.controlSites ?? {}, now).supply;
+}
+
+/**
+ * Materials and fuel per second (data/armyResources.ts). Same owned-assets basis
+ * and the same Logistics research / control-site multiplier as food, so a boost
+ * to the army's supply line boosts all three.
+ */
+export function armyResourceRatesAt(state: GameState, now = Date.now()): Record<ArmyResource, number> {
+  const tierCounts: Partial<Record<PropertyTier, number>> = {};
+  for (const owned of Object.values(state.ownedProperties ?? {})) {
+    const o = owned as OwnedProperty;
+    if (!o || o.count < 1) continue;
+    const def = PROPERTY_CATALOG.find(p => p.id === o.id);
+    if (def) tierCounts[def.tier] = (tierCounts[def.tier] ?? 0) + o.count;
+  }
+  let fleetUnits = 0;
+  for (const rawEntry of Object.values(state.ownedFleets ?? {})) fleetUnits += Math.max(0, (rawEntry as { count: number })?.count ?? 0);
+  const base = resourceRates({ tierCounts, fleetUnits });
+  const mult = (1 + researchTargetTotal(state.militaryResearchLevels ?? {}, 'supplies')) * controlBenefits(state.controlSites ?? {}, now).supply;
+  return { materials: base.materials * mult, fuel: base.fuel * mult };
 }
 
 /** Simulation boundaries must use their event time, not the foreground cache clock. */
