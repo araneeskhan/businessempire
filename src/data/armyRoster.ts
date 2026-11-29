@@ -9,12 +9,12 @@ export interface TroopStateCounts {
   living: number;
 }
 export const MILITARY_UNIT_DETAILS: Record<WorldUnit, { role: string; counter: string; carry: number }> = {
-  infantry: { role: 'Frontline formation', counter: 'Counters artillery', carry: 8 },
-  armor: { role: 'Armored assault', counter: 'Counters infantry', carry: 8 },
-  artillery: { role: 'Fire support', counter: 'Counters armor', carry: 8 },
+  infantry: { role: 'Frontline formation', counter: 'Counters Sharpshooters', carry: 8 },
+  armor: { role: 'Armored assault', counter: 'Counters Enforcers', carry: 8 },
+  artillery: { role: 'Fire support', counter: 'Counters Juggernauts', carry: 8 },
   spy: { role: 'Reconnaissance team', counter: 'Recon & counterintelligence', carry: 0 },
-  raider: { role: 'Fast assault formation', counter: 'Counters artillery', carry: 8 },
-  warden: { role: 'Defensive specialist', counter: 'Counters raiders', carry: 8 },
+  raider: { role: 'Fast assault formation', counter: 'Counters Sharpshooters', carry: 8 },
+  warden: { role: 'Defensive specialist', counter: 'Counters Raiders', carry: 8 },
 };
 const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
 

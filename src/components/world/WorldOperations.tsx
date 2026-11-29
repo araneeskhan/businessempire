@@ -107,7 +107,7 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, initialSe
       <Caption localize><GameLocalizedMessage message={"{{v1}}s to resolution / {{v2}}"} values={{v1: (Math.max(0, Math.ceil((Date.parse(o.ends_at) - now) / 1000))), v2: (data.alliance ? 'Alliance reinforcements pool their power' : 'Independent operation')}} translateValues={["v2"]} /></Caption>
       <Caption localize ink={o.support_power >= o.required_power ? 'good' : 'warn'}><GameLocalizedMessage message={"Committed support {{v1}} / {{v2}}"} values={{v1: (o.support_power), v2: (o.required_power)}} /></Caption>
       <Caption localize>{o.kind === 'escort' && (account.campaign_version ?? 0) >= 2
-        ? 'Infantry 5, armor 10, artillery 2, raiders 4 and wardens 7 support. Logistics adds 5% per level. Bring at least one infantry.'
+        ? 'Enforcers 5, Juggernauts 10, Sharpshooters 2, Raiders 4 and Wardens 7 support. Logistics adds 5% per level. Bring at least one Enforcer.'
         : OBJECTIVE_RULES[o.kind].description}</Caption>
       <Caption localize><GameLocalizedMessage message={"{{v1}}% casualties if secured; {{v2}}% if unsuccessful / Return 30s after resolution"} values={{v1: (OBJECTIVE_RULES[o.kind].victoryLoss), v2: (OBJECTIVE_RULES[o.kind].defeatLoss)}} /></Caption>
       <Btn3D label={o.enlisted ? 'Formation committed' : 'Prepare formation'} material="teal" size="sm" disabled={busy || o.enlisted || Date.parse(o.ends_at) < now + 60_000} onPress={() => { setSelected(o); setArmy(emptyWorldArmy()); }} />

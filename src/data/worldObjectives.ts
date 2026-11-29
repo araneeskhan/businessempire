@@ -26,8 +26,8 @@ export function objectivePower(kind: ObjectiveKind, army: WorldArmy, account: Wo
 }
 export function objectiveFormationIssue(kind: ObjectiveKind, army: WorldArmy) {
   if (!worldArmyCount(army)) return 'Choose a formation';
-  if (kind === 'escort' && !army.infantry) return 'Escort operations need infantry';
-  if (kind === 'sabotage' && (!army.infantry || !army.spy)) return 'Sabotage needs infantry and operatives';
+  if (kind === 'escort' && !army.infantry) return 'Escort operations need Enforcers';
+  if (kind === 'sabotage' && (!army.infantry || !army.spy)) return 'Sabotage needs Enforcers and Operatives';
   if ((Object.keys(army) as WorldUnit[]).some(unit => army[unit] && !objectiveUnitsFor(kind,true).includes(unit))) return 'This formation contains an unsupported unit';
   return null;
 }

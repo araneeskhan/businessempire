@@ -73,7 +73,7 @@ it('retains edited formation counts across live account refreshes',async()=>{
  const onAction=jest.fn().mockResolvedValue(true),mine={id:'mine',world_id:1,x:6.5,y:6.5,level:1,busy_until:null};
  const properties={mine,snapshot,busy:false,offset:0,onAction,onClose:jest.fn(),onTrain:jest.fn()};
  await act(async()=>{renderer=Renderer.create(React.createElement(MineDispatch,properties));});
- const input=()=>renderer.root.findAll(n=>n.props.accessibilityLabel==='Infantry quantity'&&typeof n.props.onChangeText==='function')[0];
+ const input=()=>renderer.root.findAll(n=>n.props.accessibilityLabel==='Enforcers quantity'&&typeof n.props.onChangeText==='function')[0];
  await act(async()=>input().props.onChangeText('35'));
  await act(async()=>renderer.update(React.createElement(MineDispatch,{...properties,snapshot:{...snapshot,account:{...snapshot.account!,credits:3000}}})));
  expect(input().props.value).toBe('35');
@@ -137,7 +137,7 @@ it('reopens the same expedition with its formation after a supply detour', async
   const lowSupplies = { ...snapshot, account: { ...snapshot.account!, supplies: 0 } };
   const props = { mine, snapshot: lowSupplies, busy: false, offset: 0, onAction, onClose: jest.fn(), onTrain: jest.fn(), onInventory, onSaveDraft };
   await act(async () => { renderer = Renderer.create(React.createElement(MineDispatch, props)); });
-  const input = () => renderer.root.findAll(n => n.props.accessibilityLabel === 'Infantry quantity' && typeof n.props.onChangeText === 'function')[0];
+  const input = () => renderer.root.findAll(n => n.props.accessibilityLabel === 'Enforcers quantity' && typeof n.props.onChangeText === 'function')[0];
   await act(async () => input().props.onChangeText('41'));
   await act(async () => buttons('Open inventory')[0].props.onPress());
   expect(onInventory).toHaveBeenCalledTimes(1);

@@ -7,9 +7,10 @@ export const WORLD_ALL_UNITS = [...WORLD_UNITS, ...WORLD_CAMPAIGN_UNITS] as cons
 export type WorldUnit = typeof WORLD_ALL_UNITS[number];
 export type WorldArmy = Record<typeof WORLD_UNITS[number], number> & Partial<Record<typeof WORLD_CAMPAIGN_UNITS[number], number>>;
 export const WORLD_UNIT_RULES: Record<WorldUnit, { name: string; cost: number; seconds: number; power: number }> = {
-  infantry: { name: 'Infantry', cost: 20, seconds: 4, power: 4 },
-  armor: { name: 'Armor', cost: 65, seconds: 9, power: 11 },
-  artillery: { name: 'Artillery', cost: 50, seconds: 7, power: 8 },
+  // Names are the home roster's (data/rosterIdentity.ts): one cast on both sides.
+  infantry: { name: 'Enforcers', cost: 20, seconds: 4, power: 4 },
+  armor: { name: 'Juggernauts', cost: 65, seconds: 9, power: 11 },
+  artillery: { name: 'Sharpshooters', cost: 50, seconds: 7, power: 8 },
   spy: { name: 'Operatives', cost: 40, seconds: 8, power: 1 },
   raider: { name: 'Raiders', cost: 42, seconds: 6, power: 7 },
   warden: { name: 'Wardens', cost: 57, seconds: 8, power: 8 },

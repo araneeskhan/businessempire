@@ -189,7 +189,7 @@ it('recruits the quoted quantity through the existing military action', async ()
   const handlers = props('training');
   await act(async () => { renderer = TestRenderer.create(React.createElement(WorldWarRoom, handlers)); });
   expect(text()).toContain('Barracks level 2 required'); expect(text()).toContain('Barracks level 3 required');
-  await act(async () => button('Select 25 Infantry').props.onPress());
+  await act(async () => button('Select 25 Enforcers').props.onPress());
   expect(text()).toContain('500'); expect(button('Recruit troops').props.disabled).toBe(false);
   await act(async () => button('Recruit troops').props.onPress());
   expect(handlers.onAction).toHaveBeenCalledWith('train', { unit: 'infantry', count: 25 }, 'Training started');
@@ -257,13 +257,13 @@ it('bounds shared troop input to a valid integer even with invalid limits', asyn
 it('opens true troop states and recruitment from a detail view without issuing a command', async () => {
   const handlers = { ...props(), onSectionChange: jest.fn(), jobs: [job('training'),{ ...job('healing'),kind: 'heal' as const }] };
   await act(async () => { renderer = TestRenderer.create(React.createElement(WorldWarRoom, handlers)); });
-  await act(async () => button('Inspect Infantry').props.onPress());
+  await act(async () => button('Inspect Enforcers').props.onPress());
   expect(text()).toContain('Troop states'); expect(text()).toContain('Battle contribution');
   expect(text()).toContain('Loot capacity per survivor'); expect(text()).not.toContain('Critical');
   expect(handlers.onAction).not.toHaveBeenCalled();
   await act(async () => button('Back to army').props.onPress());
   expect(text()).toContain('Army roster');
-  await act(async () => button('Inspect Armor').props.onPress());
+  await act(async () => button('Inspect Juggernauts').props.onPress());
   expect(text()).toContain('Unlocks at barracks level 2');
   await act(async () => button('Expand barracks').props.onPress());
   expect(handlers.onSectionChange).toHaveBeenCalledWith('development'); expect(text()).toContain('Base development');
@@ -273,7 +273,7 @@ it('offers a single cohort card with affordable Max and 500-troop training on th
   const handlers={...props('training'),account:account({army_expansion_version:1,credits:20000})};
   await act(async()=>{renderer=TestRenderer.create(React.createElement(WorldWarRoom,handlers));});
   expect(text()).toContain('Choose a troop type, pick a batch, then train.');
-  await act(async()=>button('Select 500 Infantry').props.onPress());
+  await act(async()=>button('Select 500 Enforcers').props.onPress());
   expect(button('Train 500 troops').props.disabled).toBe(false);
   await act(async()=>button('Train 500 troops').props.onPress());
   expect(handlers.onAction).toHaveBeenCalledWith('train',{unit:'infantry',count:500},'Training started');
