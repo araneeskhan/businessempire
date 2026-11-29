@@ -26,6 +26,8 @@ export interface SideMods {
   defenseMult: number;
   speedMult: number;
   rangeMult: number;
+  /** Per-class attack/defense/health multiplier — troop tiers (data/troopTiers.ts). Absent = 1. */
+  classMult?: Partial<Record<CombatClassId, number>>;
 }
 
 export const NO_MODS: SideMods = {
@@ -192,15 +194,16 @@ function buildStacks(c: ArmyComposition, mods: SideMods, homeGround = false): St
     const count = Math.max(0, Math.floor(c[id] ?? 0));
     if (count <= 0) continue;
     const def = TROOP_BY_ID[id];
-    const unitHealth = Math.max(1, def.health * mods.healthMult);
+    const tierMult = mods.classMult?.[id] ?? 1;
+    const unitHealth = Math.max(1, def.health * mods.healthMult * tierMult);
     const wardenBonus = homeGround && id === 'guard' ? WARDEN_HOME_DEFENSE : 1;
     stacks.push({
       classId: id,
       initialCount: count,
       hp: count * unitHealth,
       unitHealth,
-      attack:  def.attack  * mods.attackMult,
-      defense: def.defense * mods.defenseMult * wardenBonus,
+      attack:  def.attack  * mods.attackMult * tierMult,
+      defense: def.defense * mods.defenseMult * wardenBonus * tierMult,
       speed:   def.speed   * mods.speedMult,
       range:   def.range   * mods.rangeMult,
     });

@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand';
+import { canPromote, sanitizeTroopTiers, tierClassMult, tierOf, trainCostMultFor, type TroopTiers } from '../../data/troopTiers';
 import { canBuildWall, lootAfterWall, wallDefenseBonus } from '../../data/cityWall';
 import { accrue, RESOURCE_START, stockpileCap, type ArmyResource } from '../../data/armyResources';
 import { Decimal, D, toNumberSafe } from '../../lib/num';
@@ -84,7 +85,9 @@ export const OFFLINE_RAID_ROLLS = 7;
 export const MAX_BATTLE_REPORTS = 30;
 
 // ── Types ───────────────────────────────────────────────────────────────────
-export interface TrainingBatch { classId: TroopClassId; count: number; completesAt: number; startedAt?: number; }
+export interface TrainingBatch { classId: TroopClassId; count: number; completesAt: number; startedAt?: number;
+  /** Troop-tier cost multiplier paid at queue time, so a cancel refunds what was paid. */
+  costMult?: number; }
 export interface HealingBatch  { classId: CombatClassId; count: number; readyAt: number; startedAt?: number; }
 export interface SpyMission    {
   targetId: string; targetName: string; spies: number; returnsAt: number;
@@ -232,6 +235,7 @@ export interface ArmySlice {
   hospitalLevel: number;
   /** City wall level, 0 = none (data/cityWall.ts). */
   wallLevel: number;
+  troopTiers: TroopTiers;
   /** Queued facility upgrades — buildings cost real time now, like everything else. */
   activeBarracksUpgrade: ActiveFacilityUpgrade | null;
   activeHospitalUpgrade: ActiveFacilityUpgrade | null;
@@ -279,6 +283,7 @@ export interface ArmySlice {
   /** Starts a queued upgrade — money is paid up front, the level lands when the tick sees it's due. */
   upgradeBarracks: () => boolean;
   buildWall: () => boolean;
+  promoteTroopClass: (classId: CombatClassId) => boolean;
   upgradeHospital: () => boolean;
   /** No refund, matching cancelMilitaryResearch — the money and the time are both gone. */
   cancelBarracksUpgrade: () => boolean;
@@ -373,6 +378,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   barracksLevel: 1,
   hospitalLevel: 1,
   wallLevel: 0,
+  troopTiers: {},
   activeBarracksUpgrade: null,
   activeHospitalUpgrade: null,
   militaryResearchLevels: {},
@@ -464,6 +470,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       // evasion can't be bought. Forced March acts on march time, not on this.
       speedMult:   1,
       rangeMult:   1 + researchTargetTotal(lv, 'range'),
+      classMult:   tierClassMult(s.troopTiers),
     };
     return defending ? defensePostureMods(mods, s.armyDefensePosture) : mods;
   },
@@ -483,7 +490,8 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     // keep growing beyond whatever a single batch can hold.
     if (count > s.maxBatchSize()) return false;
 
-    const cost = trainingCost(classId, count);
+    const costMult = trainCostMultFor(s.troopTiers, classId);
+    const cost = trainingCost(classId, count, costMult);
     if (s.money.lt(cost.money)) return false;
     if (s.supplies < cost.supplies) return false;
     if ((s.materials ?? 0) < cost.materials || (s.fuel ?? 0) < cost.fuel) return false;
@@ -496,7 +504,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       fuel: (st.fuel ?? 0) - cost.fuel,
       trainingQueue: [
         ...st.trainingQueue,
-        { classId, count, startedAt: Date.now(), completesAt: Date.now() + durationSec * 1000 },
+        { classId, count, startedAt: Date.now(), completesAt: Date.now() + durationSec * 1000, costMult },
       ],
     }));
     get()._logTx('army_train', `Training ${count}× ${def.name}`, -cost.money);
@@ -509,7 +517,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     const s = get();
     const batch = s.trainingQueue[index];
     if (!batch || batch.completesAt <= Date.now()) return false;
-    const cost = trainingCost(batch.classId, batch.count);
+    const cost = trainingCost(batch.classId, batch.count, batch.costMult ?? 1);
     set(st => ({
       money: st.money.add(Math.floor(cost.money * 0.5)),
       supplies: Math.min(st.suppliesCap(), st.supplies + cost.supplies),
@@ -698,6 +706,26 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     const to = verdict.to;
     set(st => ({ money: st.money.subtract(to.cost), wallLevel: to.level }));
     get()._logTx('barracks', `City wall → level ${to.level}`, -to.cost);
+    return true;
+  },
+
+  promoteTroopClass: (classId) => {
+    const s = get();
+    if (!COMBAT_CLASSES.includes(classId)) return false;
+    const current = tierOf(s.troopTiers, classId);
+    const verdict = canPromote(current, {
+      hqLevel: s.hqLevel ?? 1, cash: toNumberSafe(s.money), materials: s.materials ?? 0, fuel: s.fuel ?? 0,
+      classUnlocked: s.isTroopUnlocked(classId),
+    });
+    if (!verdict.ok) return false;
+    const q = verdict.quote;
+    set(st => ({
+      money: st.money.subtract(q.money),
+      materials: (st.materials ?? 0) - q.materials,
+      fuel: (st.fuel ?? 0) - q.fuel,
+      troopTiers: { ...sanitizeTroopTiers(st.troopTiers), [classId]: q.to },
+    }));
+    get()._logTx('army_train', `${TROOP_BY_ID[classId].name} → T${q.to}`, -q.money);
     return true;
   },
 
@@ -1176,6 +1204,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
           defenseMult: 1 + (researchTargetTotal(researchLevels, 'defense') + s.heroDefenseBonus()) * 1.5
             + wallDefenseBonus(s.wallLevel ?? 0),
           speedMult: 1, rangeMult: 1 + researchTargetTotal(researchLevels, 'range'),
+          classMult: tierClassMult(s.troopTiers),
         }, s.armyDefensePosture);
         const result = resolveBattle(raider.army, raider.enemyMods ?? NO_MODS, garrison, defenseMods, raidRng);
         const defended = result.outcome === 'defender_win';

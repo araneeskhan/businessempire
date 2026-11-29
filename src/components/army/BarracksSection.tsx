@@ -11,6 +11,7 @@ import { TROOP_CATALOG, TROOP_BY_ID, COMBAT_CLASSES, trainingCost, trainingDurat
 import { barracksAt, nextBarracks, unlockLevelFor, MAX_BARRACKS_LEVEL, MAX_QUEUE_SLOTS } from '../../data/facilities';
 import { DESERTION_RATE_PER_MIN } from '../../data/armyTick';
 import { hqStorageMult, stockpileCap } from '../../data/armyResources';
+import { trainCostMultFor, tierOf, TIER_STAT_MULT } from '../../data/troopTiers';
 import { researchTargetTotal } from '../../data/militaryResearch';
 import { toNumberSafe } from '../../lib/num';
 import { recommendTraining, TRAINING_DOCTRINES, type TrainingDoctrine } from '../../data/armyPlanning';
@@ -20,6 +21,7 @@ import { LocalizedMessage as GameLocalizedMessage2 } from '../../i18n/LocalizedT
 import { Cell, Chip, CounterHintRow, DeltaChip, EmptyIn, FacilityCard, QueueCapacity, QueueRow, ResourceStockRow, STAT_MAX, SectionTitle, Stepper, TroopIcon3D, actionMaterial, fmtDuration, fmtN, tierForQueueSlot } from './armyShared';
 import { HeroStatPip } from './HeroesSection';
 import { CityWallCard } from './CityWallCard';
+import { TroopTiersCard } from './TroopTiersCard';
 import { s } from './armyStyles';
 
 export function BarracksSection() {
@@ -54,6 +56,7 @@ export function TrainTroopsTab() {
   const supplies         = useGameStore(st => st.supplies);
   const materials        = useGameStore(st => Math.floor(st.materials ?? 0));
   const fuel             = useGameStore(st => Math.floor(st.fuel ?? 0));
+  const troopTiers       = useGameStore(st => st.troopTiers);
   const trainTroops      = useGameStore(st => st.trainTroops);
   const cancelTraining   = useGameStore(st => st.cancelTraining);
   const maxBatchSize     = useGameStore(st => st.maxBatchSize);
@@ -83,7 +86,8 @@ export function TrainTroopsTab() {
     TROOP_CATALOG.filter(def => isTroopUnlocked(def.id)).map(def => def.id), doctrine, batchCap);
   const recommendedClass = recommendation && TROOP_BY_ID[recommendation.classId];
   const recommendedMax = recommendation
-    ? maxTrainable(recommendation.classId, batchCap, toNumberSafe(money), supplies, materials, fuel)
+    ? maxTrainable(recommendation.classId, batchCap, toNumberSafe(money), supplies, materials, fuel,
+      trainCostMultFor(troopTiers, recommendation.classId))
     : null;
   const recommendedCount = recommendation && recommendedMax
     ? Math.min(recommendedMax.max, Math.max(1, Math.ceil(recommendation.deficit))) : 0;
@@ -229,14 +233,15 @@ export function TrainTroopsTab() {
         const unlocked = isTroopUnlocked(def.id);
         const reqLevel = unlockLevelFor(def.id);
         const n = counts[def.id] ?? 0;
-        const cost = trainingCost(def.id, n);
+        const costMult = trainCostMultFor(troopTiers, def.id);
+        const cost = trainingCost(def.id, n, costMult);
         const affordable = !money.lt(cost.money) && supplies >= cost.supplies && materials >= cost.materials && fuel >= cost.fuel;
         const canTrain = unlocked && !slotsFull && n > 0 && n <= batchCap && affordable;
 
-        const per = trainingCost(def.id, 1);
+        const per = trainingCost(def.id, 1, costMult);
         // Cap AND the reason for it come from the domain layer — the component
         // never recomputes an affordability rule (§2).
-        const { max: maxN, gate } = maxTrainable(def.id, batchCap, toNumberSafe(money), supplies, materials, fuel);
+        const { max: maxN, gate } = maxTrainable(def.id, batchCap, toNumberSafe(money), supplies, materials, fuel, costMult);
 
         /**
          * Why the button is dim. A dead-end disabled control is the single most
@@ -257,11 +262,16 @@ export function TrainTroopsTab() {
         if (!unlocked) return <LockedTroopRow key={def.id} id={def.id} reqLevel={reqLevel} />;
 
         const held = troops[def.id] ?? 0;
+        const tier = tierOf(troopTiers, def.id);
+        const tierMult = TIER_STAT_MULT[tier];
         return (
           <Panel key={def.id} padding={12} headerTone={def.material}
             title={def.name}
             titleIcon={<TroopIcon3D id={def.id} size={18} material="paper" />}
-            titleRight={<Chip label={`${held.toLocaleString()} HELD`} material={held > 0 ? 'green' : 'slate'} />}>
+            titleRight={<View style={s.row}>
+              {def.id !== 'spy' && <Chip label={`T${tier}`} material={tier > 1 ? 'gold' : 'slate'} />}
+              <Chip label={`${held.toLocaleString()} HELD`} material={held > 0 ? 'green' : 'slate'} />
+            </View>}>
 
             {/*
               The card LEADS with the character now.
@@ -282,9 +292,9 @@ export function TrainTroopsTab() {
             </View>
 
             <View style={s.statStrip}>
-              <StatPip label="ATK"  value={def.attack}        max={STAT_MAX.attack}        material={def.material} />
-              <StatPip label="HP"   value={def.health}        max={STAT_MAX.health}        material={def.material} />
-              <StatPip label="DEF"  value={def.defense}       max={STAT_MAX.defense}       material={def.material} />
+              <StatPip label="ATK"  value={Math.round(def.attack * tierMult)}        max={STAT_MAX.attack}        material={def.material} />
+              <StatPip label="HP"   value={Math.round(def.health * tierMult)}        max={STAT_MAX.health}        material={def.material} />
+              <StatPip label="DEF"  value={Math.round(def.defense * tierMult)}       max={STAT_MAX.defense}       material={def.material} />
               <StatPip label="SPD"  value={def.speed}         max={STAT_MAX.speed}         material={def.material} />
               <StatPip label="RNG"  value={def.range}         max={STAT_MAX.range}         material={def.material} />
               <StatPip label="HAUL" value={def.carryCapacity} max={STAT_MAX.carryCapacity} material={def.material} money />
@@ -504,6 +514,7 @@ export function BarracksUpgradeTab() {
       )}
 
       <CityWallCard />
+      <TroopTiersCard />
 
       <SectionTitle title="Unlock schedule" action="Which tier opens which class" />
       {TROOP_CATALOG.map(def => {

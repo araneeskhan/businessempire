@@ -40,6 +40,7 @@ import type { ChronicleSlice } from './slices/chronicleSlice';
 import type { ActiveAuction } from '../data/auctions';
 import type { ChallengeDef, ActiveChallenge } from '../data/challenges';
 import type { TroopClassId, CombatClassId } from '../data/troops';
+import type { TroopTiers } from '../data/troopTiers';
 import type { ArmyComposition, SideMods, BattleResult } from '../data/combat';
 import type { AttackStance, DefensePosture } from '../data/armyDoctrine';
 import type { GhostSource } from '../data/warlords';
@@ -356,6 +357,8 @@ export interface GameState extends
   hospitalLevel: number;
   /** City wall level, 0 = none (data/cityWall.ts). */
   wallLevel: number;
+  /** Combat classes promoted above T1 (data/troopTiers.ts). */
+  troopTiers: TroopTiers;
   activeBarracksUpgrade: ActiveFacilityUpgrade | null;
   activeHospitalUpgrade: ActiveFacilityUpgrade | null;
   militaryResearchLevels: Record<string, number>;
@@ -404,6 +407,8 @@ export interface GameState extends
   upgradeBarracks: () => boolean;
   /** Build the next city wall level; re-checks HQ level and cash. */
   buildWall: () => boolean;
+  /** Promote a combat class one troop tier; re-checks HQ level, unlock and costs. */
+  promoteTroopClass: (classId: CombatClassId) => boolean;
   upgradeHospital: () => boolean;
   cancelBarracksUpgrade: () => boolean;
   cancelHospitalUpgrade: () => boolean;

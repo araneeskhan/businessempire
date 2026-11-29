@@ -16,6 +16,7 @@
 import { migrateCrimeEnergyCap } from '../data/crimePlanning';
 import { RESOURCE_START } from '../data/armyResources';
 import { clampWallLevel } from '../data/cityWall';
+import { sanitizeTroopTiers } from '../data/troopTiers';
 import { normalizeOperations } from '../data/empireOperations';
 import { normalizeControlNetwork } from '../data/controlNetwork';
 import { normalizeWorldVenues } from '../data/worldVenues';
@@ -50,7 +51,7 @@ function defaultElection(): Record<string, unknown> {
   };
 }
 
-export const SAVE_VERSION = 48;
+export const SAVE_VERSION = 49;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -808,6 +809,8 @@ export function migrateSave(
   if (v < 47) { s.materials = RESOURCE_START; s.fuel = RESOURCE_START; }
   // v48: the city wall starts unbuilt; nothing to take.
   if (v < 48) s.wallLevel = 0;
+  // v49: every class starts at troop tier 1 (stored as absent).
+  if (v < 49) s.troopTiers = {};
   s.saveVersion = SAVE_VERSION;
   return s;
 }
@@ -858,7 +861,7 @@ export const OBJECT_FIELDS = [
   'assignedCrew', 'crewLastRun', 'runs',
   'ownedFronts', 'activeBoosts', 'activeSynergies',
   'ownedFleets', 'fleetSubUpgrades', 'fleetUpgradeJobs',
-  'troops', 'hospital', 'intelDossiers', 'militaryResearchLevels', 'targetCooldowns', 'armyPresets', 'armyCampaignWins',
+  'troops', 'hospital', 'intelDossiers', 'militaryResearchLevels', 'targetCooldowns', 'armyPresets', 'armyCampaignWins', 'troopTiers',
   'heroShards', 'heroXp', 'ownedHeroes', 'nextFreeRecruitAt',
   'boostUses', 'warehouseStock', 'facilities', 'industryUpgradeJobs', 'boardrooms', 'analystAffinity',
   'megaProjects', 'incorporatedHavens', 'ownedCollectibles', 'hiredExecs',
@@ -893,6 +896,7 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
   out.hqLegacyAccess = sanitizeLegacyAccess(out.hqLegacyAccess);
   out.graphicsQuality = sanitizeGraphics(out.graphicsQuality);
   out.wallLevel = clampWallLevel(out.wallLevel);
+  out.troopTiers = sanitizeTroopTiers(out.troopTiers);
   for (const key of ['materials', 'fuel'] as const) { const v = (out as Record<string, unknown>)[key]; (out as Record<string, unknown>)[key] = typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0; }
   out.routeCampaigns = normalizeRouteCampaigns(out.routeCampaigns);
   out.routeMarketShare = normalizeRouteShares(out.routeMarketShare);

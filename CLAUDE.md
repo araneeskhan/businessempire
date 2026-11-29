@@ -30,8 +30,8 @@ the next HQ level: first unmet requirement → save cash → upgrade. Shown by
 `components/EmpireHQCard.tsx` (Dashboard overview) and `BossOrderBanner`
 (the default town view, via `TownHud`'s `pinned` slot).
 
-**Nothing is ever taken from a player.** `SAVE_VERSION` is **48** (v45 adds the
-`graphicsQuality` device setting; v46 doubles the crime tank; v47 opens materials/fuel at 150; v48 adds `wallLevel` = 0); the v44 step
+**Nothing is ever taken from a player.** `SAVE_VERSION` is **49** (v45 adds the
+`graphicsQuality` device setting; v46 doubles the crime tank; v47 opens materials/fuel at 150; v48 adds `wallLevel` = 0; v49 adds `troopTiers` = {}); the v44 step
 (`migrateToEmpireHQ`) opens a save at the HQ level it already earns and puts
 every system it could already reach into `hqLegacyAccess`. Any NEW gate must
 do the same.
@@ -141,6 +141,15 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   (`lootAfterWall`). Never on a march, never income. UI: Barracks › Upgrade
   (`CityWallCard`), glyph `wall`. A verdict field named `reason` is picked up
   by the i18n audit as copy — this one is `blocker`.
+- *Troop tiers* (Phase B, `data/troopTiers.ts`, v49): a tier belongs to a CLASS,
+  not to troops — one count per class stays everywhere. T2 opens at HQ 5, T3 at
+  HQ 8; promotion costs half that HQ upgrade in cash plus materials/fuel. A tier
+  multiplies attack/defense/health via `SideMods.classMult` (read in
+  `buildStacks`) and training cost via `trainingCost(…, costMult)`. A queued
+  batch stores the `costMult` it paid so a cancel after a promotion refunds what
+  was paid. Spies have no tier. `compositionPower` stays raw (like research and
+  heroes), so threat ratios understate a tiered army. UI: Barracks › Upgrade
+  (`TroopTiersCard`); recruit cards show the tier chip and tiered stats.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.

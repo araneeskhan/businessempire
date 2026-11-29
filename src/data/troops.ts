@@ -273,14 +273,16 @@ export function trainingDurationSec(
   return Math.ceil(def.trainSecPerUnit * count * speedMult);
 }
 
-export function trainingCost(classId: TroopClassId, count: number): { money: number; supplies: number; materials: number; fuel: number } {
+/** `costMult` is the class's troop-tier multiplier (data/troopTiers.ts); 1 at T1. */
+export function trainingCost(classId: TroopClassId, count: number, costMult = 1): { money: number; supplies: number; materials: number; fuel: number } {
   const def = TROOP_BY_ID[classId];
   const n = Math.max(0, Math.floor(count));
+  const m = Number.isFinite(costMult) && costMult > 0 ? costMult : 1;
   return {
-    money: def.trainCostMoney * n,
-    supplies: def.trainCostSupplies * n,
-    materials: def.trainCostMaterials * n,
-    fuel: def.trainCostFuel * n,
+    money: Math.ceil(def.trainCostMoney * m) * n,
+    supplies: Math.ceil(def.trainCostSupplies * m) * n,
+    materials: Math.ceil(def.trainCostMaterials * m) * n,
+    fuel: Math.ceil(def.trainCostFuel * m) * n,
   };
 }
 
@@ -312,13 +314,14 @@ export function maxTrainable(
   supplies: number,
   materials = Infinity,
   fuel = Infinity,
+  costMult = 1,
 ): TrainCapacityInfo {
-  const def = TROOP_BY_ID[classId];
+  const per = trainingCost(classId, 1, costMult);
   const byBatchCap = Math.max(0, Math.floor(batchCap));
-  const byCash     = Math.max(0, Math.floor(cash / def.trainCostMoney));
-  const bySupplies = Math.max(0, Math.floor(supplies / def.trainCostSupplies));
-  const byMaterials = def.trainCostMaterials > 0 ? Math.max(0, Math.floor(materials / def.trainCostMaterials)) : Infinity;
-  const byFuel      = def.trainCostFuel > 0 ? Math.max(0, Math.floor(fuel / def.trainCostFuel)) : Infinity;
+  const byCash     = Math.max(0, Math.floor(cash / per.money));
+  const bySupplies = Math.max(0, Math.floor(supplies / per.supplies));
+  const byMaterials = per.materials > 0 ? Math.max(0, Math.floor(materials / per.materials)) : Infinity;
+  const byFuel      = per.fuel > 0 ? Math.max(0, Math.floor(fuel / per.fuel)) : Infinity;
 
   const max = Math.min(byBatchCap, byCash, bySupplies, byMaterials, byFuel);
 
