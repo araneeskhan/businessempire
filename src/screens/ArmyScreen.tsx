@@ -1085,7 +1085,7 @@ function TrainTroopsTab() {
           <Bar3D
             value={suppliesCap() > 0 ? supplies / suppliesCap() : 0}
             material="gold"
-            label={`${fmtN(Math.floor(supplies))} / ${fmtN(suppliesCap())} ${t('food')}`}
+            label={`${fmtN(Math.floor(supplies))} / ${fmtN(suppliesCap())} ${t('Food')}`}
             height={22}
           />
         </View>

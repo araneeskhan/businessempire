@@ -141,7 +141,6 @@ export const REDESIGN_TRANSLATIONS: readonly Row[] = [
   ['Open the operations desk', 'Abrir la mesa de operaciones', 'Ouvrir le bureau des opérations', 'Abrir a mesa de operações', '打开行动台', 'Apri il tavolo operazioni', 'Operasyon masasını aç', 'افتح مكتب العمليات', 'ऑपरेशन डेस्क खोलें', 'کارروائی ڈیسک کھولیں'],
   // Army resources: food, materials, fuel
   ['Food', 'Comida', 'Nourriture', 'Comida', '食物', 'Cibo', 'Yiyecek', 'الطعام', 'भोजन', 'خوراک'],
-  ['food', 'comida', 'nourriture', 'comida', '食物', 'cibo', 'yiyecek', 'طعام', 'भोजन', 'خوراک'],
   ['Materials', 'Materiales', 'Matériaux', 'Materiais', '材料', 'Materiali', 'Malzeme', 'المواد', 'सामग्री', 'سامان'],
   ['Capped by food', 'Limitado por la comida', 'Limité par la nourriture', 'Limitado pela comida', '受食物限制', 'Limitato dal cibo', 'Yiyecekle sınırlı', 'محدود بالطعام', 'भोजन से सीमित', 'خوراک سے محدود'],
   ['Capped by materials', 'Limitado por los materiales', 'Limité par les matériaux', 'Limitado pelos materiais', '受材料限制', 'Limitato dai materiali', 'Malzemeyle sınırlı', 'محدود بالمواد', 'सामग्री से सीमित', 'سامان سے محدود'],

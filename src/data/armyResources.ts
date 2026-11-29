@@ -70,7 +70,3 @@ export function accrue(stock: number, ratePerSec: number, dtSec: number, cap: nu
   if (s >= cap) return s;
   return Math.min(cap, s + Math.max(0, ratePerSec) * Math.max(0, dtSec));
 }
-
-export const RESOURCE_LABEL: Record<ArmyResource | 'food', string> = {
-  food: 'Food', materials: 'Materials', fuel: 'Fuel',
-};
