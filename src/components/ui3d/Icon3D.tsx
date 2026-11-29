@@ -978,6 +978,17 @@ export const GLYPHS = {
     </>
   ),
 
+  /** Army: the city wall — a crenellated rampart with an arched gate. Five
+   *  merlons on a flat top is the one silhouette no roof glyph shares. */
+  wall: (c, d) => (
+    <>
+      <Path d="M3 27.4 V9 H7.6 V12.4 H10.8 V9 H14.4 V12.4 H17.6 V9 H21.2 V12.4 H24.4 V9 H29 V27.4 Z" fill={c} />
+      <Path d="M12.4 27.4 V21.4 A3.6 3.6 0 0 1 19.6 21.4 V27.4 Z" fill={d} />
+      <Rect x={4.6} y={15.6} width={5.4} height={1.6} rx={0.6} fill={d} />
+      <Rect x={22} y={15.6} width={5.4} height={1.6} rx={0.6} fill={d} />
+    </>
+  ),
+
   /** Crew: the wheelman. */
   wheel: (c, d) => (
     <>

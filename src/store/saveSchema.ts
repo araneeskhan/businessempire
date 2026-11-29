@@ -219,6 +219,7 @@ export const SAVE_KEYS = [
   'intelDossiers',
   'barracksLevel',
   'hospitalLevel',
+  'wallLevel',
   'activeBarracksUpgrade',
   'activeHospitalUpgrade',
   'militaryResearchLevels',

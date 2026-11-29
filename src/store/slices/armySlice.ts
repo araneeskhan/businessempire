@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand';
+import { canBuildWall, lootAfterWall, wallDefenseBonus } from '../../data/cityWall';
 import { accrue, RESOURCE_START, stockpileCap, type ArmyResource } from '../../data/armyResources';
 import { Decimal, D, toNumberSafe } from '../../lib/num';
 import {
@@ -229,6 +230,8 @@ export interface ArmySlice {
   // ── Facilities & research ────────────────────────────────────────────────
   barracksLevel: number;
   hospitalLevel: number;
+  /** City wall level, 0 = none (data/cityWall.ts). */
+  wallLevel: number;
   /** Queued facility upgrades — buildings cost real time now, like everything else. */
   activeBarracksUpgrade: ActiveFacilityUpgrade | null;
   activeHospitalUpgrade: ActiveFacilityUpgrade | null;
@@ -275,6 +278,7 @@ export interface ArmySlice {
   launchSpyMission: (targetId: string, spies: number, kind: 'npc' | 'ghost', ghost?: GhostSource) => boolean;
   /** Starts a queued upgrade — money is paid up front, the level lands when the tick sees it's due. */
   upgradeBarracks: () => boolean;
+  buildWall: () => boolean;
   upgradeHospital: () => boolean;
   /** No refund, matching cancelMilitaryResearch — the money and the time are both gone. */
   cancelBarracksUpgrade: () => boolean;
@@ -368,6 +372,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
 
   barracksLevel: 1,
   hospitalLevel: 1,
+  wallLevel: 0,
   activeBarracksUpgrade: null,
   activeHospitalUpgrade: null,
   militaryResearchLevels: {},
@@ -453,7 +458,8 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       healthMult:  1 + researchTargetTotal(lv, 'health')  + s.heroHealthBonus(),
       // Fortification (and hero Defense) help everywhere, but the garrison
       // bonus only applies at home.
-      defenseMult: 1 + (researchTargetTotal(lv, 'defense') + s.heroDefenseBonus()) * (defending ? 1.5 : 1),
+      defenseMult: 1 + (researchTargetTotal(lv, 'defense') + s.heroDefenseBonus()) * (defending ? 1.5 : 1)
+        + (defending ? wallDefenseBonus(s.wallLevel ?? 0) : 0),
       // No research targets SPD — it stays a pure class stat, so initiative and
       // evasion can't be bought. Forced March acts on march time, not on this.
       speedMult:   1,
@@ -685,6 +691,16 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   // instant-and-free axis of army progression any more. Money is paid up
   // front when the upgrade is QUEUED; the level itself lands when tickArmy
   // sees `completesAt` has passed.
+  buildWall: () => {
+    const s = get();
+    const verdict = canBuildWall(s.wallLevel ?? 0, s.hqLevel ?? 1, toNumberSafe(s.money));
+    if (!verdict.ok) return false;
+    const to = verdict.to;
+    set(st => ({ money: st.money.subtract(to.cost), wallLevel: to.level }));
+    get()._logTx('barracks', `City wall → level ${to.level}`, -to.cost);
+    return true;
+  },
+
   upgradeBarracks: () => {
     const s = get();
     if (s.activeBarracksUpgrade) return false;          // one upgrade at a time
@@ -1157,7 +1173,8 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
         const defenseMods = defensePostureMods({
           attackMult: 1 + researchTargetTotal(researchLevels, 'attack') + s.heroAttackBonus() + s.getDomesticIndustryBuffs().armyAttackBonus,
           healthMult: 1 + researchTargetTotal(researchLevels, 'health') + s.heroHealthBonus(),
-          defenseMult: 1 + (researchTargetTotal(researchLevels, 'defense') + s.heroDefenseBonus()) * 1.5,
+          defenseMult: 1 + (researchTargetTotal(researchLevels, 'defense') + s.heroDefenseBonus()) * 1.5
+            + wallDefenseBonus(s.wallLevel ?? 0),
           speedMult: 1, rangeMult: 1 + researchTargetTotal(researchLevels, 'range'),
         }, s.armyDefensePosture);
         const result = resolveBattle(raider.army, raider.enemyMods ?? NO_MODS, garrison, defenseMods, raidRng);
@@ -1166,7 +1183,8 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
         let stolen = 0;
         if (!defended) {
           const cashPool = toNumberSafe(s.money) * LOOT_PCT_MONEY + s.dirtyMoney * LOOT_PCT_DIRTY;
-          stolen = Math.floor(Math.min(cashPool * result.marginOfVictory, result.lootCapacity));
+          // The city wall keeps its share of what the raider would have carried off.
+          stolen = lootAfterWall(Math.min(cashPool * result.marginOfVictory, result.lootCapacity), s.wallLevel ?? 0);
           const fromDirty = Math.min(s.dirtyMoney, Math.floor(stolen * 0.4));
           dirtyDelta -= fromDirty;
           moneyDelta -= (stolen - fromDirty);

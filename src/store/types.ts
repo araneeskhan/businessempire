@@ -354,6 +354,8 @@ export interface GameState extends
   intelDossiers: Record<string, IntelDossier>;
   barracksLevel: number;
   hospitalLevel: number;
+  /** City wall level, 0 = none (data/cityWall.ts). */
+  wallLevel: number;
   activeBarracksUpgrade: ActiveFacilityUpgrade | null;
   activeHospitalUpgrade: ActiveFacilityUpgrade | null;
   militaryResearchLevels: Record<string, number>;
@@ -400,6 +402,8 @@ export interface GameState extends
   deleteArmyPreset: (name: string) => void;
   launchSpyMission: (targetId: string, spies: number, kind: 'npc' | 'ghost', ghost?: GhostSource) => boolean;
   upgradeBarracks: () => boolean;
+  /** Build the next city wall level; re-checks HQ level and cash. */
+  buildWall: () => boolean;
   upgradeHospital: () => boolean;
   cancelBarracksUpgrade: () => boolean;
   cancelHospitalUpgrade: () => boolean;

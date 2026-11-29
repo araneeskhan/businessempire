@@ -30,8 +30,8 @@ the next HQ level: first unmet requirement → save cash → upgrade. Shown by
 `components/EmpireHQCard.tsx` (Dashboard overview) and `BossOrderBanner`
 (the default town view, via `TownHud`'s `pinned` slot).
 
-**Nothing is ever taken from a player.** `SAVE_VERSION` is **47** (v45 adds the
-`graphicsQuality` device setting; v46 doubles the crime tank; v47 opens materials/fuel at 150); the v44 step
+**Nothing is ever taken from a player.** `SAVE_VERSION` is **48** (v45 adds the
+`graphicsQuality` device setting; v46 doubles the crime tank; v47 opens materials/fuel at 150; v48 adds `wallLevel` = 0); the v44 step
 (`migrateToEmpireHQ`) opens a save at the HQ level it already earns and puts
 every system it could already reach into `hqLegacyAccess`. Any NEW gate must
 do the same.
@@ -134,6 +134,13 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   +`HQ_STORAGE_STEP` (25%) of the barracks figure per HQ level above 1. HQ 1 is
   exactly the old cap, so no save loses room. Both cap sites (the selector and
   the supply tick) go through it; the Barracks upgrade card quotes the same figure.
+- *City wall* (Phase B, `data/cityWall.ts`, v48): `wallLevel` 0–10, bought with
+  cash; level L opens at HQ L+2 and costs 40% of that HQ upgrade. Only when
+  defending at home: +6% defense per level (in `ownSideMods(true)` and the rival
+  raid's own mods) and a raid that still wins takes 5% less cash per level
+  (`lootAfterWall`). Never on a march, never income. UI: Barracks › Upgrade
+  (`CityWallCard`), glyph `wall`. A verdict field named `reason` is picked up
+  by the i18n audit as copy — this one is `blocker`.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.

@@ -19,6 +19,7 @@ import { LocalizedMessage as GameLocalizedMessage } from '../../i18n/LocalizedTe
 import { LocalizedMessage as GameLocalizedMessage2 } from '../../i18n/LocalizedText';
 import { Cell, Chip, CounterHintRow, DeltaChip, EmptyIn, FacilityCard, QueueCapacity, QueueRow, ResourceStockRow, STAT_MAX, SectionTitle, Stepper, TroopIcon3D, actionMaterial, fmtDuration, fmtN, tierForQueueSlot } from './armyShared';
 import { HeroStatPip } from './HeroesSection';
+import { CityWallCard } from './CityWallCard';
 import { s } from './armyStyles';
 
 export function BarracksSection() {
@@ -501,6 +502,8 @@ export function BarracksUpgradeTab() {
           )}
         </Panel>
       )}
+
+      <CityWallCard />
 
       <SectionTitle title="Unlock schedule" action="Which tier opens which class" />
       {TROOP_CATALOG.map(def => {

@@ -15,6 +15,7 @@
 
 import { migrateCrimeEnergyCap } from '../data/crimePlanning';
 import { RESOURCE_START } from '../data/armyResources';
+import { clampWallLevel } from '../data/cityWall';
 import { normalizeOperations } from '../data/empireOperations';
 import { normalizeControlNetwork } from '../data/controlNetwork';
 import { normalizeWorldVenues } from '../data/worldVenues';
@@ -49,7 +50,7 @@ function defaultElection(): Record<string, unknown> {
   };
 }
 
-export const SAVE_VERSION = 47;
+export const SAVE_VERSION = 48;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -122,6 +123,7 @@ export function migrateSave(
       delete s.doctrineLevels;
       if (typeof s.barracksLevel !== 'number' || s.barracksLevel < 1) s.barracksLevel = 1;
       if (typeof s.hospitalLevel !== 'number' || s.hospitalLevel < 1) s.hospitalLevel = 1;
+      s.wallLevel = clampWallLevel(s.wallLevel);
       if (s.activeMilitaryResearch === undefined) s.activeMilitaryResearch = null;
       if (typeof s.supplies !== 'number')          s.supplies = 0;
       if (typeof s.materials !== 'number' || !Number.isFinite(s.materials)) s.materials = 0;
@@ -804,6 +806,8 @@ export function migrateSave(
   if (v < 46) s.crimeMaxEnergy = migrateCrimeEnergyCap(s.crimeMaxEnergy);
   // v47: materials and fuel open at a small flat stock — nothing to take, nothing income-scaled.
   if (v < 47) { s.materials = RESOURCE_START; s.fuel = RESOURCE_START; }
+  // v48: the city wall starts unbuilt; nothing to take.
+  if (v < 48) s.wallLevel = 0;
   s.saveVersion = SAVE_VERSION;
   return s;
 }
@@ -888,6 +892,7 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
   out.hqLevel = clampHQLevel(out.hqLevel);
   out.hqLegacyAccess = sanitizeLegacyAccess(out.hqLegacyAccess);
   out.graphicsQuality = sanitizeGraphics(out.graphicsQuality);
+  out.wallLevel = clampWallLevel(out.wallLevel);
   for (const key of ['materials', 'fuel'] as const) { const v = (out as Record<string, unknown>)[key]; (out as Record<string, unknown>)[key] = typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0; }
   out.routeCampaigns = normalizeRouteCampaigns(out.routeCampaigns);
   out.routeMarketShare = normalizeRouteShares(out.routeMarketShare);
