@@ -100,6 +100,10 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
 - *Crime pay* (step 6): `crimeHQScale` multiplies a job's pay ×3 per HQ level
   above its `minHQLevel` (max 6 levels); arrest fine, escape cost and bail
   (`bailHQScale`, test-held equal) scale with it. Reads the HQ level, never income.
+  The arrest fine is priced on the job (3× top pay × HQ scale), never on cash:
+  5% of cash made every job negative for a rich empire. The screen opens on the
+  job list; planned operations are its 'Operations' filter (`OperationBoard
+  embedded`). Troop-resource drops wait for the army resource system (step 7).
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.
