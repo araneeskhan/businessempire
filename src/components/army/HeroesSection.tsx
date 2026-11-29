@@ -13,6 +13,8 @@ import { LocalizedMessage as GameLocalizedMessage } from '../../i18n/LocalizedTe
 import { LocalizedMessage as GameLocalizedMessage2 } from '../../i18n/LocalizedText';
 import { Chip, CooldownButton, GREEN, RARITY_FLOURISH, RESEARCH_GLYPH, SectionTitle, actionMaterial, fmtN, shortName } from './armyShared';
 import { s } from './armyStyles';
+import { generalForHero, WORLD_GENERALS } from '../../data/worldGenerals';
+import { t } from '../../i18n';
 
 export function StarRow({ star, size = 12 }: { star: number; size?: number }) {
   return (
@@ -417,6 +419,7 @@ export function HeroRosterTab() {
             </View>
 
             <Caption localize size={11} style={s.mt6} numberOfLines={2}>{def.description}</Caption>
+            <WorldRoleLine heroId={def.id} />
 
             {/* 4-Stat Tactical Matrix */}
             <View style={s.statStrip}>
@@ -748,3 +751,11 @@ export function HeroRecruitTab() {
  * nothing else. Calling useScreenNow() up in ArmyScreen would re-render all
  * four cards, their stat wells and their medallions every single second.
  */
+
+/** A hero who also leads World marches says so — one commander cast (data/worldGenerals.ts). */
+function WorldRoleLine({ heroId }: { heroId: string }) {
+  const g = generalForHero(heroId);
+  if (!g) return null;
+  const rule = WORLD_GENERALS[g];
+  return <Caption size={11} ink="good" style={s.mt4}>{t('Also leads World marches as {{v1}}: {{v2}}', { v1: t(rule.role), v2: t(rule.effect) })}</Caption>;
+}

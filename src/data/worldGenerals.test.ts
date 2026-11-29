@@ -59,3 +59,19 @@ it('uses the independent campaign stats and counter values for the new combat un
   });
   expect(missionQuote(account, {x:20,y:0} as Parameters<typeof missionQuote>[1], { ...attack, warden: 6 }, 'raid', 'balanced').credits).toBe(85);
 });
+
+describe('one commander cast', () => {
+  it('every World general is a home hero: same name, same portrait, no hero twice', () => {
+    const { WORLD_GENERALS, GENERAL_HERO, generalForHero } = jest.requireActual('./worldGenerals');
+    const { HERO_BY_ID } = jest.requireActual('./heroes');
+    const heroes = Object.values(GENERAL_HERO) as string[];
+    expect(new Set(heroes).size).toBe(heroes.length);
+    for (const [id, g] of Object.entries(WORLD_GENERALS) as [string, { hero: string; name: string; portrait: string }][]) {
+      expect(HERO_BY_ID[g.hero]).toBeDefined();
+      expect(g.name).toBe(HERO_BY_ID[g.hero].name);
+      expect(g.portrait).toBe(g.hero);
+      expect(generalForHero(g.hero)).toBe(id);
+    }
+    expect(generalForHero('colossus')).toBeNull();
+  });
+});

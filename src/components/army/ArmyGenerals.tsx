@@ -66,6 +66,7 @@ export function ArmyGenerals({ snapshot, busy, offset, onAction, onFindSeals }: 
     </View>
     <ShowcaseCard title={rule.name} subtitle={rule.role} accent={accents[id]}
       art={<HeroPortrait hero={rule.portrait} size={105} material={rule.material} silhouette={!rank} />} testID="general-detail-card" />
+    <Caption localize size={11}>The same commander serves your home army in Heroes. World rank and home hero level are still tracked separately.</Caption>
     <Well contentStyle={s.detail}>
       <View style={s.row}>
         {rank ? <Medal size={20} color={palette.warn} /> : <LockKeyhole size={17} color={palette.warn} />}

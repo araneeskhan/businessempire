@@ -1,9 +1,25 @@
+import { HERO_BY_ID } from './heroes';
 import { emptyWorldArmy, worldUnitsFor, worldUnitCount, type WorldAccount, type WorldArmy, type WorldSnapshot } from './world';
+/**
+ * One commander cast (Phase B): each World general IS one of the home heroes —
+ * same name, same portrait (data/heroes.ts). Before this the three generals wore
+ * three heroes' faces under three other names, and "Lina Vale" shared a surname
+ * with the nemesis. Server ids (quartermaster / vanguard / pathfinder) and the
+ * rank/XP progression are unchanged; merging the two progressions needs the
+ * server (Phase C).
+ */
+export const GENERAL_HERO = { quartermaster: 'okafor', vanguard: 'twotime', pathfinder: 'ironmarta' } as const;
+const heroName = (id: string) => HERO_BY_ID[id]?.name ?? id;
 export const WORLD_GENERALS = {
-  quartermaster: { name: 'Ada Voss', role: 'Quartermaster', portrait: 'ironmarta', material: 'teal', effect: 'Faster training', perRank: 5 },
-  vanguard: { name: 'Malik Stone', role: 'Vanguard', portrait: 'okafor', material: 'red', effect: 'Stronger attacks', perRank: 4 },
-  pathfinder: { name: 'Lina Vale', role: 'Pathfinder', portrait: 'whisper', material: 'blue', effect: 'Faster marches and more expedition silver', perRank: 5 },
+  quartermaster: { hero: GENERAL_HERO.quartermaster, name: heroName(GENERAL_HERO.quartermaster), role: 'Quartermaster', portrait: GENERAL_HERO.quartermaster, material: 'teal', effect: 'Faster training', perRank: 5 },
+  vanguard: { hero: GENERAL_HERO.vanguard, name: heroName(GENERAL_HERO.vanguard), role: 'Vanguard', portrait: GENERAL_HERO.vanguard, material: 'red', effect: 'Stronger attacks', perRank: 4 },
+  pathfinder: { hero: GENERAL_HERO.pathfinder, name: heroName(GENERAL_HERO.pathfinder), role: 'Pathfinder', portrait: GENERAL_HERO.pathfinder, material: 'blue', effect: 'Faster marches and more expedition silver', perRank: 5 },
 } as const;
+/** The World general a home hero also serves as, if any. */
+export function generalForHero(heroId: string): WorldGeneralId | null {
+  const hit = (Object.keys(GENERAL_HERO) as WorldGeneralId[]).find(g => GENERAL_HERO[g] === heroId);
+  return hit ?? null;
+}
 export type WorldGeneralId = keyof typeof WORLD_GENERALS;
 export interface GeneralCommand { ranks: Partial<Record<WorldGeneralId, number>>; xp: Partial<Record<WorldGeneralId, number>>; active: WorldGeneralId | null; change_at: string | null; }
 export type MissionGeneral = WorldGeneralId | null | undefined;

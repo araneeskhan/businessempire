@@ -150,6 +150,13 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   was paid. Spies have no tier. `compositionPower` stays raw (like research and
   heroes), so threat ratios understate a tiered army. UI: Barracks › Upgrade
   (`TroopTiersCard`); recruit cards show the tier chip and tiered stats.
+- *One commander cast* (Phase B, `data/worldGenerals.ts`): each World general IS
+  a home hero — `GENERAL_HERO` quartermaster→Ren Okafor, vanguard→Nico Ruiz,
+  pathfinder→Iron Marta; name and portrait come from `HERO_BY_ID` (test-held).
+  Before, the three wore other heroes' faces under three other names ("Lina
+  Vale" shared the nemesis's surname). Server ids, World ranks/XP and hero
+  levels are unchanged and still separate; merging the two progressions needs
+  the server (Phase C). Owned hero cards say which World role they also hold.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.

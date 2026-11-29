@@ -107,7 +107,7 @@ it('sends the selected commander and only the available cargo units', async () =
     && typeof node.props.onChangeText === 'function')[0];
   await act(async () => input().props.onChangeText('25'));
   expect(input().props.value).toBe('1');
-  await act(async () => buttons('Lina Vale · Rank 2')[0].props.onPress());
+  await act(async () => buttons('Iron Marta Kessler · Rank 2')[0].props.onPress());
   expect(onAction).not.toHaveBeenCalled();
   await act(async () => buttons('Send troops')[0].props.onPress());
   expect(onAction).toHaveBeenCalledWith('mine', expect.objectContaining({
