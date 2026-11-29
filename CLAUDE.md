@@ -122,6 +122,13 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   names come from the home cast (test-held equal) and `WorldUnitPortrait` draws
   the home portrait. Server ids are unchanged; merging storage is Phase C.
   (`data/armyRoster.ts` is a different, older module: World troop state counts.)
+- *Army screen split* (Phase B step 1): `screens/ArmyScreen.tsx` keeps only the
+  hub (`LocalArmyScreen`); each section is its own file in `components/army/` —
+  `BarracksSection`, `HospitalSection`, `WarSection`, `ResearchSection`,
+  `HeroesSection`, plus `armyShared.tsx` (helpers, `SECTIONS`, cards, banners)
+  and `armyStyles.ts` (the shared `s`). Code moved verbatim; imports form a DAG
+  (Barracks/War take `HeroStatPip`, Research takes `starDisplay` from Heroes).
+  New army UI goes in the section file, never back into the screen.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.
