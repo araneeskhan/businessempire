@@ -157,6 +157,14 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   Vale" shared the nemesis's surname). Server ids, World ranks/XP and hero
   levels are unchanged and still separate; merging the two progressions needs
   the server (Phase C). Owned hero cards say which World role they also hold.
+- *Home troops → World* (Phase C step 1, owner-chosen): World › Recruit's
+  `HomeTroopTransfer` sends home troops into the World army through
+  `world_home_transfer` (`supabase/world_home_transfer.sql`, tested in
+  `supabase/tests/`). Same trust model as the Treasury: the client removes the
+  troops (`releaseTroopsForWorld`), the server bounds the grant (200 per
+  command, 600 per day, unit's World Barracks level, roster ceiling), a refusal
+  puts them back (`restoreTroopsFromWorld`). `data/worldTransfer.ts` mirrors the
+  caps and gates; its test reads both SQL files. One way only; Drones stay home.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.

@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand';
+import { worldUnitForHome } from '../../data/rosterIdentity';
 import { canPromote, sanitizeTroopTiers, tierClassMult, tierOf, trainCostMultFor, type TroopTiers } from '../../data/troopTiers';
 import { canBuildWall, lootAfterWall, wallDefenseBonus } from '../../data/cityWall';
 import { accrue, RESOURCE_START, stockpileCap, type ArmyResource } from '../../data/armyResources';
@@ -284,6 +285,8 @@ export interface ArmySlice {
   upgradeBarracks: () => boolean;
   buildWall: () => boolean;
   promoteTroopClass: (classId: CombatClassId) => boolean;
+  releaseTroopsForWorld: (classId: TroopClassId, count: number) => boolean;
+  restoreTroopsFromWorld: (classId: TroopClassId, count: number) => void;
   upgradeHospital: () => boolean;
   /** No refund, matching cancelMilitaryResearch — the money and the time are both gone. */
   cancelBarracksUpgrade: () => boolean;
@@ -707,6 +710,21 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     set(st => ({ money: st.money.subtract(to.cost), wallLevel: to.level }));
     get()._logTx('barracks', `City wall → level ${to.level}`, -to.cost);
     return true;
+  },
+
+  releaseTroopsForWorld: (classId, count) => {
+    const n = Math.floor(count);
+    if (!Number.isSafeInteger(n) || n <= 0 || !worldUnitForHome(classId)) return false;
+    const held = get().troops[classId] ?? 0;
+    if (held < n) return false;
+    set(st => ({ troops: { ...st.troops, [classId]: (st.troops[classId] ?? 0) - n } }));
+    return true;
+  },
+
+  restoreTroopsFromWorld: (classId, count) => {
+    const n = Math.floor(count);
+    if (!Number.isSafeInteger(n) || n <= 0 || !worldUnitForHome(classId)) return;
+    set(st => ({ troops: { ...st.troops, [classId]: (st.troops[classId] ?? 0) + n } }));
   },
 
   promoteTroopClass: (classId) => {

@@ -409,6 +409,10 @@ export interface GameState extends
   buildWall: () => boolean;
   /** Promote a combat class one troop tier; re-checks HQ level, unlock and costs. */
   promoteTroopClass: (classId: CombatClassId) => boolean;
+  /** Take troops out of the home army to send to the World (data/worldTransfer.ts). */
+  releaseTroopsForWorld: (classId: TroopClassId, count: number) => boolean;
+  /** Put back troops whose World transfer the server refused. */
+  restoreTroopsFromWorld: (classId: TroopClassId, count: number) => void;
   upgradeHospital: () => boolean;
   cancelBarracksUpgrade: () => boolean;
   cancelHospitalUpgrade: () => boolean;

@@ -29,6 +29,7 @@ import { armyPriority, MILITARY_UNIT_DETAILS } from '../../data/armyRoster';
 import { LocalizedMessage } from '../../i18n/LocalizedText';
 import { WorldQuantity } from './WorldQuantity';
 import { FieldResupply } from './FieldResupply';
+import { HomeTroopTransfer } from './HomeTroopTransfer';
 import { BusinessFunding } from './BusinessFunding';
 import { WorldTroopStats } from './WorldFormationEditor';
 export { WorldQuantity } from './WorldQuantity';
@@ -210,6 +211,7 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
             <Metric label="Roster capacity" value={militaryNumber(roster.total) + ' / ' + militaryNumber(roster.capacity)} />
           </View>
           <CommandProgress value={roster.total / roster.capacity} tone="blue" />
+          <HomeTroopTransfer snapshot={snapshot} busy={busy} onAction={onAction} />
           <CommandTabs active={trainingView} onChange={setTrainingView} material="teal" tabs={[
             { key:'recruit', label:'Recruit' }, { key:'queue', label:'Queue', badge:trainings.length },
             ...(account.supply_convoy_version ? [{ key:'logistics', label:'Logistics units' }] : []),

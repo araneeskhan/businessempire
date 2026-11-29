@@ -102,6 +102,8 @@ export interface WorldSnapshot {
   field_resupply?: boolean;
   /** Server can sell war credits and supplies for business cash (world_business_funding.sql). */
   business_funding?: boolean;
+  /** Server accepts home troops into the World army (world_home_transfer.sql). */
+  home_transfer?: boolean;
   free_field_dispatch?: boolean;
   field_loot?: import('./fieldLoot').FieldLootRule[];
   generals?: import('./worldGenerals').GeneralCommand;
@@ -118,7 +120,7 @@ export interface WorldRegion { estates: WorldEstate[]; truncated: boolean; }
 export interface WorldPlayerPage { estates: WorldEstate[]; has_more: boolean; }
 export interface WorldAtlasCursor { world_id: number; x: number; y: number; }
 export interface WorldAtlasPage extends WorldPlayerPage { scope: 'global' | 'world'; next_cursor: WorldAtlasCursor | null; }
-export type WorldAction = 'train' | 'heal' | 'raid' | 'duel' | 'spy' | 'defense' | 'settings' | 'appearance' | 'upgrade' | 'doctrine' | 'reserve' | 'recall' | 'cancel_training' | 'mine' | 'use_item' | 'buy_item' | 'general_recruit' | 'general_upgrade' | 'general_equip' | 'transport' | 'train_support' | 'support_orders' | 'recall_expedition' | 'field_resupply' | 'business_funding';
+export type WorldAction = 'train' | 'heal' | 'raid' | 'duel' | 'spy' | 'defense' | 'settings' | 'appearance' | 'upgrade' | 'doctrine' | 'reserve' | 'recall' | 'cancel_training' | 'mine' | 'use_item' | 'buy_item' | 'general_recruit' | 'general_upgrade' | 'general_equip' | 'transport' | 'train_support' | 'support_orders' | 'recall_expedition' | 'field_resupply' | 'business_funding' | 'home_transfer';
 export type WorldUpgrade = 'barracks' | 'hospital' | 'fort' | 'weapons' | 'armor' | 'logistics';
 export type WorldStance = 'balanced' | 'assault' | 'cautious';
 

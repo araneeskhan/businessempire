@@ -68,6 +68,7 @@ export const commandWorld = (action: WorldAction, payload: Record<string, unknow
     : action === 'support_orders' ? callWorld<{ job_id: string | null }>('world_set_allied_defense', { payload, request_id: requestId })
     : action === 'field_resupply' ? callWorld<{ job_id: string | null }>('world_field_resupply', { payload, request_id: requestId })
     : action === 'business_funding' ? callWorld<{ job_id: string | null }>('world_business_funding', { payload, request_id: requestId })
+    : action === 'home_transfer' ? callWorld<{ job_id: string | null }>('world_home_transfer', { payload, request_id: requestId })
     : action === 'recall_expedition' ? callWorld<{ job_id: string | null }>('world_recall_expedition', { payload, request_id: requestId })
     : callWorld<{ job_id: string | null }>(['mine','use_item','buy_item','general_recruit','general_upgrade','general_equip'].includes(action)||action==='train'&&payload.cohort===true?'world_army_command':'world_command', { action_name: action, payload, request_id: requestId });
 
