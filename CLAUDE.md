@@ -113,6 +113,15 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   starter class needs neither. Army production keys properties by the MAP KEY
   (an entry without an `id` field used to feed the army nothing). Guests: the
   World map stays locked until sign-in (owner decision).
+- *Crime → army*: a successful job brings back materials and fuel, flat by tier
+  (`CRIME_RESOURCE_DROP`), capped at the shared stockpile. Army screens say
+  "food" wherever players read supplies (internal names unchanged).
+- *One roster* (Phase A step 2, `data/rosterIdentity.ts`): every World unit maps
+  to a home class — infantry→Enforcers, artillery→Sharpshooters, armor→
+  Juggernauts, warden→Wardens, raider, spy; Drones are home-only for now. World
+  names come from the home cast (test-held equal) and `WorldUnitPortrait` draws
+  the home portrait. Server ids are unchanged; merging storage is Phase C.
+  (`data/armyRoster.ts` is a different, older module: World troop state counts.)
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.
