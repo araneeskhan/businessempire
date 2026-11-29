@@ -703,6 +703,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
   const infamy             = useGameStore(s => s.infamy);
   const bustUntil          = useGameStore(s => s.bustUntil);
   const lastBustedCrimeId  = useGameStore(s => s.lastBustedCrimeId);
+  const hqLevel            = useGameStore(s => s.hqLevel);
   const activeTraining     = useGameStore(s => s.activeTraining);
   const bribedOfficials    = useGameStore(s => s.bribedOfficials);
   const crimeTimeline      = useGameStore(s => s.crimeTimeline);
@@ -721,8 +722,8 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
   const heatInk: InkRole = heat > 70 ? 'bad' : heat > 40 ? 'warn' : 'good';
 
   const hasJudge = bribedOfficials.includes('judge');
-  const bailCost = calcBailCost(lastBustedCrimeId, wantedLevel, hasJudge);
-  const lawyerCost = calcLawyerCost(lastBustedCrimeId, wantedLevel, hasJudge);
+  const bailCost = calcBailCost(lastBustedCrimeId, wantedLevel, hasJudge, hqLevel);
+  const lawyerCost = calcLawyerCost(lastBustedCrimeId, wantedLevel, hasJudge, hqLevel);
   const bustedCrimeDef = CRIME_CATALOG.find(c => c.id === lastBustedCrimeId) ?? null;
 
   const deployedCrew = hiredCrew

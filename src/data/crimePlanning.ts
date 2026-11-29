@@ -43,6 +43,21 @@ export function effectiveCrimeStats(state: CrimeContext, now: number) {
   return stats;
 }
 
+/**
+ * Crime pay climbs with the Empire HQ. Every job paid the same forever, so by
+ * HQ 6 a pickpocket ($50-600) was worth less than a second of income and the
+ * whole loop was ignored. Each HQ level above the one a job opens at
+ * multiplies its pay by CRIME_HQ_PAYOUT_STEP, for up to CRIME_HQ_MAX_LEVELS
+ * levels. Fines and escape costs scale with it, so the risk stays real.
+ * It reads the HQ level, never income: a flat table, not a money printer.
+ */
+export const CRIME_HQ_PAYOUT_STEP = 3;
+export const CRIME_HQ_MAX_LEVELS = 6;
+export function crimeHQScale(crime: Pick<CrimeDef, 'minHQLevel'>, hqLevel: number | undefined): number {
+  const levels = Math.max(0, Math.min(CRIME_HQ_MAX_LEVELS, Math.floor((hqLevel ?? 1) - crime.minHQLevel)));
+  return Math.pow(CRIME_HQ_PAYOUT_STEP, levels);
+}
+
 export function crimePayoutMultiplier(crime: CrimeDef, state: CrimeContext, crew: string[], automatic = false) {
   const perks = state.unlockedInfamyPerks ?? [];
   const stat = crime.primaryStat;
@@ -89,15 +104,16 @@ export function planCrime(crime: CrimeDef, state: CrimeContext, deployedCrew: st
   const bustOnFailure = Math.max(0.05, Math.min(0.85, 0.35 + state.wantedLevel * 0.10)
     - (state.crimeStats.agility >= 10 ? 0.20 : state.crimeStats.agility >= 5 ? 0.10 : 0));
   const payoutMult = crimePayoutMultiplier(crime, state, validCrew, automatic);
-  const payoutMin = Math.floor(crime.cashMin * payoutMult);
-  const payoutMax = Math.floor(Math.max(crime.cashMin, crime.cashMax - 1) * payoutMult);
+  const hqScale = crimeHQScale(crime, state.hqLevel);
+  const payoutMin = Math.floor(crime.cashMin * payoutMult * hqScale);
+  const payoutMax = Math.floor(Math.max(crime.cashMin, crime.cashMax - 1) * payoutMult * hqScale);
   const heatGain = crime.heatGain * ((state.unlockedInfamyPerks ?? []).includes('ghost_protocol') ? 0.75 : 1);
   const cooldownMult = state.bribedOfficials.reduce((m, id) => m * (CORRUPT_OFFICIALS.find(o => o.id === id)?.bustCooldownMult ?? 1), 1)
     * ((state.unlockedInfamyPerks ?? []).includes('iron_will') ? 0.6 : 1) * (state.crimeStats.iq >= 10 ? 0.8 : 1);
   const cash = Math.max(0, state.money.toNumber());
-  const arrestFine = Math.min(cash, Math.floor(cash * 0.05 + crime.cashMax * 3));
+  const arrestFine = Math.min(cash, Math.floor(cash * 0.05 + crime.cashMax * 3 * hqScale));
   const dirtySeized = Math.floor(state.dirtyMoney * 0.20);
-  const escapeCost = Math.min(cash, Math.floor(crime.cashMax * 0.75));
+  const escapeCost = Math.min(cash, Math.floor(crime.cashMax * 0.75 * hqScale));
   const expectedPayout = successRate * (payoutMin + payoutMax) / 2;
   const expectedNet = automatic ? expectedPayout : expectedPayout
     - (1 - successRate) * (bustOnFailure * (arrestFine + dirtySeized) + (1 - bustOnFailure) * escapeCost);
@@ -116,7 +132,7 @@ export function planCrime(crime: CrimeDef, state: CrimeContext, deployedCrew: st
     : !automatic && capacityShortfall > 0 ? `Requires ${crime.energyCost} energy capacity`
     : !automatic && energyShortfall > 0 ? `Need ${energyShortfall} more energy` : null;
   return { validCrew, stats, intel, crewBonus, wantedPenalty: Math.min(state.wantedLevel * 0.07, 0.35), successRate, bustOnFailure, arrestChance: (1 - successRate) * bustOnFailure,
-    payoutMult, payoutMin, payoutMax, heatGain, arrestFine, escapeCost, dirtySeized,
+    payoutMult, hqScale, payoutMin, payoutMax, heatGain, arrestFine, escapeCost, dirtySeized,
     cooldownMin: Math.max(1, Math.floor(crime.failCooldownMin * cooldownMult)),
     cooldownMax: Math.max(1, Math.floor(crime.failCooldownMax * cooldownMult)),
     expectedPayout, expectedNet, netPerEnergy: expectedNet / Math.max(1, crime.energyCost),
@@ -150,7 +166,7 @@ export function settleCrewCrimes(state: CrimeContext & Pick<GameState, 'assigned
       count++;
       heat += plan.heatGain;
       const success = random() < plan.successRate;
-      const amount = success ? Math.floor(Math.floor(crime.cashMin + random() * (crime.cashMax - crime.cashMin)) * plan.payoutMult) : 0;
+      const amount = success ? Math.floor(Math.floor(crime.cashMin + random() * (crime.cashMax - crime.cashMin)) * plan.payoutMult * plan.hqScale) : 0;
       if (success) {
         successes++; payout += amount;
         const dirtyPart = Math.floor(amount * crime.dirtyMoneyRatio);

@@ -56,3 +56,19 @@ describe('planned operations follow the Empire HQ', () => {
     expect(RISK_DESK_HQ_LEVEL).toBeGreaterThanOrEqual(CRIME_OPENS);
   });
 });
+
+describe('crime pay climbs with the HQ', () => {
+  const { crimeHQScale, CRIME_HQ_PAYOUT_STEP, CRIME_HQ_MAX_LEVELS } = require('./crimePlanning');
+  const { CRIME_CATALOG, bailHQScale, calcBailCost } = require('./crimes');
+  const pick = CRIME_CATALOG.find((c: { id: string }) => c.id === 'pickpocket');
+  it('pays base at the opening level and steps up per HQ level, capped', () => {
+    expect(crimeHQScale(pick, pick.minHQLevel)).toBe(1);
+    expect(crimeHQScale(pick, pick.minHQLevel - 2)).toBe(1); // legacy XP-opened job
+    expect(crimeHQScale(pick, pick.minHQLevel + 2)).toBe(CRIME_HQ_PAYOUT_STEP ** 2);
+    expect(crimeHQScale(pick, 99)).toBe(CRIME_HQ_PAYOUT_STEP ** CRIME_HQ_MAX_LEVELS);
+  });
+  it('bail uses the same climb, so a bust stays proportional to the pay', () => {
+    for (const c of CRIME_CATALOG) for (let hq = 1; hq <= 12; hq++) expect(bailHQScale(c, hq)).toBe(crimeHQScale(c, hq));
+    expect(calcBailCost('bank_heist', 0, false, 12)).toBeGreaterThan(calcBailCost('bank_heist', 0, false, 9));
+  });
+});

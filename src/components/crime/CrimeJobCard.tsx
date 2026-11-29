@@ -72,6 +72,7 @@ export const CrimeJobCard = memo(function CrimeJobCard({ crime, plan, onAttempt,
       <BriefRow label="Clean cash" value={range(cleanMin, cleanMax)} />
       <BriefRow label="Dirty money" value={`${Math.round(crime.dirtyMoneyRatio * 100)}% of payout`} />
       <BriefRow label="Payout bonuses" value={`x${plan.payoutMult.toFixed(2)}`} />
+      {plan.hqScale > 1 && <BriefRow label="HQ level pay" value={`x${plan.hqScale}`} />}
       <BriefRow label="Crew backing you" value={`${plan.validCrew.length}`} />
       <BriefRow label="Police intel" value={plan.intel === 0 ? 'No penalty' : `-${Math.round(Math.min(0.36, plan.intel * 0.06) * 100)} pts`} danger={plan.intel > 0} />
       <BriefRow label="Wanted penalty" value={`-${Math.round(plan.wantedPenalty * 100)} pts`} danger={plan.wantedPenalty > 0} />

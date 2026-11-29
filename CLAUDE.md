@@ -97,6 +97,9 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
 - *Crime energy* (step 6): tank starts at `CRIME_BASE_ENERGY` (30) and refills
   in `CRIME_ENERGY_REFILL_MS` (2 h) at any size; upgrades +5 up to 90. v46
   doubles an old tank (`migrateCrimeEnergyCap`) so its hourly rate is unchanged.
+- *Crime pay* (step 6): `crimeHQScale` multiplies a job's pay ×3 per HQ level
+  above its `minHQLevel` (max 6 levels); arrest fine, escape cost and bail
+  (`bailHQScale`, test-held equal) scale with it. Reads the HQ level, never income.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.

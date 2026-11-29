@@ -161,7 +161,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     get().recordCaseExposure(Math.max(1, Math.round(def.heatGain * (success ? 0.5 : 1))));
     if (success) {
       const rawPayout = Math.floor(def.cashMin + Math.random() * (def.cashMax - def.cashMin));
-      const payout    = Math.floor(rawPayout * plan.payoutMult);
+      const payout    = Math.floor(rawPayout * plan.payoutMult * plan.hqScale);
       const dirty     = Math.floor(payout * def.dirtyMoneyRatio);
       const clean     = payout - dirty;
 
@@ -654,7 +654,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     if (state.bustUntil <= now) return false;
     const remainingMs = state.bustUntil - now;
     const hasJudge    = state.bribedOfficials.includes('judge');
-    const bailCost    = calcBailCost(state.lastBustedCrimeId, state.wantedLevel, hasJudge);
+    const bailCost    = calcBailCost(state.lastBustedCrimeId, state.wantedLevel, hasJudge, state.hqLevel);
     if (state.money.lt(bailCost)) return false;
     set(s => ({
       money:     s.money.subtract(bailCost),
@@ -668,7 +668,7 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     const now   = Date.now();
     if (state.bustUntil <= now) return false;
     const hasJudge   = state.bribedOfficials.includes('judge');
-    const lawyerCost = calcLawyerCost(state.lastBustedCrimeId, state.wantedLevel, hasJudge);
+    const lawyerCost = calcLawyerCost(state.lastBustedCrimeId, state.wantedLevel, hasJudge, state.hqLevel);
     if (state.money.lt(lawyerCost)) return false;
     set(s => ({ money: s.money.subtract(lawyerCost), bustUntil: 0 }));
     return true;

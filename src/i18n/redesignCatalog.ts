@@ -134,4 +134,6 @@ export const REDESIGN_TRANSLATIONS: readonly Row[] = [
   ['Day {{v1}} · {{v2}}', 'Día {{v1}} · {{v2}}', 'Jour {{v1}} · {{v2}}', 'Dia {{v1}} · {{v2}}', '第 {{v1}} 天 · {{v2}}', 'Giorno {{v1}} · {{v2}}', '{{v1}}. gün · {{v2}}', 'اليوم {{v1}} · {{v2}}', 'दिन {{v1}} · {{v2}}', 'دن {{v1}} · {{v2}}'],
   // Crime energy: 30-tank, full refill in 2 hours
   ['Refills on its own — a full tank takes about two hours', 'Se recarga sola: el depósito lleno tarda unas dos horas', 'Se recharge seul — un plein prend environ deux heures', 'Recarrega sozinho — o tanque cheio leva cerca de duas horas', '会自动恢复——充满约需两小时', 'Si ricarica da sola: il pieno richiede circa due ore', 'Kendiliğinden dolar — tam depo yaklaşık iki saat sürer', 'يمتلئ تلقائيًا — يستغرق الملء الكامل نحو ساعتين', 'अपने आप भरता है — पूरा टैंक लगभग दो घंटे में', 'خود بخود بھرتا ہے — پورا ٹینک تقریباً دو گھنٹے میں'],
+  // Crime pay climbs with the HQ
+  ['HQ level pay', 'Pago por nivel de sede', 'Paie selon le niveau du QG', 'Pagamento por nível da sede', '总部等级加成', 'Paga per livello sede', 'Merkez seviyesi ödemesi', 'أجر مستوى المقر', 'मुख्यालय स्तर भुगतान', 'صدر دفتر سطح کی ادائیگی'],
 ];

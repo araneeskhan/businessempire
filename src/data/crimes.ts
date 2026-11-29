@@ -461,19 +461,25 @@ const TIER_BAIL_RATE: Record<string, number> = {
   petty: 3, street: 4, organized: 8, elite: 25,
 };
 
-export function calcBailCost(crimeId: string, wantedLevel: number, hasJudge: boolean): number {
+/** Same climb as crimeHQScale in crimePlanning.ts (kept here to avoid an import cycle); a test holds them equal. */
+export function bailHQScale(def: CrimeDef | undefined, hqLevel: number | undefined): number {
+  if (!def) return 1;
+  return Math.pow(3, Math.max(0, Math.min(6, Math.floor((hqLevel ?? 1) - def.minHQLevel))));
+}
+
+export function calcBailCost(crimeId: string, wantedLevel: number, hasJudge: boolean, hqLevel?: number): number {
   const def = CRIME_CATALOG.find(c => c.id === crimeId);
-  const base = def ? def.cashMax * (TIER_BAIL_RATE[def.tier] ?? 4) : 5_000;
+  const base = def ? def.cashMax * (TIER_BAIL_RATE[def.tier] ?? 4) * bailHQScale(def, hqLevel) : 5_000;
   const wantedMult = 1 + wantedLevel * 0.4;
   // Judge's benefit text promises "bail costs reduced 60%" — 0.40 is correct here, not 0.45.
   const judgeMult  = hasJudge ? 0.40 : 1;
   return Math.max(5_000, Math.round(base * wantedMult * judgeMult));
 }
 
-export function calcLawyerCost(crimeId: string, wantedLevel: number, hasJudge: boolean): number {
+export function calcLawyerCost(crimeId: string, wantedLevel: number, hasJudge: boolean, hqLevel?: number): number {
   // Lawyer costs 2.5× bail — instant release, premium price
   const def = CRIME_CATALOG.find(c => c.id === crimeId);
-  const base = def ? def.cashMax * (TIER_BAIL_RATE[def.tier] ?? 4) * 2.5 : 12_500;
+  const base = def ? def.cashMax * (TIER_BAIL_RATE[def.tier] ?? 4) * 2.5 * bailHQScale(def, hqLevel) : 12_500;
   const wantedMult = 1 + wantedLevel * 0.4;
   const judgeMult  = hasJudge ? 0.30 : 1;
   return Math.max(12_000, Math.round(base * wantedMult * judgeMult));
