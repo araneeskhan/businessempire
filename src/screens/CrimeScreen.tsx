@@ -795,7 +795,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
             `Bar3D` already draws an outlined centre label — that is the slot
             for the exact figure, and it puts the number on the thing it
             describes instead of at the far end of a line of prose. */}
-        <Caption localize size={12}>Refills on its own — a full tank takes about an hour</Caption>
+        <Caption localize size={12}>Refills on its own — a full tank takes about two hours</Caption>
         <Bar3D
           value={crimeEnergy / crimeMaxEnergy}
           material="gold"

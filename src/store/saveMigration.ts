@@ -13,6 +13,7 @@
 //   - Never change gameplay numbers; only add missing fields.
 //   - Returning the state object at the end of every case falls through to the next.
 
+import { migrateCrimeEnergyCap } from '../data/crimePlanning';
 import { normalizeOperations } from '../data/empireOperations';
 import { normalizeControlNetwork } from '../data/controlNetwork';
 import { normalizeWorldVenues } from '../data/worldVenues';
@@ -47,7 +48,7 @@ function defaultElection(): Record<string, unknown> {
   };
 }
 
-export const SAVE_VERSION = 45;
+export const SAVE_VERSION = 46;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -797,6 +798,7 @@ export function migrateSave(
   if (v < 44) Object.assign(s, migrateToEmpireHQ(s));
   // v45: 3D motion budget. Every existing save starts on the lighter default.
   if (v < 45) s.graphicsQuality = sanitizeGraphics(s.graphicsQuality);
+  if (v < 46) s.crimeMaxEnergy = migrateCrimeEnergyCap(s.crimeMaxEnergy);
   s.saveVersion = SAVE_VERSION;
   return s;
 }

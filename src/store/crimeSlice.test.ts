@@ -2,7 +2,7 @@ import { useGameStore } from './gameStore';
 import { D } from '../lib/num';
 import { CRIME_CATALOG } from '../data/crimes';
 import { CRIME_ITEMS } from '../data/crimeItems';
-import { planCrime, settleCrewCrimes, launderingQuote, MAX_CRIME_ENERGY } from '../data/crimePlanning';
+import { planCrime, settleCrewCrimes, launderingQuote, MAX_CRIME_ENERGY, CRIME_BASE_ENERGY, CRIME_ENERGY_REFILL_MS, migrateCrimeEnergyCap } from '../data/crimePlanning';
 import { CREW_CATALOG } from '../data/crewMembers';
 import { RISK_OPERATIONS } from '../data/riskDesk';
 import { MAX_OFFLINE_SECONDS } from '../data/rewardTiming';
@@ -133,14 +133,27 @@ describe('crime transactions', () => {
     expect(plan.energyWaitMs).toBe(0); expect(plan.blockedReason).toContain('capacity');
   });
   it('charges each capacity upgrade once and resets a full tank clock rather than banking idle refill time', () => {
-    useGameStore.setState({ money: D(2_000_000), lastEnergyRegen: T0 - 3_600_000 });
+    useGameStore.setState({ money: D(2_000_000), crimeEnergy: CRIME_BASE_ENERGY, crimeMaxEnergy: CRIME_BASE_ENERGY, lastEnergyRegen: T0 - 3_600_000 });
     expect(state().upgradeMaxEnergy()).toBe(true);
-    expect(state().crimeMaxEnergy).toBe(15); expect(state().crimeEnergy).toBe(10);
+    expect(state().crimeMaxEnergy).toBe(CRIME_BASE_ENERGY + 5); expect(state().crimeEnergy).toBe(CRIME_BASE_ENERGY);
     expect(state().lastEnergyRegen).toBe(T0); expect(state().money.toNumber()).toBe(0);
-    state().tickCrime(); expect(state().crimeEnergy).toBe(10);
+    state().tickCrime(); expect(state().crimeEnergy).toBe(CRIME_BASE_ENERGY);
     expect(state().upgradeMaxEnergy()).toBe(false);
     useGameStore.setState({ money: D(100_000_000_000), crimeMaxEnergy: MAX_CRIME_ENERGY });
     expect(state().upgradeMaxEnergy()).toBe(false);
+  });
+  it('refills a full tank in two hours, whatever its size', () => {
+    useGameStore.setState({ crimeEnergy: 0, crimeMaxEnergy: 40, lastEnergyRegen: T0 - CRIME_ENERGY_REFILL_MS / 2 });
+    state().tickCrime(); expect(state().crimeEnergy).toBe(20);
+  });
+  it('v46 doubles an old tank so its hourly refill is unchanged, and lifts small tanks to the base', () => {
+    for (const old of [10, 15, 20, 25, 45]) {
+      const next = migrateCrimeEnergyCap(old);
+      expect(next).toBeGreaterThanOrEqual(CRIME_BASE_ENERGY);
+      expect(next).toBeLessThanOrEqual(MAX_CRIME_ENERGY);
+      expect(next / (CRIME_ENERGY_REFILL_MS / 3_600_000)).toBeGreaterThanOrEqual(old); // old rate: a full tank per hour
+    }
+    expect(migrateCrimeEnergyCap(undefined)).toBe(CRIME_BASE_ENERGY);
   });
   it('allows enough capacity for every catalog job and planned operation', () => {
     expect(CRIME_CATALOG.every(c => c.energyCost <= MAX_CRIME_ENERGY)).toBe(true);

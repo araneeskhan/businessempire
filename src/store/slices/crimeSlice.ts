@@ -6,7 +6,7 @@ import { CRIME_ITEMS, CRAFTED_ITEMS, CONSUMABLES, getItemById } from '../../data
 import { TRAINING_CATALOG } from '../../data/crimeTraining';
 import { CORRUPT_OFFICIALS } from '../../data/corruptOfficials';
 import { FRONT_CATALOG } from '../../data/frontBusinesses';
-import { planCrime, launderingQuote, settleCrewCrimes, crimeEnergyUpgrade } from '../../data/crimePlanning';
+import { planCrime, launderingQuote, settleCrewCrimes, crimeEnergyUpgrade, CRIME_BASE_ENERGY, CRIME_ENERGY_REFILL_MS } from '../../data/crimePlanning';
 import { MAX_OFFLINE_SECONDS } from '../../data/rewardTiming';
 import type { GameState } from '../types';
 
@@ -77,8 +77,8 @@ export interface CrimeSlice {
 
 export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (set, get) => ({
   crimeStats: { strength: 0, iq: 0, agility: 0, charisma: 0 },
-  crimeEnergy: 10,
-  crimeMaxEnergy: 10,
+  crimeEnergy: CRIME_BASE_ENERGY,
+  crimeMaxEnergy: CRIME_BASE_ENERGY,
   lastEnergyRegen: Date.now(),
   dirtyMoney: 0,
   totalDirtyEarned: 0,
@@ -794,13 +794,13 @@ export const createCrimeSlice: StateCreator<GameState, [], [], CrimeSlice> = (se
     const state = get();
     const updates: Partial<GameState> = {};
 
-    // Energy regen: the full bar refills in exactly 1 hour, online or offline
+    // Energy regen: the full bar refills in exactly 2 hours, online or offline
     // alike — no purchasable refill exists any more (see crimeItems.ts), so
     // this clock is the one throttle on how often crimes can be run. Scales
     // with the CURRENT max so buying more capacity (upgradeMaxEnergy) doesn't
-    // also buy a longer wait for a full tank — the pacing stays "an hour",
+    // also buy a longer wait for a full tank — the pacing stays "two hours",
     // just for a bigger number.
-    const ENERGY_FULL_REFILL_MS = 60 * 60_000;
+    const ENERGY_FULL_REFILL_MS = CRIME_ENERGY_REFILL_MS;
     if (state.crimeEnergy < state.crimeMaxEnergy) {
       const tickMs   = ENERGY_FULL_REFILL_MS / state.crimeMaxEnergy;
       const elapsed  = Math.max(0, now - state.lastEnergyRegen);

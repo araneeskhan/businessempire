@@ -30,8 +30,8 @@ the next HQ level: first unmet requirement → save cash → upgrade. Shown by
 `components/EmpireHQCard.tsx` (Dashboard overview) and `BossOrderBanner`
 (the default town view, via `TownHud`'s `pinned` slot).
 
-**Nothing is ever taken from a player.** `SAVE_VERSION` is **45** (v45 adds the
-`graphicsQuality` device setting); the v44 step
+**Nothing is ever taken from a player.** `SAVE_VERSION` is **46** (v45 adds the
+`graphicsQuality` device setting; v46 doubles the crime tank, see Crime below); the v44 step
 (`migrateToEmpireHQ`) opens a save at the HQ level it already earns and puts
 every system it could already reach into `hqLegacyAccess`. Any NEW gate must
 do the same.
@@ -94,6 +94,9 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
 - *Dashboard* (step 5): the bell badge is `urgentCount` (critical rows only).
   Welcome Back carries a Daily-bonus row; when it shows, App.tsx drops the daily
   popup and counts it as the launch's one optional sheet.
+- *Crime energy* (step 6): tank starts at `CRIME_BASE_ENERGY` (30) and refills
+  in `CRIME_ENERGY_REFILL_MS` (2 h) at any size; upgrades +5 up to 90. v46
+  doubles an old tank (`migrateCrimeEnergyCap`) so its hourly rate is unchanged.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.

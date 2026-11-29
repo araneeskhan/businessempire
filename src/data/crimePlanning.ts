@@ -14,8 +14,26 @@ export type CrimeContext = Pick<GameState, 'xp' | 'hqLevel' | 'money' | 'crimeSt
 export const CREW_CRIME_INTERVAL: Record<CrimeTier, number> = {
   petty: 5 * 60_000, street: 12 * 60_000, organized: 25 * 60_000, elite: 60 * 60_000,
 };
-export const MAX_CRIME_ENERGY = Math.ceil(Math.max(...CRIME_CATALOG.map(c => c.energyCost),
-  ...RISK_OPERATIONS.map(o => o.energy)) / 5) * 5;
+/**
+ * The crime tank. 30 at the start and a full tank back in 2 hours: one return
+ * is a real session of jobs, not three petty crimes and an hour of waiting
+ * (it was 10 per hour). Capacity upgrades raise the tank in +5 steps; the
+ * refill time stays 2 hours whatever its size.
+ */
+export const CRIME_BASE_ENERGY = 30;
+export const CRIME_ENERGY_REFILL_MS = 2 * 3_600_000;
+const LARGEST_JOB_ENERGY = Math.max(...CRIME_CATALOG.map(c => c.energyCost), ...RISK_OPERATIONS.map(o => o.energy));
+export const MAX_CRIME_ENERGY = Math.max(90, Math.ceil(LARGEST_JOB_ENERGY / 5) * 5);
+
+/**
+ * v46: an old tank of M refilled M per hour. Doubling it under the 2-hour
+ * refill keeps exactly that hourly rate and doubles the tank, so no save loses
+ * anything; a tank below the new base simply rises to it.
+ */
+export function migrateCrimeEnergyCap(oldMax: unknown): number {
+  const m = typeof oldMax === 'number' && Number.isFinite(oldMax) ? oldMax : 10;
+  return Math.min(MAX_CRIME_ENERGY, Math.max(CRIME_BASE_ENERGY, Math.round(m * 2)));
+}
 
 export function effectiveCrimeStats(state: CrimeContext, now: number) {
   const stats = { ...state.crimeStats };
@@ -46,7 +64,7 @@ export function launderingQuote(amount: number, officials: string[]) {
 
 export function crimeEnergyUpgrade(maxEnergy: number) {
   return { next: Math.min(MAX_CRIME_ENERGY, maxEnergy + 5), capped: maxEnergy >= MAX_CRIME_ENERGY,
-    cost: 2_000_000 * Math.pow(3, Math.max(0, Math.round((maxEnergy - 10) / 5))) };
+    cost: 2_000_000 * Math.pow(3, Math.max(0, Math.round((maxEnergy - CRIME_BASE_ENERGY) / 5))) };
 }
 
 /**
@@ -91,7 +109,7 @@ export function planCrime(crime: CrimeDef, state: CrimeContext, deployedCrew: st
   const energyShortfall = Math.max(0, crime.energyCost - state.crimeEnergy);
   const energyWaitMs = energyShortfall > 0 && capacityShortfall === 0 ? Math.max(0,
     (state.crimeEnergy >= state.crimeMaxEnergy ? now : state.lastEnergyRegen)
-      + energyShortfall * 3_600_000 / state.crimeMaxEnergy - now) : 0;
+      + energyShortfall * CRIME_ENERGY_REFILL_MS / state.crimeMaxEnergy - now) : 0;
   const blockedReason = !automatic && state.bustUntil > now ? 'In custody'
     : levelLocked ? `Opens at HQ level ${crime.minHQLevel}`
     : missingStats.length ? missingStats.map(s => `${s.stat === 'iq' ? 'IQ' : s.stat.slice(0, 3).toUpperCase()} ${s.current}/${s.required}`).join(' / ')
