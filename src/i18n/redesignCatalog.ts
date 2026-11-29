@@ -130,4 +130,6 @@ export const REDESIGN_TRANSLATIONS: readonly Row[] = [
   ['HQ {{v1}} · {{v2}}', 'Sede {{v1}} · {{v2}}', 'QG {{v1}} · {{v2}}', 'Sede {{v1}} · {{v2}}', '总部 {{v1}} · {{v2}}', 'Sede {{v1}} · {{v2}}', 'Merkez {{v1}} · {{v2}}', 'المقر {{v1}} · {{v2}}', 'मुख्यालय {{v1}} · {{v2}}', 'صدر دفتر {{v1}} · {{v2}}'],
   ['Rank: {{v1}}', 'Rango: {{v1}}', 'Rang : {{v1}}', 'Posto: {{v1}}', '头衔：{{v1}}', 'Grado: {{v1}}', 'Rütbe: {{v1}}', 'الرتبة: {{v1}}', 'रैंक: {{v1}}', 'رینک: {{v1}}'],
   ['{{v1}} of {{v2}} requirements met · costs {{v3}}', '{{v1}} de {{v2}} requisitos cumplidos · cuesta {{v3}}', '{{v1}} conditions sur {{v2}} remplies · coûte {{v3}}', '{{v1}} de {{v2}} requisitos cumpridos · custa {{v3}}', '已满足 {{v1}}/{{v2}} 项要求 · 花费 {{v3}}', '{{v1}} di {{v2}} requisiti soddisfatti · costa {{v3}}', '{{v2}} şartın {{v1}} tanesi tamam · maliyet {{v3}}', 'تحقق {{v1}} من {{v2}} متطلبات · التكلفة {{v3}}', '{{v2}} में से {{v1}} शर्तें पूरी · लागत {{v3}}', '{{v2}} میں سے {{v1}} شرائط پوری · لاگت {{v3}}'],
+  // Welcome Back carries the daily bonus
+  ['Day {{v1}} · {{v2}}', 'Día {{v1}} · {{v2}}', 'Jour {{v1}} · {{v2}}', 'Dia {{v1}} · {{v2}}', '第 {{v1}} 天 · {{v2}}', 'Giorno {{v1}} · {{v2}}', '{{v1}}. gün · {{v2}}', 'اليوم {{v1}} · {{v2}}', 'दिन {{v1}} · {{v2}}', 'دن {{v1}} · {{v2}}'],
 ];

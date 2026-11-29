@@ -8,10 +8,40 @@ import { AdRescueButton } from './AdRescueButton';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useAdPresentation } from '../hooks/useAdPresentation';
 import { getAdPresentation } from '../lib/adPresentation';
-import { MAX_OFFLINE_SECONDS, OFFLINE_EFFICIENCY } from '../data/rewardTiming';
+import { MAX_OFFLINE_SECONDS, OFFLINE_EFFICIENCY, nextDailyStreak } from '../data/rewardTiming';
+import { getDailyReward } from '../data/goals';
 import { Modal3D, Well, Btn3D, Icon3D, T3D, Value, Caption, Label } from './ui3d';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 
+
+/**
+ * The daily bonus rides inside Welcome Back instead of opening a second sheet
+ * right after it (App.tsx skips the daily popup whenever this sheet shows).
+ * The row stays after claiming so the confirmation cannot vanish under a tap.
+ */
+function DailyBonusRow() {
+  const ready = useGameStore(s => s.isDailyBonusReady());
+  const streak = useGameStore(s => s.dailyStreak);
+  const last = useGameStore(s => s.lastDailyBonus);
+  const claim = useGameStore(s => s.claimDailyBonus);
+  const [claimed, setClaimed] = useState(0);
+  if (!ready && claimed <= 0) return null;
+  const day = nextDailyStreak(streak, last, Date.now());
+  const amount = claimed > 0 ? claimed : getDailyReward(day).cash;
+  return (
+    <Well contentStyle={s.daily}>
+      <Icon3D name="gift" size={26} material="gold" />
+      <View style={s.dailyCopy}>
+        <Value localize size={14}>{claimed > 0 ? 'Daily bonus claimed' : 'Daily bonus ready'}</Value>
+        <Caption localize size={11}><GameLocalizedMessage message={"Day {{v1}} · {{v2}}"} values={{v1: claimed > 0 ? streak : day, v2: fmt(amount)}} /></Caption>
+      </View>
+      {claimed <= 0 && <Btn3D label="Claim" material="gold" size="sm" onPress={() => {
+        const earned = claim();
+        if (earned > 0) { setClaimed(earned); haptics.success(); playSfx('success'); }
+      }} />}
+    </Well>
+  );
+}
 
 function formatDuration(seconds: number): string {
   const hours = Math.floor(seconds / 3600);
@@ -72,6 +102,7 @@ export function OfflineEarningsModal({ enabled = true }: { enabled?: boolean }) 
         <View style={s.stat}><Label localize size={9}>TIME AWAY</Label><Value size={14}>{formatDuration(seconds ?? 0)}</Value></View>
         <View style={s.stat}><Label localize size={9}>PASSIVE RATE</Label><Value size={14} ink="good">{OFFLINE_EFFICIENCY * 100}%</Value></View>
       </Well>
+      <DailyBonusRow />
       <AdRescueButton boost="offlineDouble" material="gold"
         label={doubled ? 'Bonus received' : 'Double return income'}
         sublabel={doubled ? undefined : `Extra ${fmt(earnings)}`}
@@ -88,4 +119,6 @@ const s = StyleSheet.create({
   hero: { alignItems: 'center', gap: 6, paddingVertical: 6 },
   stats: { flexDirection: 'row', gap: 12, padding: 12 },
   stat: { flex: 1, minWidth: 0, alignItems: 'center', gap: 4 },
+  daily: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
+  dailyCopy: { flex: 1, minWidth: 0, gap: 2 },
 });

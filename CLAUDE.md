@@ -91,6 +91,9 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   cloud, settings, restart. The loan desk (`components/LoanDesk.tsx`) lives in
   Portfolio › Ledger. Both restart buttons go through `restartEmpire()`, which
   keeps `DEVICE_SETTING_KEYS` — add a new device setting there.
+- *Dashboard* (step 5): the bell badge is `urgentCount` (critical rows only).
+  Welcome Back carries a Daily-bonus row; when it shows, App.tsx drops the daily
+  popup and counts it as the launch's one optional sheet.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.

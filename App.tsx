@@ -258,7 +258,9 @@ function GameRoot() {
   useEffect(() => {
     if (prompt === 'spin') useGameStore.getState().markDailySpinPrompted();
     if (prompt === 'daily' || prompt === 'spin' || prompt === 'cloud') optionalShown.current = true;
-  }, [prompt]);
+    // Welcome Back carries the daily bonus itself, so it is this launch's one optional sheet.
+    if (prompt === 'offline' && dailyPending) { optionalShown.current = true; setDailyPending(false); }
+  }, [prompt, dailyPending]);
   useEffect(() => {
     const game = useGameStore.getState();
     if (prompt !== 'daily' && !game.isDailyBonusReady()) setDailyPending(false);
