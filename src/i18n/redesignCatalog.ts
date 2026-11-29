@@ -136,4 +136,7 @@ export const REDESIGN_TRANSLATIONS: readonly Row[] = [
   ['Refills on its own — a full tank takes about two hours', 'Se recarga sola: el depósito lleno tarda unas dos horas', 'Se recharge seul — un plein prend environ deux heures', 'Recarrega sozinho — o tanque cheio leva cerca de duas horas', '会自动恢复——充满约需两小时', 'Si ricarica da sola: il pieno richiede circa due ore', 'Kendiliğinden dolar — tam depo yaklaşık iki saat sürer', 'يمتلئ تلقائيًا — يستغرق الملء الكامل نحو ساعتين', 'अपने आप भरता है — पूरा टैंक लगभग दो घंटे में', 'خود بخود بھرتا ہے — پورا ٹینک تقریباً دو گھنٹے میں'],
   // Crime pay climbs with the HQ
   ['HQ level pay', 'Pago por nivel de sede', 'Paie selon le niveau du QG', 'Pagamento por nível da sede', '总部等级加成', 'Paga per livello sede', 'Merkez seviyesi ödemesi', 'أجر مستوى المقر', 'मुख्यालय स्तर भुगतान', 'صدر دفتر سطح کی ادائیگی'],
+  // Crime: operations are a filter on the job list
+  ['Operation in progress', 'Operación en curso', 'Opération en cours', 'Operação em andamento', '行动进行中', 'Operazione in corso', 'Operasyon sürüyor', 'عملية قيد التنفيذ', 'ऑपरेशन जारी है', 'کارروائی جاری ہے'],
+  ['Open the operations desk', 'Abrir la mesa de operaciones', 'Ouvrir le bureau des opérations', 'Abrir a mesa de operações', '打开行动台', 'Apri il tavolo operazioni', 'Operasyon masasını aç', 'افتح مكتب العمليات', 'ऑपरेशन डेस्क खोलें', 'کارروائی ڈیسک کھولیں'],
 ];

@@ -77,7 +77,8 @@ const RiskReports = memo(function RiskReports({ kind }: { kind: 'case' | 'operat
   </View>;
 });
 
-export function OperationBoard() {
+/** `embedded`: rendered inside another screen's scroll (the Crime job list), so no ScrollView of its own. */
+export function OperationBoard({ embedded = false }: { embedded?: boolean } = {}) {
   const now = useScreenNow(1000);
   const op = useGameStore(st => st.plannedOperation);
   const cooldown = useGameStore(st => st.operationCooldownAt);
@@ -101,7 +102,7 @@ export function OperationBoard() {
   const decision = op && (op.phase === 'decision' || op.phase === 'recon' && now >= op.stageEndsAt);
   const left = op ? Math.max(0, (decision ? op.decisionEndsAt : op.stageEndsAt) - now) : 0;
   const phaseProgress = op ? op.phase === 'extraction' ? 1 - left / OPERATION_EXTRACTION_MS : decision ? 1 - left / OPERATION_DECISION_MS : (now - op.startedAt) / (op.stageEndsAt - op.startedAt) : 0;
-  return <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+  const body = <>
     <Panel padding={14} title="Operations desk" headerTone="red">
       <Label localize>PLANNING / EXECUTION / CONSEQUENCES</Label>
       <RiskMetrics items={[{ label: 'Energy', value: String(Math.floor(energy)) }, { label: 'Exposure', value: `${Math.round(exposure)}/${CASE_THRESHOLD}`, warning: exposure >= 40 }, { label: 'Heat', value: `${Math.round(heat)}%`, warning: heat >= 60 }]} />
@@ -144,7 +145,9 @@ export function OperationBoard() {
       })}
     </>}
     <RiskReports kind="operation" />
-  </ScrollView>;
+  </>;
+  return embedded ? <View style={s.embedded}>{body}</View>
+    : <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>{body}</ScrollView>;
 }
 
 export function CaseworkBoard() {
@@ -232,6 +235,7 @@ export const RiskCareerPanel = memo(function RiskCareerPanel() {
 
 const s = StyleSheet.create({
   content: { padding: 12, paddingBottom: 36, gap: 12 },
+  embedded: { gap: 12 },
   section: { gap: 10 }, head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   flex: { flex: 1, minWidth: 0 }, metrics: { flexDirection: 'row', gap: 8, marginVertical: 10 },

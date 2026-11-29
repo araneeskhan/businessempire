@@ -1,6 +1,6 @@
 import { FeatureGuide } from '../components/FeatureGuide';
 import { ProgressiveTabs } from '../components/ProgressiveTabs';
-import React, { useState, memo } from 'react';
+import React, { useState, memo, useCallback } from 'react';
 import { View, StyleSheet, ScrollView, Pressable, useWindowDimensions } from 'react-native';
 import { DistrictScreen } from '../components/town/DistrictScreen';
 import { CrimeDistrict } from '../components/districts/DistrictBriefs';
@@ -14,7 +14,6 @@ import { planCrime, launderingQuote, crimeEnergyUpgrade, CREW_CRIME_INTERVAL, MA
 import { CrimeJobCard } from '../components/crime/CrimeJobCard';
 import { useFocusSection } from '../lib/navFocus';
 import { OperationBoard, RiskBrief } from '../components/RiskDesk';
-import { OperationsBrief } from '../components/EmpireOperations';
 import { AdRescueButton } from '../components/AdRescueButton';
 import {
   CRIME_CATALOG,
@@ -211,17 +210,19 @@ type SubTab = 'overview' | 'operations' | 'crimes' | 'training' | 'shop' | 'crew
 
 /** Which `NotifFocus` values name a tab on THIS screen. See useFocusSection. */
 const CRIME_FOCUS = new Set<string>(['overview', 'operations', 'crimes', 'training', 'crew', 'loot']);
+// The job list comes first: it is what this screen is for. Planned operations
+// are a filter on that list ('operations'), not a tab of their own — the
+// 'operations' SubTab survives only as an alias for old focus requests.
 const SUB_TABS = [
-  { key: 'overview', label: 'Overview', glyph: 'trending' as const },
-  { key: 'operations', label: 'Operations', glyph: 'spy' as const },
   { key: 'crimes',   label: 'Crimes',   glyph: 'crime'    as const },
+  { key: 'overview', label: 'Overview', glyph: 'trending' as const },
   { key: 'training', label: 'Training', glyph: 'dumbbell' as const },
   { key: 'shop',     label: 'Shop',     glyph: 'store'    as const },
   { key: 'crew',     label: 'Crew',     glyph: 'user'     as const },
   { key: 'loot',     label: 'Loot',     glyph: 'gem'      as const },
 ];
 
-const TIER_TABS = ['all', 'best', 'petty', 'street', 'organized', 'elite'] as const;
+const TIER_TABS = ['all', 'best', 'petty', 'street', 'organized', 'elite', 'operations'] as const;
 type TierFilter = (typeof TIER_TABS)[number];
 
 const STAT_MILESTONES = [
@@ -1059,12 +1060,13 @@ const DeployedCrewRow = memo(function DeployedCrewRow({
 // ═══════════════════════════════════════════════════════════════════════════════
 // CRIMES
 // ═══════════════════════════════════════════════════════════════════════════════
-const CrimesTab = memo(function CrimesTab({ onNavigate }: { onNavigate: (tab: SubTab) => void }) {
+const CrimesTab = memo(function CrimesTab({ onNavigate, initialFilter }: { onNavigate: (tab: SubTab) => void; initialFilter?: TierFilter }) {
   const { width } = useWindowDimensions();
   const context = useCrimeContext();
   const now = useScreenNow(1000);
   const attemptCrime = useGameStore(s => s.attemptCrime);
-  const [tierFilter, setTierFilter] = useState<TierFilter>(() =>
+  const operationLive = useGameStore(s => !!s.plannedOperation);
+  const [tierFilter, setTierFilter] = useState<TierFilter>(() => initialFilter ??
     CRIME_CATALOG.some(c => planCrime(c, context, context.hiredCrew, now).canRun) ? 'best' : 'all');
   const [crimeResult, setCrimeResult] = useState<CrimeResult | null>(null);
   const toast = useToast();
@@ -1072,7 +1074,7 @@ const CrimesTab = memo(function CrimesTab({ onNavigate }: { onNavigate: (tab: Su
     crime, plan: planCrime(crime, context, context.hiredCrew, now),
   })).sort((a, b) => a.crime.minHQLevel - b.crime.minHQLevel || a.crime.minPlayerLevel - b.crime.minPlayerLevel);
   const available = plans.filter(job => job.plan.canRun).sort((a, b) => b.plan.netPerEnergy - a.plan.netPerEnergy);
-  const filtered = tierFilter === 'best' ? available
+  const filtered = tierFilter === 'best' ? available : tierFilter === 'operations' ? []
     : plans.filter(job => tierFilter === 'all' || job.crime.tier === tierFilter);
   const inCustody = context.bustUntil > now;
   const allLevelLocked = plans.every(job => job.plan.levelLocked);
@@ -1111,11 +1113,14 @@ const CrimesTab = memo(function CrimesTab({ onNavigate }: { onNavigate: (tab: Su
         </View>
       </View>
       <Tabs3D tabs={TIER_TABS.map(t => ({ key: t, label: t === 'all' ? 'All jobs'
-          : t === 'best' ? 'Best Fit' : TIER_LABEL[t] }))}
+          : t === 'best' ? 'Best Fit' : t === 'operations' ? 'Operations' : TIER_LABEL[t] }))}
         active={tierFilter} onChange={key => setTierFilter(key as TierFilter)}
         material={tierFilter === 'best' ? 'teal' : 'steel'} scrollable style={s.mt8} />
     </View>
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      {tierFilter === 'operations' ? <OperationBoard embedded /> : <>
+      {operationLive && <Btn3D label="Operation in progress" sublabel="Open the operations desk" material="teal" size="sm" fullWidth
+        icon={<Icon3D name="spy" material="paper" size={16} flat />} onPress={() => setTierFilter('operations')} />}
       {tierFilter === 'best' && available.length > 0 && <View style={s.boardNote}>
         <Caption localize size={11}>Ranked by expected net per energy, including failure costs.</Caption>
         {available[0].plan.expectedNet < 0 && <Caption localize size={11} ink="warn">
@@ -1141,6 +1146,7 @@ const CrimesTab = memo(function CrimesTab({ onNavigate }: { onNavigate: (tab: Su
             onAttempt={() => attempt(crime)} onPrepare={onNavigate} />
         </View>)}
       </View>
+      </>}
       <View style={s.bottomPad} />
     </ScrollView>
   </View>;
@@ -2005,7 +2011,13 @@ export default function CrimeScreen() {
   // `dismissible={false}` — could appear over an unrelated tab. It lives in
   // the store until dismissed, so gating only defers it to the Crime tab.
   const isFocused = useIsFocused();
-  const [activeTab, setActiveTab] = useState<SubTab>('overview');
+  const [activeTab, setActiveTabRaw] = useState<SubTab>('crimes');
+  // Bumped to remount the job list on a filter request (an 'operations' focus).
+  const [listRequest, setListRequest] = useState<{ seq: number; filter?: TierFilter }>({ seq: 0 });
+  const setActiveTab = useCallback((tab: SubTab) => {
+    if (tab === 'operations') { setListRequest(r => ({ seq: r.seq + 1, filter: 'operations' })); setActiveTabRaw('crimes'); }
+    else setActiveTabRaw(tab);
+  }, []);
 
   // "3 crew members idle" lands on Crew. Guarded — see lib/navFocus.ts.
   useFocusSection('Crime', f => {
@@ -2013,20 +2025,19 @@ export default function CrimeScreen() {
   }, () => {setDistrictOpen(true);setDrawerOpen(false);});
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  if(districtOpen)return <CrimeDistrict onEnter={id=>{setActiveTab(id as SubTab);setDistrictOpen(false);}} onList={()=>{setActiveTab('overview');setDistrictOpen(false);}}/>;
+  if(districtOpen)return <CrimeDistrict onEnter={id=>{setActiveTab(id as SubTab);setDistrictOpen(false);}} onList={()=>{setActiveTab('crimes');setDistrictOpen(false);}}/>;
   return (
     <DistrictScreen district="Crime" eyebrow="The Backstreets" title={SUB_TABS.find(row=>row.key===activeTab)?.label??'Crime'} onBack={exitSection}>
       {activeTab === 'overview' && <FeatureGuide message="Train skills, then choose an unlocked job. Check success chance, energy cost and risk before starting." />}
 
 
       <View style={s.tabsWrap}>
-        <ProgressiveTabs primary={['overview', 'crimes', 'training']} tabs={SUB_TABS} active={activeTab} onChange={k => setActiveTab(k as SubTab)} material={CRIME_MATERIAL} />
+        <ProgressiveTabs primary={['crimes', 'overview', 'training']} tabs={SUB_TABS} active={activeTab} onChange={k => setActiveTab(k as SubTab)} material={CRIME_MATERIAL} />
       </View>
 
       <View style={s.flex1}>
         {activeTab === 'overview' && <OverviewTab onDrawer={() => setDrawerOpen(true)} onNavigate={setActiveTab} />}
-        {activeTab === 'operations' && <View style={s.flex1}><View style={s.cueWrap}><OperationsBrief section="stories" /></View><OperationBoard /></View>}
-        {activeTab === 'crimes' && <CrimesTab onNavigate={setActiveTab} />}
+        {activeTab === 'crimes' && <CrimesTab key={listRequest.seq} initialFilter={listRequest.filter} onNavigate={setActiveTab} />}
         {activeTab === 'training' && <TrainingTab />}
         {activeTab === 'shop' && <ShopTab />}
         {activeTab === 'crew' && <CrewTab />}
