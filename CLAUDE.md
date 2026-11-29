@@ -129,6 +129,11 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   and `armyStyles.ts` (the shared `s`). Code moved verbatim; imports form a DAG
   (Barracks/War take `HeroStatPip`, Research takes `starDisplay` from Heroes).
   New army UI goes in the section file, never back into the screen.
+- *HQ storehouse* (Phase B): the shared food/materials/fuel stockpile is
+  `stockpileCap(barracksCap, hqLevel, research)` (`data/armyResources.ts`):
+  +`HQ_STORAGE_STEP` (25%) of the barracks figure per HQ level above 1. HQ 1 is
+  exactly the old cap, so no save loses room. Both cap sites (the selector and
+  the supply tick) go through it; the Barracks upgrade card quotes the same figure.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.

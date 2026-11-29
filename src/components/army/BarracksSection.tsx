@@ -10,6 +10,8 @@ import { fmt } from '../../theme/tokens';
 import { TROOP_CATALOG, TROOP_BY_ID, COMBAT_CLASSES, trainingCost, trainingDurationSec, maxTrainable, TRAIN_GATE_LABEL, type TroopClassId } from '../../data/troops';
 import { barracksAt, nextBarracks, unlockLevelFor, MAX_BARRACKS_LEVEL, MAX_QUEUE_SLOTS } from '../../data/facilities';
 import { DESERTION_RATE_PER_MIN } from '../../data/armyTick';
+import { hqStorageMult, stockpileCap } from '../../data/armyResources';
+import { researchTargetTotal } from '../../data/militaryResearch';
 import { toNumberSafe } from '../../lib/num';
 import { recommendTraining, TRAINING_DOCTRINES, type TrainingDoctrine } from '../../data/armyPlanning';
 import { t } from '../../i18n';
@@ -56,6 +58,7 @@ export function TrainTroopsTab() {
   const maxBatchSize     = useGameStore(st => st.maxBatchSize);
   const troopsInBarracks = useGameStore(st => st.troopsInBarracks);
   const suppliesCap      = useGameStore(st => st.suppliesCap);
+  const hqLevel          = useGameStore(st => st.hqLevel ?? 1);
   const suppliesPerSec   = useGameStore(st => st.suppliesPerSec);
   const armyUpkeepPerSec = useGameStore(st => st.armyUpkeepPerSec);
   const queueSlots       = useGameStore(st => st.queueSlots);
@@ -118,6 +121,7 @@ export function TrainTroopsTab() {
             height={22}
           />
         </View>
+        {hqLevel > 1 && <Caption size={11} ink="good"><GameLocalizedMessage2 message={"HQ storehouse: ×{{v1}} room for food, materials and fuel"} values={{v1: hqStorageMult(hqLevel).toFixed(2)}} /></Caption>}
         <ResourceStockRow />
         {/* Net rate in per-MINUTE units. Upkeep is authored per minute and a
             supply swing reads as a rounding error at /s (−0.05/s vs −3.1/min). */}
@@ -420,6 +424,11 @@ export function BarracksUpgradeTab() {
   const activeUpgrade   = useGameStore(st => st.activeBarracksUpgrade);
   const upgradeBarracks = useGameStore(st => st.upgradeBarracks);
   const cancelUpgrade   = useGameStore(st => st.cancelBarracksUpgrade);
+  const hqLevel         = useGameStore(st => st.hqLevel ?? 1);
+  const researchLevels  = useGameStore(st => st.militaryResearchLevels);
+  // The stockpile a barracks level gives at THIS HQ level and research — the
+  // figure the bar above shows, not the bare barracks table entry.
+  const capOf = (barracksCap: number) => stockpileCap(barracksCap, hqLevel, researchTargetTotal(researchLevels, 'supplies'));
 
   const cur  = barracksAt(barracksLevel);
   const next = nextBarracks(barracksLevel);
@@ -430,7 +439,7 @@ export function BarracksUpgradeTab() {
     { label: 'Max batch size',  value: d.maxBatchSize.toLocaleString() },
     { label: 'Training queues', value: String(d.queueSlots) },
     { label: 'Training time',   value: `${Math.round(d.trainTimeMult * 100)}%` },
-    { label: 'Resource stockpile', value: fmtN(d.supplyCap) },
+    { label: 'Resource stockpile', value: fmtN(capOf(d.supplyCap)) },
   ];
 
   return (
@@ -471,7 +480,7 @@ export function BarracksUpgradeTab() {
               fmtVal={n => `${n} queue${Math.abs(n) === 1 ? '' : 's'}`} />
             <DeltaChip from={cur.trainTimeMult} to={next.trainTimeMult} lowerIsBetter
               fmtVal={n => `${Math.round(n * 100)}% train time`} />
-            <DeltaChip from={cur.supplyCap} to={next.supplyCap}
+            <DeltaChip from={capOf(cur.supplyCap)} to={capOf(next.supplyCap)}
               fmtVal={n => `${fmtN(n)} stockpile`} />
           </View>
           {next.unlocks.length > 0 && (

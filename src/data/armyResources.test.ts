@@ -1,4 +1,4 @@
-import { resourceRates, accrue, MATERIALS_RATE, FUEL_RATE, RESOURCE_START } from './armyResources';
+import { resourceRates, accrue, MATERIALS_RATE, FUEL_RATE, RESOURCE_START, stockpileCap, hqStorageMult, HQ_STORAGE_STEP } from './armyResources';
 import { TROOP_CATALOG, trainingCost, maxTrainable } from './troops';
 import { BARRACKS_LEVELS, unlockLevelFor } from './facilities';
 
@@ -58,5 +58,26 @@ describe('crime gear drops', () => {
   it('fill to the cap and never cut a stock above it', () => {
     expect(addCapped(90, 30, 100)).toBe(100);
     expect(addCapped(150, 30, 100)).toBe(150);
+  });
+});
+
+describe('the HQ storehouse widens the stockpile', () => {
+  it('is exactly the barracks cap at HQ 1, so no save loses room', () => {
+    for (const b of BARRACKS_LEVELS) {
+      expect(stockpileCap(b.supplyCap, 1, 0)).toBe(b.supplyCap);
+      expect(stockpileCap(b.supplyCap, 1, 0.2)).toBe(Math.floor(b.supplyCap * 1.2));
+    }
+  });
+  it('grows by a flat step per HQ level and never shrinks', () => {
+    let prev = 0;
+    for (let hq = 1; hq <= 12; hq++) {
+      expect(hqStorageMult(hq)).toBeCloseTo(1 + HQ_STORAGE_STEP * (hq - 1));
+      const cap = stockpileCap(800, hq, 0);
+      expect(cap).toBeGreaterThanOrEqual(prev);
+      prev = cap;
+    }
+    expect(hqStorageMult(0)).toBe(1);
+    expect(hqStorageMult(NaN)).toBe(1);
+    expect(hqStorageMult(99)).toBe(hqStorageMult(12));
   });
 });

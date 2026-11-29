@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand';
-import { accrue, RESOURCE_START, type ArmyResource } from '../../data/armyResources';
+import { accrue, RESOURCE_START, stockpileCap, type ArmyResource } from '../../data/armyResources';
 import { Decimal, D, toNumberSafe } from '../../lib/num';
 import {
   TROOP_BY_ID, TROOP_CATALOG, COMBAT_CLASSES,
@@ -398,8 +398,8 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
 
   suppliesCap: () => {
     const s = get();
-    const base = barracksAt(s.barracksLevel).supplyCap;
-    return Math.floor(base * (1 + researchTargetTotal(s.militaryResearchLevels, 'supplies')));
+    return stockpileCap(barracksAt(s.barracksLevel).supplyCap, s.hqLevel ?? 1,
+      researchTargetTotal(s.militaryResearchLevels, 'supplies'));
   },
 
   queueSlots: () => barracksAt(get().barracksLevel).queueSlots,
@@ -923,9 +923,8 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       // suppliesCap uses the LOCAL barracksLevel (not the suppliesCap()
       // selector) for the same reason bedCap does above — a barracks upgrade
       // completing this tick must widen the stockpile immediately.
-      const suppliesCapNow = Math.floor(
-        barracksAt(barracksLevel).supplyCap * (1 + researchTargetTotal(researchLevels, 'supplies')),
-      );
+      const suppliesCapNow = stockpileCap(barracksAt(barracksLevel).supplyCap, s.hqLevel ?? 1,
+        researchTargetTotal(researchLevels, 'supplies'));
       const outcome = resolveSupplyWindow({
         troops,
         supplies,

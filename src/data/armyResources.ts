@@ -87,3 +87,22 @@ export function accrue(stock: number, ratePerSec: number, dtSec: number, cap: nu
   if (s >= cap) return s;
   return Math.min(cap, s + Math.max(0, ratePerSec) * Math.max(0, dtSec));
 }
+
+/**
+ * The army's stockpile (food, materials, fuel share one cap) is the barracks
+ * cap widened by the Empire HQ storehouse: each HQ level above 1 adds
+ * `HQ_STORAGE_STEP` of the barracks figure. HQ 1 is exactly the old cap, and
+ * the multiplier never falls below 1, so no save loses room it had.
+ */
+export const HQ_STORAGE_STEP = 0.25;
+export const HQ_STORAGE_MAX_LEVEL = 12;
+
+export function hqStorageMult(hqLevel: number): number {
+  const l = Number.isFinite(hqLevel) ? Math.min(HQ_STORAGE_MAX_LEVEL, Math.max(1, Math.floor(hqLevel))) : 1;
+  return 1 + HQ_STORAGE_STEP * (l - 1);
+}
+
+/** Shared stockpile cap from the barracks figure, the HQ level and the Logistics research bonus. */
+export function stockpileCap(barracksCap: number, hqLevel: number, researchBonus: number): number {
+  return Math.floor(barracksCap * hqStorageMult(hqLevel) * (1 + Math.max(0, researchBonus)));
+}
