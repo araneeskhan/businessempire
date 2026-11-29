@@ -1828,7 +1828,7 @@ screen — what matters is the tone of the SURFACE, the pattern `Panel.Row` alre
 follows. LATER is a raised `Surface3D` pill: as bare `ink="muted"` text on a row
 whose whole surface is already tappable, nothing said it did something different.
 
-`actionableCount` excludes `info` — a permanent badge from a surge and a
+`urgentCount` (the bell badge) counts only `critical` rows — a permanent badge from a surge and a
 recession teaches the player to ignore the bell. New sources wired in: army
 supply crisis (troops deserting — the most expensive thing that can silently
 happen, previously only visible on the Barracks screen), wounded, unread battle

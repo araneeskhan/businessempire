@@ -689,13 +689,15 @@ export function severityCounts(list: NotifDef[]): Record<NotifSeverity, number> 
 }
 
 /**
- * The bell badge.
+ * The bell badge counts only `critical` rows: things actively costing money
+ * (an overdue bill, an overdue loan, troops deserting) or a forced choice.
  *
- * Deliberately EXCLUDES `info`. A badge is a call to action, and a permanent
- * "2" from an income surge and a recession — neither of which the player can do
- * anything about — trains them to stop looking at the bell, which is the one
- * outcome that makes every other notification useless.
+ * It used to count every non-info row, so a mid-game empire wore a permanent
+ * 5-9 on the bell from idle fleets, claimable goals and a ready daily bonus —
+ * each of which already has its own badge or prompt elsewhere. A number that is
+ * always there is a number nobody reads. Warn and opportunity rows still sit in
+ * the panel, ranked; they just do not ring the bell.
  */
-export function actionableCount(list: NotifDef[]): number {
-  return list.filter(n => n.severity !== 'info').length;
+export function urgentCount(list: NotifDef[]): number {
+  return list.filter(n => n.severity === 'critical').length;
 }

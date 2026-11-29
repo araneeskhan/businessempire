@@ -1,6 +1,6 @@
 import {
   buildNotifications, visibleNotifications, pruneSnoozes, snoozeUntil,
-  severityCounts, actionableCount, SEVERITY_RANK, SNOOZE_MS, FOCUS_LABEL,
+  severityCounts, urgentCount, SEVERITY_RANK, SNOOZE_MS, FOCUS_LABEL,
   type NotifSnapshot, type NotifDef, type SnoozeMap,
 } from './notifications';
 
@@ -258,17 +258,17 @@ describe('the bell badge', () => {
       economicPhase: 'trough', economicPhaseEndsAt: NOW + 60_000,
     }));
     expect(infoOnly.length).toBeGreaterThan(0);
-    expect(actionableCount(infoOnly)).toBe(0);
+    expect(urgentCount(infoOnly)).toBe(0);
   });
 
-  it('counts critical, warn and opportunity', () => {
+  it('rings only for critical rows', () => {
     const list = buildNotifications(quiet({
       taxBillAmount: 1, taxDueAt: NOW - 1,   // critical
       loanCount: 1,                           // warn
       dailyBonusReady: true,                  // opportunity
-      surgeMult: 2, surgeExpiresAt: NOW + 1,  // info — excluded
+      surgeMult: 2, surgeExpiresAt: NOW + 1,  // info
     }));
-    expect(actionableCount(list)).toBe(3);
+    expect(urgentCount(list)).toBe(1);
     expect(severityCounts(list)).toEqual({ critical: 1, warn: 1, opportunity: 1, info: 1 });
   });
 });

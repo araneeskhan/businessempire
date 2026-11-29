@@ -25,7 +25,7 @@ import type { ControlSection } from './ControlNetwork';
 import { selectNotifications } from '../store/notificationSelector';
 import { armyFocus, scopeArmyNotifications } from '../lib/armyNavigation';
 import {
-  visibleNotifications, pruneSnoozes, snoozeUntil, severityCounts, actionableCount,
+  visibleNotifications, pruneSnoozes, snoozeUntil, severityCounts, urgentCount,
   SEVERITY_LABEL, SNOOZE_MS, FOCUS_LABEL,
   type NotifDef, type NotifSeverity, type NotifTab, type NotifFocus,
 } from '../data/notifications';
@@ -90,7 +90,7 @@ export function useNotifBadge(): number {
       const userId = useAuthStore.getState().user?.id;
       const inbox = useWorldInbox.getState();
       const incoming = inbox.userId === userId ? inbox.snapshot?.incoming.length ?? 0 : 0;
-      const next = actionableCount(visibleNotifications(all, s.notifSnoozes, now)) + worldUnreadCount(userId) + incoming;
+      const next = urgentCount(visibleNotifications(all, s.notifSnoozes, now)) + worldUnreadCount(userId) + incoming;
       setCount(prev => (prev === next ? prev : next));
     };
     refresh();
