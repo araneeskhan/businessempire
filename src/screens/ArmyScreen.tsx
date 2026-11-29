@@ -1,5 +1,5 @@
 import { ArmyForcesSummary } from '../components/army/ArmyForcesSummary';
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, memo } from 'react';
 import { FeatureGuide } from '../components/FeatureGuide';
 import { AdvancedOptions } from '../components/AdvancedOptions';
 import { useGuidedView } from '../hooks/useGuidedView';
@@ -757,6 +757,30 @@ function CounterHintRow({ id }: { id: TroopClassId }) {
 }
 
 /** Live "stockpile empty in …" — its own component so only this label ticks. */
+/**
+ * Materials and fuel beside the food bar: stock and hourly rate. Its own
+ * component on a 5s tick, so the Barracks list never re-renders for a
+ * resource trickle (rates are read imperatively; selectors return primitives).
+ */
+const ResourceStockRow = memo(function ResourceStockRow() {
+  useScreenNow(5_000);
+  const st = useGameStore.getState();
+  const rates = st.armyResourceRates();
+  const row = (label: string, stock: number, perSec: number, glyph: GlyphName, material: MaterialName) => (
+    <View style={s.resourceCell} key={label}>
+      <Icon3D name={glyph} size={18} material={material} flat />
+      <View style={s.shrink}>
+        <ValueSm size={13}>{fmtN(Math.floor(stock))}</ValueSm>
+        <Caption size={10}>{t('{{v1}} · +{{v2}}/h', { v1: t(label), v2: fmtN(Math.floor(perSec * 3600)) })}</Caption>
+      </View>
+    </View>
+  );
+  return <View style={[s.resourceRow, s.mt8]}>
+    {row('Materials', st.materials ?? 0, rates.materials, 'factory', 'blue')}
+    {row('Fuel', st.fuel ?? 0, rates.fuel, 'truck', 'orange')}
+  </View>;
+});
+
 function EmptyIn({ seconds }: { seconds: number }) {
   useScreenNow(1000);
   return <ValueSm localize size={12} ink="bad"><GameLocalizedMessage2 message={"Stockpile empty in {{v1}}"} values={{v1: (fmtDuration(seconds * 1000))}} /></ValueSm>;
@@ -996,6 +1020,8 @@ function TrainTroopsTab() {
   const trainingQueue    = useGameStore(st => st.trainingQueue);
   const money            = useGameStore(st => st.money);
   const supplies         = useGameStore(st => st.supplies);
+  const materials        = useGameStore(st => Math.floor(st.materials ?? 0));
+  const fuel             = useGameStore(st => Math.floor(st.fuel ?? 0));
   const trainTroops      = useGameStore(st => st.trainTroops);
   const cancelTraining   = useGameStore(st => st.cancelTraining);
   const maxBatchSize     = useGameStore(st => st.maxBatchSize);
@@ -1024,7 +1050,7 @@ function TrainTroopsTab() {
     TROOP_CATALOG.filter(def => isTroopUnlocked(def.id)).map(def => def.id), doctrine, batchCap);
   const recommendedClass = recommendation && TROOP_BY_ID[recommendation.classId];
   const recommendedMax = recommendation
-    ? maxTrainable(recommendation.classId, batchCap, toNumberSafe(money), supplies)
+    ? maxTrainable(recommendation.classId, batchCap, toNumberSafe(money), supplies, materials, fuel)
     : null;
   const recommendedCount = recommendation && recommendedMax
     ? Math.min(recommendedMax.max, Math.max(1, Math.ceil(recommendation.deficit))) : 0;
@@ -1059,10 +1085,11 @@ function TrainTroopsTab() {
           <Bar3D
             value={suppliesCap() > 0 ? supplies / suppliesCap() : 0}
             material="gold"
-            label={`${fmtN(Math.floor(supplies))} / ${fmtN(suppliesCap())} supplies`}
+            label={`${fmtN(Math.floor(supplies))} / ${fmtN(suppliesCap())} ${t('food')}`}
             height={22}
           />
         </View>
+        <ResourceStockRow />
         {/* Net rate in per-MINUTE units. Upkeep is authored per minute and a
             supply swing reads as a rounding error at /s (−0.05/s vs −3.1/min). */}
         <View style={[s.rowBetween, s.mt8]}>
@@ -1169,13 +1196,13 @@ function TrainTroopsTab() {
         const reqLevel = unlockLevelFor(def.id);
         const n = counts[def.id] ?? 0;
         const cost = trainingCost(def.id, n);
-        const affordable = !money.lt(cost.money) && supplies >= cost.supplies;
+        const affordable = !money.lt(cost.money) && supplies >= cost.supplies && materials >= cost.materials && fuel >= cost.fuel;
         const canTrain = unlocked && !slotsFull && n > 0 && n <= batchCap && affordable;
 
         const per = trainingCost(def.id, 1);
         // Cap AND the reason for it come from the domain layer — the component
         // never recomputes an affordability rule (§2).
-        const { max: maxN, gate } = maxTrainable(def.id, batchCap, toNumberSafe(money), supplies);
+        const { max: maxN, gate } = maxTrainable(def.id, batchCap, toNumberSafe(money), supplies, materials, fuel);
 
         /**
          * Why the button is dim. A dead-end disabled control is the single most
@@ -1186,7 +1213,9 @@ function TrainTroopsTab() {
           slotsFull       ? 'Every training queue is busy'
           : n === 0       ? (maxN > 0 ? `You can afford up to ${maxN.toLocaleString()}` : TRAIN_GATE_LABEL[gate])
           : n > batchCap  ? `Max ${batchCap.toLocaleString()} per batch`
-          : supplies < cost.supplies ? `Short ${Math.ceil(cost.supplies - supplies).toLocaleString()} supplies`
+          : supplies < cost.supplies ? t('Short {{v1}} food', { v1: Math.ceil(cost.supplies - supplies).toLocaleString() })
+          : materials < cost.materials ? t('Short {{v1}} materials', { v1: (cost.materials - materials).toLocaleString() })
+          : fuel < cost.fuel ? t('Short {{v1}} fuel', { v1: (cost.fuel - fuel).toLocaleString() })
           : money.lt(cost.money)     ? `Short ${fmt(cost.money - toNumberSafe(money))}`
           : null;
 
@@ -1248,11 +1277,23 @@ function TrainTroopsTab() {
                 </ValueSm>
               </View>
               <View style={[s.rowBetween, s.mt4]}>
-                <Caption localize size={11}>Kit</Caption>
+                <Caption localize size={11}>Food</Caption>
                 <ValueSm localize size={12} ink={n > 0 && supplies < cost.supplies ? 'bad' : 'primary'}>
                   {n > 0 ? cost.supplies.toLocaleString() : <GameLocalizedMessage message={"{{v1}} ea"} values={{v1: (per.supplies)}} />}
                 </ValueSm>
               </View>
+              {per.materials > 0 && <View style={[s.rowBetween, s.mt4]}>
+                <Caption localize size={11}>Materials</Caption>
+                <ValueSm localize size={12} ink={n > 0 && materials < cost.materials ? 'bad' : 'primary'}>
+                  {n > 0 ? cost.materials.toLocaleString() : <GameLocalizedMessage message={"{{v1}} ea"} values={{v1: (per.materials)}} />}
+                </ValueSm>
+              </View>}
+              {per.fuel > 0 && <View style={[s.rowBetween, s.mt4]}>
+                <Caption localize size={11}>Fuel</Caption>
+                <ValueSm localize size={12} ink={n > 0 && fuel < cost.fuel ? 'bad' : 'primary'}>
+                  {n > 0 ? cost.fuel.toLocaleString() : <GameLocalizedMessage message={"{{v1}} ea"} values={{v1: (per.fuel)}} />}
+                </ValueSm>
+              </View>}
               <View style={[s.rowBetween, s.mt4]}>
                 <Caption localize size={11}>Time</Caption>
                 <ValueSm size={12} ink={n > 0 ? 'warn' : 'soft'}>
@@ -4770,6 +4811,8 @@ export default function ArmyScreen() {
 
 const s = StyleSheet.create({
   safe:    { flex: 1 },
+  resourceRow: { flexDirection: 'row', gap: 10 },
+  resourceCell: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
   content: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
   scroll:  { paddingHorizontal: 12, paddingTop: 4, gap: 10 },
 

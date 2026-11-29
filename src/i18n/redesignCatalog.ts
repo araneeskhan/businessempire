@@ -139,4 +139,14 @@ export const REDESIGN_TRANSLATIONS: readonly Row[] = [
   // Crime: operations are a filter on the job list
   ['Operation in progress', 'Operación en curso', 'Opération en cours', 'Operação em andamento', '行动进行中', 'Operazione in corso', 'Operasyon sürüyor', 'عملية قيد التنفيذ', 'ऑपरेशन जारी है', 'کارروائی جاری ہے'],
   ['Open the operations desk', 'Abrir la mesa de operaciones', 'Ouvrir le bureau des opérations', 'Abrir a mesa de operações', '打开行动台', 'Apri il tavolo operazioni', 'Operasyon masasını aç', 'افتح مكتب العمليات', 'ऑपरेशन डेस्क खोलें', 'کارروائی ڈیسک کھولیں'],
+  // Army resources: food, materials, fuel
+  ['Food', 'Comida', 'Nourriture', 'Comida', '食物', 'Cibo', 'Yiyecek', 'الطعام', 'भोजन', 'خوراک'],
+  ['food', 'comida', 'nourriture', 'comida', '食物', 'cibo', 'yiyecek', 'طعام', 'भोजन', 'خوراک'],
+  ['Materials', 'Materiales', 'Matériaux', 'Materiais', '材料', 'Materiali', 'Malzeme', 'المواد', 'सामग्री', 'سامان'],
+  ['Capped by food', 'Limitado por la comida', 'Limité par la nourriture', 'Limitado pela comida', '受食物限制', 'Limitato dal cibo', 'Yiyecekle sınırlı', 'محدود بالطعام', 'भोजन से सीमित', 'خوراک سے محدود'],
+  ['Capped by materials', 'Limitado por los materiales', 'Limité par les matériaux', 'Limitado pelos materiais', '受材料限制', 'Limitato dai materiali', 'Malzemeyle sınırlı', 'محدود بالمواد', 'सामग्री से सीमित', 'سامان سے محدود'],
+  ['Capped by fuel', 'Limitado por el combustible', 'Limité par le carburant', 'Limitado pelo combustível', '受燃料限制', 'Limitato dal carburante', 'Yakıtla sınırlı', 'محدود بالوقود', 'ईंधन से सीमित', 'ایندھن سے محدود'],
+  ['Short {{v1}} food', 'Faltan {{v1}} de comida', 'Il manque {{v1}} de nourriture', 'Faltam {{v1}} de comida', '缺少 {{v1}} 食物', 'Mancano {{v1}} di cibo', '{{v1}} yiyecek eksik', 'ينقص {{v1}} من الطعام', '{{v1}} भोजन कम', '{{v1}} خوراک کم'],
+  ['Short {{v1}} materials', 'Faltan {{v1}} materiales', 'Il manque {{v1}} matériaux', 'Faltam {{v1}} materiais', '缺少 {{v1}} 材料', 'Mancano {{v1}} materiali', '{{v1}} malzeme eksik', 'ينقص {{v1}} من المواد', '{{v1}} सामग्री कम', '{{v1}} سامان کم'],
+  ['Short {{v1}} fuel', 'Faltan {{v1}} de combustible', 'Il manque {{v1}} de carburant', 'Faltam {{v1}} de combustível', '缺少 {{v1}} 燃料', 'Mancano {{v1}} di carburante', '{{v1}} yakıt eksik', 'ينقص {{v1}} من الوقود', '{{v1}} ईंधन कम', '{{v1}} ایندھن کم'],
 ];
