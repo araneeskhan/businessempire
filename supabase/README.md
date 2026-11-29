@@ -35,6 +35,16 @@ credits and 200 supplies; per day: 10,000 credits and 400 supplies; the 20,000
 treasury and 500 supply ceilings still apply. Retries with the same request id
 return the first result.
 
+## Home troops join the World army (Phase C step 1, Nov 2026)
+
+Apply `world_home_transfer.sql` after `world_business_funding.sql`. It adds
+`public.world_home_transfer(payload, request_id)`, a private `home_transfers`
+ledger, and advertises `home_transfer:true`, which makes World › Recruit show
+"Send troops from home". Payload `{ requested_at, troops: { <unit>: n } }`. Per
+command: up to 200 troops; per day: 600; each unit needs its World Barracks
+level and the World roster ceiling still applies. Retries with the same request
+id return the first result. Nothing leaves the World army.
+
 **Tested:** `scripts/test-world-sql.sh` installs every migration in this folder,
 in dependency order, on a throwaway local PostgreSQL 16 and runs
 `supabase/tests/*.test.sql`. It never touches hosted Supabase. Apply to a staging
