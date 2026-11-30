@@ -73,7 +73,7 @@ export const TransportDistrict = memo(function TransportDistrict({ active, onOpe
       <SceneHudContent>
       <View pointerEvents="box-none" style={s.row}>{onBack&&<IconBtn3D size={40} shape="circle" material="steel" accessibilityLabel="Back" icon={<ArrowLeft size={20} color="#FFF0CC" style={language.rtl?{transform:[{scaleX:-1}]}:undefined}/>} onPress={onBack}/>}
         <View pointerEvents="none" style={s.grow}><Caption localize size={10} color="#BBD4C9">Logistics</Caption><T3D localize variant="heading" size={22} color="#FFF1CC" stroke={0} numberOfLines={1} adjustsFontSizeToFit>Transportation</T3D></View>
-        {onHome&&<IconBtn3D size={40} shape="circle" material="teal" accessibilityLabel="Return to town" icon={<House size={18} color="#FFF0CC"/>} onPress={onHome}/>}
+        {onHome&&!onBack&&<IconBtn3D size={40} shape="circle" material="teal" accessibilityLabel="Return to town" icon={<House size={18} color="#FFF0CC"/>} onPress={onHome}/>}
       </View>
       {!short&&<View pointerEvents="none" style={s.row}>{[[fmt(cash),'Cash on hand','#F8D58B'],[String(units),'Fleet Units','#FFFFFF'],[fmt(income),'Income/sec','#A9DEB9']].map(([value,label,color])=><View key={label} style={s.grow}><Caption localize size={10} color="#BDD3C7">{label}</Caption><T3D size={17} color={color} stroke={0} numberOfLines={1} adjustsFontSizeToFit>{value}</T3D></View>)}</View>}
       {outOfFuel&&<Btn3D testID="transport-out-of-fuel" label="Out of fuel" sublabel="Open fuel market" size="sm" material="gold" fullWidth

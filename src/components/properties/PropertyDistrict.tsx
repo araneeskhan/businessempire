@@ -53,7 +53,7 @@ export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, o
       <View pointerEvents="box-none" style={styles.heading}>
         {onBack && <IconBtn3D size={40} shape="circle" material="steel" accessibilityLabel="Back" icon={<ArrowLeft size={20} color="#F3E6BF" style={language.rtl?{transform:[{scaleX:-1}]}:undefined}/>} onPress={onBack} />}
         <View pointerEvents="none" style={styles.title}><Caption localize size={10} color="#BDD5C5">Real Estate</Caption><T3D localize variant="heading" size={23} stroke={0} color="#FFF3D4">Properties</T3D></View>
-        {onHome && <IconBtn3D size={40} shape="circle" material="teal" accessibilityLabel="Return to town" icon={<House size={19} color="#FFF3D4" />} onPress={onHome} />}
+        {onHome && !onBack && <IconBtn3D size={40} shape="circle" material="teal" accessibilityLabel="Return to town" icon={<House size={19} color="#FFF3D4" />} onPress={onHome} />}
       </View>
       {!short && <View pointerEvents="none" style={styles.balances}>
         {[[fmt(cash), 'Cash on hand', '#F9D486'], [String(lots.reduce((sum, lot) => sum + lot.count, 0)), 'Owned', '#FFFFFF'], [fmt(lots.reduce((sum, lot) => sum + lot.income, 0)), 'Base income / sec', '#A7DDB9']].map(([value, label, color]) => <View key={label} style={styles.balance}>
