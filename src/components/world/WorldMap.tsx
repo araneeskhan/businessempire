@@ -14,6 +14,8 @@ import { ATLAS_REGIONS, ATLAS_RIVERS, atlasRiverPath, landscapeSectors } from '.
 import { EstateArt } from './EstateArt';
 import { WorldResourceDirectory } from './WorldResourceDirectory';
 import { ExpeditionMarker } from './ExpeditionMarker';
+import { LocalSiteMarker } from './LocalSiteMarker';
+import type { LocalCampaignSite } from '../../data/localCampaignSites';
 import { EXPEDITION_SITES, type ArmyItem, type ExpeditionKind, type SilverMine } from '../../data/armyExpedition';
 import type { FieldLootRule } from '../../data/fieldLoot';
 import { AllianceLandmarkArt } from './AllianceLandmarkArt';
@@ -47,6 +49,8 @@ interface Props {
   openCampaign?: boolean; freeFieldDispatch?: boolean; initialResources?: boolean; initialLootItem?: ArmyItem;
   loot?: readonly FieldLootRule[];
   mines?: SilverMine[]; onMineSelect?: (mine: SilverMine) => void; onMines?: () => void;
+  /** Home-army targets placed around the player's estate (data/localCampaignSites.ts). */
+  localSites?: readonly LocalCampaignSite[]; localSitesDone?: ReadonlySet<string>; onLocalSiteSelect?: (site: LocalCampaignSite) => void;
   onHome?: () => void;
   chromeInset?: number;
   controlsCovered?: boolean;
@@ -68,7 +72,7 @@ const MINIMAP_GROUND = (() => {
   return paths;
 })();
 export const WorldMap = memo(function WorldMap({ estates, selected, jobs, incoming = NO_MARCHES, home, destination, onSelect, onRegion, serverOffset = 0, onPlayers, onHome, onCampaign, onAlliance,
-  onVenueSelect, venueSelected, developments = EMPTY_DEVELOPMENTS, bookings, landmark, onLandmarkSelect, online = false, openCampaign = false, freeFieldDispatch = false, initialResources = false, initialLootItem, loot, mines, onMineSelect, onMines, chromeInset = 12, controlsCovered = false }: Props) {
+  onVenueSelect, venueSelected, developments = EMPTY_DEVELOPMENTS, bookings, landmark, onLandmarkSelect, online = false, openCampaign = false, freeFieldDispatch = false, initialResources = false, initialLootItem, loot, mines, onMineSelect, onMines, localSites, localSitesDone, onLocalSiteSelect, chromeInset = 12, controlsCovered = false }: Props) {
   const language = useLanguage();
   const markedSources = useMemo(() => new Set(loot?.filter(rule => rule.chance === 100).map(rule => rule.source)), [loot]);
   const groundPattern = `world-ground-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -361,6 +365,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, incomi
   }), [visible, selected]);
   const estateLayout=useMemo(()=>estateMapPresentation(visible,camera.zoom,selected),[visible,camera.zoom,selected]);
   const shownMines=useMemo(()=>layer==='all'?(mines??[]).filter(mine=>siteTypes[mine.site_type??'mine']&&mine.x>=bounds.min_x&&mine.x<=bounds.max_x&&mine.y>=bounds.min_y&&mine.y<=bounds.max_y):[],[mines,layer,bounds,siteTypes]);
+  const shownLocalSites=useMemo(()=>layer==='all'&&onLocalSiteSelect?(localSites??[]).filter(site=>site.x>=bounds.min_x&&site.x<=bounds.max_x&&site.y>=bounds.min_y&&site.y<=bounds.max_y):[],[localSites,onLocalSiteSelect,layer,bounds]);
   const terrainCells = useMemo(() => {
     if (!showTerrain) return [];
     const cells: { x: number; y: number; terrain: ReturnType<typeof worldTerrain> }[] = [];
@@ -428,6 +433,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, incomi
         {shownMines.map(mine=><ExpeditionMarker key={mine.id} site={mine} x={originX+mine.x*cell} y={originY+mine.y*cell}
           lootCache={markedSources.has(mine.site_type ?? 'mine')}
           occupied={!!mine.busy_until&&Date.parse(mine.busy_until)>Date.now()+serverOffset} />)}
+        {shownLocalSites.map(site=><LocalSiteMarker key={site.id} site={site} x={originX+site.x*cell} y={originY+site.y*cell} done={!!localSitesDone?.has(site.id)} />)}
         {onVenueSelect && shownVenues.map(venue => <VenueMarker key={venue.id} venue={venue} x={originX + venue.x * cell} y={originY + venue.y * cell} zoom={camera.zoom}
           level={developments[venue.id]?.level ?? 0} active={!!developments[venue.id]?.project} hosting={bookings?.some(b => b.venue === venue.id) ?? false} selected={venueSelected === venue.id} dark={dark} onSelect={selectVenue} />)}
         {landmark && landmarkPosition && <G transform={`translate(${originX + landmarkPosition.x * cell},${originY + landmarkPosition.y * cell})`}>
@@ -443,6 +449,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, incomi
       {/* Native and web share these hit areas; decorative SVG never owns a touch. */}
       <View testID="world-map-marker-targets" style={StyleSheet.absoluteFill} pointerEvents="box-none">
         {!!onMineSelect&&shownMines.map(mine=><Pressable key={mine.id} {...markerAccessibility(mine)} testID={`silver-mine-${mine.id}`} accessibilityRole="button" accessibilityLabel={`${t(EXPEDITION_SITES[mine.site_type??'mine'].name)}, ${t('Level')} ${mine.level}`} onPress={()=>{if(Date.now()>=suppressPressUntil.current){stopAnimation();finish();onMineSelect(mine);}}} style={{position:'absolute',left:originX+mine.x*cell-40,top:originY+mine.y*cell-42,width:80,height:88}}/>)}
+        {!!onLocalSiteSelect&&shownLocalSites.map(site=><Pressable key={site.id} {...markerAccessibility(site)} testID={`local-site-target-${site.id}`} accessibilityRole="button" accessibilityLabel={`${t(site.name)}, ${t('Home army target')}`} onPress={()=>{if(Date.now()>=suppressPressUntil.current){stopAnimation();finish();onLocalSiteSelect(site);}}} style={{position:'absolute',left:originX+site.x*cell-36,top:originY+site.y*cell-36,width:72,height:72}}/>)}
         {landmark && landmarkPosition && <Pressable {...markerAccessibility(landmarkPosition)} accessibilityRole="button" accessibilityLabel={`${landmark.name} alliance landmark`}
           onPress={() => { if (Date.now() >= suppressPressUntil.current) onLandmarkSelect?.(); }}
           style={{ position: 'absolute', left: originX + landmarkPosition.x * cell - 58, top: originY + landmarkPosition.y * cell - 55, width: 116, height: 116 }} />}
@@ -569,7 +576,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, incomi
         {showTerrain && <View style={styles.legend}>{Object.entries(TERRAIN_COLORS).map(([terrain, color]) => <View key={terrain} style={styles.legendRow}>
           <View style={[styles.swatch, { backgroundColor: color }]} /><Caption localize size={10}>{WORLD_TERRAIN[terrain as keyof typeof TERRAIN_COLORS].name}</Caption>
         </View>)}</View>}
-        <View style={styles.legend}>{[['Your empire', '#2EAC85'], ['Allies & friends', '#448FD0'], ['Raid-enabled rivals', '#D46666'], ...(mines?.length ? [['Expeditions', '#B65E45']] : [])].map(([label, color]) =>
+        <View style={styles.legend}>{[['Your empire', '#2EAC85'], ['Allies & friends', '#448FD0'], ['Raid-enabled rivals', '#D46666'], ...(mines?.length ? [['Expeditions', '#B65E45']] : []), ...(localSites?.length && onLocalSiteSelect ? [['Home army targets', '#C99A2E']] : [])].map(([label, color]) =>
           <View key={label} style={styles.legendRow}><View style={[styles.swatch, { backgroundColor: color }]} /><Caption localize size={10}>{label}</Caption></View>)}</View>
         <Btn3D label="Frame district" icon={<Maximize size={15} color="#FFFFFF" />} size="sm" material="blue" fullWidth
           onPress={() => { frameDistrict(); setSettingsOpen(false); }} />

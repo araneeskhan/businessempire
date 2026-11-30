@@ -34,6 +34,8 @@ import { affordableMarchSuggestion, combatEstimate, deploymentSlots, marchFormat
 import { raidBlockReason, RAID_OPT_IN_REQUIRED } from '../../data/worldRaidEligibility';
 import { intelligenceBounds, latestIntelligence, marchableArmy, reserveIssue, worldTerrain, WORLD_TERRAIN, type WorldTerrain } from '../../data/worldTactics';
 import { WorldMap } from './WorldMap';
+import { LocalSiteDialog } from './LocalSiteDialog';
+import { localCampaignSites, type LocalCampaignSite } from '../../data/localCampaignSites';
 import { WorldWarRoom, WorldOperation, militaryTime as timeText, type WarRoomSection } from './WorldWarRoom';
 import type { ArmyCommandTab } from '../../lib/armyNavigation';
 import { useArmyNavigation } from '../../hooks/useArmyNavigation';
@@ -117,6 +119,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   const empireName = useGameStore(s => s.empireNamee);
   const localPower = useGameStore(s => s.armyPower());
   const [mineSelected, setMineSelected] = useState<SilverMine | null>(null);
+  const [localSite, setLocalSite] = useState<LocalCampaignSite | null>(null);
   const expeditionDraft = useRef<{ siteId: string; order: ExpeditionDraft } | undefined>(undefined);
   const [playersOpen, setPlayersOpen] = useState(false);
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -376,6 +379,14 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
     ? [...(atHomeWorld ? [ownEstate] : []), ...(selected && !selected.mine && selected.world_id === mapWorldId ? [selected] : []),
       ...estates.filter(e => e.world_id === mapWorldId && e.player_code !== account.player_code && e.player_code !== selected?.player_code)].slice(0, 120)
     : [localEstate], [account, estates, ownEstate, selected, localEstate,atHomeWorld,mapWorldId]);
+  // Home-army camps sit around the player's own estate (Phase C step 2). Placed
+  // from home and the World's fixed expedition sites only — never from the
+  // estates currently loaded, which change as the camera moves.
+  const worldSites = snapshot?.expedition_sites ?? snapshot?.silver_mines;
+  const localSites = useMemo(() => account && atHomeWorld ? localCampaignSites(home, worldSites ?? []) : [],
+    [account, atHomeWorld, home, worldSites]);
+  const campaignWins = useGameStore(s => s.armyCampaignWins);
+  const localSitesDone = useMemo(() => new Set(Object.keys(campaignWins ?? {}).filter(id => (campaignWins?.[id] ?? 0) > 0)), [campaignWins]);
   const picked = selected?.mine ? ownEstate : selected
     ? estates.find(estate => estate.player_code === selected.player_code && estate.world_id === selected.world_id) ?? selected
     : null;
@@ -497,7 +508,9 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
             onAlliance={account ? openAlliance : undefined} landmark={alliance.data?.landmark?.world_id === mapWorldId ? alliance.data.landmark : null}
             initialResources={initialResources || !!lootFinder} initialLootItem={lootFinder ? lootFinder.item : initialLootItem}
             loot={snapshot?.field_loot} openCampaign={openCampaign} freeFieldDispatch={freeFieldDispatch} mines={atHomeWorld ? snapshot?.expedition_sites ?? snapshot?.silver_mines : undefined}
-            onMineSelect={account ? selectMine : undefined} onMines={account ? openExpeditions : undefined} onLandmarkSelect={openLandmark} />
+            onMineSelect={account ? selectMine : undefined} onMines={account ? openExpeditions : undefined} onLandmarkSelect={openLandmark}
+            localSites={localSites} localSitesDone={localSitesDone} onLocalSiteSelect={account ? setLocalSite : undefined} />
+          <LocalSiteDialog site={localSite} onClose={() => setLocalSite(null)} onLeave={onClose} />
           <SurfaceProvider material="steel">
             <View testID="world-map-floating-header" pointerEvents="box-none" style={styles.mapToolbar}
               onLayout={event => setToolbarHeight(Math.round(event.nativeEvent.layout.height))}>

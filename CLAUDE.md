@@ -165,6 +165,16 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   command, 600 per day, unit's World Barracks level, roster ceiling), a refusal
   puts them back (`restoreTroopsFromWorld`). `data/worldTransfer.ts` mirrors the
   caps and gates; its test reads both SQL files. One way only; Drones stay home.
+- *Home-army camps on the World map* (Phase C step 2, client-only): campaign
+  chapters and street warlords get a fixed tile around the player's estate
+  (`data/localCampaignSites.ts`): distance = the target's own `marchSec` at the
+  map's 6 s/tile, bearing from a hash of the id, never on home, a World
+  expedition site or another camp. Placed from home + expedition sites only,
+  never from loaded estates (those change as the camera moves). `WorldMap`
+  draws `LocalSiteMarker` only when `onLocalSiteSelect` is passed (signed in,
+  home world); `LocalSiteDialog` opens Army › War Room on Campaign or the new
+  `skirmishes` focus (Skirmishes tab) via `requestFocus`. Marches and combat
+  are unchanged; a camp can sit under a real estate marker.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.

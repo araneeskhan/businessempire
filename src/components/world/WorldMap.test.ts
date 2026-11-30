@@ -303,3 +303,23 @@ it('opens loot search from inventory, ranks matching camps by odds, and lets the
     expect(onMineSelect).toHaveBeenCalledWith(rich);
   } finally { await act(async () => test.renderer.unmount()); }
 });
+
+it('draws home-army camps near home and hands a tapped camp to its handler', async () => {
+  const onLocalSiteSelect = jest.fn();
+  const site = { id: 'campaign_checkpoint', kind: 'campaign' as const, name: 'Checkpoint Zero', x: 50, y: 48, marchSec: 45 };
+  const far = { ...site, id: 'far_away', x: 5, y: 5 };
+  const test = await render([home], null, { localSites: [site, far], onLocalSiteSelect });
+  try {
+    expect(test.root.findAll(n => n.props.testID === 'local-site-target-campaign_checkpoint').length).toBeGreaterThan(0);
+    expect(test.root.findAll(n => n.props.testID === 'local-site-target-far_away')).toHaveLength(0);
+    await act(async () => test.root.findAll(n => n.props.testID === 'local-site-target-campaign_checkpoint' && typeof n.props.onPress === 'function')[0].props.onPress());
+    expect(onLocalSiteSelect).toHaveBeenCalledWith(site);
+  } finally { await act(async () => test.renderer.unmount()); }
+});
+
+it('draws no camps without a handler (guests and other worlds)', async () => {
+  const site = { id: 'campaign_checkpoint', kind: 'campaign' as const, name: 'Checkpoint Zero', x: 50, y: 48, marchSec: 45 };
+  const test = await render([home], null, { localSites: [site] });
+  try { expect(test.root.findAll(n => n.props.testID === 'local-site-target-campaign_checkpoint')).toHaveLength(0); }
+  finally { await act(async () => test.renderer.unmount()); }
+});

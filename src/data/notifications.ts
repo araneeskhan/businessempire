@@ -77,7 +77,7 @@ export type NotifFocus =
   // Crime tabs
   | 'crimes' | 'training' | 'crew' | 'operations' | 'loot'
   // Army sections (`reports` opens the War Room ON its Reports tab)
-  | 'barracks' | 'hospital' | 'war' | 'reports' | 'heroes' | 'campaigns'
+  | 'barracks' | 'hospital' | 'war' | 'reports' | 'heroes' | 'campaigns' | 'skirmishes'
   | 'world_command' | 'world_training' | 'world_development' | 'world_medical'
   | 'world_treasury' | 'world_map' | 'world_reports' | 'world_activity_reports' | 'world_operations' | 'world_inventory' | 'world_mines' | 'world_generals'
   | 'offline_barracks' | 'offline_hospital' | 'offline_reports' | 'offline_heroes';
@@ -102,7 +102,7 @@ export const FOCUS_LABEL: Record<NotifFocus, string> = {
   crimes: 'Crimes', training: 'Training', crew: 'Crew', loot: 'Loot',
 
   barracks: 'Barracks', hospital: 'Field Hospital', war: 'War Room',
-  reports: 'Battle Reports', heroes: 'Commanders', campaigns: 'Campaign',
+  reports: 'Battle Reports', heroes: 'Commanders', campaigns: 'Campaign', skirmishes: 'Skirmishes',
   world_command: 'Army Command', world_training: 'Troop Training', world_development: 'Military Development',
   world_medical: 'Army Hospital', world_treasury: 'Military Treasury', world_map: 'World Map', world_inventory: 'Inventory', world_mines: 'Expeditions',world_generals:'Generals',
   world_reports: 'Battle Reports', world_activity_reports: 'Army Activity', world_operations: 'Joint Operations',
