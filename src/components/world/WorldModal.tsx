@@ -124,7 +124,6 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   const [playersOpen, setPlayersOpen] = useState(false);
   const [tab, setTab] = useState<Tab>(initialTab);
   const [allianceOpen, setAllianceOpen] = useState(false);
-  const [operationsSection, setOperationsSection] = useState<'objectives' | 'alliance'>('objectives');
   const alliance = useAllianceProjects(tab === 'map' && !!account);
   const [warSection, setWarSection] = useState<WarRoomSection>(initialWarSection);
   const recentMine = useRef<SilverMine | null>(null);
@@ -229,7 +228,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   }, [mineSelected, selected, facilityOrigin, snapshot?.expedition_sites, snapshot?.silver_mines]);
   const dismissLayer = useCallback(() => {
     if (confirmation) { if (!busy) setConfirmation(null); return true; }
-    if (facilityOrigin && (tab === 'forces' || tab === 'operations')) {
+    if (facilityOrigin && (tab === 'forces' || tab === 'operations' || tab === 'alliance')) {
       if (facilityOrigin === 'map') resumeMap();
       else { setTab(facilityOrigin); setFacilityOrigin(null); }
       return true;
@@ -369,7 +368,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
     closeSearch(); setPlayersOpen(value => !value); setSelected(null); setMineSelected(null); setMission(null);
   }, [closeSearch]);
   const openAlliance = useCallback(() => {
-    closeSearch(); setOperationsSection('alliance'); setPlayersOpen(false); setFacilityOrigin('map'); setTab('operations');
+    closeSearch(); setPlayersOpen(false); setFacilityOrigin('map'); setTab('alliance');
   }, [closeSearch]);
   const openLandmark = useCallback(() => setAllianceOpen(true), []);
   const visitEstate = useCallback((estate: WorldEstate) => {
@@ -468,7 +467,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   return (
     <ClockActivityProvider active={active}>
     <CommandCanvas embedded={embedded} scenic={tab!=='map'}>
-      {tab !== 'map' && <Header3D scenic={embedded} title={tab === 'reports' ? 'Battle Reports' : tab === 'activity' ? 'Army Activity' : tab === 'operations' ? 'Joint Operations' : sectionTitles[warSection]}
+      {tab !== 'map' && <Header3D scenic={embedded} title={tab === 'reports' ? 'Battle Reports' : tab === 'activity' ? 'Army Activity' : tab === 'operations' ? 'Joint Operations' : tab === 'alliance' ? 'Alliance' : sectionTitles[warSection]}
         eyebrow={tab === 'forces' && warSection === 'command' ? 'Military' : account ? `${account.player_code} / WORLD ${account.world_id}` : 'YOUR LOCAL ESTATE'}
         onBack={goBack} actions={<>
           {embedded && tab === 'forces' && warSection === 'command' && onOpenLegacy && <CommandButton icon={<Archive size={17} color={commandPalette.soft} />} tone="secondary" accessibilityLabel="Offline campaign archive" onPress={onOpenLegacy} />}
@@ -695,12 +694,13 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
           selectMine(mine); setViewWorldId(account.world_id); setFacilityOrigin(null); setTab('map');
           setDestination({ x: mine.x, y: mine.y, seq: Date.now() });
         }}
-        onMap={resumeMap} onReports={() => setTab('reports')} onOperations={() => { setOperationsSection('objectives'); setTab('operations'); }} unreadReports={unread} onEngagement={raids => setConfirmation({
+        onMap={resumeMap} onReports={() => setTab('reports')} onOperations={() => setTab('operations')} onAlliance={() => setTab('alliance')} unreadReports={unread} onEngagement={raids => setConfirmation({
           title: raids ? 'Enable contested play?' : 'Leave contested play?',
           detail: raids ? 'This ends your starter shield and commits your estate to raids for at least 24 hours. Each raid extends that commitment. Troops and military credits can be lost. Your business wallet and properties remain protected.'
             : 'You can leave after the commitment ends and all raid missions return.', action: 'settings', payload: { raids, duels: account.duels },
         })} /> : <Empty title="No online garrison" detail={userId ? 'Enter the world to establish your verified military.' : 'Sign in to train troops in the shared world.'} />
-        : tab === 'operations' ? account ? <WorldOperations account={account} jobs={jobs} initialSection={operationsSection} refreshWorld={session.refresh}
+        : tab === 'operations' || tab === 'alliance' ? account ? <WorldOperations key={tab} account={account} jobs={jobs} mode={tab} refreshWorld={session.refresh}
+          onOpenOperations={() => setTab('operations')}
           onFindEstate={code => { setViewWorldId(account.world_id); setFacilityOrigin(null); setTab('map'); setSelected(null); setMission(null); setQuery(code); }} />
           : <Empty title="No online garrison" detail="Enter the World to access joint operations." />
         : <FlatList key={tab} data={tab === 'activity' ? activityReports : battleReports} keyExtractor={r => r.id} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}

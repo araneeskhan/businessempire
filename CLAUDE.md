@@ -194,6 +194,13 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   training is local and cannot be helped. `fmtDuration` now lives in
   `utils/formatDuration.ts` (armyShared re-exports it) so World panels do not
   pull the 3D town into their import graph.
+- *Alliance tab* (Phase D step 3): the alliance is its own destination,
+  `ArmyCommandTab` `'alliance'` (focus `world_alliance`), opened from an
+  "Alliance" card in the World War Room and from the map's alliance button.
+  `WorldOperations` takes `mode`: `'alliance'` shows Members · Help · Projects &
+  rallies · Alliance chat under the alliance's name; `'operations'` (Joint
+  operations) keeps Objectives · World chat. One snapshot and command path serve
+  both; WorldModal keys the component on the tab so each opens on its first tab.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.

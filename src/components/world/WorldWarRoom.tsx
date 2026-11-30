@@ -57,10 +57,10 @@ const deploymentKinds = new Set<WorldJob['kind']>(['raid', 'duel', 'spy', 'objec
 const UNIT_MATERIAL: Record<WorldUnit, MaterialName> = { infantry: 'blue', armor: 'orange', artillery: 'red', spy: 'gold', raider: 'red', warden: 'teal' };
 
 export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming, journal, busy, offset, initialSection = 'command', initialUnit, routeSeq = 0,
-  onAction, onEngagement, onMap, onReports, onOperations, onSectionChange, unreadReports = 0, snapshot, onMineMap, onExploreLoot }: {
+  onAction, onEngagement, onMap, onReports, onOperations, onAlliance, onSectionChange, unreadReports = 0, snapshot, onMineMap, onExploreLoot }: {
   account: WorldAccount; jobs: WorldJob[]; incoming: WorldJob[]; journal: WorldJournalEntry[]; busy: boolean; offset: number;
   initialSection?: WarRoomSection; initialUnit?: WorldUnit; routeSeq?: number; onAction: MilitaryAction; onEngagement: (raids: boolean) => void; onMap: () => void; onReports: () => void;
-  onOperations?: () => void; onSectionChange?: (section: WarRoomSection) => void; unreadReports?: number;
+  onOperations?: () => void; onAlliance?: () => void; onSectionChange?: (section: WarRoomSection) => void; unreadReports?: number;
   snapshot?: WorldSnapshot; onMineMap?: (mine: SilverMine) => void; onExploreLoot?: (item?: ArmyItem) => void;
 }) {
   const [section, setSection] = useState<WarRoomSection>(initialSection);
@@ -174,7 +174,9 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
             <ArmySectionCard title="Battle Reports" tag="Dispatches" description="Review raids, defense outcomes and fresh reconnaissance." glyph="ledger" material="red" badge={unreadReports}
               stats={[{ val: String(account.wins), lbl: 'Wins', ink: 'good' }, { val: String(account.losses), lbl: 'Losses', ink: 'primary' },
                 { val: String(deployments.length), lbl: 'Deployed', ink: deployments.length ? 'warn' : 'muted' }]} onPress={onReports} />
-            {onOperations && <ArmySectionCard title="Joint Operations" tag="Alliances" description="Coordinate your army on shared military objectives." glyph="target" material="teal"
+            {onAlliance && <ArmySectionCard title="Alliance" tag="Members" description="Your alliance: members, help with training, projects, rallies and chat." glyph="crown" material="purple"
+              stats={[]} onPress={onAlliance} />}
+            {onOperations && <ArmySectionCard title="Joint Operations" tag="Objectives" description="Coordinate your army on shared military objectives." glyph="target" material="teal"
               stats={[]} onPress={onOperations} />}
           </View>
           <SectionHeading title="Garrison" detail={militaryNumber(roster.total) + ' / ' + militaryNumber(roster.capacity) + ' roster capacity'} action="Recruit" onPress={() => openSection('training')} />

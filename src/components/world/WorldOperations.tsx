@@ -24,14 +24,24 @@ import { t, useLanguage, localizedFont } from '../../i18n';
 
 const NO_JOBS: WorldJob[] = [];
 
-export function WorldOperations({ account, refreshWorld, onFindEstate, initialSection = 'objectives', jobs = NO_JOBS }: {
+/**
+ * Two destinations share one snapshot and one command path:
+ *  · 'operations' — Joint operations: shared objectives and the World chat room.
+ *  · 'alliance'   — the Alliance hub: members, help, projects & rallies, alliance chat.
+ */
+const TABS = {
+  operations: [{ key: 'objectives', label: 'Objectives' }, { key: 'world', label: 'World chat' }],
+  alliance: [{ key: 'alliance', label: 'Members' }, { key: 'help', label: 'Help' }, { key: 'projects', label: 'Projects & rallies' }, { key: 'chat', label: 'Alliance chat' }],
+} as const;
+
+export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'operations', onOpenOperations, jobs = NO_JOBS }: {
   account: WorldAccount; refreshWorld: () => Promise<void>; onFindEstate?: (code: string) => void; jobs?: readonly WorldJob[];
-  initialSection?: 'objectives' | 'alliance';
+  mode?: 'operations' | 'alliance'; onOpenOperations?: () => void;
 }) {
   const language = useLanguage();
   const userId = useAuthStore(s => s.user?.id), focused = useIsFocused();
   const [data, setData] = useState<AllianceSnapshot | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<string>(initialSection), [name, setName] = useState(''), [code, setCode] = useState(''), [message, setMessage] = useState('');
+  const [tab, setTab] = useState<string>(TABS[mode][0].key), [name, setName] = useState(''), [code, setCode] = useState(''), [message, setMessage] = useState('');
   const [selected, setSelected] = useState<WorldObjective | null>(null), [army, setArmy] = useState<WorldArmy>(emptyWorldArmy);
   const [confirmation, setConfirmation] = useState<{ action: AllianceAction; payload: Record<string, unknown>; title: string; description: string; success: string } | null>(null);
   const live = useRef(0), reading = useRef(false), readAgain = useRef(false), sending = useRef(false), offset = useRef(0), unavailable = useRef(false);
@@ -100,9 +110,9 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, initialSe
   const power = selected ? objectivePower(selected.kind, army, account) : 0;
   const supplyCost = Math.max(5, Math.ceil(worldArmyCount(army) * (1 - account.logistics_level * 0.05)));
   return <><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-    <View style={s.row}><Value localize size={18} style={s.flex}>Joint operations</Value><IconBtn3D icon={<RefreshCw size={16} color="#FFFFFF" />} accessibilityLabel="Refresh joint operations" size={34} onPress={() => { unavailable.current = false; void refresh(); }} /></View>
-    <Tabs3D scrollable tabs={[{ key: 'objectives', label: 'Objectives' }, { key: 'alliance', label: 'Alliance' }, { key: 'projects', label: 'Projects' }, { key: 'help', label: 'Help' }, { key: 'chat', label: 'Alliance chat' }, { key: 'world', label: 'World chat' }]} active={tab} onChange={setTab} />
-    {tab === 'projects' && <AllianceProjectPanel account={account} role={data?.alliance?.role} refreshWorld={refreshWorld} onObjectives={() => setTab('objectives')} />}
+    <View style={s.row}><Value localize size={18} style={s.flex}>{mode === 'alliance' ? (data?.alliance?.name ?? 'Alliance') : 'Joint operations'}</Value><IconBtn3D icon={<RefreshCw size={16} color="#FFFFFF" />} accessibilityLabel="Refresh joint operations" size={34} onPress={() => { unavailable.current = false; void refresh(); }} /></View>
+    <Tabs3D scrollable tabs={[...TABS[mode]]} active={tab} onChange={setTab} />
+    {tab === 'projects' && <AllianceProjectPanel account={account} role={data?.alliance?.role} refreshWorld={refreshWorld} onObjectives={() => onOpenOperations?.()} />}
     {!!error && <Caption localize ink="warn">{unavailable.current ? 'Alliance service unavailable. Refresh to try again.' : error}</Caption>}
     {!data && !error && <Caption localize>Connecting to the operations desk...</Caption>}
     {tab === 'objectives' && data?.objectives.map(o => <Panel key={o.id} padding={12}>
