@@ -20,7 +20,7 @@ for f in supabase_setup.sql supabase/comms.sql supabase/social_hub.sql supabase/
   supabase/world_expedition_choice.sql supabase/world_army_foundation_update.sql supabase/world_training_cancel.sql \
   supabase/world_supply_convoys.sql supabase/world_campaign_logistics.sql supabase/world_campaign_dispatch.sql \
   supabase/world_campaign_activity.sql supabase/world_field_resupply.sql supabase/world_field_loot.sql \
-  supabase/world_business_funding.sql supabase/world_home_transfer.sql supabase/world_chat.sql supabase/world_alliance_help.sql; do
+  supabase/world_business_funding.sql supabase/world_home_transfer.sql supabase/world_chat.sql supabase/world_alliance_help.sql supabase/world_chat_live.sql; do
   $P -f "$ROOT/$f" >/dev/null 2>"$DATA/err" || { echo "FAILED installing $f"; cat "$DATA/err"; exit 1; }
 done
 echo "schema installed"

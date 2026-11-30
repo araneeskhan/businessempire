@@ -63,6 +63,16 @@ current member may help once, and each help takes the larger of 30 s or 2% of th
 job's length off it (never past now), up to 10 helps per request. Helpers earn
 nothing, and a player who leaves the alliance takes their requests with them.
 
+Apply `world_chat_live.sql` after `world_alliance_help.sql`. It needs Supabase
+Realtime (every hosted project has it) and refuses to install without it. A new
+World or Alliance chat message sends a private Realtime broadcast to
+`world_chat:<world id>` or `alliance_chat:<alliance id>` carrying only the new
+message id; clients then read it through the normal functions, so blocks and
+hidden messages still apply. An RLS policy on `realtime.messages` lets a player
+join only their own World's and alliance's topics (`public.my_chat_topics()`).
+A Realtime failure never blocks a message, and the apps keep polling as a
+fallback.
+
 **Tested:** `scripts/test-world-sql.sh` installs every migration in this folder,
 in dependency order, on a throwaway local PostgreSQL 16 and runs
 `supabase/tests/*.test.sql`. It never touches hosted Supabase. Apply to a staging
