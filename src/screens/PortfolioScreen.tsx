@@ -723,6 +723,9 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
   const toast               = useToast();
 
   const [selectedSystem, setSelectedSystem] = useState<string>('all');
+  // Three claim cards, then the rest behind one button: Claim All already
+  // covers the pile, so seventeen full cards only pushed the goals below away.
+  const [allClaimable, setAllClaimable] = useState(false);
 
   // Lazy refresh progState every 3s so goal bars advance smoothly without 1s thrashing
   // Only tick when GoalsTab is active
@@ -768,16 +771,9 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
-      <AdvancedOptions key={guided ? 'guided-chapters' : 'full-chapters'} title="Long-term progress" initiallyOpen={!guided}>
-        <ChapterRoadmapPanel claimedCount={claimed.length} />
-      </AdvancedOptions>
-
-      <View style={s.tileRow}>
-        <Cell icon="target"  value={String(activeGoals.length)} label="Active" />
-        <Cell icon="star"    value={String(claimed.length)}     label="Completed" ink="good" />
-        {!guided && <Cell icon="trophy" value={String(ALL_GOALS.length)} label="Total" ink="money" />}
-      </View>
-
+      {/* UI redesign: what you can claim, then what to work on (with the area
+          filter always visible), then the long view. The filter used to sit
+          inside a collapsed section in Guided view, under a row of count tiles. */}
       {claimable.length > 0 && (
         <View style={s.claimableSection}>
           <View style={s.batchClaimRow}>
@@ -803,16 +799,10 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
               }}
             />
           </View>
-          {claimable.map(goal => <GoalCard key={goal.id} goal={goal} cur={getGoalProgress(goal, progState)} />)}
+          {(allClaimable ? claimable : claimable.slice(0, 3)).map(goal => <GoalCard key={goal.id} goal={goal} cur={getGoalProgress(goal, progState)} />)}
+          {claimable.length > 3 && !allClaimable && <Btn3D label="Show more" sublabel={`+${claimable.length - 3}`} material="blue" size="sm" fullWidth onPress={() => setAllClaimable(true)} />}
         </View>
       )}
-
-      {/* One live objective per SYSTEM. The three featured goals above rotate by
-          difficulty and, on a fresh save, break ties by declaration order — so
-          without this, Transport / Army / Crime / Banking goals stay invisible
-          no matter how many exist. See getSystemGoals(). */}
-      <AdvancedOptions key={guided ? 'guided-goals' : 'full-goals'} title="Goals in other areas" initiallyOpen={!guided}>
-      <SystemGoalStrip claimed={claimed} progState={progState} />
 
       {/* Category Filter Pills */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterScroll}>
@@ -836,7 +826,6 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
           );
         })}
       </ScrollView>
-      </AdvancedOptions>
 
       {displayedGoals.length === 0 ? (
         <Panel padding={20}>
@@ -853,6 +842,20 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
       ) : (
         displayedGoals.map(goal => <GoalCard key={goal.id} goal={goal} cur={getGoalProgress(goal, progState)} />)
       )}
+
+
+      {/* One live objective per SYSTEM. The three featured goals above rotate by
+          difficulty and, on a fresh save, break ties by declaration order — so
+          without this, Transport / Army / Crime / Banking goals stay invisible
+          no matter how many exist. See getSystemGoals(). */}
+      <AdvancedOptions key={guided ? 'guided-goals' : 'full-goals'} title="Goals in other areas" initiallyOpen={!guided}>
+      <SystemGoalStrip claimed={claimed} progState={progState} />
+
+      </AdvancedOptions>
+
+      <AdvancedOptions key={guided ? 'guided-chapters' : 'full-chapters'} title="Long-term progress" initiallyOpen={!guided}>
+        <ChapterRoadmapPanel claimedCount={claimed.length} />
+      </AdvancedOptions>
 
       <AdvancedOptions key={guided ? 'guided-synergy' : 'full-synergy'} title="Business combinations" initiallyOpen={!guided}>
       <T3D localize variant="heading" size={15} style={s.sectionGap}>Synergies</T3D>
