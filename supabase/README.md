@@ -55,6 +55,14 @@ repeat of the same text within a minute, the last 500 messages kept. Blocks in
 `social_blocks` hide messages both ways; three different reporters hide a
 message for everyone. Clients never read the tables directly.
 
+Apply `world_alliance_help.sql` after `world_chat.sql`. It adds
+`public.alliance_help_ask(job_id)`, `public.alliance_help_give(job_id)` and
+`public.alliance_help_list()`: a member asks their alliance for help on one of
+their own running World training, healing or construction jobs; each other
+current member may help once, and each help takes the larger of 30 s or 2% of the
+job's length off it (never past now), up to 10 helps per request. Helpers earn
+nothing, and a player who leaves the alliance takes their requests with them.
+
 **Tested:** `scripts/test-world-sql.sh` installs every migration in this folder,
 in dependency order, on a throwaway local PostgreSQL 16 and runs
 `supabase/tests/*.test.sql`. It never touches hosted Supabase. Apply to a staging
