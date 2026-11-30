@@ -1,9 +1,9 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
+import { ArmySectionCard } from '../components/army/ArmySectionCard';
 import { DistrictScreen, DistrictStats } from '../components/town/DistrictScreen';
 import { useFocusEffect } from '@react-navigation/native';
-import { semantic, gold, accent, fmt } from '../theme/tokens';
-import { haptics } from '../theme/haptics';
+import { fmt } from '../theme/tokens';
 import { Icons } from '../theme/icons';
 import { useGameStore } from '../store/gameStore';
 import { CONTRACT_SLOTS } from '../data/contracts';
@@ -14,11 +14,10 @@ import { COLLECTIBLES_LIST } from '../data/collectibles';
 import { requestFocus, useFocusSection } from '../lib/navFocus';
 import { isDirectTownEntry } from '../navigation/townNavigation';
 import { useFacilityBack } from '../hooks/useFacilityBack';
-import { useSkinTheme } from '../theme/skinTheme';
 import {
-  Panel, Well, Btn3D, Slot3D, IconBtn3D, Surface3D, Divider3D, resolveMaterial,
-  T3D, Value, ValueSm, Caption, Label, Icon3D,
-  inkOnDark, type MaterialName, type InkRole, type GlyphName,
+  Btn3D, Slot3D,
+  T3D, Caption, Label,
+  type MaterialName, type InkRole, type GlyphName,
 } from '../components/ui3d';
 import { PropertiesContent }     from './PropertiesScreen';
 import { TransportationContent } from './TransportationScreen';
@@ -35,7 +34,6 @@ import {
   AuctionContent,
   HistoryContent,
 } from './FinanceScreen';
-import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { useGuidedView } from '../hooks/useGuidedView';
 import { GuideViewSwitch } from '../components/GuideViewSwitch';
 import { NextStepCard } from '../components/NextStepCard';
@@ -440,68 +438,11 @@ export default function EmpireScreen({ navigation, route }: { navigation?: { set
 
 // ─── Sector card ──────────────────────────────────────────────────────────────
 
+/** One compact row per business — same shape as the Army section cards (UI redesign). */
 const SectorCard = React.memo(function SectorCard({ def, stats, onPress }: { def: SectorDef; stats: Stat[]; onPress: () => void }) {
-  const theme = useSkinTheme();
-  return (
-    // `block` turns Btn3D into a pressable card — same press physics, arbitrary
-    // content, no separate hover/scale wrapper needed.
-    <Btn3D material={theme.panel} size="md" block fullWidth onPress={onPress} contentStyle={s.cardContent}>
-      <View style={s.cardTop}>
-        <Slot3D
-          size={50}
-          material={def.material}
-          icon={<Icon3D name={def.icon} size={28} material={resolveMaterial(def.material).tone === 'light' ? 'steel' : 'paper'} flat />}
-        />
-
-        <View style={s.cardBody}>
-          <View style={s.cardTitleRow}>
-            <Value localize size={16} numberOfLines={2} containerStyle={s.shrink}>{def.title}</Value>
-            <Badge material={def.material} label={def.badge} />
-          </View>
-          <Caption localize size={12} ink="primary" numberOfLines={2}>{def.desc}</Caption>
-        </View>
-
-        <IconBtn3D
-          icon={<Icons.chevronRight size={16} color="#FFFFFF" />}
-          material={def.material}
-          size={30}
-          depth={3}
-        />
-      </View>
-
-      {stats.length > 0 && (
-        <Well style={s.statsWell} contentStyle={s.statsRow}>
-          {stats.map((st, i) => (
-            <React.Fragment key={st.lbl}>
-              {i > 0 && <Divider3D height={22} />}
-              <View style={s.stat}>
-                <ValueSm size={14} ink={st.ink} numberOfLines={1} adjustsFontSizeToFit>{st.val}</ValueSm>
-                <Label localize size={9} align="center" numberOfLines={1}>{st.lbl}</Label>
-              </View>
-            </React.Fragment>
-          ))}
-        </Well>
-      )}
-    </Btn3D>
-  );
+  return <ArmySectionCard title={def.title} tag={def.badge} description={def.desc} glyph={def.icon}
+    material={def.material} stats={stats} onPress={onPress} />;
 });
-
-/** Small material-tinted category chip — "PROPERTIES", "TRADING", "LEDGER". */
-function Badge({ material, label }: { material: MaterialName; label: string }) {
-  const m = resolveMaterial(material);
-  return (
-    <Surface3D
-      material={m}
-      radius={8}
-      depth={2}
-      stroke={1.5}
-      grow={false}
-      contentStyle={s.badgeContent}
-    >
-      <T3D localize variant="label" size={8} stroke={0} numberOfLines={1}>{label}</T3D>
-    </Surface3D>
-  );
-}
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
