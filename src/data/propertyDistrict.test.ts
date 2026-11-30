@@ -1,4 +1,4 @@
-import { districtAppearanceKey, filterPropertyLots, propertyWorkProgress, lotAppearance, propertyLotPosition, propertyPosition, type PropertyLot } from './propertyDistrict';
+import { districtAppearanceKey, suggestPropertyLot, filterPropertyLots, propertyWorkProgress, lotAppearance, propertyLotPosition, propertyPosition, type PropertyLot } from './propertyDistrict';
 
 const lot = (index: number, patch: Partial<PropertyLot> = {}): PropertyLot => ({
   id: `property-${index}`, name: `Business ${index}`, tier: 'apartment', count: index % 2,
@@ -46,4 +46,26 @@ it('retains scattered business locations across search, owned filters and viewpo
   const positions = Array.from({length:12},(_,index)=>propertyLotPosition(index));
   expect(new Set(positions.map(([x])=>x)).size).toBeGreaterThan(6);
   expect(propertyLotPosition(5,true,1)).toEqual(propertyLotPosition(5,false,12));
+});
+
+describe('suggestPropertyLot', () => {
+  const lot = (id: string, cost: number, count = 0, income = 0, work: PropertyLot['work'] = 'none'): PropertyLot =>
+    ({ id, name: id, tier: 'apartment', count, level: 0, condition: 100, cost, income, work });
+  it('prefers the cheapest affordable type the player does not own yet', () => {
+    expect(suggestPropertyLot([lot('a', 50, 3, 3), lot('b', 400), lot('c', 200)], 1000)).toEqual({ lot: expect.objectContaining({ id: 'c' }), kind: 'new' });
+  });
+  it('otherwise picks the owned type with the fastest payback per unit', () => {
+    // a: 100 / (10/10) = 100 s · b: 300 / (12/2) = 50 s
+    expect(suggestPropertyLot([lot('a', 100, 10, 10), lot('b', 300, 2, 12), lot('c', 5000)], 1000))
+      .toEqual({ lot: expect.objectContaining({ id: 'b' }), kind: 'payback' });
+  });
+  it('names the cheapest type to save for when nothing is affordable', () => {
+    expect(suggestPropertyLot([lot('a', 900), lot('b', 300)], 10)).toEqual({ lot: expect.objectContaining({ id: 'b' }), kind: 'save' });
+  });
+  it('never suggests a lot with work running, and returns null when nothing can be bought', () => {
+    expect(suggestPropertyLot([lot('a', 10, 0, 0, 'purchase'), lot('b', 20)], 100)?.lot.id).toBe('b');
+    expect(suggestPropertyLot([lot('a', 10, 0, 0, 'upgrade')], 100)).toBeNull();
+    expect(suggestPropertyLot([], 100)).toBeNull();
+    expect(suggestPropertyLot([lot('a', 10)], NaN)?.kind).toBe('save');
+  });
 });

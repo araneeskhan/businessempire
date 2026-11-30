@@ -1,13 +1,13 @@
 import { SceneHudContent } from '../districts/SceneHudContent';
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ArrowLeft, Hammer, House } from 'lucide-react-native';
+import { ArrowLeft, ArrowUpRight, Hammer, House, List, PiggyBank } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn3D, Caption, IconBtn3D, SearchField3D, Tabs3D, T3D } from '../ui3d';
 import { PropertyScene } from './PropertyScene';
 import type { PropertyMarker, PropertySceneHandle } from './propertyEngine';
-import { filterPropertyLots, propertyWorkProgress, type PropertyLot } from '../../data/propertyDistrict';
+import { filterPropertyLots, propertyWorkProgress, suggestPropertyLot, type PropertyLot } from '../../data/propertyDistrict';
 import { useNow } from '../../context/ClockContext';
 import { fmt } from '../../theme/tokens';
 import { t, useLanguage } from '../../i18n';
@@ -41,6 +41,10 @@ export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, o
   // eslint-disable-next-line react-hooks/exhaustive-deps -- The translator reads global language; changing language must invalidate these labels.
   const visible = useMemo(() => filterPropertyLots(lots, query, owned, lot => t(lot.name)), [lots, query, owned, language.code]);
   const selected = visible.find(lot => lot.id === selectedId);
+  const suggestion = useMemo(() => suggestPropertyLot(visible, cash), [visible, cash]);
+  const nextReason = suggestion?.kind === 'new' ? t('New property type') : suggestion?.kind === 'payback' ? t('Fastest payback') : t('Save up for');
+  const nextHint = suggestion ? `${nextReason} · ${fmt(suggestion.lot.cost)}` : '';
+  const nextLabel = suggestion ? `${t('Next')}: ${t(suggestion.lot.name)}` : '';
   const updateMarkers = useCallback((next: PropertyMarker[]) => setMarkers(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next), []);
   const select = useCallback((id: string) => { if (!visible.some(lot => lot.id === id)) return; scene.current?.highlight(id); setSelectedId(id); onSelect(id); }, [visible, onSelect]);
   const deselect = useCallback(() => { scene.current?.highlight(null); setSelectedId(null); }, []);
@@ -100,6 +104,16 @@ export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, o
         <Btn3D label="List" material="steel" onPress={onList} />
       </View>}
     </View>
+    {/* One next step plus the full list, the same dock shape the Capital map uses (UI redesign). */}
+    {!failed && visible.length > 0 && <SurfaceProvider material="steel"><View pointerEvents="box-none" style={[styles.dock, { paddingBottom: insets.bottom + 10 }]} testID="property-dock">
+      <LinearGradient pointerEvents="none" colors={['rgba(13,36,32,0)', 'rgba(13,36,32,0.9)']} style={StyleSheet.absoluteFill} />
+      {suggestion && <Btn3D testID="property-next" block material={suggestion.kind === 'save' ? 'dim' : 'green'}
+        accessibilityLabel={nextLabel} label={suggestion.lot.name} sublabel={nextHint}
+        icon={suggestion.kind === 'save' ? <PiggyBank size={18} color="#FFFFFF" /> : <ArrowUpRight size={18} color="#FFFFFF" />}
+        onPress={() => select(suggestion.lot.id)} style={styles.next} contentStyle={styles.nextContent} />}
+      <Btn3D testID="property-open-list" label="List" accessibilityLabel={t('All properties as a list')} material="steel" size="sm"
+        icon={<List size={18} color="#FFFFFF" />} onPress={onList} style={styles.listButton} />
+    </View></SurfaceProvider>}
     {!failed && visible.length > 0 && <SurfaceProvider material="steel"><View pointerEvents="box-none" style={[styles.cameraTools, { top: headerHeight + 14 }]}>
       <SceneCameraTools size={38} onZoom={amount=>scene.current?.zoom(amount)} onReset={()=>scene.current?.reset()} />
     </View></SurfaceProvider>}
@@ -135,4 +149,6 @@ const styles = StyleSheet.create({
   work: { gap: 3, marginTop: 3 }, workRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 4 },
   workTrack: { height: 4, backgroundColor: '#102F28', borderRadius: 2, overflow: 'hidden' }, workFill: { height: 4, backgroundColor: '#F5CB6B' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 12 },
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 9, flexDirection: 'row', alignItems: 'stretch', gap: 8, paddingHorizontal: 12, paddingTop: 18 },
+  next: { flex: 1, minWidth: 0 }, nextContent: { justifyContent: 'flex-start', paddingHorizontal: 12 }, listButton: { flexShrink: 0, alignSelf: 'center' },
 });

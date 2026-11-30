@@ -122,3 +122,12 @@ it('uses a viewport-sized movable map and opens each valid building without an i
   await act(async () => scene().props.onDeselect());
   expect(renderer.root.findAll(node => node.props.testID === 'property-selection')).toHaveLength(0);
 });
+
+it('always offers one next property and the full list from the map', async () => {
+  const next = button('Next: Property 0');
+  expect(next).toBeDefined();
+  await act(async () => next.props.onPress());
+  expect(onSelect).toHaveBeenCalledWith('lot-0');
+  await act(async () => button('All properties as a list').props.onPress());
+  expect(onList).toHaveBeenCalledTimes(1);
+});

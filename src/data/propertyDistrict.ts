@@ -36,3 +36,28 @@ export function propertyLotPosition(index: number, _wide = false, _total = 12): 
 export function propertyPosition(tier: PropertyTier): [number, number] {
   return propertyLotPosition(Math.max(0, PROPERTY_NEIGHBORHOOD.indexOf(tier)));
 }
+
+/**
+ * The one property the district map suggests next, so the map always says what
+ * to do. Rules, in order: a type you can afford and do not own yet (cheapest
+ * first — new types are what the HQ ladder asks for); otherwise the affordable
+ * owned type that pays itself back fastest; otherwise the cheapest type to save
+ * for. Lots with work running are skipped (they cannot be bought). Pure.
+ */
+export type PropertySuggestionKind = 'new' | 'payback' | 'save';
+export function suggestPropertyLot(lots: readonly PropertyLot[], cash: number): { lot: PropertyLot; kind: PropertySuggestionKind } | null {
+  const open = lots.filter(lot => lot.work === 'none' && Number.isFinite(lot.cost) && lot.cost > 0);
+  if (!open.length) return null;
+  const money = Number.isFinite(cash) ? cash : 0;
+  const cheapest = (list: PropertyLot[]) => list.reduce((best, lot) => lot.cost < best.cost ? lot : best);
+  const affordable = open.filter(lot => lot.cost <= money);
+  const fresh = affordable.filter(lot => lot.count <= 0);
+  if (fresh.length) return { lot: cheapest(fresh), kind: 'new' };
+  const earning = affordable.filter(lot => lot.count > 0 && lot.income > 0);
+  if (earning.length) {
+    const payback = (lot: PropertyLot) => lot.cost / (lot.income / lot.count);
+    return { lot: earning.reduce((best, lot) => payback(lot) < payback(best) ? lot : best), kind: 'payback' };
+  }
+  if (affordable.length) return { lot: cheapest(affordable), kind: 'payback' };
+  return { lot: cheapest(open), kind: 'save' };
+}
