@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AppState, Keyboard, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { TownReturnDock, hasTownReturn } from './TownReturnDock';
+import { MainTabBar } from './MainTabBar';
 import { MediatedAdBanner } from '../components/MediatedAdBanner';
 import { useBannerState } from '../hooks/useBannerPlacement';
 import { bannerFitsScreen, bannerForRoute, bannersBlockedForRoute, BANNER_DOCK_HEIGHT } from '../lib/bannerPlacement';
@@ -33,13 +33,12 @@ export function MonetizedTabBar(props: BottomTabBarProps) {
     && !!config.appKey && !!config.banner && !!loadAdsSdk()
     && (tutorial === 0 || tutorial >= TUTORIAL_DONE);
   const visible = reserve && !bannersBlockedForRoute(snapshot, routeKey) && phase === 'idle' && foreground && !keyboard;
-  const returnToTown = hasTownReturn(props.state);
-  const bottom = Math.max(insets.bottom, returnToTown ? 8 : 0);
+  const bottom = Math.max(insets.bottom, 6);
   return <View style={{ paddingBottom: bottom, backgroundColor: theme.canvas.gradient[1] }}>
     {reserve && <View style={[styles.dock, { backgroundColor: theme.canvas.gradient[2] }]} testID="game-banner-dock">
       <MediatedAdBanner visible={visible} compact />
     </View>}
-    <TownReturnDock {...props} />
+    <MainTabBar {...props} />
   </View>;
 }
 const styles = StyleSheet.create({

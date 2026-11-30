@@ -212,6 +212,10 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   poll at `chatPollMs(live)` (4 s without a channel, 30 s as a safety net with
   one). Topic strings live in `data/worldChat.ts` and are test-held to the SQL.
 
+**UI redesign (Nov 30, 2026, owner-approved; plan in the project doc `claude/ui-redesign-plan.md`):**
+- *Speed:* `DistrictScreen` headers draw `town/DistrictBackdrop.tsx` (static SVG skyline, deterministic) — never a live `TownScene`; that rebuilt a WebGL town on every page switch. `town/townModelPool.ts` builds the 3D town once and hands it to the next engine (a model has one holder at a time; renderer 'dispose' listeners are stripped on release so a dead GL context is never called). District shadow maps are 512² unless Graphics is High.
+- *One bottom bar:* `navigation/MainTabBar.tsx` + `data/mainTabs.ts` — Home · Business · Army · Alliance · Underworld, on every screen including the town and district maps (the old `TownReturnDock` and the town's Inventory/World/Reports dock are gone; Inventory sits on the town's map controls, Places beside the task card). Routes keep their names; `ROUTE_TAB` says which tab a route belongs to (HQ and Portfolio → Home, Legal → Underworld). New `Alliance` route = `screens/AllianceScreen.tsx` (WorldCommand on `'alliance'`, guests get a sign-in card). Legal is reached through `districts/UnderworldSwitch.tsx` (Crime · Legal) in both district headers.
+
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.
 New redesign copy goes in `i18n/redesignCatalog.ts` (10 columns, placeholders

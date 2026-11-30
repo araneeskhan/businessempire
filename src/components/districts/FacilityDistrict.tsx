@@ -14,6 +14,7 @@ import {directionProps} from '../../i18n/layoutDirection';
 import {FACILITY_SITES,facilityDuration,type FacilityLot,type OperationalDistrict} from '../../data/operationalDistricts';
 import type {PropertyMarker,PropertySceneHandle} from '../properties/propertyEngine';
 import {FacilityScene} from './FacilityScene';
+import {UnderworldSwitch} from './UnderworldSwitch';
 import {DistrictReadout,type HubMetric} from './DistrictReadout';
 import {HubPlaces} from './HubPlaces';
 import {SceneCameraTools} from './SceneCameraTools';
@@ -87,7 +88,7 @@ export const FacilityDistrict=memo(function FacilityDistrict({district,facilitie
       </View>
       <SurfaceProvider material="steel"><View pointerEvents="box-none" style={[s.header,{paddingTop:insets.top+10}]} onLayout={event=>setHeaderHeight(Math.round(event.nativeEvent.layout.height))}>
         <LinearGradient pointerEvents="none" colors={[`${palette.shade}FA`,`${palette.shade}CD`,`${palette.shade}00`]} locations={[0,.65,1]} style={[StyleSheet.absoluteFill,{height:headerHeight+40}]}/>
-        <View pointerEvents="box-none" style={s.row}><IconBtn3D material="teal" shape="circle" size={40} accessibilityLabel="Return to town" icon={<House size={20} color={palette.ink}/>} onPress={home}/><View pointerEvents="none" style={s.grow}><View style={s.row}><Emblem size={12} color={palette.accent}/><Caption localize size={10} color={palette.accent}>{mode}</Caption></View><T3D localize variant="heading" size={20} stroke={0} color={palette.ink} numberOfLines={2} style={s.heading}>{TITLES[district]}</T3D></View></View>
+        <View pointerEvents="box-none" style={s.row}><IconBtn3D material="teal" shape="circle" size={40} accessibilityLabel="Return to town" icon={<House size={20} color={palette.ink}/>} onPress={home}/><View pointerEvents="none" style={s.grow}><View style={s.row}><Emblem size={12} color={palette.accent}/><Caption localize size={10} color={palette.accent}>{mode}</Caption></View><T3D localize variant="heading" size={20} stroke={0} color={palette.ink} numberOfLines={2} style={s.heading}>{TITLES[district]}</T3D></View>{(district==='Crime'||district==='Legal')&&<UnderworldSwitch current={district} ink={palette.ink} accent={palette.accent}/>}</View>
         {!short&&<DistrictReadout district={district} metrics={metrics}/>}
         {!!notice&&<View pointerEvents="none"><Caption localize size={11} color="#F4D29F" numberOfLines={2}>{notice}</Caption></View>}
       </View></SurfaceProvider>

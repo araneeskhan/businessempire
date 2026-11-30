@@ -684,7 +684,7 @@ export default function DashboardScreen() {
 
       </View>}
 
-      {townView ? <TownHub signedIn={Boolean(townUserId)} sharedStep={sharedStep} onWork={openTownWork} paused={worldOpen || inventoryOpen || profileOpen || settingsOpen || saveChoiceOpen || drawerOpen || notifPanelOpen || !!townProperty || commsOpen} onOpen={openTownBuilding} onWorld={openWorldMap} onDaily={()=>goTab('Portfolio','challenges')} onInventory={()=>setInventoryOpen(true)} onReports={()=>goTab('Army','reports')} header={<TownHud
+      {townView ? <TownHub signedIn={Boolean(townUserId)} sharedStep={sharedStep} onWork={openTownWork} paused={worldOpen || inventoryOpen || profileOpen || settingsOpen || saveChoiceOpen || drawerOpen || notifPanelOpen || !!townProperty || commsOpen} onOpen={openTownBuilding} onDaily={()=>goTab('Portfolio','challenges')} onInventory={()=>setInventoryOpen(true)} header={<TownHud
         name={empireNamee.trim()?empireName(empireNamee):translateLabel('My Empire')} avatarId={avatarId}
         hqLevel={hqLevel} hqTitle={translateLabel(hqLevelDef(hqLevel).title)} notifications={notifCount}
         onProfile={()=>{haptics.tap();setHasOpenedProfile(true);setProfileOpen(true);}}

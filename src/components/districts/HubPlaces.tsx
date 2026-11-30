@@ -48,9 +48,11 @@ function PlaceStatus({ place, offset }: { place: HubPlace; offset: number }) {
 }
 
 /** A direct-action dock; the optional directory opens destinations, never a second preview. */
-export function HubPlaces({ title, places, preferredId, onOpen, onOverview, offset = 0, filters, utilityScope, compactDock = false, directoryOnly = false }: {
+export function HubPlaces({ title, places, preferredId, onOpen, onOverview, offset = 0, filters, utilityScope, compactDock = false, directoryOnly = false, menuOnly = false }: {
   title: string; places: readonly HubPlace[]; preferredId?: string; onOpen: (id: string) => void;
   onOverview?: () => void; offset?: number; filters?: React.ReactNode; utilityScope?: string; compactDock?: boolean; directoryOnly?: boolean;
+  /** Just the steel Places button the districts use, for a screen that draws its own next action beside it. */
+  menuOnly?: boolean;
 }) {
   const language = useLanguage(), theme = useSkinTheme();
   const [open, setOpen] = useState(false), [query, setQuery] = useState('');
@@ -63,8 +65,8 @@ export function HubPlaces({ title, places, preferredId, onOpen, onOverview, offs
   };
   if (!places.length) return null;
   return <SurfaceProvider material="steel">
-    <View pointerEvents="box-none" {...directionProps(language.rtl ? 'rtl' : 'ltr', [s.dock,directoryOnly&&s.directoryDock])} testID="hub-places-dock">
-      {!directoryOnly && !!shortcut && <Btn3D testID="hub-shortcut" block material={needsAttention ? 'gold' : 'teal'}
+    <View pointerEvents="box-none" {...directionProps(language.rtl ? 'rtl' : 'ltr', [s.dock,directoryOnly&&s.directoryDock,menuOnly&&s.menuDock])} testID="hub-places-dock">
+      {!directoryOnly && !menuOnly && !!shortcut && <Btn3D testID="hub-shortcut" block material={needsAttention ? 'gold' : 'teal'}
         label={shortcut.title} sublabel={needsAttention ? 'Needs attention' : shortcut.description}
         icon={needsAttention ? <TriangleAlert size={18} color="#FFFFFF" /> : <ArrowUpRight size={18} color="#FFFFFF" />}
         onPress={() => enter(shortcut.id)} style={s.primary} contentStyle={[s.shortcut, compactDock && s.compactShortcut]} />}
@@ -119,6 +121,7 @@ const s = StyleSheet.create({
   primary: { flex: 1, minWidth: 0 }, shortcut: { paddingHorizontal: 10, paddingVertical: 8, minHeight: 58, gap: 7 },
   compactShortcut: { minHeight: 48, paddingVertical: 5 },
   directoryDock:{width:'auto',flex:1,justifyContent:'center'},
+  menuDock:{width:'auto',flexShrink:0},
   dockPlace:{minHeight:50,minWidth:58,alignItems:'center',justifyContent:'center',gap:3,paddingHorizontal:6},
   menu: { maxWidth: 124, flexShrink: 0, alignSelf: 'center' }, entries: { gap: 5 },
   directoryIntro:{gap:4,paddingTop:2,paddingBottom:2},

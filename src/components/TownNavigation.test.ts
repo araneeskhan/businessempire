@@ -3,7 +3,7 @@ import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { View, StyleSheet } from 'react-native';
 import { TownScene } from './town/TownScene';
 import { TownHub } from './dashboard/TownHub';
-import { TownReturnDock, hasTownReturn } from '../navigation/TownReturnDock';
+import { MainTabBar } from '../navigation/MainTabBar';
 import { TOWN_BUILDINGS } from '../data/town';
 import { LANGUAGES } from '../i18n/languages';
 import { setLanguage, t } from '../i18n';
@@ -49,7 +49,7 @@ jest.mock('./ui3d', () => {
 let renderer: ReactTestRenderer | undefined;
 beforeEach(async () => { mockStep = 10; mockBusiness = {}; mockRegister.mockClear(); await setLanguage('en'); jest.spyOn(console, 'error').mockImplementation(() => {}); });
 afterEach(async () => { if (renderer) await act(async () => renderer!.unmount()); renderer = undefined; await setLanguage('en'); jest.restoreAllMocks(); });
-const routes = ['Dashboard', 'Empire', 'Portfolio', 'HQ', 'Crime', 'Army', 'Legal'].map(name => ({ name, key: name }));
+const routes = ['Dashboard', 'Empire', 'Portfolio', 'HQ', 'Crime', 'Army', 'Legal', 'Alliance'].map(name => ({ name, key: name }));
 
 function button(id: string) {
   return renderer!.root.findAll(node => node.props.testID === id && typeof node.props.onPress === 'function')[0];
@@ -64,8 +64,8 @@ async function layoutTown(width = 390, height = 844) {
 
 it.each(LANGUAGES.map(language => language.code))('opens dashboard destinations and their accessible alternatives in %s', async language => {
   await setLanguage(language);
-  const onOpen = jest.fn(), onWorld = jest.fn();
-  await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, { onOpen, onWorld })); });
+  const onOpen = jest.fn();
+  await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, { onOpen })); });
   await layoutTown();
   expect(scene().props.dashboard).toBe(true);
   const places = button('hub-open-places');
@@ -81,14 +81,13 @@ it.each(LANGUAGES.map(language => language.code))('opens dashboard destinations 
   expect(property.props.accessibilityLabel).toBe(t('Properties'));
   await act(async () => property.props.onPress());
   expect(onOpen).toHaveBeenLastCalledWith('Empire');
-  const world = renderer!.root.findAll(n => n.props.accessibilityLabel === t('World') && typeof n.props.onPress === 'function')[0];
-  await act(async () => world.props.onPress());
-  expect(onWorld).toHaveBeenCalledTimes(1);
+  // World and Reports live on the Army tab of the one bottom bar now.
+  expect(renderer!.root.findAll(n => n.props.accessibilityLabel === t('World') && typeof n.props.onPress === 'function')).toHaveLength(0);
 }, 20000);
 
 it('uses the tutorial destination first and shows the next unclaimed daily afterward', async () => {
   const onOpen = jest.fn(), onDaily = jest.fn();
-  const props = {onOpen, onDaily, onWorld:jest.fn()};
+  const props = {onOpen, onDaily};
   mockStep = 1;
   await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, props)); });
   await act(async () => button('town-next-action').props.onPress());
@@ -96,7 +95,7 @@ it('uses the tutorial destination first and shows the next unclaimed daily after
   expect(onDaily).not.toHaveBeenCalled();
   mockStep = 10;
   mockBusiness = { ownedProperties: { apartment: { count: 1 } } };
-  await act(async () => renderer!.update(React.createElement(TownHub, {...props, onWorld:jest.fn()})));
+  await act(async () => renderer!.update(React.createElement(TownHub, {...props, header: React.createElement(View)})));
   expect(button('town-next-action').props.accessibilityLabel).toBe('Open a new route');
   await act(async () => button('town-next-action').props.onPress());
   expect(onDaily).toHaveBeenCalledTimes(1);
@@ -104,7 +103,7 @@ it('uses the tutorial destination first and shows the next unclaimed daily after
 
 it('keeps the town playable if 3D fails and allows retry', async () => {
   const onOpen = jest.fn();
-  await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, {onOpen,onWorld:jest.fn()})); });
+  await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, {onOpen})); });
   await layoutTown(320, 590);
   await act(async () => scene().props.onFailure());
   expect(scene()).toBeUndefined();
@@ -126,7 +125,7 @@ it.each([
   [{fuelReserve:0,ownedFleets:{taxi:{count:1}},seizedFleets:['taxi']}, 'Build your first apartment', 'Income & assets', 'Fleets & routes', false],
 ] as const)('reflects the current property and fleet state in the dashboard', async (state, task, property, transport, construction) => {
   mockBusiness = state;
-  await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, {onOpen:jest.fn(),onWorld:jest.fn(),onDaily:jest.fn()})); });
+  await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, {onOpen:jest.fn(),onDaily:jest.fn()})); });
   await layoutTown();
   expect(button('town-next-action').props.accessibilityLabel).toBe(task);
   expect(button('town-building-Empire').props.accessibilityHint).toBe(property);
@@ -135,19 +134,19 @@ it.each([
 });
 
 it('routes the next Home action to a specific property, court case, and Barracks', async () => {
-  const onWork = jest.fn(), onOpen = jest.fn(), onWorld = jest.fn();
-  await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, { onWork, onOpen, onWorld })); });
+  const onWork = jest.fn(), onOpen = jest.fn();
+  await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, { onWork, onOpen })); });
   await act(async () => button('town-next-action').props.onPress());
   expect(onWork).toHaveBeenLastCalledWith({kind:'property', id:'apartment'});
   // Legal and Army open at Empire HQ 3 and 2; these scenarios are a player who has them.
   mockBusiness = { legalDebt: 10, hqLevel: 3 };
-  await act(async () => renderer!.update(React.createElement(TownHub, { onWork, onOpen, onWorld: jest.fn() })));
+  await act(async () => renderer!.update(React.createElement(TownHub, { onWork, onOpen, header: React.createElement(View) })));
   await act(async () => button('town-next-action').props.onPress());
   expect(onWork).toHaveBeenLastCalledWith({kind:'tab', tab:'Legal', focus:'casework'});
   // Goals such as training troops belong to the Boss's Order at the top; the
   // bottom banner no longer competes with it (one next step on screen).
   mockBusiness = { ownedProperties:{apartment:{count:1, upgradeLevel:1}}, ownedFleets:{taxi:{count:1}}, suppliesPerSec:() => 1, hqLevel: 3 };
-  await act(async () => renderer!.update(React.createElement(TownHub, { onWork, onOpen, onWorld: jest.fn(), onDaily: jest.fn() })));
+  await act(async () => renderer!.update(React.createElement(TownHub, { onWork, onOpen, onDaily: jest.fn() })));
   const calls = onWork.mock.calls.length;
   const next = button('town-next-action');
   if (next) await act(async () => next.props.onPress());
@@ -157,8 +156,10 @@ it('routes the next Home action to a specific property, court case, and Barracks
 it('never suggests the Army or Legal while the Empire HQ has them locked', async () => {
   const onWork = jest.fn();
   mockBusiness = { ownedProperties:{apartment:{count:1, upgradeLevel:1}}, ownedFleets:{taxi:{count:1}}, suppliesPerSec:() => 1, legalDebt: 10, hqLevel: 1 };
-  await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, { onWork, onOpen: jest.fn(), onWorld: jest.fn() })); });
-  const tree = JSON.stringify(renderer!.toJSON());
+  await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, { onWork, onOpen: jest.fn() })); });
+  // Text and labels only: button props now carry icon elements, which JSON cannot hold.
+  const tree = renderer!.root.findAll(n => typeof n.props.children === 'string' || typeof n.props.accessibilityLabel === 'string')
+    .map(n => `${n.props.children ?? ''}|${n.props.accessibilityLabel ?? ''}`).join('\n');
   for (const copy of ['Train your first troops', 'Play the campaign', 'Pay judgment debt']) expect(tree).not.toContain(copy);
   const next = renderer!.root.findAll(n => n.props.testID === 'town-next-action' && typeof n.props.onPress === 'function')[0];
   if (next) await act(async () => next.props.onPress());
@@ -166,40 +167,30 @@ it('never suggests the Army or Legal while the Empire HQ has them locked', async
   expect(onWork).not.toHaveBeenCalledWith(expect.objectContaining({ tab: 'Legal' }));
 });
 
-it('opens inventory directly from the town shortcut', async () => {
-  const onInventory = jest.fn();
-  await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, { onOpen: jest.fn(), onWorld: jest.fn(), onInventory })); });
-  const button = renderer!.root.findAll(n => n.props.accessibilityLabel === t('Inventory') && typeof n.props.onPress === 'function')[0];
-  await act(async () => button.props.onPress());
-  expect(onInventory).toHaveBeenCalledTimes(1);
-});
-
-it('opens battle reports from the fixed town shortcut', async () => {
-  const onReports = jest.fn();
-  await act(async () => { renderer = TestRenderer.create(React.createElement(TownHub, { onOpen: jest.fn(), onWorld: jest.fn(), onReports })); });
-  const reports = renderer!.root.findAll(node => node.props.accessibilityLabel === t('Battle Reports') && typeof node.props.onPress === 'function')[0];
-  await act(async () => reports.props.onPress());
-  expect(onReports).toHaveBeenCalledTimes(1);
-});
-
-it('hides the replacement dock in town, but returns to town from every hub and the overview', async () => {
-  expect(hasTownReturn({ routes, index: 0 } as any)).toBe(false);
+it('shows the one bottom bar on every screen and Home always returns to the town', async () => {
   for (let index = 0; index < routes.length; index++) {
-    const state: any = { routes: routes.map(route => ({ ...route, params: { view: 'overview' } })), index };
+    const state: any = { routes, index };
     const navigation = { navigate: jest.fn() };
-    await act(async () => { renderer = TestRenderer.create(React.createElement(TownReturnDock, { state, navigation } as any)); });
-    expect(hasTownReturn(state)).toBe(true);
-    const back = renderer!.root.findAll(n => n.props.accessibilityLabel === 'Return to town' && typeof n.props.onPress === 'function')[0];
-    await act(async () => back.props.onPress());
+    await act(async () => { renderer = TestRenderer.create(React.createElement(MainTabBar, { state, navigation } as any)); });
+    expect(renderer!.root.findAll(n => n.props.testID === 'main-tab-bar').length).toBeGreaterThan(0);
+    const home = renderer!.root.findAll(n => n.props.testID === 'main-tab-home' && typeof n.props.onPress === 'function')[0];
+    await act(async () => home.props.onPress());
     expect(navigation.navigate).toHaveBeenCalledWith('Dashboard', { view: 'town' });
     await act(async () => renderer!.unmount()); renderer = undefined;
   }
 });
 
-it('provides the next tutorial destination from another screen without the old tab strip', async () => {
+it('marks the tab a screen belongs to as selected', async () => {
+  const navigation = { navigate: jest.fn() };
+  await act(async () => { renderer = TestRenderer.create(React.createElement(MainTabBar, { state: { routes, index: routes.findIndex(r => r.name === 'Legal') }, navigation } as any)); });
+  const under = renderer!.root.findAll(n => n.props.testID === 'main-tab-underworld' && n.props.accessibilityState)[0];
+  expect(under.props.accessibilityState.selected).toBe(true);
+});
+
+it('provides the next tutorial destination from another screen', async () => {
   mockStep = 5;
   const navigation = { navigate: jest.fn() };
-  await act(async () => { renderer = TestRenderer.create(React.createElement(TownReturnDock, { state: { routes, index: 1 }, navigation } as any)); });
+  await act(async () => { renderer = TestRenderer.create(React.createElement(MainTabBar, { state: { routes, index: 1 }, navigation } as any)); });
   expect(mockRegister.mock.calls.some(call => call[0] === 'portfolio-tab')).toBe(true);
   const next = renderer!.root.findAll(n => n.props.accessibilityLabel === 'Portfolio' && typeof n.props.onPress === 'function')[0];
   await act(async () => next.props.onPress());
@@ -209,27 +200,11 @@ it('provides the next tutorial destination from another screen without the old t
 it('opens the property district directly for the first tutorial destination', async () => {
   mockStep = 1;
   const navigation = { navigate: jest.fn() };
-  await act(async () => { renderer = TestRenderer.create(React.createElement(TownReturnDock, { state: { routes, index: 1 }, navigation } as any)); });
-  // The shortcut is shown when the current tab is different from its destination.
-  await act(async () => renderer!.unmount());
-  await act(async () => { renderer = TestRenderer.create(React.createElement(TownReturnDock, { state: { routes, index: 3 }, navigation } as any)); });
+  await act(async () => { renderer = TestRenderer.create(React.createElement(MainTabBar, { state: { routes, index: 3 }, navigation } as any)); });
   const next = renderer!.root.findAll(n => n.props.accessibilityLabel === 'Properties' && typeof n.props.onPress === 'function')[0];
   await act(async () => next.props.onPress());
   expect(navigation.navigate).toHaveBeenCalledWith('Empire', {townEntry:'properties'});
 });
-it('lets the immersive property district use its own navigation without hiding other hubs', () => {
-  expect(hasTownReturn({ routes: [{ name: 'Empire', key: 'Empire', params: { immersiveProperties: true } }], index: 0 } as any)).toBe(false);
-  expect(hasTownReturn({ routes: [{ name: 'HQ', key: 'HQ', params: { immersiveProperties: true } }], index: 0 } as any)).toBe(true);
-  expect(hasTownReturn({ routes: [{ name: 'Empire', key: 'Empire', params: { immersiveTransport: true } }], index: 0 } as any)).toBe(false);
-  expect(hasTownReturn({ routes: [{ name: 'Empire', key: 'Empire', params: { immersiveIndustry: true } }], index: 0 } as any)).toBe(false);
-  expect(hasTownReturn({ routes: [{ name: 'Empire', key: 'Empire', params: { immersiveCapital: true } }], index: 0 } as any)).toBe(false);
-  expect(hasTownReturn({ routes: [{ name: 'Empire', key: 'Empire', params: { immersiveCity: true } }], index: 0 } as any)).toBe(false);
-  expect(hasTownReturn({ routes: [{ name: 'Dashboard', key: 'Dashboard', params: { view: 'square' } }], index: 0 } as any)).toBe(false);
-  expect(hasTownReturn({ routes: [{ name: 'HQ', key: 'HQ', params: { immersiveCapital: true } }], index: 0 } as any)).toBe(true);
-  for(const name of ['Crime','Army','Legal','Portfolio','HQ'])expect(hasTownReturn({routes:[{name,key:name,params:{immersiveHub:true}}],index:0} as any)).toBe(false);
-  expect(hasTownReturn({routes:[{name:'HQ',key:'HQ',params:{immersiveHub:false}}],index:0} as any)).toBe(true);
-});
-
 it('contains a complete ten-language row for every new town message', () => {
   for (const row of TOWN_TRANSLATIONS) expect(row.every(message => message.trim().length > 0)).toBe(true);
 });
@@ -251,7 +226,7 @@ it('keeps the top HUD compact, legible and actionable without duplicating World'
 });
 
 it('places profile and balances together and keeps the dock outside the scene',async()=>{
-  await act(async()=>{renderer=TestRenderer.create(React.createElement(TownHub,{onOpen:jest.fn(),onWorld:jest.fn(),header:React.createElement(View,{testID:'profile-header'})}));});
+  await act(async()=>{renderer=TestRenderer.create(React.createElement(TownHub,{onOpen:jest.fn(),header:React.createElement(View,{testID:'profile-header'})}));});
   const stage=renderer!.root.findAll(n => n.type === View && n.props.testID==='town-scene')[0];
   const masthead=renderer!.root.findAll(n=>n.type===View && n.props.testID==='town-masthead')[0];
   expect(masthead.findAll(n=>n.props.testID==='profile-header').length).toBeGreaterThan(0);
@@ -259,15 +234,14 @@ it('places profile and balances together and keeps the dock outside the scene',a
   expect(stage.findAll(n=>n.props.testID==='town-quick-dock')).toHaveLength(0);
 });
 
-it('keeps the utility dock compact without duplicating town buildings',async()=>{
-  const onOpen=jest.fn(),onWorld=jest.fn(),onInventory=jest.fn(),onReports=jest.fn();
-  await act(async()=>{renderer=TestRenderer.create(React.createElement(TownHub,{onOpen,onWorld,onInventory,onReports}));});
+it('keeps Inventory on the map controls and Places in the dock, with no second bar',async()=>{
+  const onOpen=jest.fn(),onInventory=jest.fn();
+  await act(async()=>{renderer=TestRenderer.create(React.createElement(TownHub,{onOpen,onInventory}));});
+  await layoutTown();
   expect(renderer!.root.findAll(node=>node.props.testID==='town-quick-dock').length).toBeGreaterThan(0);
-  for(const [label,action] of [['Inventory',onInventory],['World',onWorld],['Battle Reports',onReports]] as const){
-    const button=renderer!.root.findAll(node=>node.props.accessibilityLabel===t(label)&&typeof node.props.onPress==='function'&&typeof node.props.style==='function')[0];
-    expect(StyleSheet.flatten(button.props.style({pressed:false})).minHeight).toBe(50);
-    await act(async()=>button.props.onPress());expect(action).toHaveBeenCalledTimes(1);
-  }
+  const inventory=renderer!.root.findAll(node=>node.props.accessibilityLabel===t('Inventory')&&typeof node.props.onPress==='function')[0];
+  await act(async()=>inventory.props.onPress());expect(onInventory).toHaveBeenCalledTimes(1);
+  for(const label of ['World','Battle Reports'])expect(renderer!.root.findAll(node=>node.props.accessibilityLabel===t(label)&&typeof node.props.onPress==='function')).toHaveLength(0);
   expect(onOpen).not.toHaveBeenCalled();
   const places=renderer!.root.findAll(node=>node.props.testID==='hub-open-places'&&typeof node.props.onPress==='function');
   expect(places.length).toBeGreaterThan(0);
@@ -278,7 +252,7 @@ it('keeps the utility dock compact without duplicating town buildings',async()=>
 it('shows HQ-locked shortcuts as locked and explains instead of navigating, then opens them at the right HQ level', async () => {
   const navigation = { navigate: jest.fn() };
   mockBusiness = { hqLevel: 1, hqLegacyAccess: [] };
-  await act(async () => { renderer = TestRenderer.create(React.createElement(TownReturnDock, { state: { routes, index: 1 }, navigation } as any)); });
+  await act(async () => { renderer = TestRenderer.create(React.createElement(MainTabBar, { state: { routes, index: 1 }, navigation } as any)); });
   const army = renderer!.root.findAll(n => n.props.accessibilityLabel === 'Army, Locked' && typeof n.props.onPress === 'function')[0];
   expect(army).toBeTruthy();
   await act(async () => army.props.onPress());
@@ -286,7 +260,7 @@ it('shows HQ-locked shortcuts as locked and explains instead of navigating, then
   await act(async () => renderer!.unmount()); renderer = undefined;
 
   mockBusiness = { hqLevel: 3, hqLegacyAccess: [] };
-  await act(async () => { renderer = TestRenderer.create(React.createElement(TownReturnDock, { state: { routes, index: 1 }, navigation } as any)); });
+  await act(async () => { renderer = TestRenderer.create(React.createElement(MainTabBar, { state: { routes, index: 1 }, navigation } as any)); });
   const open = renderer!.root.findAll(n => n.props.accessibilityLabel === 'Army' && typeof n.props.onPress === 'function')[0];
   await act(async () => open.props.onPress());
   expect(navigation.navigate).toHaveBeenCalledWith('Army', undefined);

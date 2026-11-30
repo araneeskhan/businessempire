@@ -7,6 +7,7 @@ import HQScreen        from '../screens/HQScreen';
 import CrimeScreen     from '../screens/CrimeScreen';
 import ArmyScreen      from '../screens/ArmyScreen';
 import LegalScreen     from '../screens/LegalScreen';
+import AllianceScreen  from '../screens/AllianceScreen';
 import { MonetizedTabBar } from './MonetizedTabBar';
 import { Screen3D } from '../components/ui3d';
 import { guardScreen } from '../components/ErrorBoundary';
@@ -38,6 +39,7 @@ const S = {
   Crime:     guardScreen('Crime',     withHQGate('crime', CrimeScreen)),
   Army:      guardScreen('Army',      withHQGate('army', ArmyScreen)),
   Legal:     guardScreen('Legal',     withHQGate('legal', LegalScreen)),
+  Alliance:  guardScreen('Alliance',  AllianceScreen),
 };
 
 /**
@@ -72,6 +74,7 @@ export default function TabNavigator() {
         <Tab.Screen name="Crime"     component={S.Crime}     />
         <Tab.Screen name="Army"      component={S.Army}      />
         <Tab.Screen name="Legal"     component={S.Legal}     />
+        <Tab.Screen name="Alliance"  component={S.Alliance}  />
       </Tab.Navigator>
     </Screen3D>
   );

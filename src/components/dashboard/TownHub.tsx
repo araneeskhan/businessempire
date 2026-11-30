@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type Layo
 import { useIsFocused } from '@react-navigation/native';
 import { ArrowUpRight, Building2, Coins, Factory, Fuel, Hammer, Landmark, TrainFront, TrendingUp, TriangleAlert } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Btn3D, T3D } from '../ui3d';
+import { Btn3D, IconBtn3D, T3D } from '../ui3d';
 import { useGameStore } from '../../store/gameStore';
 import { useTabBadges } from '../../hooks/useTabBadges';
 import { useRegisterCoachmark } from '../../context/CoachmarkContext';
@@ -83,34 +83,6 @@ const TownBalances = memo(function TownBalances({ dark }: { dark: boolean }) {
   );
 });
 
-function TownDockButton({
-  label,
-  accessibilityLabel,
-  icon,
-  featured = false,
-  onPress,
-}: {
-  label: string;
-  accessibilityLabel?: string;
-  featured?: boolean;
-  icon: React.ReactNode;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t(accessibilityLabel ?? label)}
-      onPress={onPress}
-      style={({ pressed }) => [s.dockButton, pressed && { opacity: 0.7 }]}
-    >
-      <View style={[s.dockIcon, featured && s.featuredIcon]}>{icon}</View>
-      <T3D localize variant="caption" size={10} stroke={0} color="#F7EDCF" numberOfLines={1} adjustsFontSizeToFit>
-        {label}
-      </T3D>
-    </Pressable>
-  );
-}
-
 const DISTRICT_SIGN_ICONS = { Empire: Building2, Industry: Factory, Transport: TrainFront };
 const LABEL_WIDTHS: Partial<Record<TownDestination, number>> = {
   Empire: 113, Transport: 88, Industry: 87, Overview: 86, Portfolio: 81, Markets: 69, Legal: 61, Crime: 59, HQ: 49, Army: 54,
@@ -123,9 +95,7 @@ function TownWorkTimer({ finishAt }: { finishAt: number }) {
 
 export const TownHub = memo(function TownHub({
   onOpen,
-  onWorld,
   onInventory,
-  onReports,
   onDaily,
   onWork,
   signedIn = false,
@@ -134,9 +104,7 @@ export const TownHub = memo(function TownHub({
   paused = false,
 }: {
   onOpen: (destination: TownDestination) => void;
-  onWorld: () => void;
   onInventory?: () => void;
-  onReports?: () => void;
   onDaily?: () => void;
   onWork?: (route: TownWorkRoute) => void;
   signedIn?: boolean;
@@ -244,6 +212,8 @@ export const TownHub = memo(function TownHub({
         </SceneGestureOverlay>
         <View pointerEvents="box-none" style={[s.camera, { top: hudHeight + 9, end: Math.max(insets.right, insets.left, 12) }]}>
           <SceneCameraTools size={32} onReset={() => scene.current?.reset()} onZoom={amount => scene.current?.zoom(amount)} />
+          {onInventory && <IconBtn3D size={32} material="steel" shape="circle" accessibilityLabel="Inventory" style={s.inventory}
+            icon={<IllustratedEmblem name="chest" size={20} />} onPress={onInventory} />}
         </View>
       </>}
     </View>
@@ -262,6 +232,7 @@ export const TownHub = memo(function TownHub({
       <LinearGradient pointerEvents="none" style={s.bottomShade}
         colors={['rgba(20,42,30,0)', 'rgba(20,42,30,.87)']} />
       <View pointerEvents="box-none" style={s.footer}>
+        <View style={s.footerRow}>
         {(destination || onDaily) && <Pressable ref={guideRef} accessibilityRole="button"
           accessibilityLabel={translateLabel(actionTitle)} accessibilityHint={actionLabel ? t(actionLabel) : undefined}
           testID="town-next-action" onPress={() => action?.route && onWork ? onWork(action.route) : destination ? open(destination) : onDaily?.()}
@@ -280,14 +251,14 @@ export const TownHub = memo(function TownHub({
           {destination === 'Empire' && finishAt && <View style={s.taskTime}><TownWorkTimer finishAt={finishAt} /></View>}
           <View style={s.taskArrow}><ArrowUpRight size={18} color="#244136" style={language.rtl ? { transform: [{ scaleX: -1 }] } : undefined} /></View>
         </Pressable>}
-        <View style={[s.harborDock,s.bottomDock]} testID="town-quick-dock">
-          {onInventory && <TownDockButton label="Inventory" icon={<IllustratedEmblem name="chest" size={25}/>} onPress={onInventory} />}
-          <TownDockButton label="World" featured icon={<IllustratedEmblem name="compass" size={30}/>} onPress={onWorld} />
-          {onReports && <TownDockButton label="Reports" accessibilityLabel="Battle Reports" icon={<IllustratedEmblem name="ledger" size={24}/>} onPress={onReports} />}
-          <HubPlaces title="Places" directoryOnly places={places} onOpen={id => {
+        {/* World and Reports moved to the Army tab and the town now shares the one
+            bottom bar; Places stays here as the map's own index, like every district. */}
+        <View style={s.placesRow} testID="town-quick-dock">
+          <HubPlaces title="Places" menuOnly places={places} onOpen={id => {
             const place = places.find(item => item.id === id);
             if (place) open(place.id);
           }} />
+        </View>
         </View>
       </View>
     </View>
@@ -328,11 +299,14 @@ const s = StyleSheet.create({
   fallbackHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   dockOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 12, paddingTop: 5 },
   footer: { width: '100%', maxWidth: 500, alignSelf: 'center', gap: 7 },
+  footerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  placesRow: { flexShrink: 0 },
+  inventory: { marginTop: 8 },
   harborDock: {
     borderRadius: 21, overflow: 'hidden',
     borderWidth: 1, borderColor: '#AFAD87', backgroundColor: '#1C382F',
   },
-  task: { minHeight: 52, paddingVertical: 5, paddingHorizontal: 8, backgroundColor: '#FAEED2', flexDirection: 'row',
+  task: { flex: 1, minWidth: 0, minHeight: 52, paddingVertical: 5, paddingHorizontal: 8, backgroundColor: '#FAEED2', flexDirection: 'row',
     alignItems: 'center', gap: 9, borderRadius: 14, borderWidth: 1, borderBottomWidth: 3, borderColor: '#AE9363' },
   taskIcon: { width: 34, height: 34, borderRadius: 9, backgroundColor: '#2D503F', alignItems: 'center', justifyContent: 'center' },
   taskArrow: { width: 30, height: 30, borderRadius: 8, backgroundColor: '#E8D7AE', alignItems: 'center', justifyContent: 'center' },
