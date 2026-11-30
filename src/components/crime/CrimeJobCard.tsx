@@ -45,10 +45,7 @@ export const CrimeJobCard = memo(function CrimeJobCard({ crime, plan, onAttempt,
     </View>
     <Bar3D value={plan.successRate} material={rateTone} height={5} style={s.bar} />
     <View style={s.metrics}>
-      <View style={s.payout}>
-        <Label localize size={9}>TOTAL PAYOUT</Label>
-        <ValueSm size={15} ink="money" numberOfLines={1} adjustsFontSizeToFit>{range(plan.payoutMin, plan.payoutMax)}</ValueSm>
-      </View>
+      <ValueSm size={15} ink="money" numberOfLines={1} adjustsFontSizeToFit containerStyle={s.payout}>{range(plan.payoutMin, plan.payoutMax)}</ValueSm>
       <View style={s.energy}>
         <Icon3D name="bolt" material="gold" size={14} flat />
         <ValueSm size={13}>{crime.energyCost}</ValueSm>
@@ -59,11 +56,6 @@ export const CrimeJobCard = memo(function CrimeJobCard({ crime, plan, onAttempt,
       <Caption localize size={11}><GameLocalizedMessage message={"Success: +{{v1}} heat / +{{v2}} XP"} values={{v1: (plan.heatGain.toFixed(1)), v2: (crime.xpGain)}} /></Caption>
       <Caption localize size={11} ink={plan.arrestChance >= 0.25 ? 'bad' : 'muted'}><GameLocalizedMessage message={"{{v1}}% arrest risk"} values={{v1: (Math.round(plan.arrestChance * 100))}} /></Caption>
     </View>
-    <Pressable accessibilityRole="button" accessibilityLabel={`${expanded ? 'Hide' : 'Show'} brief for ${crime.name}`}
-      accessibilityState={{ expanded }} onPress={() => setExpanded(v => !v)} style={s.disclosure}>
-      <Caption localize size={12} ink="primary">Job brief</Caption>
-      {expanded ? <ChevronUp size={16} color={ink.primary} /> : <ChevronDown size={16} color={ink.primary} />}
-    </Pressable>
     {expanded && <View style={s.brief}>
     <Caption localize size={12}>{crime.description}</Caption>
       <BriefRow label="HQ level needed" value={`${crime.minHQLevel}`} />
@@ -93,18 +85,29 @@ export const CrimeJobCard = memo(function CrimeJobCard({ crime, plan, onAttempt,
       {!plan.levelLocked && <Btn3D label={plan.missingStats.length ? 'Train skills' : plan.capacityShortfall > 0 ? 'Expand capacity' : 'Recovery'}
         accessibilityLabel={`Prepare for ${crime.name}`} material="blue" size="sm"
         onPress={() => onPrepare(plan.missingStats.length ? 'training' : 'overview')} />}
-    </View> : <Btn3D label="Run job" accessibilityLabel={`Run ${crime.name}`} material="green" size="md" fullWidth
-      icon={<Icon3D name="crime" material="paper" size={17} flat />} onPress={onAttempt} haptic="heavy" />}
+    </View> : null}
+    {/* The brief toggle and the Run button share one footer row (UI redesign). */}
+    <View style={s.footer}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${expanded ? 'Hide' : 'Show'} brief for ${crime.name}`}
+      accessibilityState={{ expanded }} onPress={() => setExpanded(v => !v)} style={s.disclosure}>
+      <Caption localize size={12} ink="primary">Job brief</Caption>
+      {expanded ? <ChevronUp size={16} color={ink.primary} /> : <ChevronDown size={16} color={ink.primary} />}
+    </Pressable>
+      {!plan.blockedReason && <Btn3D label="Run job" accessibilityLabel={`Run ${crime.name}`} material="green" size="sm"
+        icon={<Icon3D name="crime" material="paper" size={15} flat />} onPress={onAttempt} haptic="heavy" style={s.run} />}
+    </View>
   </Panel>;
 });
 
 const s = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 }, header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  odds: { width: 58, alignItems: 'flex-end' }, bar: { marginVertical: 10 },
-  metrics: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 8 },
+  odds: { width: 58, alignItems: 'flex-end' }, bar: { marginVertical: 8 },
+  metrics: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 6 },
   payout: { flex: 1, minWidth: 120 }, energy: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  disclosure: { minHeight: 36, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  brief: { gap: 7, paddingVertical: 10 }, briefRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  disclosure: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 2 },
+  run: { minWidth: 128 },
+  brief: { gap: 7, paddingVertical: 8 }, briefRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   briefValue: { maxWidth: '55%', alignItems: 'flex-end' }, loot: { marginTop: 6, gap: 6 },
   blocked: { gap: 8, paddingTop: 4, alignItems: 'flex-start' },
 });
