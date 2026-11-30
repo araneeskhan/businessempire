@@ -6,29 +6,29 @@ import {DISTRICT_COLORS} from '../../data/townDistricts';
 import {setSkinTheme} from '../../theme/skinTheme';
 import {setLanguage} from '../../i18n';
 
-let mockFocused=true;
-jest.mock('@react-navigation/native',()=>({useIsFocused:()=>mockFocused}));
-jest.mock('./TownScene',()=>({TownScene:(props:any)=>require('react').createElement(require('react-native').View,{...props,testID:'district-art'})}));
+const mockTownScene=jest.fn((_props:unknown)=>null);
+jest.mock('./TownScene',()=>({TownScene:(props:any)=>mockTownScene(props)}));
+jest.mock('./DistrictBackdrop',()=>({DistrictBackdrop:(props:any)=>require('react').createElement(require('react-native').View,{...props,testID:'district-art'})}));
 jest.mock('../ui3d/Header3D',()=>({Header3D:(props:any)=>require('react').createElement(require('react-native').View,{...props,testID:'district-header'})}));
 let tree:ReactTestRenderer;
-beforeEach(()=>{mockFocused=true;setSkinTheme('light');jest.spyOn(console,'error').mockImplementation(()=>{});});
+beforeEach(()=>{mockTownScene.mockClear();setSkinTheme('light');jest.spyOn(console,'error').mockImplementation(()=>{});});
 afterEach(async()=>{if(tree)await act(async()=>tree.unmount());setSkinTheme('light');await setLanguage('en');jest.restoreAllMocks();});
 
-it.each(['Empire','Portfolio','HQ','Crime','Legal','Army']as const)('gives %s its own noninteractive scene and borderless header',async district=>{
+it.each(['Empire','Portfolio','HQ','Crime','Legal','Army']as const)('gives %s its own static scenery and borderless header, never a 3D scene',async district=>{
   await act(async()=>{tree=TestRenderer.create(React.createElement(DistrictScreen,{district,title:district,children:React.createElement(View,{testID:'content'})}));});
   const root=tree.root.findAll(n=>n.type===View&&n.props.testID===`district-screen-${district}`)[0];
   await act(async()=>root.props.onLayout({nativeEvent:{layout:{width:320}}}));
   const art=tree.root.findAll(n=>n.type===View&&n.props.testID==='district-art')[0];
-  expect(art.props.district).toBe(district);expect(art.props.reduced).toBe(true);
+  expect(art.props.district).toBe(district);expect(art.props.width).toBe(320);
   expect(tree.root.findAll(n=>n.props.pointerEvents==='none'&&n.findAll(child=>child.props.testID==='district-art').length>0).length).toBeGreaterThan(0);
   expect(tree.root.findAll(n=>n.props.testID==='district-header')[0].props.scenic).toBe(true);
   expect(StyleSheet.flatten(root.props.style).backgroundColor).toBe(DISTRICT_COLORS[district][0]);
-  await act(async()=>art.props.onFailure());expect(tree.root.findAll(n=>n.props.testID==='district-art')).toHaveLength(0);
   expect(tree.root.findAll(n=>n.props.testID==='content').length).toBeGreaterThan(0);
+  // The header must never build a WebGL town: that cost was paid on every page switch.
+  expect(mockTownScene).not.toHaveBeenCalled();
 });
-it('does not create a graphics context for an unfocused destination',async()=>{
-  mockFocused=false;
-  await act(async()=>{tree=TestRenderer.create(React.createElement(DistrictScreen,{district:'HQ',title:'HQ',children:React.createElement(View)}));});
+it('draws no scenery for a full-bleed screen',async()=>{
+  await act(async()=>{tree=TestRenderer.create(React.createElement(DistrictScreen,{district:'HQ',title:'HQ',fullBleed:true,children:React.createElement(View)}));});
   const root=tree.root.findAll(n=>n.type===View&&n.props.testID==='district-screen-HQ')[0];
   await act(async()=>root.props.onLayout({nativeEvent:{layout:{width:430}}}));
   expect(tree.root.findAll(n=>n.props.testID==='district-art')).toHaveLength(0);

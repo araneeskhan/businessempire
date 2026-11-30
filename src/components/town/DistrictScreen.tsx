@@ -1,9 +1,8 @@
-import React, { useCallback, useState } from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { TownScene } from './TownScene';
+import { DistrictBackdrop } from './DistrictBackdrop';
 import { Header3D } from '../ui3d/Header3D';
 import { SurfaceProvider } from '../ui3d/SurfaceContext';
 import { T3D } from '../ui3d/T3D';
@@ -12,7 +11,6 @@ import { useSkinTheme } from '../../theme/skinTheme';
 import type { TownDestination } from '../../data/town';
 import { resolveMaterial, type InkRole, type MaterialName } from '../../theme/skin';
 import { DISTRICT_COLORS } from '../../data/townDistricts';
-const noop = () => {};
 const DISTRICT_ACCENTS: Partial<Record<TownDestination, MaterialName>> = {
   Empire: 'teal', HQ: 'blue', Portfolio: 'gold', Army: 'teal', Legal: 'green', Crime: 'purple',
   Transport: 'blue', Industry: 'orange', Markets: 'gold',
@@ -22,10 +20,9 @@ export function DistrictScreen({district,title,eyebrow,onBack,actions,children,s
   district:TownDestination;title:string;eyebrow?:string;onBack?:()=>void;actions?:React.ReactNode;
   children:React.ReactNode;style?:StyleProp<ViewStyle>;compact?:boolean;hideHeader?:boolean;fullBleed?:boolean;
 }){
-  const theme=useSkinTheme(),focused=useIsFocused(),dark=theme.name==='dark';
+  const theme=useSkinTheme(),dark=theme.name==='dark';
   const window=useWindowDimensions(),short=window.height<600;
-  const [width,setWidth]=useState(0),[failed,setFailed]=useState(false);
-  const fail=useCallback(()=>setFailed(true),[]);
+  const [width,setWidth]=useState(0);
   const color = DISTRICT_COLORS[district][dark ? 1 : 0];
   const accent = resolveMaterial(DISTRICT_ACCENTS[district] ?? 'teal');
   const accentInk = dark ? accent.face[0] : accent.edge;
@@ -33,7 +30,7 @@ export function DistrictScreen({district,title,eyebrow,onBack,actions,children,s
   return <View testID={`district-screen-${district}`} style={[s.root,{backgroundColor:color}]} onLayout={e=>setWidth(Math.round(e.nativeEvent.layout.width))}>
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={[s.scenery,{height:artHeight}]}>
       {!fullBleed && <LinearGradient pointerEvents="none" colors={[accentInk, transparent(color)]} style={[StyleSheet.absoluteFill, s.districtTint]} />}
-      {focused&&width>0&&!failed&&!fullBleed&&<TownScene width={width} height={artHeight} district={district} dark={dark} reduced onSelect={noop} onMarkers={noop} onFailure={fail} />}
+      {width>0&&!fullBleed&&<DistrictBackdrop district={district} width={width} height={artHeight} color={color} accent={accentInk} dark={dark} />}
       <LinearGradient pointerEvents="none" colors={[color,`${color}D9`,transparent(color)]} locations={[0,.35,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill} />
       <LinearGradient pointerEvents="none" colors={[transparent(color),`${color}35`,color]} locations={[0,.38,1]} style={StyleSheet.absoluteFill} />
     </View>
