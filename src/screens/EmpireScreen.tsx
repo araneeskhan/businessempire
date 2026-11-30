@@ -230,10 +230,12 @@ const EmpireHubView = React.memo(function EmpireHubView({
 
   const totalIPS     = incomePerSecond().toNumber();
   const transIPS     = transportIncomePerSec();
-  const propIPS = React.useMemo(() => Object.values(ownedProperties ?? {}).reduce((sum, owned) => {
-    const def = PROPERTY_CATALOG.find(p => p.id === owned.id);
-    if (!def) return sum;
-    return sum + getPropertyBaseNetPerSecond(def, owned, enterprises.includes(owned.id));
+  // Keyed by the MAP KEY: an owned entry need not carry its own `id` field, and
+  // reading `owned.id` showed $0.00/s on the Real Estate card for such saves.
+  const propIPS = React.useMemo(() => Object.entries(ownedProperties ?? {}).reduce((sum, [id, owned]) => {
+    const def = PROPERTY_CATALOG.find(p => p.id === id);
+    if (!def || !owned) return sum;
+    return sum + getPropertyBaseNetPerSecond(def, owned, enterprises.includes(id));
   }, 0), [ownedProperties, enterprises]);
   const totalProps   = Object.values(ownedProperties ?? {}).reduce((s, p) => s + p.count, 0);
   const totalFleets  = Object.values(ownedFleets ?? {}).reduce((s: number, e: any) => s + (e?.count ?? 0), 0);
