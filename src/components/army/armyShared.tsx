@@ -329,13 +329,8 @@ export function actionMaterial(enabled: boolean, accent: MaterialName = 'green')
 }
 
 // ── Shared bits ──────────────────────────────────────────────────────────────
-export function fmtDuration(ms: number) {
-  const sec = Math.ceil(ms / 1000);
-  if (sec <= 0)   return 'ready';
-  if (sec < 60)   return `${sec}s`;
-  if (sec < 3600) return `${Math.floor(sec / 60)}m ${sec % 60}s`;
-  return `${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m`;
-}
+import { fmtDuration } from '../../utils/formatDuration';
+export { fmtDuration };
 
 /**
  * Live countdown. Deliberately its own component so the ticking clock only

@@ -183,6 +183,17 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   only new ids every 4 s while on screen and the app is active. Mute is a soft
   hide stored in `chatMutedCodes` (v50, a `DEVICE_SETTING_KEYS` entry so a
   restart keeps it); Block is the server's two-way block.
+- *Alliance help* (Phase D step 2): `supabase/world_alliance_help.sql` (tested) —
+  a member asks the alliance for help on their own running World training,
+  healing or construction job; each other current member may help once; a help
+  takes the larger of 30 s or 2% of the job's length off it, never past now, up
+  to 10 helps (so at most 20%, or 5 min on a short job). Helpers earn nothing.
+  Leaving the alliance closes your requests. Client copy and test:
+  `data/allianceHelp.ts`; UI: `components/world/AllianceHelpPanel.tsx`, the
+  "Help" tab of Joint operations (WorldModal passes the World `jobs`). Home-army
+  training is local and cannot be helped. `fmtDuration` now lives in
+  `utils/formatDuration.ts` (armyShared re-exports it) so World panels do not
+  pull the 3D town into their import graph.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.

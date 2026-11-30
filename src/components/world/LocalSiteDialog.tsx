@@ -17,7 +17,7 @@ import type { NotifTab } from '../../data/notifications';
 import { WARLORD_BY_ID, ARMY_CAMPAIGNS, campaignLock } from '../../data/warlords';
 import type { LocalCampaignSite } from '../../data/localCampaignSites';
 import { useGameStore } from '../../store/gameStore';
-import { fmtDuration } from '../army/armyShared';
+import { fmtDuration } from '../../utils/formatDuration';
 
 export function LocalSiteDialog({ site, onClose, onLeave }: {
   site: LocalCampaignSite | null; onClose: () => void; onLeave: () => void;

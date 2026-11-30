@@ -3,7 +3,7 @@ import { AppState, View, TextInput, ScrollView, StyleSheet } from 'react-native'
 import { useIsFocused } from '@react-navigation/native';
 import { Flag, UsersRound, Send, RefreshCw } from 'lucide-react-native';
 import { useAuthStore } from '../../store/authStore';
-import { WORLD_UNIT_RULES, emptyWorldArmy, worldArmyCount, worldUnitCount, type WorldArmy, type WorldAccount } from '../../data/world';
+import { WORLD_UNIT_RULES, emptyWorldArmy, worldArmyCount, worldUnitCount, type WorldArmy, type WorldAccount, type WorldJob } from '../../data/world';
 import { readWorldOperations, commandWorldOperations, type AllianceAction, type AllianceSnapshot, type WorldObjective } from '../../lib/worldOperations';
 import { blockSocialPlayer } from '../../lib/comms';
 import { worldRequestId } from '../../lib/world';
@@ -13,6 +13,7 @@ import { OBJECTIVE_RULES, OBJECTIVE_TITLES, objectivePower, objectiveFormationIs
 import { AllianceProjectPanel } from './AllianceProjectPanel';
 import { AllianceDiscovery } from './AllianceDiscovery';
 import { WorldChatPanel } from './WorldChatPanel';
+import { AllianceHelpPanel } from './AllianceHelpPanel';
 import { Tabs3D, Panel, Value, ValueSm, Caption, Label, Btn3D, IconBtn3D, useInk } from '../ui3d';
 import { useToast, ConfirmDialog } from '../ui';
 import { useScreenNow } from '../../context/ClockContext';
@@ -21,8 +22,10 @@ import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedTe
 import { t, useLanguage, localizedFont } from '../../i18n';
 
 
-export function WorldOperations({ account, refreshWorld, onFindEstate, initialSection = 'objectives' }: {
-  account: WorldAccount; refreshWorld: () => Promise<void>; onFindEstate?: (code: string) => void;
+const NO_JOBS: WorldJob[] = [];
+
+export function WorldOperations({ account, refreshWorld, onFindEstate, initialSection = 'objectives', jobs = NO_JOBS }: {
+  account: WorldAccount; refreshWorld: () => Promise<void>; onFindEstate?: (code: string) => void; jobs?: readonly WorldJob[];
   initialSection?: 'objectives' | 'alliance';
 }) {
   const language = useLanguage();
@@ -98,7 +101,7 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, initialSe
   const supplyCost = Math.max(5, Math.ceil(worldArmyCount(army) * (1 - account.logistics_level * 0.05)));
   return <><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
     <View style={s.row}><Value localize size={18} style={s.flex}>Joint operations</Value><IconBtn3D icon={<RefreshCw size={16} color="#FFFFFF" />} accessibilityLabel="Refresh joint operations" size={34} onPress={() => { unavailable.current = false; void refresh(); }} /></View>
-    <Tabs3D scrollable tabs={[{ key: 'objectives', label: 'Objectives' }, { key: 'alliance', label: 'Alliance' }, { key: 'projects', label: 'Projects' }, { key: 'chat', label: 'Alliance chat' }, { key: 'world', label: 'World chat' }]} active={tab} onChange={setTab} />
+    <Tabs3D scrollable tabs={[{ key: 'objectives', label: 'Objectives' }, { key: 'alliance', label: 'Alliance' }, { key: 'projects', label: 'Projects' }, { key: 'help', label: 'Help' }, { key: 'chat', label: 'Alliance chat' }, { key: 'world', label: 'World chat' }]} active={tab} onChange={setTab} />
     {tab === 'projects' && <AllianceProjectPanel account={account} role={data?.alliance?.role} refreshWorld={refreshWorld} onObjectives={() => setTab('objectives')} />}
     {!!error && <Caption localize ink="warn">{unavailable.current ? 'Alliance service unavailable. Refresh to try again.' : error}</Caption>}
     {!data && !error && <Caption localize>Connecting to the operations desk...</Caption>}
@@ -150,6 +153,7 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, initialSe
         <Btn3D label="Create alliance / 500 credits" size="sm" material="teal" disabled={busy || name.trim().length < 3 || account.credits < 500} onPress={() => { void command('create', { name }, 'Alliance charter signed'); }} />
       </>}
     </View>}
+    {tab === 'help' && data && <AllianceHelpPanel jobs={jobs} inAlliance={!!data.alliance} offset={offset.current} refreshWorld={refreshWorld} />}
     {tab === 'world' && <WorldChatPanel />}
     {tab === 'chat' && data && <View style={s.section}>
       {!data.alliance ? <><Caption localize>Alliance membership is required for this conversation.</Caption>

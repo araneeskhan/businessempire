@@ -1,5 +1,5 @@
 import React from 'react';
-import TestRenderer, { act } from 'react-test-renderer';
+import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 
 jest.mock('../../lib/analytics', () => ({ track: jest.fn(), initAnalytics: jest.fn(), trackAppOpen: jest.fn() }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
@@ -26,12 +26,12 @@ beforeEach(() => {
   mockRead.mockResolvedValue({ server_now: '', world_id: 1, messages: [m(1, 'AAA', 'hello'), m(2, 'BBB', 'spam spam')] });
 });
 
-const texts = (r: TestRenderer.ReactTestRenderer) => JSON.stringify(r.toJSON());
-const press = (r: TestRenderer.ReactTestRenderer, label: string, i = 0) =>
+const texts = (r: ReactTestRenderer) => JSON.stringify(r.toJSON());
+const press = (r: ReactTestRenderer, label: string, i = 0) =>
   r.root.findAll(n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function')[i].props.onPress();
 
 it('loads messages, mutes a player locally, and sends a trimmed message once', async () => {
-  let r!: TestRenderer.ReactTestRenderer;
+  let r!: ReactTestRenderer;
   await act(async () => { r = TestRenderer.create(React.createElement(WorldChatPanel)); });
   expect(texts(r)).toContain('spam spam');
   await act(async () => press(r, 'More', 1));
