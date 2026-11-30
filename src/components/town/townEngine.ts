@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createTownModel } from './townModel';
+import { acquireTownModel, releaseTownModel } from './townModelPool';
 import type { TownDestination } from '../../data/town';
 import { renderSceneFrame } from '../../lib/graphics';
 import { townCameraFrustum } from '../../data/townLandscape';
@@ -30,7 +30,8 @@ export interface TownSceneHandle {
 
 export function createTownEngine(renderer: THREE.WebGLRenderer, props: TownSceneProps, present = () => {}) {
   const wide = townCameraFrustum(props.width,props.height,props.topInset??0,props.bottomInset??0).wide;
-  const model = createTownModel(wide,props.dark,props.dashboard);
+  // Reused across visits (townModelPool.ts): the build is the expensive part.
+  const model = acquireTownModel(wide,props.dark,!!props.dashboard);
   const district=props.district?model.buildings.get(props.district):undefined;
   if(district)for(const building of model.buildings.values())building.visible=building===district;
   const scene = new THREE.Scene();scene.background=new THREE.Color(props.dark?'#263F42':'#B6CFCE');scene.fog=new THREE.Fog(scene.background,55,105);scene.add(model.root);
@@ -187,7 +188,7 @@ export function createTownEngine(renderer: THREE.WebGLRenderer, props: TownScene
       }
       return null;
     },
-    dispose() {if(disposed)return;running=false;animating=false;cancelAnimationFrame(frame);disposed=true;model.dispose();sun.shadow.dispose();renderer.dispose();},
+    dispose() {if(disposed)return;running=false;animating=false;cancelAnimationFrame(frame);disposed=true;releaseTownModel(model,wide,props.dark,!!props.dashboard);sun.shadow.dispose();renderer.dispose();},
   };
 }
 export type TownEngine = ReturnType<typeof createTownEngine>;

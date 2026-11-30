@@ -28,7 +28,9 @@ export function createDistrictEngine<Item extends { id: string }>(renderer: THRE
   const scene = new THREE.Scene(); scene.background = new THREE.Color(props.dark ? '#385950' : '#91AF8B'); scene.add(model.root);
   scene.add(new THREE.HemisphereLight(props.dark ? '#A0C8D6' : '#EDF6F2', '#59715B', props.dark ? 1.7 : 2));
   const sun = new THREE.DirectionalLight(props.dark ? '#B4CBDD' : '#FFE3B3', props.dark ? 1.5 : 2.8);
-  sun.position.set(-15, 30, 18); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  // A 1024² soft shadow map is the single most expensive pass on a budget GPU; only 'high' pays for it.
+  const shadowSize = props.graphics === 'high' ? 1024 : 512;
+  sun.position.set(-15, 30, 18); sun.castShadow = true; sun.shadow.mapSize.set(shadowSize, shadowSize);
   Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 55, bottom: -55, near: 1, far: 150 });
   sun.shadow.bias = -.0004; sun.shadow.normalBias = .04; scene.add(sun);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
