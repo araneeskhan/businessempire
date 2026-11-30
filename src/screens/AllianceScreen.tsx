@@ -13,9 +13,16 @@ import { useNavigation } from '@react-navigation/native';
 import { WorldCommand } from '../components/world/WorldModal';
 import { CommsModal } from '../components/CommsModal';
 import { DistrictScreen } from '../components/town/DistrictScreen';
-import { Btn3D, Caption, Icon3D, Panel, ValueSm } from '../components/ui3d';
+import { Btn3D, Caption, Icon3D, Panel, ValueSm, type GlyphName, type MaterialName } from '../components/ui3d';
 import { useAuthStore } from '../store/authStore';
 import { requestFocus } from '../lib/navFocus';
+
+// What an alliance gives you, shown before asking for an account.
+const PERKS: readonly { label: string; glyph: GlyphName; material: MaterialName }[] = [
+  { label: 'Help', glyph: 'clock', material: 'teal' },
+  { label: 'Projects & rallies', glyph: 'target', material: 'red' },
+  { label: 'Alliance chat', glyph: 'speech', material: 'blue' },
+];
 
 export default function AllianceScreen() {
   const userId = useAuthStore(s => s.user?.id);
@@ -29,6 +36,12 @@ export default function AllianceScreen() {
         <View style={s.body}>
           <ValueSm localize size={14}>Alliances live in the shared World.</ValueSm>
           <Caption localize size={12}>Sign in to join or create an alliance, help members finish training faster, plan rallies and chat with your team. Your progress stays on this phone until you do.</Caption>
+          <View style={s.perks}>
+            {PERKS.map(p => <View key={p.label} style={s.perk}>
+              <Icon3D name={p.glyph} size={26} material={p.material} />
+              <Caption localize size={11} ink="primary" align="center" numberOfLines={2}>{p.label}</Caption>
+            </View>)}
+          </View>
           <Btn3D label="Sign in to play together" material="purple" fullWidth onPress={openSignIn} />
         </View>
       </Panel>
@@ -46,4 +59,6 @@ export default function AllianceScreen() {
 const s = StyleSheet.create({
   guest: { padding: 16, paddingTop: 24 },
   body: { gap: 10 },
+  perks: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
+  perk: { flex: 1, alignItems: 'center', gap: 4 },
 });
