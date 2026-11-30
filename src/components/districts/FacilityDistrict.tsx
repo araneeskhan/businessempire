@@ -45,9 +45,11 @@ function FacilityTimer({at,offset=0,activity,upgrading=false}:{at:number;offset?
     {left>0&&<T3D variant="caption" size={11} stroke={0} color="#F6EED4" style={s.digits}>{facilityDuration(at,now)}</T3D>}
   </View>;
 }
-export const FacilityDistrict=memo(function FacilityDistrict({district,facilities,metrics,mode,onEnter,onList,serverOffset=0,notice}:{
+export const FacilityDistrict=memo(function FacilityDistrict({district,facilities,metrics,mode,onEnter,onList,serverOffset=0,notice,banner}:{
   district:OperationalDistrict;facilities:readonly FacilityInfo[];metrics:readonly HubMetric[];mode:string;
   onEnter:(id:string)=>void;onList:()=>void;serverOffset?:number;notice?:string;
+  /** A tappable strip under the readout (the HQ district shows the HQ level here). */
+  banner?:React.ReactNode;
 }){
   const language=useLanguage(),navigation=useNavigation<any>(),focused=useIsFocused(),theme=useSkinTheme(),insets=useSafeAreaInsets(),reduced=useReducedMotion(),palette=PALETTE[district];
   const scene=useRef<PropertySceneHandle>(null),[size,setSize]=useState({width:0,height:0}),[headerHeight,setHeaderHeight]=useState(140),[markers,setMarkers]=useState<PropertyMarker[]>([]);
@@ -91,6 +93,7 @@ export const FacilityDistrict=memo(function FacilityDistrict({district,facilitie
         <View pointerEvents="box-none" style={s.row}><IconBtn3D material="teal" shape="circle" size={40} accessibilityLabel="Return to town" icon={<House size={20} color={palette.ink}/>} onPress={home}/><View pointerEvents="none" style={s.grow}><View style={s.row}><Emblem size={12} color={palette.accent}/><Caption localize size={10} color={palette.accent}>{mode}</Caption></View><T3D localize variant="heading" size={20} stroke={0} color={palette.ink} numberOfLines={2} style={s.heading}>{TITLES[district]}</T3D></View>{(district==='Crime'||district==='Legal')&&<UnderworldSwitch current={district} ink={palette.ink} accent={palette.accent}/>}</View>
         {!short&&<DistrictReadout district={district} metrics={metrics}/>}
         {!!notice&&<View pointerEvents="none"><Caption localize size={11} color="#F4D29F" numberOfLines={2}>{notice}</Caption></View>}
+        {banner}
       </View></SurfaceProvider>
       <FixedUtilityRail scope={district} places={facilities} onOpen={select} prefix="facility"
         top={headerHeight+10} maxHeight={size.height-headerHeight-dockHeight-(civic?76:24)}/>

@@ -12,7 +12,9 @@
  * Dashboard's once-a-second re-render (money ticking) never rebuilds it.
  */
 import React, { memo, useCallback, useMemo, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { requestFocus } from '../lib/navFocus';
 import { useGameStore } from '../store/gameStore';
 import { selectHQSnapshot } from '../store/hqSelector';
 import { useScreenNow } from '../context/ClockContext';
@@ -22,7 +24,7 @@ import { protectionStatus, type ProtectionVerdict } from '../data/protection';
 import { chapterFor, deriveValeArmy } from '../data/nemesis';
 import { compositionPower } from '../data/combat';
 import { COMBAT_CLASSES } from '../data/troops';
-import { Panel, Btn3D, T3D, Caption, Label, Bar3D, Well, Icon3D, IconBtn3D, type GlyphName } from './ui3d';
+import { Panel, Btn3D, T3D, Caption, Label, Bar3D, Well, Icon3D, IconBtn3D, Modal3D, type GlyphName } from './ui3d';
 import { fmt } from '../theme/tokens';
 import { haptics } from '../theme/haptics';
 import { showToastImperative } from '../lib/toastDispatch';
@@ -237,6 +239,45 @@ export const HQHeaderButton = memo(function HQHeaderButton({ onPress }: { onPres
 });
 
 /**
+ * The Empire HQ district's header strip: level, title and how far the next
+ * level is. Tapping it opens the full card (checklist, the one order, what the
+ * upgrade opens) in a sheet, so the spine is one tap from the screen named
+ * after it. Its Go buttons route like the Dashboard's.
+ */
+export const HQLevelStrip = memo(function HQLevelStrip() {
+  useLanguage();
+  const navigation = useNavigation<any>();
+  const { hqLevel, progress } = useHQView();
+  const [open, setOpen] = React.useState(false);
+  const ready = canUpgradeHQ(hqLevel, selectHQSnapshot(useGameStore.getState()), useGameStore.getState().money.toNumber()).ok;
+  const met = progress.requirements.filter(r => r.met).length, total = progress.requirements.length;
+  const onGo = useCallback((d: HQDestination) => {
+    setOpen(false);
+    if (d.tab !== 'Dashboard') requestFocus({ tab: d.tab, focus: d.focus });
+    navigation.navigate(d.tab, d.tab === 'Dashboard' ? { view: 'town' } : { townEntry: d.focus || undefined });
+  }, [navigation]);
+  return <>
+    <Pressable accessibilityRole="button" testID="hq-level-strip" onPress={() => { haptics.tap(); setOpen(true); }}
+      accessibilityLabel={t('Level {{v1}} · {{v2}}', { v1: hqLevel, v2: title(hqLevel) })}
+      style={({ pressed }) => [s.strip, pressed && { opacity: 0.85 }]}>
+      <Icon3D name="crown" size={24} material="gold" />
+      <View style={s.headCopy}>
+        <T3D variant="value" size={14} stroke={0} color="#22352B" numberOfLines={1}>{t('Level {{v1}} · {{v2}}', { v1: hqLevel, v2: title(hqLevel) })}</T3D>
+        {progress.next
+          ? <Bar3D value={progress.fraction} material="gold" height={6} style={s.bannerBar} />
+          : <Caption localize size={11} color="#4A5D50">Your HQ is already at the top level</Caption>}
+      </View>
+      {progress.next && <View style={[s.stripChip, ready && s.stripChipReady]}>
+        <T3D size={11} stroke={0} color={ready ? '#FFFFFF' : '#2B3A2F'} style={s.stripChipText}>{ready ? t('Upgrade') : `${met}/${total}`}</T3D>
+      </View>}
+    </Pressable>
+    {open && <Modal3D visible onClose={() => setOpen(false)} title="Empire HQ" headerTone="gold">
+      <EmpireHQCard onGo={onGo} />
+    </Modal3D>}
+  </>;
+});
+
+/**
  * Profile's HQ panel: where the empire stands on the one spine. It shows the
  * checklist and the upgrade when it is ready, but never a Boss's Order "Go" —
  * the Dashboard owns the single next step, and two of them is the defect the
@@ -284,6 +325,10 @@ export const HQProgressSummary = memo(function HQProgressSummary() {
 });
 
 const s = StyleSheet.create({
+  strip: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: 'rgba(250,238,210,0.94)' },
+  stripChip: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 10, backgroundColor: '#E6D6AE' },
+  stripChipReady: { backgroundColor: '#2F8F5B' },
+  stripChipText: { fontFamily: 'Nunito_800ExtraBold', fontVariant: ['tabular-nums'] },
   headerBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   banner: { marginTop: 6 },
   bannerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

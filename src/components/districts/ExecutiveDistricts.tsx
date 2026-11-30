@@ -3,6 +3,7 @@ import {useShallow} from 'zustand/react/shallow';
 import {FacilityDistrict,type FacilityInfo} from './FacilityDistrict';
 import {useGameStore} from '../../store/gameStore';
 import {fmt,fmtIPS} from '../../theme/tokens';
+import {HQLevelStrip} from '../EmpireHQCard';
 
 type Actions={onEnter:(id:string)=>void;onList:()=>void};
 export function PortfolioDistrict({badges,...actions}:Actions&{badges:Partial<Record<string,number>>}){
@@ -34,6 +35,8 @@ export function HeadquartersDistrict(actions:Actions){
     {id:'upgrades',title:'Upgrades',action:'Upgrades',description:'Develop permanent improvements.',value:String(state.upgrades),label:'Owned'},
     {id:'legacy',title:'Legacy',action:'Prestige',description:'Build a stronger next empire.',value:String(state.prestige),label:'Prestige'},
   ];
-  return <FacilityDistrict district="HQ" facilities={facilities} mode="Headquarters"
+  // The district is called Empire HQ, so it leads with the HQ LEVEL — the one
+  // spine every gate reads. It used to lead with income and never showed it.
+  return <FacilityDistrict district="HQ" facilities={facilities} mode="Headquarters" banner={<HQLevelStrip/>}
     metrics={[{label:'Per Sec',value:fmtIPS(state.income)},{label:'Reputation',value:String(Math.round(state.reputation))},{label:'Tokens',value:String(state.tokens)}]} {...actions}/>;
 }
