@@ -14,6 +14,8 @@ import { AllianceProjectPanel } from './AllianceProjectPanel';
 import { AllianceDiscovery } from './AllianceDiscovery';
 import { WorldChatPanel } from './WorldChatPanel';
 import { AllianceHelpPanel } from './AllianceHelpPanel';
+import { useChatNudge } from '../../hooks/useChatNudge';
+import { allianceChatTopic, chatPollMs } from '../../data/worldChat';
 import { Tabs3D, Panel, Value, ValueSm, Caption, Label, Btn3D, IconBtn3D, useInk } from '../ui3d';
 import { useToast, ConfirmDialog } from '../ui';
 import { useScreenNow } from '../../context/ClockContext';
@@ -70,13 +72,17 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'o
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
     return () => { live.current++; clearInterval(timer); sub.remove(); };
   }, [userId, focused, refresh]);
+  // Alliance chat: a live Realtime nudge (supabase/world_chat_live.sql) re-reads at once;
+  // the poll underneath slows to a safety net while the channel is live.
+  const allianceId = data?.alliance?.id ?? null;
+  const chatLive = useChatNudge(allianceId ? allianceChatTopic(allianceId) : null, !!userId && focused && tab === 'chat', () => { void refresh(); });
   useEffect(() => {
     if (!userId || !focused || tab !== 'chat') return;
     const timer = setInterval(() => {
       if (AppState.currentState === 'active' && !unavailable.current && !reading.current) void refresh();
-    }, 5000);
+    }, chatPollMs(chatLive));
     return () => clearInterval(timer);
-  }, [userId, focused, tab, refresh]);
+  }, [userId, focused, tab, refresh, chatLive]);
 
   const command = async (action: AllianceAction, payload: Record<string, unknown>, title: string) => {
     if (sending.current || !userId) return false;
@@ -168,6 +174,7 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'o
     {tab === 'chat' && data && <View style={s.section}>
       {!data.alliance ? <><Caption localize>Alliance membership is required for this conversation.</Caption>
         <Btn3D label="Find an alliance" size="sm" material="teal" onPress={() => setTab('alliance')} /></> : <>
+        {chatLive && <Caption localize size={10} ink="good">Live: new messages appear as they are sent.</Caption>}
         {!data.messages.length && <Caption localize>No messages yet.</Caption>}
         {data.messages.map(m => <View key={m.id} style={s.section}><Label>{m.sender ?? 'Former member'} / {new Date(m.created_at).toLocaleTimeString()}</Label><Caption>{m.body}</Caption>
           {m.sender_code && m.sender_code !== account.player_code && <View style={s.row}><Btn3D label="Report abuse" size="sm" material="steel" disabled={busy} onPress={() => { void command('report', { message_id: m.id, reason: 'abuse' }, 'Report submitted'); }} />

@@ -3,9 +3,11 @@
  * Server: supabase/world_chat.sql (rate limits, blocks, reports). Client
  * helpers: data/worldChat.ts.
  *
- * Reads only what is new (`after_id`) every CHAT_POLL_MS while this panel is
- * on screen, the screen is focused and the app is active — never in the
- * background. Each message offers Mute (hide on this account only), Block
+ * Reads only what is new (`after_id`). A private Realtime channel
+ * (hooks/useChatNudge, supabase/world_chat_live.sql) triggers a read the moment
+ * a message lands; polling runs underneath — every CHAT_POLL_MS without a live
+ * channel, every CHAT_LIVE_POLL_MS with one — only while this panel is on
+ * screen, the screen is focused and the app is active. Each message offers Mute (hide on this account only), Block
  * (two-way, server-side, also stops direct messages) and Report.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -19,7 +21,8 @@ import { useGameStore } from '../../store/gameStore';
 import { blockSocialPlayer } from '../../lib/comms';
 import { worldRequestId } from '../../lib/world';
 import { readWorldChat, reportWorldChat, sendWorldChat } from '../../lib/worldChat';
-import { CHAT_MAX_LENGTH, CHAT_POLL_MS, chatDraftIssue, lastChatId, mergeChat, visibleChat, type ChatReportReason, type WorldChatMessage } from '../../data/worldChat';
+import { useChatNudge } from '../../hooks/useChatNudge';
+import { CHAT_MAX_LENGTH, chatPollMs, worldChatTopic, chatDraftIssue, lastChatId, mergeChat, visibleChat, type ChatReportReason, type WorldChatMessage } from '../../data/worldChat';
 
 export function WorldChatPanel() {
   const language = useLanguage(), ink = useInk(), toast = useToast(), focused = useIsFocused();
@@ -30,27 +33,37 @@ export function WorldChatPanel() {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
+  const [worldId, setWorldId] = useState<number | null>(null);
   const listRef = useRef(list); listRef.current = list;
-  const reading = useRef(false), sending = useRef(false);
+  const reading = useRef(false), readAgain = useRef(false), sending = useRef(false);
   const pending = useRef<{ body: string; id: string } | null>(null);
 
   const refresh = useCallback(async () => {
-    if (reading.current) return;
+    // A nudge that lands mid-read must not be dropped: read once more afterwards.
+    if (reading.current) { readAgain.current = true; return; }
     reading.current = true;
     try {
-      const feed = await readWorldChat(lastChatId(listRef.current));
-      setList(current => mergeChat(current, feed.messages ?? []));
-      setError('');
-    } catch (e) { setError(e instanceof Error ? e.message : 'Connection unavailable'); }
-    finally { reading.current = false; }
+      do {
+        readAgain.current = false;
+        try {
+          const feed = await readWorldChat(lastChatId(listRef.current));
+          listRef.current = mergeChat(listRef.current, feed.messages ?? []);
+          setList(listRef.current);
+          if (typeof feed.world_id === 'number') setWorldId(feed.world_id);
+          setError('');
+        } catch (e) { setError(e instanceof Error ? e.message : 'Connection unavailable'); }
+      } while (readAgain.current);
+    } finally { reading.current = false; }
   }, []);
+
+  const live = useChatNudge(worldId === null ? null : worldChatTopic(worldId), focused, () => { void refresh(); });
 
   useEffect(() => {
     if (!focused) return;
     void refresh();
-    const timer = setInterval(() => { if (AppState.currentState === 'active') void refresh(); }, CHAT_POLL_MS);
+    const timer = setInterval(() => { if (AppState.currentState === 'active') void refresh(); }, chatPollMs(live));
     return () => clearInterval(timer);
-  }, [focused, refresh]);
+  }, [focused, refresh, live]);
 
   const send = async () => {
     const body = draft.trim();
@@ -90,6 +103,7 @@ export function WorldChatPanel() {
   const issue = chatDraftIssue(draft);
   return <View style={s.wrap}>
     <Caption localize size={11}>Everyone on your World map can read this room. Be kind; reports from three players hide a message.</Caption>
+    {live && <Caption localize size={10} ink="good">Live: new messages appear as they are sent.</Caption>}
     {!!error && <Caption ink="warn">{translateLabel(error)}</Caption>}
     {!shown.length && !error && <Caption localize>No messages yet.</Caption>}
     {shown.map(m => <View key={m.id} style={s.message}>

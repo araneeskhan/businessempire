@@ -201,6 +201,16 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   rallies · Alliance chat under the alliance's name; `'operations'` (Joint
   operations) keeps Objectives · World chat. One snapshot and command path serve
   both; WorldModal keys the component on the tab so each opens on its first tab.
+- *Live chat* (Phase D step 4): `supabase/world_chat_live.sql` (tested with a
+  Realtime stub in `supabase/tests/supabase_stubs.sql`) — a new World/Alliance
+  message sends a private broadcast to `world_chat:<world>` /
+  `alliance_chat:<alliance>` carrying ONLY the id; RLS on `realtime.messages`
+  (`public.my_chat_topics()`) lets a player join only their own topics, and a
+  Realtime failure never blocks the insert. Client: `hooks/useChatNudge.ts`
+  joins while the room is on screen and the app is not backgrounded, re-reads on
+  a nudge (so blocks/hides still apply), and returns `live`; both rooms then
+  poll at `chatPollMs(live)` (4 s without a channel, 30 s as a safety net with
+  one). Topic strings live in `data/worldChat.ts` and are test-held to the SQL.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.

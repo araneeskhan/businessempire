@@ -15,6 +15,13 @@ export interface WorldChatMessage {
 export const CHAT_MAX_LENGTH = 200;   // mirrors the SQL check and the send guard
 export const CHAT_KEEP = 100;
 export const CHAT_POLL_MS = 4_000;
+/** While a live Realtime channel is open the poll is only a safety net. */
+export const CHAT_LIVE_POLL_MS = 30_000;
+/** How often an open room re-reads: quickly without a live channel, rarely with one. */
+export const chatPollMs = (live: boolean) => (live ? CHAT_LIVE_POLL_MS : CHAT_POLL_MS);
+/** Private Realtime topics; must match supabase/world_chat_live.sql exactly. */
+export const worldChatTopic = (worldId: number) => `world_chat:${worldId}`;
+export const allianceChatTopic = (allianceId: string) => `alliance_chat:${allianceId}`;
 export const CHAT_REPORT_REASONS = ['spam', 'abuse'] as const;
 export type ChatReportReason = typeof CHAT_REPORT_REASONS[number];
 

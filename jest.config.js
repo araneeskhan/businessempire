@@ -25,6 +25,7 @@ module.exports = {
     '<rootDir>/src/components/HQGate.test.tsx',
     '<rootDir>/src/hooks/useGuidedView.test.ts',
     '<rootDir>/src/hooks/useWorldRegistration.test.ts',
+    '<rootDir>/src/hooks/useChatNudge.test.ts',
   ],
   setupFiles: ['<rootDir>/jest.setup.js'],
   // .claude/worktrees/* are scratch checkouts from background agent sessions
