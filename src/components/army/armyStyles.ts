@@ -10,7 +10,6 @@ export const s = StyleSheet.create({
   flex1:  { flex: 1 },
   shrink: { flex: 1, minWidth: 0 },
   alignEnd: { alignItems: 'flex-end' },
-  quickActions: { flexDirection: 'row', gap: 7 },
 
   heroWrap: { paddingHorizontal: 12, paddingBottom: 8 },
   queueCapRow:    { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9 },

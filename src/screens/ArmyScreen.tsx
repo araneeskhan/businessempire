@@ -1,8 +1,5 @@
 import { ArmyForcesSummary } from '../components/army/ArmyForcesSummary';
 import { useState, useEffect } from 'react';
-import { FeatureGuide } from '../components/FeatureGuide';
-import { AdvancedOptions } from '../components/AdvancedOptions';
-import { useGuidedView } from '../hooks/useGuidedView';
 import { View, ScrollView } from 'react-native';
 import { DistrictScreen } from '../components/town/DistrictScreen';
 import { LocalArmyDistrict, OnlineArmyDistrict } from '../components/districts/DistrictBriefs';
@@ -16,7 +13,6 @@ import { WorldModal, WorldCommand } from '../components/world/WorldModal';
 import { useAuthStore } from '../store/authStore';
 import { ARMY_HOME, armyDestination, offlineArmySection, type ArmyDestination } from '../lib/armyNavigation';
 import type { NotifFocus } from '../data/notifications';
-import { WorldBrief } from '../components/world/WorldBrief';
 import { ProfileModal } from '../components/ProfileModal';
 import { Panel, Btn3D, Icon3D, Caption, type InkRole } from '../components/ui3d';
 import { TROOP_CATALOG, COMBAT_CLASSES } from '../data/troops';
@@ -35,7 +31,6 @@ import { s } from '../components/army/armyStyles';
 function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, entryFacility, onOpenMap }: {
   initialFocus?: NotifFocus; routeSeq?: number; legacy?: boolean; onExit?: () => void; entryFacility?: 'command' | 'walls' | 'supplies'; onOpenMap?: () => void;
 }) {
-  const { guided } = useGuidedView();
   const [active, setActive] = useState<Section | null>(null);
   const [warOpen, setWarOpen] = useState<{ tab: WarTab; seq: number }>(
     { tab: 'campaigns', seq: 0 },
@@ -206,29 +201,13 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
     <DistrictScreen district="Army" eyebrow={legacy ? 'PRESERVED OFFLINE PROGRESS' : 'Military'} title={legacy ? 'Offline Campaign Command' : 'Army Command'} onBack={onExit}>
       <ArmyIntroModal />
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+        {/* UI redesign: one next step, then the five destinations, then the World.
+            The old landing stacked a guide, a collapsed "Command details" desk, a
+            quick-action row and a second World card above the section cards, so
+            the places a player actually goes sat below the fold. */}
         <ArmyHero />
-        <ArmyForcesSummary />
-        <ShieldBanner />
         <StarvationBanner />
-        <FeatureGuide message="Train a small force first. Scout before a raid, keep food stocked and treat wounded troops afterward." />
-        <AdvancedOptions key={guided ? 'guided-command' : 'full-command'} title="Command details" initiallyOpen={!guided}>
-        <ControlNetworkBrief compact />
-        <ArmyCommandDesk onOpen={destination => {
-          if (destination === 'campaigns' || destination === 'spy' || destination === 'reports') {
-            setWarOpen(p => ({ tab: destination, seq: p.seq + 1 })); setActive('war');
-          } else setActive(destination);
-        }} />
-        </AdvancedOptions>
-        <Panel padding={10} headerTone={activeMarch ? 'gold' : 'teal'}
-          title={activeMarch ? 'Active World Expedition' : 'World Operations & Map'}
-          titleIcon={<Icon3D name="target" size={18} material="paper" flat />}
-          titleRight={onOpenMap ? <Btn3D label={activeMarch ? 'Track on Map' : 'View World Map'} size="xs" material={activeMarch ? 'gold' : 'teal'} onPress={onOpenMap} /> : undefined}>
-          <Caption size={11} ink={activeMarch ? 'warn' : 'soft'}>
-            {activeMarch
-              ? `A force is currently deployed on the world map (${1 + additionalMarches.length}/3 marches active). Track their movement or manage operations.`
-              : `${fmtN(totalTroops)} troops ready in garrison. Scout rival estates, raid silver mines, or deploy reinforcements.`}
-          </Caption>
-        </Panel>
+        <ShieldBanner />
         <ActionCue
           eyebrow="COMMAND BOARD"
           title={unread > 0 ? `${unread} new field report${unread === 1 ? '' : 's'}`
@@ -257,20 +236,8 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
               : !activeResearch ? 'research' : 'war');
           }}
         />
-        <WorldBrief onOpen={() => { setWarOpen(p => ({ tab: 'multiplayer', seq: p.seq + 1 })); setActive('war'); }} />
-        <View style={s.quickActions}>
-          <Btn3D label="Train" material="blue" size="sm" style={s.flex1}
-            onPress={() => setActive('barracks')} />
-          <Btn3D label="Plan Raid" material="red" size="sm" style={s.flex1}
-            onPress={() => { setWarOpen(p => ({ tab: 'targets', seq: p.seq + 1 })); setActive('war'); }} />
-          <Btn3D label="Reports" material="gold" size="sm" style={s.flex1}
-            onPress={() => {
-              setWarOpen(p => ({ tab: 'reports', seq: p.seq + 1 }));
-              setActive('war');
-            }} />
-        </View>
         <View style={s.sectorList}>
-          {SECTIONS.filter(def => !guided || !['research', 'heroes'].includes(def.id)).map(def => (
+          {SECTIONS.map(def => (
             <SectionCard
               key={def.id}
               def={def}
@@ -280,13 +247,19 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
               onPress={() => setActive(def.id)}
             />
           ))}
-          {guided && <AdvancedOptions title="Command and research" forceOpen={!!activeResearch}>
-            {SECTIONS.filter(def => ['research', 'heroes'].includes(def.id)).map(def => (
-              <SectionCard key={def.id} def={def} stats={stats[def.id]} badge={badges[def.id]}
-                nextUp={nextUp[def.id]} onPress={() => setActive(def.id)} />
-            ))}
-          </AdvancedOptions>}
         </View>
+        <Panel padding={10} headerTone={activeMarch ? 'gold' : 'teal'}
+          title={activeMarch ? 'Active World Expedition' : 'World Operations & Map'}
+          titleIcon={<Icon3D name="target" size={18} material="paper" flat />}
+          titleRight={onOpenMap ? <Btn3D label={activeMarch ? 'Track on Map' : 'View World Map'} size="xs" material={activeMarch ? 'gold' : 'teal'} onPress={onOpenMap} /> : undefined}>
+          <Caption size={11} ink={activeMarch ? 'warn' : 'soft'}>
+            {activeMarch
+              ? `A force is currently deployed on the world map (${1 + additionalMarches.length}/3 marches active). Track their movement or manage operations.`
+              : `${fmtN(totalTroops)} troops ready in garrison. Scout rival estates, raid silver mines, or deploy reinforcements.`}
+          </Caption>
+        </Panel>
+        <ArmyForcesSummary />
+        <ControlNetworkBrief compact />
         <View style={s.bottomPad} />
       </ScrollView>
     </DistrictScreen>
