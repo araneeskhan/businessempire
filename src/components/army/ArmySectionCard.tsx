@@ -18,13 +18,12 @@ interface ArmySectionCardProps {
  * UI redesign: one compact row — medallion, title, one line of copy (or the
  * running timer), and up to three numbers inline. It was a 170px card with a
  * category chip that repeated the title and a recessed stats well, so five
- * sections took three screens. `tag` is kept for callers and now only feeds
- * the accessibility label.
+ * sections took three screens. `tag` is kept in the props for callers.
  */
-export const ArmySectionCard = memo(function ArmySectionCard({ title, tag, description, glyph, material, stats, badge, nextUp, onPress }: ArmySectionCardProps) {
+export const ArmySectionCard = memo(function ArmySectionCard({ title, description, glyph, material, stats, badge, nextUp, onPress }: ArmySectionCardProps) {
   const cardMaterial = useSkinTheme().panel;
   return <Btn3D material={cardMaterial} size="md" block fullWidth onPress={onPress} contentStyle={s.content}
-    accessibilityLabel={`${title}, ${tag}${badge ? `, ${badge} needs attention` : ''}`}>
+    accessibilityLabel={`${title}${badge ? `, ${badge} needs attention` : ''}`}>
     <View><Slot3D size={42} material={material} icon={<Icon3D name={glyph} size={22} material={glyphOn(material)} />} />
       {!!badge && badge > 0 && <Badge3D value={badge} style={s.badge} />}</View>
     <View style={s.body}>
