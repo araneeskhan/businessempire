@@ -13,6 +13,7 @@ interface ActionCueProps {
   onPress: () => void;
 }
 
+/** One next step as ONE row: what, why, and the button beside it (UI redesign). */
 export function ActionCue({ eyebrow, title, detail, action, glyph, material, onPress }: ActionCueProps) {
   return (
     <Well contentStyle={styles.content}>
@@ -24,14 +25,15 @@ export function ActionCue({ eyebrow, title, detail, action, glyph, material, onP
           <ValueSm localize size={13} numberOfLines={2}>{title}</ValueSm>
           <Caption localize size={11} numberOfLines={2}>{detail}</Caption>
         </View>
+        <Btn3D label={action} material={material} size="sm" onPress={onPress} style={styles.button} />
       </View>
-      <Btn3D label={action} material={material} size="sm" fullWidth onPress={onPress} />
     </Well>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 10, gap: 9 },
+  content: { padding: 10 },
+  button: { flexShrink: 0, maxWidth: 140 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   copy: { flex: 1, minWidth: 0, gap: 2 },
 });

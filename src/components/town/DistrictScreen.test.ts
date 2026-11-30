@@ -37,13 +37,14 @@ it('wraps four headline values into pairs on narrow screens instead of clipping 
   jest.spyOn(require('react-native'),'useWindowDimensions').mockReturnValue({width:320,height:740,scale:1,fontScale:1});
   await act(async()=>{tree=TestRenderer.create(React.createElement(DistrictStats,{items:[{value:'Growth',label:'Phase'},{value:'$1.2B/s',label:'Income'},{value:'100',label:'Reputation'},{value:'20',label:'Tokens'}]}));});
   const root=tree.root.findAll(n=>n.type===View&&n.props.testID==='district-stats')[0];
-  expect(root.findAll(n=>n.type===View&&StyleSheet.flatten(n.props.style)?.flexBasis==='40%')).toHaveLength(4);
+  expect(root.findAll(n=>n.type===View&&StyleSheet.flatten(n.props.style)?.flexBasis==='45%')).toHaveLength(4);
   expect(JSON.stringify(tree.toJSON())).toContain('$1.2B/s');
 });
-it('keeps statistics unframed and labels localized for RTL languages',async()=>{
+it('draws one shared strip, never a frame per number, and localizes labels for RTL',async()=>{
   await setLanguage('ar');
   await act(async()=>{tree=TestRenderer.create(React.createElement(DistrictStats,{items:[{value:'$5.0K',label:'Net Worth'},{value:'$10/s',label:'Income',ink:'good'}]}));});
   const root=tree.root.findAll(n=>n.type===View&&n.props.testID==='district-stats')[0];
-  expect(StyleSheet.flatten(root.props.style).backgroundColor).toBeUndefined();
+  expect(root.findAll(n=>n.type===View&&n!==root&&StyleSheet.flatten(n.props.style)?.borderWidth)).toHaveLength(0);
+  expect(root.findAll(n=>n.type===View&&n!==root&&StyleSheet.flatten(n.props.style)?.backgroundColor)).toHaveLength(0);
   const json=JSON.stringify(tree.toJSON());expect(json).toContain('$5.0K');expect(json).not.toContain('Net Worth');
 });

@@ -43,22 +43,31 @@ export function DistrictScreen({district,title,eyebrow,onBack,actions,children,s
   </View>;
 }
 export interface DistrictStat {label:string;value:string;ink?:InkRole}
+/**
+ * Headline numbers in ONE strip (UI redesign): a single surface with hairline
+ * dividers instead of a bordered tile per number, so four numbers take one row
+ * instead of a 2×2 block that pushed every screen's content below the fold.
+ * Only very narrow phones or large text fall back to two per row.
+ */
 export function DistrictStats({items}:{items:readonly DistrictStat[]}){
   const { width, fontScale } = useWindowDimensions();
   const light = useSurface().tone === 'light';
-  const narrow = (width < 560 && items.length > 3) || (items.length >= 3 && (width < 350 || fontScale > 1.25));
-  return <View testID="district-stats" style={s.stats}>{items.map((item,index)=><View key={`${item.label}-${index}`} style={[s.stat, narrow && s.statPair, { backgroundColor: light ? '#FFFDF280' : '#CFE8CE0D',
-    borderColor: light ? '#758B6829' : '#A7C6AC36' }]}>
-    <T3D localize variant="valueSm" stroke={0} ink={item.ink??'primary'} size={18} style={s.value} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={.85}>{item.value}</T3D>
-    <T3D localize variant="caption" stroke={0} ink="soft" size={12} style={s.label} numberOfLines={2}>{item.label}</T3D>
-  </View>)}</View>;
+  const narrow = (items.length > 3 && (width < 340 || fontScale > 1.25)) || (items.length === 3 && (width < 300 || fontScale > 1.4));
+  const line = light ? '#758B6833' : '#A7C6AC33';
+  const many = items.length >= 4;
+  return <View testID="district-stats" style={[s.stats, { backgroundColor: light ? '#FFFDF280' : '#CFE8CE0D', borderColor: line }]}>
+    {items.map((item,index)=><View key={`${item.label}-${index}`} style={[s.stat, narrow && s.statPair,
+      index > 0 && !(narrow && index % 2 === 0) && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: line }]}>
+      <T3D localize variant="valueSm" stroke={0} ink={item.ink??'primary'} size={many ? 15 : 17} style={s.value} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.7}>{item.value}</T3D>
+      <T3D localize variant="caption" stroke={0} ink="soft" size={many ? 10.5 : 11.5} style={s.label} numberOfLines={2}>{item.label}</T3D>
+    </View>)}</View>;
 }
 const s=StyleSheet.create({
   root:{flex:1,minHeight:0,overflow:'hidden'},scenery:{position:'absolute',top:0,left:0,right:0},
   districtTint: { opacity: 0.25 },
   content:{flex:1,width:'100%',maxWidth:960,alignSelf:'center',minHeight:0},compact:{minHeight:68,paddingTop:8,paddingBottom:10},
-  stats:{flexDirection:'row',flexWrap:'wrap',columnGap:8,rowGap:8,paddingHorizontal:0,paddingVertical:8},
-  stat:{flex:1,minWidth:0,gap:3,paddingHorizontal:9,paddingVertical:8,borderWidth:StyleSheet.hairlineWidth,borderRadius:10},value:{fontFamily:'Nunito_800ExtraBold',fontVariant:['tabular-nums'],lineHeight:24},
-  statPair:{flexBasis:'40%'},
-  label:{fontFamily:'Nunito_600SemiBold',lineHeight:16},
+  stats:{flexDirection:'row',flexWrap:'wrap',rowGap:6,marginVertical:6,paddingVertical:7,borderWidth:StyleSheet.hairlineWidth,borderRadius:12},
+  stat:{flex:1,minWidth:0,gap:1,paddingHorizontal:10},value:{fontFamily:'Nunito_800ExtraBold',fontVariant:['tabular-nums'],lineHeight:21},
+  statPair:{flexBasis:'45%'},
+  label:{fontFamily:'Nunito_600SemiBold',lineHeight:14},
 });
