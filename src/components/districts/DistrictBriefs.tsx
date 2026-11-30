@@ -10,6 +10,7 @@ import {troopCapacity,hospitalCapacity,trainingSlots} from '../../data/worldMili
 import {COMBAT_CLASSES} from '../../data/troops';
 import {armyReportGroup,reportIsUnread} from '../../data/armyReports';
 import {fmt} from '../../theme/tokens';
+import {t} from '../../i18n';
 
 type Actions={onEnter:(id:string)=>void;onList:()=>void};
 const earliest=(times:(number|undefined)[])=>{const valid=times.filter((time):time is number=>typeof time==='number'&&Number.isFinite(time)&&time>0);return valid.length?Math.min(...valid):undefined;};
@@ -62,7 +63,7 @@ export function CrimeDistrict(props:Actions){
   const state=useGameStore(useShallow(s=>({heat:s.heat,energy:s.crimeEnergy,maxEnergy:s.crimeMaxEnergy,dirty:s.dirtyMoney,crew:s.hiredCrew,assigned:s.assignedCrew,training:s.activeTraining,inventory:s.crimeInventory,witness:s.witnessCount,busted:s.bustUntil,operations:s.activeOperations})));
   const assigned=state.crew.filter(id=>!!state.assigned[id]).length;
   const facilities:FacilityInfo[]=[
-    {id:'overview',title:'Underworld HQ',description:'Overview',value:`${number(state.heat)}/100`,label:'Heat',attention:state.witness+(state.busted>Date.now()?1:0),finishAt:state.busted>Date.now()?state.busted:undefined,activity:'In Custody'},
+    {id:'overview',title:'Underworld HQ',description:'Overview',value:`${number(state.heat)}/100`,label:'Heat',attention:state.witness+(state.busted>Date.now()?1:0),attentionText:state.busted>Date.now()?t('In Custody'):undefined,finishAt:state.busted>Date.now()?state.busted:undefined,activity:'In Custody'},
     {id:'crew',title:'Safehouse',description:'Crew',value:`${assigned}/${state.crew.length}`,label:'Assigned',working:assigned>0,attention:state.crew.length-assigned},
     {id:'crimes',title:'Operations Warehouse',description:'All jobs',value:`${number(state.energy)}/${number(state.maxEnergy)}`,label:'Energy'},
     {id:'training',title:'Underground Gym',description:'Training',value:state.training?'In progress':'Idle',label:'Training',working:!!state.training,finishAt:state.training?.completesAt,activity:'Training'},
@@ -74,15 +75,20 @@ export function CrimeDistrict(props:Actions){
 }
 export function LegalDistrict(props:Actions){
   const state=useGameStore(useShallow(s=>({trust:s.govTrust,debt:s.legalDebt,activeCase:s.activeLegalCase,audit:s.auditActive,auditAt:s.auditEndsAt,vault:s.legalVaultBalance,fronts:s.ownedFronts,alerts:s.legalNotifications,tax:s.taxBillAmount,taxDue:s.taxDueAt})));
-  const unread=state.alerts.filter(row=>!row.read).length;
+  const unreadRows=state.alerts.filter(row=>!row.read),unread=unreadRows.length;
+  // The shortcut names the newest unread alert instead of a bare "Needs attention".
+  // Only warnings and dangers need the player; a 'Tax filing complete' must not turn the shortcut gold.
+  const urgentRows=unreadRows.filter(row=>row.severity==='warning'||row.severity==='danger');
+  const newest=urgentRows.reduce<typeof urgentRows[number]|undefined>((best,row)=>!best||row.t>best.t?row:best,undefined);
+  const debtText=`${t('Legal debt')} ${fmt(state.debt)}`;
   const facilities:FacilityInfo[]=[
     {id:'overview',title:'Civic Office',description:'Overview',value:fmt(state.tax),label:'Tax due'},
-    {id:'casework',title:'Courthouse',description:'Casework',value:fmt(state.debt),label:'Legal debt',attention:state.activeCase||state.debt>0?1:0},
+    {id:'casework',title:'Courthouse',description:'Casework',value:fmt(state.debt),label:'Legal debt',attention:state.activeCase||state.debt>0?1:0,attentionText:state.activeCase?t('Active case'):state.debt>0?debtText:undefined},
     {id:'politics',title:'City Hall',description:'Politics',value:`${number(state.trust)}/100`,label:'Trust'},
     {id:'offshore',title:'Offshore Bank',description:'Offshore'},
     {id:'fronts',title:'Business Arcade',description:'Fronts',value:number(Object.keys(state.fronts).length),label:'Owned'},
-    {id:'vault',title:'Vault',description:'Deposit',value:fmt(state.vault),label:'Protected',attention:state.audit?1:0,finishAt:state.audit?state.auditAt:undefined,activity:'Active audit'},
-    {id:'alerts',title:'Alerts',description:'Alerts',value:number(unread),label:'Unread',attention:unread},
+    {id:'vault',title:'Vault',description:'Deposit',value:fmt(state.vault),label:'Protected',attention:state.audit?1:0,attentionText:state.audit?t('Active audit'):undefined,finishAt:state.audit?state.auditAt:undefined,activity:'Active audit'},
+    {id:'alerts',title:'Alerts',description:'Alerts',value:number(unread),label:'Unread',attention:urgentRows.length,attentionText:newest?t(newest.title):undefined},
   ];
-  return <FacilityDistrict district="Legal" facilities={entries(facilities)} metrics={[{label:'Trust',value:`${number(state.trust)}/100`,progress:state.trust/100},{label:'Vault',value:fmt(state.vault)},{label:'Alerts',value:number(unread),warning:unread>0}]} mode="Legal Affairs" {...props}/>;
+  return <FacilityDistrict district="Legal" facilities={entries(facilities)} metrics={[{label:'Trust',value:`${number(state.trust)}/100`,progress:state.trust/100},{label:'Vault',value:fmt(state.vault)},{label:'Alerts',value:number(unread),warning:urgentRows.length>0}]} mode="Legal Affairs" {...props}/>;
 }

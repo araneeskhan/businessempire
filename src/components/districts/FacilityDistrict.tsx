@@ -28,7 +28,7 @@ import {useFacilityBack} from '../../hooks/useFacilityBack';
 export {useFacilityBack} from '../../hooks/useFacilityBack';
 export type {HubMetric} from './DistrictReadout';
 
-export interface FacilityInfo {id:string;title:string;description:string;action?:string;value?:string;label?:string;activity?:string;finishAt?:number;working?:boolean;upgrading?:boolean;attention?:number;vacant?:boolean;}
+export interface FacilityInfo {id:string;title:string;description:string;action?:string;value?:string;label?:string;activity?:string;finishAt?:number;working?:boolean;upgrading?:boolean;attention?:number;attentionText?:string;vacant?:boolean;}
 const TITLES:Record<OperationalDistrict,string>={Army:'Military Compound',Crime:'The Backstreets',Legal:'Civic Quarter',Portfolio:'Portfolio',HQ:'Empire HQ',City:'Living City',Square:'Town square'};
 const PALETTE={Army:{shade:'#263E32',accent:'#C9B778',ink:'#F3EACD'},Crime:{shade:'#293A40',accent:'#DDA6AC',ink:'#F6E8DE'},Legal:{shade:'#25483F',accent:'#A7D2C2',ink:'#F6EED4'},Portfolio:{shade:'#254740',accent:'#AAD7CD',ink:'#F6EED4'},HQ:{shade:'#30463F',accent:'#D9CD9A',ink:'#F6EED4'},City:{shade:'#244C41',accent:'#B9DEC4',ink:'#F4F4D9'},Square:{shade:'#344B48',accent:'#E9D69A',ink:'#FFF1D6'}};
 

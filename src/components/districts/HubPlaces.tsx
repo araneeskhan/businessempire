@@ -67,7 +67,7 @@ export function HubPlaces({ title, places, preferredId, onOpen, onOverview, offs
   return <SurfaceProvider material="steel">
     <View pointerEvents="box-none" {...directionProps(language.rtl ? 'rtl' : 'ltr', [s.dock,directoryOnly&&s.directoryDock,menuOnly&&s.menuDock])} testID="hub-places-dock">
       {!directoryOnly && !menuOnly && !!shortcut && <Btn3D testID="hub-shortcut" block material={needsAttention ? 'gold' : 'teal'}
-        label={shortcut.title} sublabel={needsAttention ? 'Needs attention' : shortcut.description}
+        label={shortcut.title} sublabel={needsAttention ? (shortcut.attentionText ?? 'Needs attention') : shortcut.description}
         icon={needsAttention ? <TriangleAlert size={18} color="#FFFFFF" /> : <ArrowUpRight size={18} color="#FFFFFF" />}
         onPress={() => enter(shortcut.id)} style={s.primary} contentStyle={[s.shortcut, compactDock && s.compactShortcut]} />}
       {directoryOnly ? <Pressable testID="hub-open-places" accessibilityRole="button" accessibilityLabel={t('Places')}

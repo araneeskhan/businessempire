@@ -94,3 +94,13 @@ it('keeps camera controls quiet by default without removing zoom or reset', asyn
   await act(async () => button('Zoom out').props.onPress()); expect(onZoom).toHaveBeenLastCalledWith(-.25);
   await act(async () => button('Hide zoom controls').props.onPress()); expect(button('Zoom in')).toBeUndefined();
 });
+
+it('names what needs attention on the shortcut, and falls back to the generic line', async () => {
+  const sublabel = () => String(tree!.root.findAll(node => node.props.testID === 'hub-shortcut')[0].props.sublabel);
+  await render();
+  expect(sublabel()).toContain('Needs attention');
+  await act(async () => tree!.unmount()); tree = undefined;
+  await render([items[0], { ...items[1], attentionText: 'Tax bill overdue' }, items[2]]);
+  expect(sublabel()).toContain('Tax bill overdue');
+  expect(sublabel()).not.toContain('Needs attention');
+});

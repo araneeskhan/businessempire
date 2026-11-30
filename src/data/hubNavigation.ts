@@ -5,6 +5,8 @@ export interface HubPlace {
   value?: string;
   label?: string;
   attention?: number;
+  /** What the attention is about, already translated; the shortcut prints it instead of a bare "Needs attention". */
+  attentionText?: string;
   working?: boolean;
   finishAt?: number;
   group?: string;

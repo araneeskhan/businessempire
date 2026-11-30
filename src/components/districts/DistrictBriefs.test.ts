@@ -65,3 +65,14 @@ it('feeds the heat and trust readouts actual normalized values',async()=>{
  await act(async()=>tree!.unmount());tree=undefined;await render(LegalDistrict);
  expect(props().metrics[0]).toMatchObject({value:'46/100',progress:.46});
 });
+it('flags only unread warnings as legal alerts, and names the newest one on the shortcut',async()=>{
+ const note=(id:string,severity:any,t:number,title:string)=>({id,type:'x',title,body:'',t,read:false,severity});
+ mockState={...mockState,legalNotifications:[note('a','success',3,'Tax filing complete'),note('b','info',4,'Market note')]};
+ await render(LegalDistrict);
+ expect(facility('alerts')).toMatchObject({value:'2',attention:0,attentionText:undefined});
+ expect(props().metrics.find((m:any)=>m.label==='Alerts').warning).toBe(false);
+ await act(async()=>tree!.unmount());tree=undefined;
+ mockState={...mockState,legalNotifications:[note('a','warning',1,'Audit risk rising'),note('b','danger',5,'Subpoena served'),note('c','info',9,'Market note')]};
+ await render(LegalDistrict);
+ expect(facility('alerts')).toMatchObject({value:'3',attention:2,attentionText:'Subpoena served'});
+});
