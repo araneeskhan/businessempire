@@ -1066,8 +1066,8 @@ const EconomyTab = memo(function EconomyTab() {
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
-      {/* Reputation */}
-      {!guided && <ReputationPanel />}
+      {/* Reputation — always shown; Guided view used to move it inside the fold below. */}
+      <ReputationPanel />
 
       {/* Phase */}
       <PhasePanel economicPhase={economicPhase} economicPhaseEndsAt={economicPhaseEndsAt} />
@@ -1084,7 +1084,6 @@ const EconomyTab = memo(function EconomyTab() {
 
       {/* Business cycle */}
       <AdvancedOptions key={guided ? 'guided-economy' : 'full-economy'} initiallyOpen={!guided}>
-      {guided && <ReputationPanel />}
       <SectionTitle title="Business Cycle" />
       <Panel padding={12}>
         <View style={s.cycleRow}>
