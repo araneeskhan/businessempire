@@ -27,10 +27,13 @@ import { showToastImperative } from '../lib/toastDispatch';
 import { track } from '../lib/analytics';
 import { featureBucket } from '../data/telemetry';
 import { MAIN_TABS, mainTabForRoute, type MainTab } from '../data/mainTabs';
+import { useAuthStore } from '../store/authStore';
+import { useAllianceHelpBadge } from '../hooks/useAllianceHelpBadge';
 
 /** Badge dots per tab: the sum of the routes that live under it. */
-export function tabBadgeCount(tab: MainTab, badges: TabBadges): number {
+export function tabBadgeCount(tab: MainTab, badges: TabBadges, allianceHelp = 0): number {
   switch (tab) {
+    case 'alliance': return allianceHelp;
     case 'home': return badges.Dashboard + badges.Portfolio + badges.HQ;
     case 'business': return badges.Empire;
     case 'army': return badges.Army;
@@ -42,6 +45,8 @@ export function tabBadgeCount(tab: MainTab, badges: TabBadges): number {
 export const MainTabBar = memo(function MainTabBar({ state, navigation }: BottomTabBarProps) {
   const language = useLanguage(), theme = useSkinTheme(), dark = theme.name === 'dark';
   const badges = useTabBadges();
+  const signedIn = useAuthStore(s => !!s.user?.id);
+  const allianceHelp = useAllianceHelpBadge(signedIn);
   const hqLevel = useGameStore(s => s.hqLevel);
   const hqLegacy = useGameStore(s => s.hqLegacyAccess);
   const step = useGameStore(s => s.tutorialStep);
@@ -71,7 +76,7 @@ export const MainTabBar = memo(function MainTabBar({ state, navigation }: Bottom
       {MAIN_TABS.map(tab => {
         const selected = tab.id === active;
         const locked = !!tab.feature && !isFeatureUnlocked(hqLevel, tab.feature, hqLegacy);
-        const badge = locked ? 0 : tabBadgeCount(tab.id, badges);
+        const badge = locked ? 0 : tabBadgeCount(tab.id, badges, allianceHelp);
         const onPress = locked && tab.feature ? () => {
           haptics.tap();
           track('hq_locked_view', { bucket: featureBucket(tab.feature!) });
