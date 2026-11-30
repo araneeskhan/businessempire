@@ -488,8 +488,12 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
 
       {/* ── Header ── */}
       <View style={s.header}>
-        {onBack && <IconBtn3D size={40} material="steel" accessibilityLabel="Back" icon={<Icons.chevronLeft size={18} color="#FFFFFF" />} onPress={onBack} />}
-        {!districtView && <><Label localize>Real Estate</Label><T3D localize variant="display" size={26}>Properties</T3D></>}
+        {/* Back · title · map toggle on one row, so the list starts higher (UI redesign). */}
+        <View style={s.titleRow}>
+          {onBack && <IconBtn3D size={40} material="steel" accessibilityLabel="Back" icon={<Icons.chevronLeft size={18} color="#FFFFFF" />} onPress={onBack} />}
+          <View style={s.titleBlock}><Label localize>Real Estate</Label><T3D localize variant="display" size={24} numberOfLines={1}>Properties</T3D></View>
+          {!tutorialList && <Btn3D label="3D district" material="teal" size="sm" onPress={() => setView('district')} />}
+        </View>
         {guided && !districtView && <Caption localize size={12}>Buy a business, wait for it to open, then reinvest its income.</Caption>}
         {(pendingUnits > 0 || repairsInProgress > 0 || upgradesInProgress > 0) && (
           <Caption size={11} style={{ marginTop: 4 }}>
@@ -500,7 +504,6 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
           </Caption>
         )}
 
-        {!tutorialList && <Btn3D label="3D district" material="teal" size="sm" onPress={() => setView('district')} />}
         {!guided && !districtView && <Tabs3D
           tabs={BUY_OPTS.map(o => ({ key: o.key, label: o.label }))}
           active={buyKey}
@@ -570,6 +573,8 @@ const s = StyleSheet.create({
   listRoot: { width: '100%', maxWidth: 960, alignSelf: 'center' },
 
   header:      { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, gap: 8 },
+  titleRow:    { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  titleBlock:  { flex: 1, minWidth: 0 },
   buySelector: { marginTop: 4 },
 
   statsStrip: { flexDirection: 'row', alignItems: 'center' },
