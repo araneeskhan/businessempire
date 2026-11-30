@@ -45,6 +45,16 @@ command: up to 200 troops; per day: 600; each unit needs its World Barracks
 level and the World roster ceiling still applies. Retries with the same request
 id return the first result. Nothing leaves the World army.
 
+## World chat (Phase D step 1, Nov 2026)
+
+Apply `world_chat.sql` after `world_operations.sql` and `comms.sql`. It adds
+`public.world_chat_read(after_id)`, `public.world_chat_send(message_body,
+request_id)` and `public.world_chat_report(message_id, report_reason)`: one room
+per World, 1–200 characters, one message per 8 s and 20 per 10 minutes, no
+repeat of the same text within a minute, the last 500 messages kept. Blocks in
+`social_blocks` hide messages both ways; three different reporters hide a
+message for everyone. Clients never read the tables directly.
+
 **Tested:** `scripts/test-world-sql.sh` installs every migration in this folder,
 in dependency order, on a throwaway local PostgreSQL 16 and runs
 `supabase/tests/*.test.sql`. It never touches hosted Supabase. Apply to a staging
