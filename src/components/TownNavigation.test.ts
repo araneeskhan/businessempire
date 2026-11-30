@@ -265,6 +265,9 @@ it('shows HQ-locked shortcuts as locked and explains instead of navigating, then
   await act(async () => { renderer = TestRenderer.create(React.createElement(MainTabBar, { state: { routes, index: 1 }, navigation } as any)); });
   const army = renderer!.root.findAll(n => n.props.accessibilityLabel === 'Army, Locked' && typeof n.props.onPress === 'function')[0];
   expect(army).toBeTruthy();
+  // keeps its own name and shows which HQ level opens it
+  expect(renderer!.root.findAll(n => n.props.testID === 'main-tab-lock-army').length).toBeGreaterThan(0);
+  expect(renderer!.root.findAll(n => n.props.testID === 'main-tab-lock-business')).toHaveLength(0);
   await act(async () => army.props.onPress());
   expect(navigation.navigate).not.toHaveBeenCalledWith('Army', undefined);
   await act(async () => renderer!.unmount()); renderer = undefined;

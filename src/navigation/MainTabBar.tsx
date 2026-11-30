@@ -91,12 +91,18 @@ export const MainTabBar = memo(function MainTabBar({ state, navigation }: Bottom
           accessibilityState={{ selected, disabled: locked }} testID={`main-tab-${tab.id}`}
           style={({ pressed }) => [s.item, pressed && s.pressed]}>
           <View style={[s.pill, selected && { backgroundColor: dark ? '#35614E' : '#E3EBD2', borderColor: dark ? '#6E9A80' : '#B8C9A2' }]}>
-            <Icon3D name={locked ? 'locked' : tab.glyph} material={selected ? 'paper' : 'slate'} size={22} />
+            {/* A locked tab keeps its own icon and name (so "Army" still reads as Army); a small
+                lock chip says which HQ level opens it. It used to replace both with a padlock and "HQ 2". */}
+            <View style={locked ? s.lockedGlyph : undefined}><Icon3D name={tab.glyph} material={selected ? 'paper' : 'slate'} size={22} /></View>
+            {locked && tab.feature && <View style={[s.lock, { backgroundColor: dark ? '#2B4237' : '#5E6B5B' }]} testID={`main-tab-lock-${tab.id}`}>
+              <Icon3D name="locked" material="paper" size={9} flat />
+              <T3D variant="caption" size={8.5} stroke={0} color="#FFFFFF" style={s.lockText}>{`HQ ${featureUnlockLevel(tab.feature)}`}</T3D>
+            </View>}
             {badge > 0 && <View style={s.badge} />}
           </View>
           <T3D localize variant="caption" size={10.5} stroke={0} color={selected ? activeInk : ink} numberOfLines={1} align="center"
             style={selected ? s.labelActive : s.label}>
-            {locked && tab.feature ? `HQ ${featureUnlockLevel(tab.feature)}` : tab.label}
+            {tab.label}
           </T3D>
         </Pressable>;
       })}
@@ -113,5 +119,8 @@ const s = StyleSheet.create({
   label: { fontFamily: 'Nunito_700Bold' },
   labelActive: { fontFamily: 'Nunito_800ExtraBold' },
   pressed: { opacity: 0.75 },
+  lockedGlyph: { opacity: 0.45 },
+  lock: { position: 'absolute', top: -4, right: -2, flexDirection: 'row', alignItems: 'center', gap: 1, paddingHorizontal: 3, paddingVertical: 1, borderRadius: 6 },
+  lockText: { fontFamily: 'Nunito_800ExtraBold', lineHeight: 11 },
   next: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10 },
 });
