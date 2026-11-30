@@ -38,7 +38,6 @@ import {
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { useGuidedView } from '../hooks/useGuidedView';
 import { GuideViewSwitch } from '../components/GuideViewSwitch';
-import { AdvancedOptions } from '../components/AdvancedOptions';
 import { NextStepCard } from '../components/NextStepCard';
 import { EmpireCapital } from '../components/empire/EmpireCapital';
 import type { EmpireDestination } from '../data/empireCapital';
@@ -351,32 +350,21 @@ const EmpireHubView = React.memo(function EmpireHubView({
         </View>
 
         {/* ══ Grouped sectors ══════════════════════════════════════════════ */}
-        {guided && <View style={s.sectorList}>
-          {SECTORS.filter(def => ['properties', ...(totalProps > 0 ? ['contracts', 'city'] : []), 'history'].includes(def.id)).map(def => (
-            <SectorCard key={def.id} def={def} stats={sectionStats[def.id]} onPress={() => onSelectSector(def.id)} />
-          ))}
-        </View>}
-        <AdvancedOptions key={guided ? 'guided' : 'full'} title="Explore more businesses" summary="Transport, factories, investments and more" initiallyOpen={!guided}>
+        {/* Every business group is listed, always. Guided view used to fold
+            all but four sectors under "Explore more businesses" (UI redesign). */}
         {SECTOR_GROUPS.map(group => (
           <View key={group.label} style={s.group}>
             <View style={s.groupHead}>
               <T3D localize variant="heading" size={15}>{group.label}</T3D>
               <Caption localize size={12}>{group.sub}</Caption>
             </View>
-
             <View style={s.sectorList}>
-              {SECTORS.filter(def => group.ids.includes(def.id) && (!guided || !['properties', ...(totalProps > 0 ? ['contracts', 'city'] : []), 'history'].includes(def.id))).map(def => (
-                <SectorCard
-                  key={def.id}
-                  def={def}
-                  stats={sectionStats[def.id] ?? []}
-                  onPress={() => onSelectSector(def.id)}
-                />
+              {SECTORS.filter(def => group.ids.includes(def.id)).map(def => (
+                <SectorCard key={def.id} def={def} stats={sectionStats[def.id] ?? []} onPress={() => onSelectSector(def.id)} />
               ))}
             </View>
           </View>
         ))}
-        </AdvancedOptions>
 
         <View style={s.bottomPad} />
       </ScrollView>

@@ -94,23 +94,14 @@ it('provides a reversible full-view choice without purchasing anything', async (
   expect(mockSetMode).toHaveBeenCalledWith('guided');
 });
 
-it('keeps urgent tabs visible and lets the player open less-used sections', async () => {
+it('shows every section on one bar, with no hidden "More sections"', async () => {
   const onChange = jest.fn();
   await act(async () => { renderer = TestRenderer.create(<ProgressiveTabs primary={['overview']} active="overview" onChange={onChange}
     tabs={[{ key: 'overview', label: 'Overview' }, { key: 'alerts', label: 'Alerts', badge: 2 }, { key: 'advanced', label: 'Advanced' }]} />); });
   expect(button('Alerts')).toBeDefined();
-  expect(button('Advanced')).toBeUndefined();
-  await act(async () => button('More sections').props.onPress());
+  expect(button('More sections')).toBeUndefined();
   await act(async () => button('Advanced').props.onPress());
   expect(onChange).toHaveBeenCalledWith('advanced');
-});
-
-it('reveals a deep-linked advanced tab, but the disclosure can still be closed', async () => {
-  await act(async () => { renderer = TestRenderer.create(<ProgressiveTabs primary={['overview']} active="advanced" onChange={jest.fn()}
-    tabs={[{ key: 'overview', label: 'Overview' }, { key: 'advanced', label: 'Advanced' }]} />); });
-  expect(button('Advanced').props.accessibilityState.selected).toBe(true);
-  await act(async () => button('More sections').props.onPress());
-  expect(button('Advanced')).toBeUndefined();
 });
 
 it('reviews the recommended property before any spending action', async () => {

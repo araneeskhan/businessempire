@@ -135,16 +135,15 @@ it('shows property income and the selected district operations together', async 
   expect(mockState.commissionCityPlan).not.toHaveBeenCalled();
 });
 
-it('puts the story first in guided view and keeps development available without committing it', async () => {
+it('puts the story first in guided view, shows every section, and keeps development available without committing it', async () => {
   mockGuided = true;
   await render();
   expect(button('People')).toBeDefined();
   expect(button('Commission Community masterplan')).toBeUndefined();
-  expect(button('Supply')).toBeUndefined();
+  expect(button('More sections')).toBeUndefined();
   await act(async () => button('District development').props.onPress());
   expect(button('Commission Community masterplan')).toBeDefined();
   expect(mockState.commissionCityPlan).not.toHaveBeenCalled();
-  await act(async () => button('More sections').props.onPress());
   expect(button('Supply')).toBeDefined();
   await act(async () => button('Supply').props.onPress());
   expect(button('Factories')).toBeDefined();
