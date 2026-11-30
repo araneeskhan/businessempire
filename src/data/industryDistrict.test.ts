@@ -1,5 +1,5 @@
 import { INDUSTRY_FACILITIES } from './industry';
-import { industryFactoryLot,industryBatchProgress,industryAppearanceKey,industryPosition,industryRotation,type IndustryLot } from './industryDistrict';
+import { nextIndustryStep,industryFactoryLot,industryBatchProgress,industryAppearanceKey,industryPosition,industryRotation,type IndustryLot } from './industryDistrict';
 
 const foundry=INDUSTRY_FACILITIES[0];
 const make=(status:IndustryLot['status']='running'):IndustryLot=>({id:foundry.id,name:foundry.name,kind:'factory',status,level:1,progressMs:3000,cycleMs:10000,snapshotAt:100000});
@@ -30,4 +30,17 @@ it('keeps sites stable and avoids rebuilding geometry for every production tick'
   expect(new Set(ids.map(id=>JSON.stringify(industryPosition(id)))).size).toBe(11);
   expect(new Set(ids.map(industryRotation)).size).toBeGreaterThan(7);
   const point=industryPosition('foundry');point[0]=999;expect(industryPosition('foundry')[0]).not.toBe(999);
+});
+
+describe('nextIndustryStep', () => {
+  const f = (id: string, status: IndustryLot['status'], kind: IndustryLot['kind'] = 'factory'): IndustryLot =>
+    ({ id, name: id, kind, status, level: 0, progressMs: 0, cycleMs: 1, snapshotAt: 0 });
+  it('puts a blocked line first, then a paused one, then the first factory to build', () => {
+    expect(nextIndustryStep([f('a', 'unbuilt'), f('b', 'paused'), f('c', 'storage')])).toEqual({ lot: expect.objectContaining({ id: 'c' }), kind: 'blocked' });
+    expect(nextIndustryStep([f('a', 'unbuilt'), f('b', 'paused')])).toEqual({ lot: expect.objectContaining({ id: 'b' }), kind: 'paused' });
+    expect(nextIndustryStep([f('a', 'locked'), f('b', 'unbuilt'), f('c', 'running')])).toEqual({ lot: expect.objectContaining({ id: 'b' }), kind: 'build' });
+  });
+  it('never suggests locked factories, the warehouse or projects', () => {
+    expect(nextIndustryStep([f('a', 'locked'), f('w', 'warehouse', 'warehouse'), f('p', 'projects', 'projects'), f('r', 'running')])).toBeNull();
+  });
 });

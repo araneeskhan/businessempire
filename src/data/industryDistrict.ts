@@ -26,3 +26,20 @@ export function industryBatchProgress(lot:IndustryLot,now:number){
   const progress=Math.max(0,Math.min(1,elapsed/cycle)),seconds=Math.max(0,Math.ceil((cycle-elapsed)/1000));
   return {progress,seconds,time:`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`};
 }
+
+/**
+ * The one production step the Heavy Industry map suggests, in order of what
+ * costs the player most: a blocked line (missing inputs or full storage), then
+ * a paused line, then the first factory that can be built. Locked factories,
+ * the warehouse and mega-projects are never suggested. Pure.
+ */
+export type IndustryStepKind = 'blocked' | 'paused' | 'build';
+export function nextIndustryStep(lots: readonly IndustryLot[]): { lot: IndustryLot; kind: IndustryStepKind } | null {
+  const factories = lots.filter(lot => lot.kind === 'factory');
+  const blocked = factories.find(lot => lot.status === 'inputs' || lot.status === 'storage');
+  if (blocked) return { lot: blocked, kind: 'blocked' };
+  const paused = factories.find(lot => lot.status === 'paused');
+  if (paused) return { lot: paused, kind: 'paused' };
+  const unbuilt = factories.find(lot => lot.status === 'unbuilt');
+  return unbuilt ? { lot: unbuilt, kind: 'build' } : null;
+}

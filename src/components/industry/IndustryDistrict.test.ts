@@ -19,7 +19,7 @@ jest.mock('../ui3d',()=>{
  const React=require('react'),{Text,View,Pressable}=require('react-native');
  const text=({children}:any)=>React.createElement(Text,{},children);
  return {T3D:text,Caption:text,
-  Btn3D:({label,onPress}:any)=>React.createElement(Pressable,{accessibilityLabel:label,onPress}),
+  Btn3D:({label,onPress,testID}:any)=>React.createElement(Pressable,{accessibilityLabel:label,onPress,testID}),
   IconBtn3D:({accessibilityLabel,onPress}:any)=>React.createElement(Pressable,{accessibilityLabel,onPress}),
   Tabs3D:({tabs,onChange}:any)=>React.createElement(View,{},tabs.map((tab:any)=>React.createElement(Pressable,{key:tab.key,accessibilityLabel:tab.label,onPress:()=>onChange(tab.key)}))),
  };
@@ -69,4 +69,10 @@ it('keeps management accessible if graphics fail and can retry',async()=>{
  await act(async()=>scene().props.onFailure());
  await act(async()=>button('Factories').props.onPress());expect(onManage).toHaveBeenCalledWith('factories');
  await act(async()=>button('Retry').props.onPress());expect(scene().props.lots).toHaveLength(11);
+});
+it('offers one production step above the dock and opens that factory',async()=>{
+ const next=renderer.root.findAll(node=>node.props.testID==='industry-next'&&typeof node.props.onPress==='function')[0];
+ expect(next).toBeDefined();
+ await act(async()=>next.props.onPress());
+ expect(onOpenFactory).toHaveBeenCalledTimes(1);
 });
