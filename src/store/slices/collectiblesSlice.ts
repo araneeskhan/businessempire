@@ -7,6 +7,7 @@ import {
   BROKERAGE_BUY_PREMIUM,
   LIQUIDATION_DISCOUNT,
   getCloutTier,
+  isAwardOnly,
   type CollectibleDef,
   type VipAuctionLot,
   type CloutTierDef,
@@ -57,6 +58,7 @@ export const createCollectiblesSlice: StateCreator<GameState, [], [], Collectibl
     if (s.ownedCollectibles?.[collectibleId]) {
       return { success: false, reason: 'Already in your private collection' };
     }
+    if (isAwardOnly(def)) return { success: false, reason: 'Season trophies are earned on the weekly ladder, not sold' };
 
     const cost = Math.floor(def.baseCost * BROKERAGE_BUY_PREMIUM);
     if (s.money.lt(cost)) {
@@ -140,7 +142,7 @@ export const createCollectiblesSlice: StateCreator<GameState, [], [], Collectibl
       return { success: false, reason: 'The next VIP lot is still being curated' };
     }
 
-    const unowned = Object.keys(COLLECTIBLES_CATALOG).filter(id => !s.ownedCollectibles?.[id]);
+    const unowned = Object.keys(COLLECTIBLES_CATALOG).filter(id => !s.ownedCollectibles?.[id] && !isAwardOnly(COLLECTIBLES_CATALOG[id]));
     if (unowned.length === 0) {
       return { success: false, reason: 'You own all available ultra-wealth trophies' };
     }
@@ -180,6 +182,8 @@ export const createCollectiblesSlice: StateCreator<GameState, [], [], Collectibl
     const s = get();
     const auction = s.activeVipAuction;
     if (!auction) return { success: false, reason: 'No active VIP Auction' };
+    const lotDef = COLLECTIBLES_CATALOG[auction.collectibleId];
+    if (!lotDef || isAwardOnly(lotDef)) return { success: false, reason: 'Season trophies are earned on the weekly ladder, not sold' };
 
     const now = Date.now();
     if (now >= auction.endsAt) {
@@ -221,6 +225,14 @@ export const createCollectiblesSlice: StateCreator<GameState, [], [], Collectibl
       if ((s.lastVipAuctionEnd === 0 || timeSinceEnd >= VIP_AUCTION_COOLDOWN_MS) && Math.random() < 0.25) {
         get().startVipAuction();
       }
+      return;
+    }
+
+    // A lot opened for a season trophy before the award-only rule: withdraw it.
+    // Bids settle at close, so nothing is held and nothing needs refunding.
+    const lotDef = COLLECTIBLES_CATALOG[auction.collectibleId];
+    if (!lotDef || isAwardOnly(lotDef)) {
+      set({ activeVipAuction: null, lastVipAuctionEnd: 0 });
       return;
     }
 

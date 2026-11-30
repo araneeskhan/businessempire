@@ -360,3 +360,14 @@ export const COLLECTIBLES_CATALOG: Record<string, CollectibleDef> = {
 };
 
 export const COLLECTIBLES_LIST: CollectibleDef[] = Object.values(COLLECTIBLES_CATALOG);
+
+/**
+ * Season trophies are AWARDED by the weekly ladder (`TIER_TROPHIES` in
+ * `season.ts`), never sold. They carry baseCost 0, so before this rule the
+ * brokerage sold them for $0 and the VIP auction opened them at a $0 bid — a
+ * free +35..75 Clout (PAC and takeover discounts) for anyone who tapped. Every
+ * sale path checks this. Pure.
+ */
+export function isAwardOnly(def: Pick<CollectibleDef, 'category' | 'baseCost'>): boolean {
+  return def.category === 'trophy' || !(def.baseCost > 0);
+}

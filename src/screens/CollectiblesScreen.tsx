@@ -9,6 +9,7 @@ import {
   BROKERAGE_BUY_PREMIUM,
   LIQUIDATION_DISCOUNT,
   VIP_AUCTION_COOLDOWN_MS,
+  isAwardOnly,
   type CollectibleDef,
   type CollectibleCategory,
 } from "../data/collectibles";
@@ -209,6 +210,7 @@ const CollectibleCard = memo(function CollectibleCard({
   onJumpToAuction,
 }: CollectibleCardProps) {
   const isOwned = !!ownedData;
+  const awardOnly = isAwardOnly(def);
   const brokeragePrice = Math.floor(def.baseCost * BROKERAGE_BUY_PREMIUM);
   const liquidationPayout = ownedData
     ? Math.floor(ownedData.currentAppraisal * LIQUIDATION_DISCOUNT)
@@ -280,8 +282,8 @@ const CollectibleCard = memo(function CollectibleCard({
       */}
       <Well style={s.mt8} contentStyle={s.statsRow}>
         <StatCell
-          label={isOwned ? "Appraised" : "Market Value"}
-          value={fmt(appraisal)}
+          label={isOwned ? "Appraised" : awardOnly ? "Season reward" : "Market Value"}
+          value={!isOwned && awardOnly ? def.flagOrYear : fmt(appraisal)}
           ink="good"
           sub={
             isOwned && gainLoss !== 0
@@ -324,6 +326,16 @@ const CollectibleCard = memo(function CollectibleCard({
             haptic="tap"
             onPress={() => onLiquidate(def.id)}
           />
+        ) : awardOnly ? (
+          /* Season trophies are awarded by the weekly ladder, never sold, so
+             there is no price and no buy button — only how to earn one. */
+          <Surface3D material="slate" radius={12} depth={2} stroke={2} contentStyle={s.auctionNoticeRow}>
+            <Icon3D name="trophy" size={20} material={glyphOn("slate")} flat />
+            <View style={s.shrink}>
+              <T3D localize variant="value" size={13}>Season reward</T3D>
+              <Caption localize size={11} numberOfLines={2}>Earned on the weekly season ladder. Not for sale.</Caption>
+            </View>
+          </Surface3D>
         ) : isActiveAuctionLot ? (
           /*
             ⚠️ THIS WAS A GLOWING GOLD BUTTON WIRED TO `() => {}`.
