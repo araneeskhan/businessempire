@@ -18,7 +18,7 @@ jest.mock('../ui3d',()=>{
  const React=require('react'),{Text,View,Pressable}=require('react-native');
  const text=({children}:any)=>React.createElement(Text,{},children);
  return {T3D:text,Caption:text,
-  Btn3D:({label,onPress}:any)=>React.createElement(Pressable,{accessibilityLabel:label,onPress}),
+  Btn3D:({label,onPress,testID}:any)=>React.createElement(Pressable,{accessibilityLabel:label,onPress,testID}),
   IconBtn3D:({accessibilityLabel,onPress}:any)=>React.createElement(Pressable,{accessibilityLabel,onPress}),
   Tabs3D:({tabs,onChange}:any)=>React.createElement(View,{},tabs.map((tab:any)=>React.createElement(Pressable,{key:tab.key,accessibilityLabel:tab.label,onPress:()=>onChange(tab.key)}))),
  };
@@ -85,4 +85,16 @@ it('offers a management fallback and retries if graphics are unavailable',async(
  await act(async()=>scene().props.onFailure());expect(JSON.stringify(renderer.toJSON())).toContain('3D view unavailable');
  await act(async()=>button('Fleet').props.onPress());expect(onManage).toHaveBeenCalledWith('fleet');
  await act(async()=>button('Retry').props.onPress());expect(scene().props.lots).toHaveLength(13);
+});
+it('offers one vehicle step above the dock only when one is open and affordable, and opens it',async()=>{
+ expect(renderer.root.findAll(node=>node.props.testID==='transport-next').length).toBe(0); // fuel is low here (10%), and the fuel warning outranks growth
+ const before=mockState.money,regions=mockState.unlockedRegions;mockState.money={toNumber:()=>1e12};mockState.fuelReserve=1000;(mockState as any).unlockedRegions=['a','b','c','d','e','f'];
+ // memo'd and the store is a plain mock, so remount to read the new state
+ await act(async()=>{renderer.unmount();renderer=Renderer.create(React.createElement(TransportDistrict,{active:true,onOpenFleet,onManage}));});
+ mockState.money=before;(mockState as any).unlockedRegions=regions;
+ const next=renderer.root.findAll(node=>node.props.testID==='transport-next'&&typeof node.props.onPress==='function')[0];
+ expect(next).toBeDefined();
+ await act(async()=>next.props.onPress());
+ expect(onOpenFleet).toHaveBeenCalledTimes(1);
+ expect(onOpenFleet.mock.calls[0][0]).not.toBe('taxi');
 });

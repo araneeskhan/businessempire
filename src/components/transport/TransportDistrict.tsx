@@ -4,12 +4,12 @@ import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowLeft, House, Fuel, Route, Users, Globe, Wrench, TriangleAlert } from 'lucide-react-native';
+import { ArrowLeft, ArrowUpRight, House, Fuel, Route, Users, Globe, Wrench, TriangleAlert } from 'lucide-react-native';
 import { Btn3D, Caption, IconBtn3D, Tabs3D, T3D } from '../ui3d';
 import { SurfaceProvider } from '../ui3d/SurfaceContext';
 import { useGameStore } from '../../store/gameStore';
-import { FLEET_CATALOG, type FleetCategory } from '../../data/transportation';
-import { TRANSPORT_ZONES, type TransportLot } from '../../data/transportDistrict';
+import { FLEET_CATALOG, calcFleetCost, type FleetCategory } from '../../data/transportation';
+import { TRANSPORT_ZONES, nextTransportStep, type TransportLot } from '../../data/transportDistrict';
 import { t, useLanguage } from '../../i18n';
 import { directionProps } from '../../i18n/layoutDirection';
 import { useSkinTheme } from '../../theme/skinTheme';
@@ -45,17 +45,26 @@ export const TransportDistrict = memo(function TransportDistrict({ active, onOpe
   const activeUnits=Object.entries(fleets).reduce((sum,[id,fleet])=>sum+(seized.includes(id)?0:(fleet?.count??0)),0);
   const outOfFuel = activeUnits > 0 && fuel <= 0;
   const lowFuel = activeUnits > 0 && !outOfFuel && capacity > 0 && fuel / capacity < .2;
+  // One growth step above the dock; a fuel warning (in the header) outranks it.
+  const step = useMemo(() => outOfFuel || lowFuel ? null : nextTransportStep(lots, cash, lot => {
+    const def = FLEET_CATALOG.find(item => item.id === lot.id); return def ? calcFleetCost(def, lot.count) : Infinity;
+  }), [lots, cash, outOfFuel, lowFuel]);
+  const stepName = step ? t(step.lot.name) : '';
+  const stepTitle = step?.kind === 'first' ? t('Buy your first vehicle') : stepName;
+  const stepHint = step?.kind === 'first' ? stepName : t('New vehicle type');
+  const stepLabel = step ? `${t('Next')}: ${stepName}` : '';
+  const dockLift = step ? 64 : 0;
   return <View style={s.root} testID="transport-district">
     <View {...directionProps('ltr',s.stage)} testID="transport-district-stage" onLayout={event=>{
       const width=Math.round(event.nativeEvent.layout.width),height=Math.round(event.nativeEvent.layout.height);
       setSize(previous=>previous.width===width&&previous.height===height?previous:{width,height});
     }}>
       {!failed&&size.width>0&&size.height>0&&<TransportScene key={revision} ref={scene} lots={lots} width={size.width} height={size.height}
-        topInset={headerHeight+10} bottomInset={insets.bottom+(short?90:165)} dark={theme.name==='dark'} active={active}
+        topInset={headerHeight+10} bottomInset={insets.bottom+(short?90:165)+dockLift} dark={theme.name==='dark'} active={active}
         selectedId={selected?.id??null} onSelect={select} onDeselect={deselect} onMarkers={updateMarkers} onFailure={fail}/>}
       <SceneGestureOverlay testID="transport-label-gestures" onPan={(dx,dy)=>scene.current?.pan(dx,dy)} onZoom={amount=>scene.current?.zoom(amount)}>
       {!failed&&markers.map(marker=>{
-        const lot=lots.find(value=>value.id===marker.id);if(!lot||marker.x<24||marker.x>size.width-24||marker.y<headerHeight+16||marker.y>size.height-78-insets.bottom)return null;
+        const lot=lots.find(value=>value.id===marker.id);if(!lot||marker.x<24||marker.x>size.width-24||marker.y<headerHeight+16||marker.y>size.height-78-insets.bottom-dockLift)return null;
         const zoneLabel=category==='all'&&lot.id!==selectedId&&lots.find(value=>value.category===lot.category)?.id===lot.id;
         const named=lot.id===selectedId||category!=='all'||zoneLabel;const width=named?Math.min(114,size.width*.31):44;
         const fuelWarning = outOfFuel && lot.count > 0 && !lot.seized;
@@ -84,11 +93,15 @@ export const TransportDistrict = memo(function TransportDistrict({ active, onOpe
     </SceneHudContent>
     </View></SurfaceProvider>
     {!failed&&<View pointerEvents="box-none" style={[s.tools,{top:headerHeight+12}]}><SceneCameraTools size={38} onZoom={amount=>scene.current?.zoom(amount)} onReset={()=>scene.current?.reset()}/></View>}
-    <SurfaceProvider material="steel"><View pointerEvents="box-none" style={[s.shortcuts,{bottom:insets.bottom+12}]}>
+    <SurfaceProvider material="steel"><View pointerEvents="box-none" style={[s.dock,{bottom:insets.bottom+12}]}>
+      {step&&<Btn3D testID="transport-next" block fullWidth material="green" accessibilityLabel={stepLabel} label={stepTitle} sublabel={stepHint}
+        icon={<ArrowUpRight size={18} color="#FFFFFF"/>} onPress={()=>select(step.lot.id)} style={s.next} contentStyle={s.nextContent}/>}
+      <View pointerEvents="box-none" style={s.shortcuts}>
       {[[Fuel,'Fuel',()=>onManage('overview')],[Route,'Routes',()=>onManage('routes')],[Users,'Drivers',()=>onManage('drivers')],[Globe,'Regions',()=>onManage('regions')]].map(([Icon,label,onPress])=>{
         const Mark=Icon as typeof Fuel;return <SceneDockAction key={label as string} label={label as string} icon={<Mark size={18} color="#F1E7BD"/>} onPress={onPress as ()=>void}/>;
       })}
       <View pointerEvents="none" style={s.fuelReadout}><Caption localize size={9} color={outOfFuel||lowFuel?'#FFD28A':'#BDD3C7'}>{outOfFuel?'Out of fuel':lowFuel?'Low fuel':'Fuel Reserve'}</Caption><T3D size={13} color={fuel>0?'#D0E9C9':'#F2B8AA'} stroke={0}>{Math.round(capacity>0?fuel/capacity*100:0)}%</T3D></View>
+      </View>
     </View></SurfaceProvider>
   </View>;
 });
@@ -103,7 +116,8 @@ const s=StyleSheet.create({
   marker:{position:'absolute',minHeight:44,alignItems:'center',gap:2},dot:{width:7,height:7,borderRadius:4,borderWidth:1,borderColor:'#F1ECD4',marginTop:5},
   mapText:{fontFamily:'Nunito_800ExtraBold',textShadowColor:'#183D31',textShadowRadius:2,textShadowOffset:{width:0,height:1}},
   inspector:{position:'absolute',left:12,right:12,maxWidth:440,padding:12,gap:8,borderRadius:8,borderWidth:1,borderColor:'#72866A',backgroundColor:'#183A32'},
-  shortcuts:{position:'absolute',left:12,right:12,maxWidth:440,flexDirection:'row',alignItems:'center',gap:6,padding:8,borderRadius:13,backgroundColor:'#183A32E8'},fuelReadout:{flex:1,minWidth:42,alignItems:'flex-end'},
+  dock:{position:'absolute',left:12,right:12,gap:8},next:{maxWidth:440},nextContent:{justifyContent:'flex-start',paddingHorizontal:12},
+  shortcuts:{maxWidth:440,flexDirection:'row',alignItems:'center',gap:6,padding:8,borderRadius:13,backgroundColor:'#183A32E8'},fuelReadout:{flex:1,minWidth:42,alignItems:'flex-end'},
   work:{flexDirection:'row',alignItems:'center',gap:4,backgroundColor:'#193B30D9',paddingHorizontal:5,paddingVertical:2,borderRadius:4,alignSelf:'flex-start'},
   empty:{flex:1,alignItems:'center',justifyContent:'center',gap:12,padding:20},
 });

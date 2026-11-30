@@ -20,3 +20,21 @@ export function transportPosition(id: string): [number, number] {
 export function transportAppearanceKey(lots: TransportLot[]) {
   return lots.map(lot => `${lot.id}:${lot.category}:${Math.min(3,Math.max(0,lot.count))}:${Math.min(3,Math.max(0,lot.level))}:${lot.locked}:${lot.seized}:${lot.working}`).join('|');
 }
+
+/**
+ * The one fleet step the Transportation map suggests. Fuel warnings are shown
+ * elsewhere, so this only covers growth: an empty fleet gets its cheapest
+ * open vehicle; otherwise the cheapest affordable vehicle type not yet owned.
+ * `costOf` must not understate the real price (pass the undiscounted cost), so
+ * "affordable" here is never a promise the buy screen breaks. Pure.
+ */
+export type TransportStepKind = 'first' | 'new';
+export function nextTransportStep(lots: readonly TransportLot[], cash: number, costOf: (lot: TransportLot) => number): { lot: TransportLot; kind: TransportStepKind } | null {
+  const open = lots.filter(lot => !lot.locked && !lot.seized && !lot.working && Number.isFinite(costOf(lot)));
+  if (!open.length) return null;
+  const cheapest = (list: TransportLot[]) => list.reduce((best, lot) => costOf(lot) < costOf(best) ? lot : best);
+  if (!lots.some(lot => lot.count > 0)) return { lot: cheapest(open), kind: 'first' };
+  const money = Number.isFinite(cash) ? cash : 0;
+  const fresh = open.filter(lot => lot.count <= 0 && costOf(lot) <= money);
+  return fresh.length ? { lot: cheapest(fresh), kind: 'new' } : null;
+}

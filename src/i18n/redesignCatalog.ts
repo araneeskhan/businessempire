@@ -254,4 +254,5 @@ export const REDESIGN_TRANSLATIONS: readonly Row[] = [
   ['Fastest payback', 'Recuperación más rápida', 'Rentabilisé le plus vite', 'Retorno mais rápido', '回本最快', 'Rientro più rapido', 'En hızlı geri dönüş', 'أسرع استرداد', 'सबसे तेज़ वसूली', 'سب سے تیز واپسی'],
   ['Save up for', 'Ahorra para', 'Économisez pour', 'Economize para', '攒钱购买', 'Risparmia per', 'Şunun için biriktir', 'ادّخر من أجل', 'इसके लिए बचत करें', 'اس کے لیے بچت کریں'],
   ['All properties as a list', 'Todas las propiedades en lista', 'Toutes les propriétés en liste', 'Todas as propriedades em lista', '以列表查看全部房产', 'Tutte le proprietà in elenco', 'Tüm mülkler liste halinde', 'كل العقارات كقائمة', 'सभी संपत्तियाँ सूची में', 'تمام جائیدادیں فہرست میں'],
+  ['New vehicle type', 'Nuevo tipo de vehículo', 'Nouveau type de véhicule', 'Novo tipo de veículo', '新的载具类型', 'Nuovo tipo di veicolo', 'Yeni araç türü', 'نوع مركبة جديد', 'नया वाहन प्रकार', 'نئی گاڑی کی قسم'],
 ];
