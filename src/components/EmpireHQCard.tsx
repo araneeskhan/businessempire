@@ -16,13 +16,13 @@ import { StyleSheet, View } from 'react-native';
 import { useGameStore } from '../store/gameStore';
 import { selectHQSnapshot } from '../store/hqSelector';
 import { useScreenNow } from '../context/ClockContext';
-import { hqLevelDef, hqProgress, isFeatureUnlocked, HQ_MAX_LEVEL, type HQDestination, type HQFeature } from '../data/empireHQ';
+import { canUpgradeHQ, hqLevelDef, hqProgress, isFeatureUnlocked, HQ_MAX_LEVEL, type HQDestination, type HQFeature } from '../data/empireHQ';
 import { mainOrder, sideOrders, requirementMessage, type BossOrder } from '../data/bossOrders';
 import { protectionStatus, type ProtectionVerdict } from '../data/protection';
 import { chapterFor, deriveValeArmy } from '../data/nemesis';
 import { compositionPower } from '../data/combat';
 import { COMBAT_CLASSES } from '../data/troops';
-import { Panel, Btn3D, T3D, Caption, Label, Bar3D, Well, Icon3D, type GlyphName } from './ui3d';
+import { Panel, Btn3D, T3D, Caption, Label, Bar3D, Well, Icon3D, IconBtn3D, type GlyphName } from './ui3d';
 import { fmt } from '../theme/tokens';
 import { haptics } from '../theme/haptics';
 import { showToastImperative } from '../lib/toastDispatch';
@@ -215,6 +215,28 @@ export const BossOrderBanner = memo(function BossOrderBanner({ onGo }: EmpireHQC
 });
 
 /**
+ * The Home header's way into Empire HQ (UI redesign). HQ lives under the Home
+ * tab and had no button of its own: it was only reachable through a Boss's
+ * Order or the menu. A dot appears when the next upgrade can be bought now, so
+ * the one thing the whole game hangs on is never hidden two taps deep.
+ */
+export const HQHeaderButton = memo(function HQHeaderButton({ onPress }: { onPress: () => void }) {
+  useLanguage();
+  const now = useScreenNow(2_000);
+  const hqLevel = useGameStore(s => s.hqLevel);
+  const ready = useMemo(() => {
+    const s = useGameStore.getState();
+    return canUpgradeHQ(hqLevel, selectHQSnapshot(s), s.money.toNumber()).ok;
+    // `now` is the refresh clock; the snapshot is read imperatively on purpose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, hqLevel]);
+  return <IconBtn3D size={34} material={ready ? 'green' : 'steel'} shape="squircle" testID="town-hq-button"
+    accessibilityLabel={ready ? t('Empire HQ, upgrade ready') : t('Empire HQ')} badge={ready ? '!' : undefined}
+    style={s.headerBtn} icon={<Icon3D name="hq" size={22} material="paper" flat />}
+    onPress={() => { haptics.tap(); onPress(); }} />;
+});
+
+/**
  * Profile's HQ panel: where the empire stands on the one spine. It shows the
  * checklist and the upgrade when it is ready, but never a Boss's Order "Go" —
  * the Dashboard owns the single next step, and two of them is the defect the
@@ -262,6 +284,7 @@ export const HQProgressSummary = memo(function HQProgressSummary() {
 });
 
 const s = StyleSheet.create({
+  headerBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   banner: { marginTop: 6 },
   bannerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   bannerBar: { marginTop: 4 },

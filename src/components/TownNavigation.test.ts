@@ -37,6 +37,7 @@ jest.mock('../store/gameStore', () => ({ useGameStore: (read: any) => read({
 }) }));
 jest.mock('./CloudConflictPanel', () => ({ CloudConflictPanel: () => null }));
 jest.mock('./ProfileModal', () => ({ AvatarCircle: () => null }));
+jest.mock('./EmpireHQCard', () => ({ HQHeaderButton: () => null }));
 jest.mock('./ui3d', () => {
   const React = require('react'), { Text, Pressable, View, TextInput } = require('react-native');
   return { T3D: (props: any) => React.createElement(Text, props, props.children), Caption: (props: any) => React.createElement(Text, props, props.children), Icon3D: () => null, Badge3D: () => null,
@@ -223,6 +224,15 @@ it('keeps the top HUD compact, legible and actionable without duplicating World'
   expect(name.props.stroke).toBe(0);expect(StyleSheet.flatten(name.props.style).fontFamily).toBe('Nunito_800ExtraBold');
   const hud=renderer!.root.findAll(n=>n.type===View&&n.props.testID==='town-hud')[0];
   expect(StyleSheet.flatten(hud.props.style).backgroundColor).toBeUndefined();
+});
+
+it('gives Empire HQ its own header button on Home', async () => {
+  const onHQ=jest.fn();
+  await act(async () => {renderer=TestRenderer.create(React.createElement(TownHud,{name:'A',avatarId:'avatar1',hqLevel:2,hqTitle:'',notifications:0,onProfile:jest.fn(),onNotifications:jest.fn(),onMenu:jest.fn(),onHQ}));});
+  const hq=renderer!.root.findAll(n=>typeof n.props.onPress==='function'&&n.props.onPress===onHQ);
+  expect(hq.length).toBeGreaterThan(0);
+  await act(async () => {renderer!.update(React.createElement(TownHud,{name:'A',avatarId:'avatar1',hqLevel:2,hqTitle:'',notifications:0,onProfile:jest.fn(),onNotifications:jest.fn(),onMenu:jest.fn()}));});
+  expect(renderer!.root.findAll(n=>n.props.onPress===onHQ)).toHaveLength(0);
 });
 
 it('places profile and balances together and keeps the dock outside the scene',async()=>{

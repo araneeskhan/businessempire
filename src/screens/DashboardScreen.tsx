@@ -689,7 +689,7 @@ export default function DashboardScreen() {
         hqLevel={hqLevel} hqTitle={translateLabel(hqLevelDef(hqLevel).title)} notifications={notifCount}
         onProfile={()=>{haptics.tap();setHasOpenedProfile(true);setProfileOpen(true);}}
         onNotifications={()=>{haptics.tap();setNotifPanelOpen(true);}}
-        onMenu={()=>{haptics.tap();setDrawerOpen(true);}} pinned={<BossOrderBanner onGo={goHQDestination} />} />} /> : squareView ? <TownSquareDistrict onVenue={openVenue} onChronicle={()=>goTab('Empire','city_people')} onRewards={()=>setSpinModalOpen(true)} onOverview={()=>navigation.setParams({view:'overview'})}/> : <ScrollView
+        onMenu={()=>{haptics.tap();setDrawerOpen(true);}} onHQ={()=>navigation.navigate('HQ')} pinned={<BossOrderBanner onGo={goHQDestination} />} />} /> : squareView ? <TownSquareDistrict onVenue={openVenue} onChronicle={()=>goTab('Empire','city_people')} onRewards={()=>setSpinModalOpen(true)} onOverview={()=>navigation.setParams({view:'overview'})}/> : <ScrollView
         ref={dashboardScroll}
         style={s.scroll}
         contentContainerStyle={s.content}
