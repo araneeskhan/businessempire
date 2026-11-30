@@ -528,6 +528,8 @@ export interface GameState extends
   setHapticsEnabled:  (v: boolean) => void;
   setReducedMotion:   (v: boolean) => void;
   setGraphicsQuality: (v: import('../data/sceneMotion').GraphicsQuality) => void;
+  chatMutedCodes: string[];
+  toggleChatMute: (code: string) => void;
   advanceTutorial:    () => void;
   resetTutorial:      () => void;
   setNotificationsEnabled: (v: boolean) => void;

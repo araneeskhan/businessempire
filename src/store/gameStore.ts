@@ -366,7 +366,7 @@ export function resetGameToFresh(): void {
  * `restartEmpire`, so a new device setting is added here once.
  */
 export const DEVICE_SETTING_KEYS = [
-  'musicEnabled', 'sfxEnabled', 'hapticsEnabled', 'reducedMotion', 'graphicsQuality',
+  'musicEnabled', 'sfxEnabled', 'hapticsEnabled', 'reducedMotion', 'graphicsQuality', 'chatMutedCodes',
   'analyticsConsent', 'notificationsEnabled',
 ] as const satisfies readonly (keyof GameState)[];
 

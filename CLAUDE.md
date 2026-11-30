@@ -30,8 +30,8 @@ the next HQ level: first unmet requirement → save cash → upgrade. Shown by
 `components/EmpireHQCard.tsx` (Dashboard overview) and `BossOrderBanner`
 (the default town view, via `TownHud`'s `pinned` slot).
 
-**Nothing is ever taken from a player.** `SAVE_VERSION` is **49** (v45 adds the
-`graphicsQuality` device setting; v46 doubles the crime tank; v47 opens materials/fuel at 150; v48 adds `wallLevel` = 0; v49 adds `troopTiers` = {}); the v44 step
+**Nothing is ever taken from a player.** `SAVE_VERSION` is **50** (v45 adds the
+`graphicsQuality` device setting; v46 doubles the crime tank; v47 opens materials/fuel at 150; v48 adds `wallLevel` = 0; v49 adds `troopTiers` = {}; v50 adds `chatMutedCodes` = []); the v44 step
 (`migrateToEmpireHQ`) opens a save at the HQ level it already earns and puts
 every system it could already reach into `hqLegacyAccess`. Any NEW gate must
 do the same.
@@ -175,6 +175,14 @@ buttons and every locked-feature surface. Counts only: never IDs, names or amoun
   home world); `LocalSiteDialog` opens Army › War Room on Campaign or the new
   `skirmishes` focus (Skirmishes tab) via `requestFocus`. Marches and combat
   are unchanged; a camp can sit under a real estate marker.
+- *World chat* (Phase D step 1): `supabase/world_chat.sql` (tested) — one room
+  per World, rate-limited, blocks both ways via `social_blocks`, three reports
+  hide a message. Client: `data/worldChat.ts` (merge/mute helpers),
+  `lib/worldChat.ts`, `components/world/WorldChatPanel.tsx` as the "World chat"
+  tab of Joint operations (the old "Chat" tab is now "Alliance chat"). Reads
+  only new ids every 4 s while on screen and the app is active. Mute is a soft
+  hide stored in `chatMutedCodes` (v50, a `DEVICE_SETTING_KEYS` entry so a
+  restart keeps it); Block is the server's two-way block.
 
 **HQ gate choke point:** `components/HQGate.tsx` `withHQGate(feature, Screen)` wraps
 the gated tab screens in `TabNavigator`; never gate a tab only at a call site.

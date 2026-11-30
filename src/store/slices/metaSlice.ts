@@ -39,6 +39,8 @@ export interface MetaSlice {
   reducedMotion: boolean;
   /** 3D scene motion budget (data/sceneMotion.ts). Device setting, persisted. */
   graphicsQuality: GraphicsQuality;
+  /** World chat players muted on this account (social codes). A soft, local hide; block is server-side. */
+  chatMutedCodes: string[];
   tutorialStep: number;
   notificationsEnabled: boolean;
   money: Decimal;
@@ -99,6 +101,7 @@ export interface MetaSlice {
   setHapticsEnabled: (v: boolean) => void;
   setReducedMotion: (v: boolean) => void;
   setGraphicsQuality: (v: GraphicsQuality) => void;
+  toggleChatMute: (code: string) => void;
   advanceTutorial: () => void;
   resetTutorial: () => void;
   setNotificationsEnabled: (v: boolean) => void;
@@ -113,6 +116,7 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
   hapticsEnabled:  true,
   reducedMotion:   false,
   graphicsQuality: DEFAULT_GRAPHICS,
+  chatMutedCodes: [],
   tutorialStep:    0,
   notificationsEnabled: true,
   money: D(5000),
@@ -305,6 +309,11 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
   setHapticsEnabled:  (v: boolean) => set({ hapticsEnabled: v }),
   setReducedMotion:   (v: boolean) => set({ reducedMotion: v }),
   setGraphicsQuality: (v: GraphicsQuality) => set({ graphicsQuality: sanitizeGraphics(v) }),
+  toggleChatMute: (code: string) => set(s => {
+    if (typeof code !== 'string' || !code) return {};
+    const list = s.chatMutedCodes ?? [];
+    return { chatMutedCodes: list.includes(code) ? list.filter(c => c !== code) : [...list, code].slice(-200) };
+  }),
   advanceTutorial: () => {
     set((s: GameState) => ({ tutorialStep: s.tutorialStep + 1 }));
     track('tutorial_step', { bucket: tutorialBucket(get().tutorialStep) });

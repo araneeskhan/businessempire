@@ -51,7 +51,7 @@ function defaultElection(): Record<string, unknown> {
   };
 }
 
-export const SAVE_VERSION = 49;
+export const SAVE_VERSION = 50;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -811,6 +811,8 @@ export function migrateSave(
   if (v < 48) s.wallLevel = 0;
   // v49: every class starts at troop tier 1 (stored as absent).
   if (v < 49) s.troopTiers = {};
+  // v50: world chat opens with nobody muted.
+  if (v < 50) s.chatMutedCodes = [];
   s.saveVersion = SAVE_VERSION;
   return s;
 }
@@ -833,6 +835,7 @@ export function migrateSave(
 // function so they can't drift apart again.
 
 export const ARRAY_FIELDS = [
+  'chatMutedCodes',
   'venueBookings', 'fitoutJobs', 'engagementReports', 'acceptedSupplyOffers',
   'purchasedUpgrades', 'unlockedAchievements', 'loans', 'recentLoanTimestamps', 'claimedGoalIds',
   'whispers', 'enterprises', 'activeContracts', 'contractBoard', 'contractResults',
@@ -897,6 +900,7 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
   out.graphicsQuality = sanitizeGraphics(out.graphicsQuality);
   out.wallLevel = clampWallLevel(out.wallLevel);
   out.troopTiers = sanitizeTroopTiers(out.troopTiers);
+  out.chatMutedCodes = Array.isArray(out.chatMutedCodes) ? out.chatMutedCodes.filter((c: unknown): c is string => typeof c === 'string' && c.length > 0 && c.length <= 32).slice(-200) : [];
   for (const key of ['materials', 'fuel'] as const) { const v = (out as Record<string, unknown>)[key]; (out as Record<string, unknown>)[key] = typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0; }
   out.routeCampaigns = normalizeRouteCampaigns(out.routeCampaigns);
   out.routeMarketShare = normalizeRouteShares(out.routeMarketShare);

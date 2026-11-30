@@ -13,6 +13,7 @@ export const SAVE_KEYS = [
   'hapticsEnabled',
   'reducedMotion',
   'graphicsQuality',
+  'chatMutedCodes',
   'tutorialStep',
   'notificationsEnabled',
   'money',

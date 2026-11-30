@@ -12,6 +12,7 @@ import { WorldFormationPresets } from './WorldFormationPresets';
 import { OBJECTIVE_RULES, OBJECTIVE_TITLES, objectivePower, objectiveFormationIssue, objectiveUnitsFor } from '../../data/worldObjectives';
 import { AllianceProjectPanel } from './AllianceProjectPanel';
 import { AllianceDiscovery } from './AllianceDiscovery';
+import { WorldChatPanel } from './WorldChatPanel';
 import { Tabs3D, Panel, Value, ValueSm, Caption, Label, Btn3D, IconBtn3D, useInk } from '../ui3d';
 import { useToast, ConfirmDialog } from '../ui';
 import { useScreenNow } from '../../context/ClockContext';
@@ -97,7 +98,7 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, initialSe
   const supplyCost = Math.max(5, Math.ceil(worldArmyCount(army) * (1 - account.logistics_level * 0.05)));
   return <><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
     <View style={s.row}><Value localize size={18} style={s.flex}>Joint operations</Value><IconBtn3D icon={<RefreshCw size={16} color="#FFFFFF" />} accessibilityLabel="Refresh joint operations" size={34} onPress={() => { unavailable.current = false; void refresh(); }} /></View>
-    <Tabs3D scrollable tabs={[{ key: 'objectives', label: 'Objectives' }, { key: 'alliance', label: 'Alliance' }, { key: 'projects', label: 'Projects' }, { key: 'chat', label: 'Chat' }]} active={tab} onChange={setTab} />
+    <Tabs3D scrollable tabs={[{ key: 'objectives', label: 'Objectives' }, { key: 'alliance', label: 'Alliance' }, { key: 'projects', label: 'Projects' }, { key: 'chat', label: 'Alliance chat' }, { key: 'world', label: 'World chat' }]} active={tab} onChange={setTab} />
     {tab === 'projects' && <AllianceProjectPanel account={account} role={data?.alliance?.role} refreshWorld={refreshWorld} onObjectives={() => setTab('objectives')} />}
     {!!error && <Caption localize ink="warn">{unavailable.current ? 'Alliance service unavailable. Refresh to try again.' : error}</Caption>}
     {!data && !error && <Caption localize>Connecting to the operations desk...</Caption>}
@@ -149,6 +150,7 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, initialSe
         <Btn3D label="Create alliance / 500 credits" size="sm" material="teal" disabled={busy || name.trim().length < 3 || account.credits < 500} onPress={() => { void command('create', { name }, 'Alliance charter signed'); }} />
       </>}
     </View>}
+    {tab === 'world' && <WorldChatPanel />}
     {tab === 'chat' && data && <View style={s.section}>
       {!data.alliance ? <><Caption localize>Alliance membership is required for this conversation.</Caption>
         <Btn3D label="Find an alliance" size="sm" material="teal" onPress={() => setTab('alliance')} /></> : <>

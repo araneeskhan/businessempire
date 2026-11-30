@@ -6,13 +6,14 @@ import { D } from '../lib/num';
 const settings = {
   musicEnabled: false, sfxEnabled: false, hapticsEnabled: false, reducedMotion: true,
   graphicsQuality: 'low', analyticsConsent: false, notificationsEnabled: false,
+  chatMutedCodes: ['ABC123'],
 } as const;
 
 it('keeps every device setting and wipes the empire', () => {
   useGameStore.setState({ ...settings, money: D(5_000_000), hqLevel: 6, avatarId: 'phantom' } as never);
   restartEmpire();
   const s = useGameStore.getState();
-  for (const key of DEVICE_SETTING_KEYS) expect(s[key]).toBe(settings[key]);
+  for (const key of DEVICE_SETTING_KEYS) expect(s[key]).toEqual(settings[key]);
   expect(s.hqLevel).toBe(1);
   expect(s.money.toNumber()).toBeLessThan(5_000_000);
 });
