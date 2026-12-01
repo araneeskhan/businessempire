@@ -72,11 +72,16 @@ export const StocksDesk = memo(function StocksDesk() {
     <View style={s.body}>
       <Panel title="Stock Exchange" headerTone="gold" titleIcon={<Icon3D name="trending" material={glyphOn('gold')} size={21} flat />}
         titleRight={<MarketCash />} bodyStyle={s.summary}>
-      <View style={s.metrics}>
+      {/* Before the first trade, three $0.00 tiles say nothing; one line says what to do. */}
+      {owned.length || state.profit !== 0 || Object.keys(state.shorts).length ? <View style={s.metrics}>
         <Metric label="Portfolio value" value={fmt(total)} glyph="portfolio" featured />
         <Metric label="Open profit / loss" value={formatDelta(pnl)} tone={pnl >= 0 ? 'good' : 'bad'} />
         <Metric label="Realized + dividends" value={formatDelta(state.profit)} tone={state.profit >= 0 ? 'good' : 'bad'} />
-      </View>
+      </View> : <View testID="stocks-first-trade" style={s.firstTrade}>
+        <Slot3D size={40} material="gold" icon={<Icon3D name="trending" size={20} material={glyphOn('gold')} />} />
+        <View style={s.flex}><ValueSm localize size={14}>No shares yet</ValueSm>
+          <Caption localize size={12}>Pick a company below and press Trade. Dividends pay while you hold.</Caption></View>
+      </View>}
       <DividendStatus />
       {!!owned.length && <><View style={s.heading}><ValueSm localize size={14}>Your holdings</ValueSm>
         <Btn3D label="Sell Available" material="blue" size="xs" disabled={sellPreview() <= 0}
@@ -324,6 +329,7 @@ function Quote({ label, value }: { label: string; value: string }) {
     <ValueSm size={14} numberOfLines={1} adjustsFontSizeToFit containerStyle={s.quoteValue} style={s.quoteText}>{value}</ValueSm></View>;
 }
 const s = StyleSheet.create({
+  firstTrade: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
   flex: { flex: 1, minWidth: 0 },
   content: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 40 },
   body: { maxWidth: 720, width: '100%', alignSelf: 'center', gap: 12 },
