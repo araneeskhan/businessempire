@@ -1,4 +1,5 @@
 import { translateLabel } from '../i18n';
+import { StatStrip, statCellStyle } from '../components/ui/StatStrip';
 import { xpForLevel, getPropertyBaseNetPerSecond } from "../data/properties";
 import React, { useState, useEffect, useCallback, useMemo, memo } from "react";
 import { useScreenNow } from "../context/ClockContext";
@@ -124,7 +125,7 @@ function Cell({
   hero?: boolean;
 }) {
   return (
-    <Well style={s.flex1} contentStyle={hero ? s.cellHero : s.cell}>
+    <View style={statCellStyle}>
       <Value localize
         size={hero ? 18 : 14}
         ink={ink}
@@ -136,7 +137,7 @@ function Cell({
       <Label localize size={hero ? 10 : 9} align="center" numberOfLines={1}>
         {label}
       </Label>
-    </Well>
+    </View>
   );
 }
 
@@ -222,7 +223,7 @@ const MergerKPIBar = memo(function MergerKPIBar({
   const shortCash = eligible.length - readyNow;
 
   return (
-    <View style={s.tileRow}>
+    <StatStrip>
       <Cell value={String(totalMerged)} label="Merged" ink="money" hero />
       <Cell value={String(owned.length)} label="Lines" />
       <Cell
@@ -235,7 +236,7 @@ const MergerKPIBar = memo(function MergerKPIBar({
         label="Need cash"
         ink={shortCash > 0 ? "warn" : "muted"}
       />
-    </View>
+    </StatStrip>
   );
 });
 
@@ -381,7 +382,7 @@ const MergerModal = memo(function MergerModal({
           : <GameLocalizedMessage message="{{v1}} / 10 properties owned" values={{v1: String(selectedItem.count)}} />}
       </Caption>
 
-      <View style={s.tileRow}>
+      <StatStrip>
         <Cell value={String(selectedItem.count)} label="Owned" />
         <Cell value={selIsEnt ? "2×" : "—"} label="Boost" ink="money" />
         <Cell value={String(selectedItem.upgradeLevel)} label="Upgrades" />
@@ -390,7 +391,7 @@ const MergerModal = memo(function MergerModal({
           label="Manager"
           ink={selectedItem.hasManager ? "good" : "muted"}
         />
-      </View>
+      </StatStrip>
 
       <Panel
         flush
@@ -1377,7 +1378,7 @@ const ContractsTab = memo(function ContractsTab() {
           })}
         </View>
 
-        <View style={s.tileRow}>
+        <StatStrip>
           <Cell value={String(completed)} label="Delivered" ink="good" />
           <Cell
             value={String(failedCount)}
@@ -1385,7 +1386,7 @@ const ContractsTab = memo(function ContractsTab() {
             ink={failedCount > 0 ? "bad" : "muted"}
           />
           <Cell value={fmt(earnings)} label="Earned" ink="money" hero />
-        </View>
+        </StatStrip>
 
         <Btn3D
           label={`Ledger · ${results.length}`}
@@ -1808,7 +1809,7 @@ const VenturesTab = memo(function VenturesTab() {
       contentContainerStyle={s.content}
       showsVerticalScrollIndicator={false}
     >
-      <View style={s.tileRow}>
+      <StatStrip>
         <Cell
           value={`${totalVentureProfit >= 0 ? "+" : ""}${fmt(
             totalVentureProfit
@@ -1823,7 +1824,7 @@ const VenturesTab = memo(function VenturesTab() {
           ink={slotsUsed >= slots ? "bad" : "primary"}
         />
         <Cell value={String(completedCount)} label="Completed" />
-      </View>
+      </StatStrip>
 
       {activeVentures.length > 0 && (
         <>
@@ -2334,11 +2335,13 @@ const BlackMarketTab = memo(function BlackMarketTab() {
         </Panel>
       )}
 
-      <Panel padding={12}>
+      {/* The bar only earns its row once there is heat to show; at 0% the strip says it. */}
+      {heat >= 1 && <Panel padding={12}>
         <HeatBar heat={heat} />
-      </Panel>
+      </Panel>}
 
-      <View style={s.tileRow}>
+      <StatStrip>
+        <Cell value={`${Math.round(heat)}%`} label="Heat" ink={heat >= 90 ? "bad" : heat >= 40 ? "warn" : "good"} />
         {/* ⚠️ FLOOR, not `toFixed(1)`. Both stats are compared against INTEGER
             thresholds that this same screen prints bare — "Requires 200 Street
             Cred" three panels down, and every territory `def.cost` — so a tile
@@ -2357,8 +2360,8 @@ const BlackMarketTab = memo(function BlackMarketTab() {
           value={Math.floor(influence).toLocaleString()}
           label="Influence"
         />
-        <Cell value={fmt(dirtyMoney)} label="Dirty $" ink="bad" />
-      </View>
+        <Cell value={fmt(dirtyMoney)} label="Dirty money" ink={dirtyMoney > 0 ? "bad" : "primary"} />
+      </StatStrip>
 
       {dirtyMoney > 0 && (
         <Panel
@@ -2369,7 +2372,7 @@ const BlackMarketTab = memo(function BlackMarketTab() {
             <Icon3D name="money" size={17} material={glyphOn("gold")} flat />
           }
         >
-          <Caption localize size={12}>Go to Crime tab → Overview to launder it.</Caption>
+          <Caption localize size={12}>Launder it in Underworld › Crime › Overview before a raid takes a cut.</Caption>
         </Panel>
       )}
 
@@ -2394,45 +2397,27 @@ const BlackMarketTab = memo(function BlackMarketTab() {
             <Panel padding={10}>
               <Caption localize size={12} ink="warn">
                 {heat >= 90
-                  ? "EXTREME RISK — Raid imminent! Move goods or cool down."
-                  : "HIGH HEAT — Reduce heat by owning territories."}
+                  ? "Extreme heat: a raid is close. Sell goods or lie low."
+                  : "High heat: owned territory cools it faster."}
               </Caption>
             </Panel>
           )}
           <FloorTab />
           {lockedGoods.length > 0 && (
             <>
-              <SectionTitle title="Locked — Need More Street Cred" />
-              {lockedGoods.map((def: any) => (
-                <Panel key={def.id} padding={12} style={s.dim}>
-                  <View style={s.row}>
-                    <Slot3D
-                      size={40}
-                      material="dim"
-                      locked
-                      image={def.image}
-                      icon={
-                        <Icon3D
-                          name={
-                            CONTRABAND_GLYPH[
-                              def.category as keyof typeof CONTRABAND_GLYPH
-                            ] ?? "store"
-                          }
-                          size={19}
-                          material="dim"
-                        />
-                      }
-                    />
-                    <View style={s.shrink}>
-                      <Value size={14}>{def.name}</Value>
-                      <Caption size={11}>
-                        Requires {def.minCred} Street Cred — these never come up
-                        on the floor
-                      </Caption>
-                    </View>
+              {/* One panel, one sentence: five cards each repeating "these never
+                  come up on the floor" said the same thing five times. */}
+              <Panel padding={12} title="Unlocks with Street Cred" headerTone="purple"
+                titleIcon={<Icon3D name="locked" size={17} material={glyphOn("purple")} flat />}>
+                <Caption localize size={11}>The floor only auctions goods your Street Cred covers. Sell on the Stash desk to earn more.</Caption>
+                {lockedGoods.map((def: any) => (
+                  <View key={def.id} style={s.lockedRow} testID="bm-locked-good">
+                    <Icon3D name={CONTRABAND_GLYPH[def.category as keyof typeof CONTRABAND_GLYPH] ?? "store"} size={18} material="dim" />
+                    <ValueSm size={13} style={s.flex1} numberOfLines={1}>{def.name}</ValueSm>
+                    <Caption size={11} ink="soft">{`${Math.floor(streetCred).toLocaleString()} / ${def.minCred.toLocaleString()}`}</Caption>
                   </View>
-                </Panel>
-              ))}
+                ))}
+              </Panel>
             </>
           )}
         </>
@@ -2458,7 +2443,7 @@ const BlackMarketTab = memo(function BlackMarketTab() {
             </Caption>
           </Panel>
 
-          <View style={s.tileRow}>
+          <StatStrip>
             <Cell value={String(infamy)} label="Infamy" ink="bad" />
             <Cell
               value={`${(bribedOfficials ?? []).length}/${
@@ -2467,7 +2452,7 @@ const BlackMarketTab = memo(function BlackMarketTab() {
               label="On Payroll"
               ink="good"
             />
-          </View>
+          </StatStrip>
 
           {CORRUPT_OFFICIALS.map((off) => (
             <OfficialCard
@@ -2903,7 +2888,7 @@ const AuctionTab = memo(function AuctionTab() {
       contentContainerStyle={s.content}
       showsVerticalScrollIndicator={false}
     >
-      <View style={s.tileRow}>
+      <StatStrip>
         <Cell value={String(wonCount)} label="Won" ink="money" hero />
         <Cell
           value={auction ? "LIVE" : "Waiting"}
@@ -2911,7 +2896,7 @@ const AuctionTab = memo(function AuctionTab() {
           ink={auction ? "good" : "muted"}
         />
         <AuctionNextInCell lastEnd={lastEnd} hasAuction={!!auction} />
-      </View>
+      </StatStrip>
 
       {!auction ? (
         <AuctionWaitingCard lastEnd={lastEnd} onTryStart={tryStart} />
@@ -3031,7 +3016,7 @@ const HistoryTab = memo(function HistoryTab() {
       contentContainerStyle={s.content}
       showsVerticalScrollIndicator={false}
     >
-      <View style={s.tileRow}>
+      <StatStrip>
         <Cell value={fmt(totalIn)} label="Recent In" ink="good" />
         <Cell value={fmt(totalOut)} label="Recent Out" ink="bad" />
         <Cell
@@ -3040,7 +3025,7 @@ const HistoryTab = memo(function HistoryTab() {
           ink={netFlow >= 0 ? "good" : "bad"}
           hero
         />
-      </View>
+      </StatStrip>
 
       <Tabs3D
         tabs={[
@@ -3251,6 +3236,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 4,
     gap: 3,
   },
+  lockedRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 10 },
   tileRow: { flexDirection: "row", gap: 8 },
 
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
