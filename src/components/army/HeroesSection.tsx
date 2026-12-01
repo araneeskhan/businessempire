@@ -174,7 +174,7 @@ export function EquipBay({ heroId, canFill, onPress }: {
           </View>
           <T3D localize variant="label" size={8} align="center" numberOfLines={1} stroke={0}
             containerStyle={s.bayLabel}>
-            {canFill ? 'TAP TO FILL' : 'EMPTY'}
+            {canFill ? 'Tap to fill' : 'Empty'}
           </T3D>
         </>
       )}
@@ -617,7 +617,7 @@ export function HeroRecruitTab() {
                   <ValueSm size={11} align="center" ink="money">+{shards}</ValueSm>
                   {!isOwned && (
                     <Caption localize size={10} align="center" ink={held >= RECRUIT_SHARD_COST ? 'good' : 'soft'}>
-                      {held >= RECRUIT_SHARD_COST ? 'READY' : `${held}/${RECRUIT_SHARD_COST}`}
+                      {held >= RECRUIT_SHARD_COST ? 'Ready' : `${held}/${RECRUIT_SHARD_COST}`}
                     </Caption>
                   )}
                 </View>

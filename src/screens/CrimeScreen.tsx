@@ -392,7 +392,7 @@ function StatTile({ stat, value }: { stat: TrainStat; value: number }) {
         <View style={s.rowBetween}>
           <Caption localize size={9} ink="muted" style={s.statProgressLabel}>Perk Progress</Caption>
           <Caption localize size={9} ink={target ? 'primary' : 'good'} style={{ fontWeight: '700' }}>
-            {target ? `${value}/${target}` : 'MAX'}
+            {target ? `${value}/${target}` : 'Max'}
           </Caption>
         </View>
         <Bar3D value={pct} material={material} height={8} style={s.statBar3D} />
@@ -1179,7 +1179,7 @@ const CourseRow = memo(function CourseRow({ course, stat, material, first, crime
           </Caption>
         </View>
         <Btn3D
-          label={locked ? 'LOCKED' : busy ? 'BUSY' : course.cost === 0 ? 'FREE' : `${fmt(course.cost)}`}
+          label={locked ? 'Locked' : busy ? 'Busy' : course.cost === 0 ? 'Free' : `${fmt(course.cost)}`}
           material={material} size="sm" muted={!canStart}
           onPress={() => {
             const ok = startCrimeTraining(course.id);

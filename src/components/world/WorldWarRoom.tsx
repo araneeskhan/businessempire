@@ -165,7 +165,7 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
             <ArmySectionCard title="Facilities & Research" tag="Development" description="Expand your base and improve combat capabilities." glyph="research" material="purple"
               stats={[{ val: `Lv ${account.fort_level}`, lbl: 'Fortress', ink: 'primary' },
                 { val: String(account.weapons_level + account.armor_level + account.logistics_level), lbl: 'Research', ink: 'warn' },
-                { val: projects.length ? 'BUILDING' : 'IDLE', lbl: 'Project', ink: projects.length ? 'good' : 'muted' }]}
+                { val: projects.length ? 'Building' : 'Idle', lbl: 'Project', ink: projects.length ? 'good' : 'muted' }]}
               nextUp={projects.length ? <NextCompletion jobs={projects} offset={offset} verb="Project" /> : undefined} onPress={() => openSection('development')} />
             <ArmySectionCard title="Military Treasury" tag="Funding" description="Plan recruitment costs and track battle settlements." glyph="money" material="gold"
               stats={[{ val: militaryNumber(account.credits), lbl: 'War credits', ink: 'money' },

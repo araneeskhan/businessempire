@@ -53,7 +53,7 @@ const STATE_INK: Record<CommandState, InkRole> = {
   active: 'good', idle: 'soft', warn: 'warn', bad: 'bad',
 };
 const STATE_LABEL: Record<CommandState, string> = {
-  active: 'RUNNING', idle: 'IDLE', warn: 'CHECK', bad: 'URGENT',
+  active: 'Running', idle: 'Idle', warn: 'Check', bad: 'Urgent',
 };
 
 /** Refresh at a 15s resolution: nothing here changes faster than a queue. */

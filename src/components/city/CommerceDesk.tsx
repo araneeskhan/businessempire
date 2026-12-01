@@ -180,7 +180,7 @@ function CompanyBranch({ venture, data, now, locked, onConfirm, command }: {
   const full = a.stock[venture.good] + a.reserved[venture.good] + venture.ready > a.capacity;
   return <Panel padding={14} bodyStyle={s.stack}>
     <View style={s.row}><Building2 size={25} color={COMMERCE_GOODS[venture.good].color} /><View style={s.flex}><ValueSm size={17}>{venture.name}</ValueSm><Caption localize size={11}>{COMMERCE_GOODS[venture.good].name}</Caption></View>
-      <Label localize size={9} ink={mine ? 'good' : 'muted'}>{mine ? 'OWNED' : venture.owner_id ? 'ACQUIRED' : 'AVAILABLE'}</Label></View>
+      <Label localize size={9} ink={mine ? 'good' : 'muted'}>{mine ? 'Owned' : venture.owner_id ? 'Acquired' : 'Available'}</Label></View>
     {mine ? <>
       <View style={s.summary}><View style={s.flex}><Label localize size={9}>PRODUCTION</Label><ValueSm localize size={18}><GameLocalizedMessage2 message={"{{v1}} / hr"} values={{v1: (venture.output ?? venture.hourly_output)}} /></ValueSm></View>
         <View style={s.flex}><Label localize size={9}>{integrating ? 'INTEGRATION' : 'READY TO COLLECT'}</Label><ValueSm size={18}>{integrating ? commerceWait(venture.integrates_at!, now) : venture.ready}</ValueSm></View></View>

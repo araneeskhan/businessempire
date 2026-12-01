@@ -659,7 +659,7 @@ const ResearchTab = memo(function ResearchTab() {
           <Panel
             title={isComplete ? 'Breakthrough ready' : 'In the lab'}
             titleIcon={<Icon3D name="research" size={20} material={glyphOn(material)} />}
-            titleRight={<Chip label={isComplete ? 'DONE' : fmtDuration(researchRemaining)} material={material} />}
+            titleRight={<Chip label={isComplete ? 'Done' : fmtDuration(researchRemaining)} material={material} />}
             headerTone={material}
             padding={12}
             bodyStyle={s.cardBody}

@@ -308,7 +308,7 @@ const SystemGoalStrip = React.memo(function SystemGoalStrip({
                 <View style={s.rowBetween}>
                   <Label size={9}>{system.label.toUpperCase()}</Label>
                   <ValueSm localize size={11} ink={done ? 'good' : 'soft'}>
-                    {done ? 'READY' : `${Math.round(pct * 100)}%`}
+                    {done ? 'Ready' : `${Math.round(pct * 100)}%`}
                   </ValueSm>
                 </View>
                 <Caption localize size={11} numberOfLines={1}>{goal.description}</Caption>
@@ -1136,7 +1136,7 @@ const StatsPrestigeProgress = React.memo(function StatsPrestigeProgress({ ips }:
   const PRESTIGE_THRESHOLD = 1_000_000_000_000;
   const needed        = Math.max(0, PRESTIGE_THRESHOLD - nw);
   const secsToPrestg  = ips > 0 ? needed / ips : Infinity;
-  const prestgEta     = secsToPrestg === Infinity ? 'N/A'
+  const prestgEta     = secsToPrestg === Infinity ? '—'
     : secsToPrestg < 60   ? `${Math.ceil(secsToPrestg)}s`
     : secsToPrestg < 3600 ? `${Math.floor(secsToPrestg / 60)}m`
     : `${(secsToPrestg / 3600).toFixed(1)}h`;
@@ -1148,7 +1148,7 @@ const StatsPrestigeProgress = React.memo(function StatsPrestigeProgress({ ips }:
       <View style={s.rowBetween}>
         <Label localize>Prestige Progress</Label>
         <ValueSm localize size={13} ink={prestgReady ? 'money' : 'muted'}>
-          {prestgReady ? 'READY' : <GameLocalizedMessage message={"ETA {{v1}}"} values={{v1: (prestgEta)}} />}
+          {prestgReady ? 'Ready' : <GameLocalizedMessage message={"ETA {{v1}}"} values={{v1: (prestgEta)}} />}
         </ValueSm>
       </View>
       <Bar3D
