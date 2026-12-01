@@ -114,13 +114,13 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
       { val: `${wounded + activeHealing.reduce((sum, batch) => sum + batch.count, 0)}/${hospitalCapacity()}`, ink: wounded > 0 ? 'bad' : 'muted', lbl: 'Occupied beds' },
     ],
     war: [
-      { val: String(totalBattlesWon), ink: 'good', lbl: 'Local wins' },
-      { val: activeMarch ? `${1 + additionalMarches.length}/3` : 'HOME', ink: activeMarch ? 'warn' : 'muted', lbl: 'Local ops' },
-      { val: unread > 0 ? String(unread) : '—', ink: unread > 0 ? 'warn' : 'muted', lbl: 'Local reports' },
+      { val: String(totalBattlesWon), ink: 'good', lbl: 'Wins' },
+      { val: activeMarch ? `${1 + additionalMarches.length}/3` : '0/3', ink: activeMarch ? 'warn' : 'muted', lbl: 'Marches' },
+      { val: String(unread), ink: unread > 0 ? 'warn' : 'muted', lbl: 'Unread' },
     ],
     research: [
       { val: String(totalResearchLevels), ink: 'warn', lbl: 'Levels' },
-      { val: activeResearch ? 'BUSY' : 'IDLE', ink: activeResearch ? 'good' : 'muted', lbl: 'Lab' },
+      { val: activeResearch ? 'Busy' : 'Idle', ink: activeResearch ? 'good' : 'warn', lbl: 'Lab' },
     ],
     heroes: [
       { val: `${heroesOwnedCount}/${HERO_CATALOG.length}`, ink: 'primary', lbl: 'Recruited' },

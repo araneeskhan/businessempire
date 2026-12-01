@@ -4,7 +4,7 @@ import { DistrictStats } from '../town/DistrictScreen';
 import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../../context/ClockContext';
 import { useGameStore } from '../../store/gameStore';
-import { resolveMaterial } from '../../theme/skin';
+import { resolveMaterial, glyphOn } from '../../theme/skin';
 import { Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Modal3D, Icon3D, HeroPortrait, TroopPortrait, T3D, Value, ValueSm, Caption, Label, type MaterialName, type InkRole, type GlyphName, type PortraitFlourish } from '../ui3d';
 import { Icons, type IconName } from '../../theme/icons';
 import { fmt } from '../../theme/tokens';
@@ -908,10 +908,10 @@ export function ShieldBanner() {
     <View style={s.heroWrap}>
       <Panel padding={10}>
         <View style={s.row}>
-          <Slot3D size={34} material="blue" icon={<Icons.locked size={16} color="#FFFFFF" />} />
+          <Slot3D size={34} material="blue" icon={<Icon3D name="shield" size={20} material={glyphOn('blue')} />} />
           <View style={s.shrink}>
-            <ValueSm localize size={12} ink="good" numberOfLines={1}>Local campaign shield active</ValueSm>
-            <Caption localize size={11}><GameLocalizedMessage2 message={"Local campaign protection: {{v1}} remaining. Shared-world protection is managed separately in Multiplayer."} values={{v1: (fmtDuration(until! - now))}} /></Caption>
+            <ValueSm localize size={12} ink="good" numberOfLines={1}><GameLocalizedMessage2 message={"Raid shield · {{v1}} left"} values={{v1: (fmtDuration(until! - now))}} /></ValueSm>
+            <Caption localize size={11}>Rival raids can't reach your home army. Attacking ends it early.</Caption>
           </View>
         </View>
       </Panel>
