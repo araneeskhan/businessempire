@@ -1,4 +1,5 @@
 import React, { memo, useState, useCallback, useMemo, useRef } from "react";
+import { StatStrip, statCellStyle } from '../components/ui/StatStrip';
 import { View, StyleSheet, ScrollView, Pressable,useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useGameStore } from "../store/gameStore";
@@ -427,7 +428,6 @@ const VipAuctionWaiting = memo(function VipAuctionWaiting() {
 });
 
 export const CollectiblesContent = memo(function CollectiblesContent() {
-  const narrow=useWindowDimensions().width<380;
   const ownedCollectibles = useGameStore((s) => s.ownedCollectibles || {});
   const activeVipAuction = useGameStore((s) => s.activeVipAuction);
   const money = useGameStore((s) => s.money);
@@ -599,38 +599,38 @@ export const CollectiblesContent = memo(function CollectiblesContent() {
 
         {/* ⚠️ `ownedCount` WAS COMPUTED AND NEVER RENDERED — the one number
              telling the player how far through the collection they are. */}
-        <View style={s.tileRow}>
-          <Well style={[s.flex1,narrow&&s.vaultTile]} contentStyle={s.cell}>
+        <StatStrip>
+          <View style={statCellStyle}>
             <Value size={15} ink="good" numberOfLines={1} adjustsFontSizeToFit>
               {fmt(totalAppraisal)}
             </Value>
             <Label localize size={9} ink="primary" align="center" numberOfLines={1}>
               Appraised Vault
             </Label>
-          </Well>
-          <Well style={[s.flex1,narrow&&s.vaultTile]} contentStyle={s.cell}>
+          </View>
+          <View style={statCellStyle}>
             <Value localize size={15} ink="bad" numberOfLines={1} adjustsFontSizeToFit><GameLocalizedMessage2 message={"-{{v1}}/hr"} values={{v1: (fmt(totalUpkeep))}} /></Value>
             <Label localize size={9} ink="primary" align="center" numberOfLines={1}>
               Hourly Upkeep
             </Label>
-          </Well>
-          <Well style={[s.flex1,narrow&&s.vaultTile]} contentStyle={s.cell}>
+          </View>
+          <View style={statCellStyle}>
             <Value size={15} ink="money" numberOfLines={1} adjustsFontSizeToFit>
               {cloutInfo.totalClout}
             </Value>
             <Label localize size={9} ink="primary" align="center" numberOfLines={1}>
               Prestige Clout
             </Label>
-          </Well>
-          <Well style={[s.flex1,narrow&&s.vaultTile]} contentStyle={s.cell}>
+          </View>
+          <View style={statCellStyle}>
             <Value size={15} numberOfLines={1} adjustsFontSizeToFit>
               {ownedCount}/{COLLECTIBLES_LIST.length}
             </Value>
             <Label localize size={9} ink="primary" align="center" numberOfLines={1}>
               Collected
             </Label>
-          </Well>
-        </View>
+          </View>
+        </StatStrip>
 
         <Bar3D
           value={ownedCount / Math.max(1, COLLECTIBLES_LIST.length)}

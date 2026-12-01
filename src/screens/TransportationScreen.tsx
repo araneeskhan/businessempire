@@ -1,4 +1,5 @@
 import { ProjectUpgradeQuote } from '../components/ui3d/ProjectUpgradeQuote';
+import { StatStrip, statCellStyle } from '../components/ui/StatStrip';
 import React, { useState, useCallback, memo } from 'react';
 import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -100,11 +101,11 @@ function useCountdown(targetMs: number) {
 /** A recessed KPI cell. */
 function Cell({ value, label, ink = 'primary', icon }: { value: string; label: string; ink?: InkRole; icon?: React.ReactNode }) {
   return (
-    <Well style={s.flex1} contentStyle={s.cell}>
+    <View style={statCellStyle}>
       {icon && <View style={{marginBottom: 4}}>{icon}</View>}
       <Value localize size={15} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
       <Label localize size={9} align="center" numberOfLines={1}>{label}</Label>
-    </Well>
+    </View>
   );
 }
 
@@ -257,11 +258,11 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
         detail={nextAction.detail} action={nextAction.action} glyph={nextAction.glyph}
         material={nextAction.material} onPress={() => onNavigate(nextAction.tab)} />}
 
-      <View style={s.tileRow}>
+      <StatStrip>
         <Cell icon={<Icon3D name="trending" size={18} material={INK_MATERIAL.good} flat />} value={fmt(ips)} label="Income/sec" ink="good" />
         <Cell icon={<Icon3D name="truck" size={18} material="steel" flat />} value={String(totalUnits)} label="Fleet Units" />
         <Cell icon={<Icon3D name="globe" size={18} material="steel" flat />} value={String(routes.length)} label="Routes" />
-      </View>
+      </StatStrip>
 
       <Panel padding={16} headerTone="gold" style={{ marginBottom: 12 }}>
         <View style={s.rowBetween}>
@@ -340,15 +341,16 @@ const OverviewTab = memo(function OverviewTab({ onNavigate }: { onNavigate: (tab
       </Panel>
 
         <T3D localize variant="heading" size={15} style={s.sectionHead}>Fleet Breakdown</T3D>
-      <View style={s.tileGrid}>
+      <StatStrip>
           {(['road', 'rail', 'sea', 'air'] as FleetCategory[]).map(cat => {
             const iconMap = { road: 'truck', rail: 'train', sea: 'ship', air: 'plane' } as const;
+            const nameMap = { road: 'Road', rail: 'Rail', sea: 'Sea', air: 'Air' } as const;
             return (
               <Cell key={cat} icon={<Icon3D name={iconMap[cat]} size={16} material="steel" flat />}
-                value={fmt(catIPS[cat])} label={`${cat.toUpperCase()}/s`} ink="good" />
+                value={`${fmt(catIPS[cat])}/s`} label={nameMap[cat]} ink="good" />
             );
           })}
-        </View>
+        </StatStrip>
 
       {smugRoutes.length > 0 && (
         <>

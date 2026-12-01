@@ -1,4 +1,5 @@
 import React, { useState, memo, useCallback, useMemo } from "react";
+import { StatStrip, statCellStyle } from '../components/ui/StatStrip';
 import { useGuidedView } from '../hooks/useGuidedView';
 import { AdvancedOptions } from '../components/AdvancedOptions';
 import { ProgressiveTabs } from '../components/ProgressiveTabs';
@@ -87,7 +88,7 @@ function Cell({
   ink?: InkRole;
 }) {
   return (
-    <Well style={s.flex1} contentStyle={s.cell}>
+    <View style={statCellStyle}>
       <Value size={15} ink={ink} numberOfLines={1} adjustsFontSizeToFit>
         {value}
       </Value>
@@ -98,7 +99,7 @@ function Cell({
       <Label localize size={9} ink="primary" align="center" numberOfLines={1}>
         {label}
       </Label>
-    </Well>
+    </View>
   );
 }
 
@@ -593,7 +594,7 @@ const OverviewTab = memo(function OverviewTab() {
       </View>
 
       {/* ── Quick stats ── */}
-      <View style={s.tileRow}>
+      <StatStrip>
         <Cell value={fmt(taxBillAmount)} label="Accrued Tax" ink="money" />
         <Cell
           value={`${Math.round(suspicion)}%`}
@@ -601,7 +602,7 @@ const OverviewTab = memo(function OverviewTab() {
           ink={suspicion >= 60 ? "bad" : suspicion >= 30 ? "warn" : "muted"}
         />
         <Cell value={taxStreak.toString()} label="Tax Streak" ink="money" />
-      </View>
+      </StatStrip>
 
       {/* 🛡️ Suspicion & Protections 🛡️ */}
       <T3D localize variant="heading" size={15} style={s.sectionHead}>
@@ -951,7 +952,7 @@ const FrontCard = memo(function FrontCard({
         </View>
       </View>
 
-      <View style={s.tileRow}>
+      <StatStrip>
         <Cell
           value={fmt(def.taxShieldPerHour * (owned?.level ?? 1))}
           label="Shield/hr"
@@ -963,7 +964,7 @@ const FrontCard = memo(function FrontCard({
           ink="money"
         />
         <Cell value={fmt(launderCap)} label="Launder Cap" />
-      </View>
+      </StatStrip>
 
       {owned && (
         <Bar3D
@@ -1056,14 +1057,14 @@ const FrontsTab = memo(function FrontsTab() {
           your hourly empire income from government tax, earns real money, and
           provides daily laundering capacity. Upgrade to increase all three.
         </Body>
-        <View style={s.tileRow}>
+        <StatStrip>
           <Cell value={String(ownedCount)} label="Owned" ink="good" />
           <Cell
             value={String(FRONT_CATALOG.length - ownedCount)}
             label="Available"
             ink="money"
           />
-        </View>
+        </StatStrip>
       </Panel>
 
       {/* ── Laundering ── */}
@@ -1078,11 +1079,11 @@ const FrontsTab = memo(function FrontsTab() {
             Convert dirty money through your front network.
           </Caption>
 
-          <View style={s.tileRow}>
+          <StatStrip>
             <Cell value={fmt(dirtyMoney)} label="Dirty Money" ink="bad" />
             <Cell value={fmt(launderRemaining)} label="Capacity Left" />
             <Cell value={fmt(totalLaunderCap)} label="Daily Cap" ink="good" />
-          </View>
+          </StatStrip>
 
           <Bar3D
             value={totalLaunderUsed / Math.max(1, totalLaunderCap)}
@@ -1350,7 +1351,7 @@ const VaultTab = memo(function VaultTab() {
           />
         </View>
 
-        <View style={s.tileRow}>
+        <StatStrip>
           <Cell
             value={
               interestRate > 0 ? `+${(interestRate * 100).toFixed(1)}%` : "0%"
@@ -1360,7 +1361,7 @@ const VaultTab = memo(function VaultTab() {
           />
           <Cell value={creditRating} label="Credit Rating" ink="primary" />
           <CashOnHandCell />
-        </View>
+        </StatStrip>
       </Panel>
 
       {/* ── Deposit / withdraw ── */}

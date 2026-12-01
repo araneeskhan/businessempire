@@ -1,4 +1,5 @@
 import { getPlayerLevel, getPropertyBaseNetPerSecond } from '../data/properties';
+import { StatStrip, statCellStyle } from '../components/ui/StatStrip';
 import { OperatingMetrics } from '../components/OperatingMetrics';
 import { useGuidedView } from '../hooks/useGuidedView';
 import { AdvancedOptions } from '../components/AdvancedOptions';
@@ -217,11 +218,11 @@ function Cell({
   icon, value, label, ink = 'primary',
 }: { icon?: GlyphName; value: string; label: string; ink?: InkRole }) {
   return (
-    <Well style={s.flex1} contentStyle={s.cell}>
+    <View style={statCellStyle}>
       {icon && <Icon3D name={icon} size={18} material={INK_MATERIAL[ink]} />}
       <Value localize size={16} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
       <Label localize size={9} align="center" numberOfLines={1}>{label}</Label>
-    </Well>
+    </View>
   );
 }
 
@@ -1032,11 +1033,11 @@ const ChallengesTab = React.memo(function ChallengesTab({ active = true, onOpenB
           </View>
         </View>
       </Panel>
-      <View style={s.tileRow}>
+      <StatStrip>
         <Cell icon="star"    value={`${done}/${total}`}   label="Done" />
         <ChallengeCountdownCell />
         <Cell icon="coins"   value={fmt(claimableNow)}    label="Ready"     ink="money" />
-      </View>
+      </StatStrip>
 
       {dailyChallenges.length === 0 ? (
         <Panel padding={22}>
@@ -1253,10 +1254,10 @@ const StatsTab = React.memo(function StatsTab({ active: _active = true }: { acti
         <Panel padding={12}><NWChart history={netWorthHistory} /></Panel>
       )}
 
-      <View style={s.tileRow}>
+      <StatStrip>
         <SessionEarnedCell sessionStart={sessionStart} />
         <Cell icon="coins" value={`+${fmt(stockDivPerSec * 600)}`} label="Div / 10 min" ink="money" />
-      </View>
+      </StatStrip>
 
       {/* Income source breakdown */}
       <Panel title="Income Sources" titleIcon={<Icons.chart size={18} color="#FFFFFF" />} padding={12}>
