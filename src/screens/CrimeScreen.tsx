@@ -1,4 +1,5 @@
 import { FeatureGuide } from '../components/FeatureGuide';
+import { StatStrip, statCellStyle } from '../components/ui/StatStrip';
 import { ProgressiveTabs } from '../components/ProgressiveTabs';
 import React, { useState, memo, useCallback } from 'react';
 import { View, StyleSheet, ScrollView, Pressable, useWindowDimensions } from 'react-native';
@@ -48,7 +49,7 @@ import { CrimeResultModal, CrimeResult } from '../components/CrimeResultModal';
 import { useToast, EmptyState } from '../components/ui';
 import { fmt } from '../theme/tokens';
 import { Icons } from '../theme/icons';
-import { useSkinThemeName } from '../theme/skinTheme';
+import { glyphOn } from '../theme/skin';
 import {
   Tabs3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Modal3D,
   Icon3D, T3D, Value, ValueSm, Caption, Label,
@@ -249,10 +250,10 @@ const TIER_INTERVAL_LABEL: Record<string, string> = {
 /** A recessed KPI cell. */
 function Cell({ value, label, ink = 'primary' }: { value: string; label: string; ink?: InkRole }) {
   return (
-    <Well style={s.flex1} contentStyle={s.cell}>
+    <View style={statCellStyle}>
       <ValueSm size={14} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</ValueSm>
       <Label localize size={9} align="center" numberOfLines={1}>{label}</Label>
-    </Well>
+    </View>
   );
 }
 
@@ -274,86 +275,15 @@ function nextStatMilestone(stat: TrainStat, value: number): number | null {
   return remaining[0] ?? null;
 }
 
-function getStatTheme(stat: TrainStat, isDark: boolean) {
-  if (isDark) {
-    switch (stat) {
-      case 'strength':
-        return {
-          bg: 'rgba(239, 68, 68, 0.14)',
-          border: 'rgba(239, 68, 68, 0.35)',
-          bottomBorder: '#B91C1C',
-          chipBg: 'rgba(239, 68, 68, 0.22)',
-          ink: 'bad' as InkRole,
-          title: 'STRENGTH',
-        };
-      case 'iq':
-        return {
-          bg: 'rgba(59, 130, 246, 0.14)',
-          border: 'rgba(59, 130, 246, 0.35)',
-          bottomBorder: '#1D4ED8',
-          chipBg: 'rgba(59, 130, 246, 0.22)',
-          ink: 'good' as InkRole,
-          title: 'INTELLECT',
-        };
-      case 'agility':
-        return {
-          bg: 'rgba(34, 197, 94, 0.14)',
-          border: 'rgba(34, 197, 94, 0.35)',
-          bottomBorder: '#15803D',
-          chipBg: 'rgba(34, 197, 94, 0.22)',
-          ink: 'good' as InkRole,
-          title: 'AGILITY',
-        };
-      case 'charisma':
-        return {
-          bg: 'rgba(168, 85, 247, 0.14)',
-          border: 'rgba(168, 85, 247, 0.35)',
-          bottomBorder: '#7E22CE',
-          chipBg: 'rgba(168, 85, 247, 0.22)',
-          ink: 'primary' as InkRole,
-          title: 'CHARISMA',
-        };
-    }
-  } else {
-    switch (stat) {
-      case 'strength':
-        return {
-          bg: '#FEF2F2',
-          border: '#FECACA',
-          bottomBorder: '#F87171',
-          chipBg: 'rgba(239, 68, 68, 0.10)',
-          ink: 'bad' as InkRole,
-          title: 'STRENGTH',
-        };
-      case 'iq':
-        return {
-          bg: '#EFF6FF',
-          border: '#BFDBFE',
-          bottomBorder: '#60A5FA',
-          chipBg: 'rgba(59, 130, 246, 0.10)',
-          ink: 'good' as InkRole,
-          title: 'INTELLECT',
-        };
-      case 'agility':
-        return {
-          bg: '#F0FDF4',
-          border: '#BBF7D0',
-          bottomBorder: '#4ADE80',
-          chipBg: 'rgba(34, 197, 94, 0.10)',
-          ink: 'good' as InkRole,
-          title: 'AGILITY',
-        };
-      case 'charisma':
-        return {
-          bg: '#FAF5FF',
-          border: '#E9D5FF',
-          bottomBorder: '#C084FC',
-          chipBg: 'rgba(168, 85, 247, 0.10)',
-          ink: 'primary' as InkRole,
-          title: 'CHARISMA',
-        };
-    }
-  }
+/** Stat name and ink only — every surface colour now comes from a `Well`. */
+function getStatTheme(stat: TrainStat) {
+  const META: Record<TrainStat, { ink: InkRole; title: string }> = {
+    strength: { ink: 'bad', title: 'STRENGTH' },
+    iq: { ink: 'good', title: 'INTELLECT' },
+    agility: { ink: 'good', title: 'AGILITY' },
+    charisma: { ink: 'primary', title: 'CHARISMA' },
+  };
+  return META[stat];
 }
 
 /**
@@ -361,20 +291,19 @@ function getStatTheme(stat: TrainStat, isDark: boolean) {
  * towards the next perk with glowing thematic background.
  */
 function StatTile({ stat, value }: { stat: TrainStat; value: number }) {
-  const isDark = useSkinThemeName() === 'dark';
   const material = STAT_MATERIAL[stat];
   const target = nextStatMilestone(stat, value);
   const pct = target ? Math.min(1, value / target) : 1;
-  const theme = getStatTheme(stat, isDark);
+  const theme = getStatTheme(stat);
 
   return (
-    <View style={[s.statTileCard, { backgroundColor: theme.bg, borderColor: theme.border, borderBottomColor: theme.bottomBorder }]}>
+    <Well style={s.statTileWell} contentStyle={s.statTileCard}>
       {/* Top Header Row with Medallion & Label */}
       <View style={s.statTileHeader}>
         <Slot3D
           size={38}
           material={material}
-          icon={<Icon3D name={STAT_GLYPH[stat]} size={20} material={material} />}
+          icon={<Icon3D name={STAT_GLYPH[stat]} size={20} material={glyphOn(material)} />}
         />
         <View style={s.shrink}>
           <Label localize size={8} ink={theme.ink} style={s.statTileEyebrow}>{theme.title}</Label>
@@ -399,13 +328,13 @@ function StatTile({ stat, value }: { stat: TrainStat; value: number }) {
       </View>
 
       {/* Bottom Perk Milestone Chip */}
-      <View style={[s.statMilestoneChip, { backgroundColor: theme.chipBg }]}>
+      <View style={s.statMilestoneChip}>
         <Icon3D name="star" size={10} material={material} flat />
         <Caption localize size={9} ink={target ? 'primary' : 'good'} numberOfLines={1} style={s.statMilestoneText}>
           {target ? <GameLocalizedMessage message={"Next perk at {{v1}}"} values={{v1: (target)}} /> : 'All perks unlocked'}
         </Caption>
       </View>
-    </View>
+    </Well>
   );
 }
 
@@ -420,23 +349,17 @@ function StatCol({ label, value, ink = 'primary' }: { label: string; value: stri
 }
 
 function EnergyRow({ crimeEnergy, crimeMaxEnergy }: { crimeEnergy: number; crimeMaxEnergy: number }) {
-  const isDark = useSkinThemeName() === 'dark';
   const isFull = crimeEnergy >= crimeMaxEnergy;
   const pct = Math.min(1, crimeEnergy / Math.max(1, crimeMaxEnergy));
 
   return (
-    <View style={[
-      s.energyCoreBox,
-      isDark
-        ? { backgroundColor: 'rgba(234, 179, 8, 0.12)', borderColor: 'rgba(234, 179, 8, 0.35)', borderBottomColor: '#A16207' }
-        : { backgroundColor: '#FFFDF9', borderColor: '#FDE047', borderBottomColor: '#EAB308' }
-    ]}>
-      <Slot3D size={42} material="gold" icon={<Icons.energy size={22} color="#FFFFFF" />} />
+    <Well contentStyle={s.energyCoreBox}>
+      <Slot3D size={42} material="gold" icon={<Icon3D name="bolt" size={22} material={glyphOn('gold')} />} />
       <View style={s.shrink}>
         <View style={s.rowBetween}>
           <View style={s.energyTitleRow}>
             <Label localize size={9} ink="primary" style={s.energyLabel}>ENERGY RESERVE</Label>
-            {isFull && <Chip label="FULL" material="gold" />}
+            {isFull && <Chip label="Full" material="gold" />}
           </View>
           <View style={s.energyValueRow}>
             <ValueSm size={14} ink={crimeEnergy > 0 ? 'warn' : 'bad'}>
@@ -447,7 +370,7 @@ function EnergyRow({ crimeEnergy, crimeMaxEnergy }: { crimeEnergy: number; crime
         </View>
         <Bar3D value={pct} material="gold" height={12} style={s.mt4} />
       </View>
-    </View>
+    </Well>
   );
 }
 
@@ -498,11 +421,11 @@ const BustCard = memo(function BustCard({
         </Well>
       </View>
 
-      <View style={s.tileRow}>
+      <StatStrip>
         <Cell value={TIER_LABEL[tier].toUpperCase()} label="Crime Tier" ink="bad" />
         <Cell value={`LVL ${wantedLevel}`} label="Wanted" ink={wantedLevel >= 4 ? 'bad' : wantedLevel >= 2 ? 'warn' : 'muted'} />
         {hasJudge && <Cell value="BRIBED" label="Judge" ink="good" />}
-      </View>
+      </StatStrip>
 
       {/* Bail carries `money`, not a padlock: the padlock is the STATE the
           player is in, and putting it on the button that gets them OUT of it
@@ -715,7 +638,6 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
   const postBail            = useGameStore(s => s.postBail);
   const lawyerUp            = useGameStore(s => s.lawyerUp);
   const toast = useToast();
-  const isDark = useSkinThemeName() === 'dark';
   const [showPerks, setShowPerks] = useState(false);
   const launderFee = launderingQuote(dirtyMoney, bribedOfficials).feeRate;
   const capacityUpgrade = crimeEnergyUpgrade(crimeMaxEnergy);
@@ -765,11 +687,11 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
       <CrimeNextMove onNavigate={onNavigate} />
 
       {/* KPI row */}
-      <View style={s.tileRow}>
+      <StatStrip>
         <Cell value={`${heat.toFixed(0)}%`} label="Heat" ink={heatInk} />
         <Cell value={`${Math.ceil(wantedLevel)}/5`} label="Wanted" ink="bad" />
         <Cell value={String(infamy)} label="Infamy" ink="primary" />
-      </View>
+      </StatStrip>
 
       {heat > 10 && (
         <Panel padding={12} headerTone="red" title="Go Dark" titleIcon={<Icons.stealth size={18} color="#FFFFFF" />}>
@@ -836,7 +758,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
       <View style={s.sectionRow}>
         <T3D localize variant="heading" size={15}>Operative Perks</T3D>
         <Chip
-          label={`${STAT_MILESTONES.filter(m => crimeStats[m.stat] >= m.threshold).length} / ${STAT_MILESTONES.length} UNLOCKED`}
+          label={`${STAT_MILESTONES.filter(m => crimeStats[m.stat] >= m.threshold).length} / ${STAT_MILESTONES.length} unlocked`}
           material={STAT_MILESTONES.some(m => crimeStats[m.stat] >= m.threshold) ? 'gold' : 'slate'}
         />
       </View>
@@ -846,22 +768,11 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
           const current = crimeStats[m.stat] ?? 0;
           const unlocked = current >= m.threshold;
           const material = STAT_MATERIAL[m.stat];
-          const theme = getStatTheme(m.stat, isDark);
           const ptsLeft = Math.max(0, m.threshold - current);
           const progressPct = Math.min(1, current / m.threshold);
 
           return (
-            <View
-              key={i}
-              style={[
-                s.perkCard,
-                unlocked
-                  ? { backgroundColor: theme.bg, borderColor: theme.border, borderBottomColor: theme.bottomBorder }
-                  : isDark
-                    ? { backgroundColor: 'rgba(255, 255, 255, 0.05)', borderColor: 'rgba(255, 255, 255, 0.12)', borderBottomColor: '#1E293B' }
-                    : s.perkCardLocked
-              ]}
-            >
+            <Well key={i} contentStyle={s.perkCard}>
               <View style={s.perkMainRow}>
                 {/* `slate`, not `dim` — a milestone you are training toward is
                     not a dead control, and a `dim` glyph inside a `dim` slot has
@@ -875,7 +786,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
                     <Icon3D
                       name={STAT_GLYPH[m.stat]}
                       size={20}
-                      material={unlocked ? material : 'slate'}
+                      material={glyphOn(unlocked ? material : 'slate')}
                     />
                   }
                 />
@@ -885,9 +796,9 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
                       {m.label}
                     </ValueSm>
                     {unlocked && (
-                      <View style={[s.activePerkBadge, isDark && { backgroundColor: 'rgba(34, 197, 94, 0.20)', borderColor: '#22C55E' }]}>
+                      <View style={s.activePerkBadge}>
                         <Icon3D name="star" size={9} material="gold" flat />
-                        <T3D localize variant="label" size={7} ink="good" stroke={0}>ACTIVE</T3D>
+                        <T3D localize variant="label" size={7} ink="good" stroke={0}>Active</T3D>
                       </View>
                     )}
                   </View>
@@ -897,7 +808,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
                 </View>
 
                 {unlocked ? (
-                  <Chip label="UNLOCKED" material={material} />
+                  <Chip label="Unlocked" material={material} />
                 ) : (
                   <View style={s.perkReqBox}>
                     <Chip label={`${m.stat.slice(0, 3).toUpperCase()} ${m.threshold}`} material="dim" />
@@ -911,7 +822,7 @@ const OverviewTab = memo(function OverviewTab({ onDrawer, onNavigate }: { onDraw
                   <Bar3D value={progressPct} material={material} height={5} />
                 </View>
               )}
-            </View>
+            </Well>
           );
         })}
       </View>
@@ -1373,11 +1284,11 @@ const ShopTab = memo(function ShopTab() {
 
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-      <View style={s.tileRow}>
+      <StatStrip>
         <MoneyCell />
         <Cell value={String(infamy)} label="Infamy" ink="primary" />
         <Cell value={String(owned.length)} label="Gear Owned" ink="good" />
-      </View>
+      </StatStrip>
 
       <T3D localize variant="heading" size={15} style={s.sectionHead}>Street Gear — Permanent Stat Upgrades</T3D>
       <Tabs3D
@@ -1672,11 +1583,11 @@ const CrewTab = memo(function CrewTab() {
       )}
 
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-        <View style={s.tileRow}>
+        <StatStrip>
           <Cell value={`${hiredCrew.length}/${CREW_CATALOG.length}`} label="Hired" ink="primary" />
           <Cell value={`${deployedCount}/${hiredCrew.length || 0}`} label="Deployed" ink={deployedCount > 0 ? 'good' : 'muted'} />
           <Cell value={totalSalary > 0 ? fmt(totalSalary) : '—'} label="Salary/min" ink={totalSalary > 0 ? 'bad' : 'muted'} />
-        </View>
+        </StatStrip>
 
         {hiredCrew.length > 0 && deployedCount === 0 && (
           <Panel padding={12} headerTone="blue" title="Assign crew to auto-crimes" titleIcon={<Icons.info size={18} color="#FFFFFF" />}>
@@ -1846,11 +1757,11 @@ function CrimeHistoryModal({ visible, onClose }: { visible: boolean; onClose: ()
         </View>
       ) : (
         <>
-          <View style={s.tileRow}>
+          <StatStrip>
             <Cell value={fmt(totalEarned)} label="Total Earned" ink="money" />
             <Cell value={String(successCount)} label="Successes" ink="good" />
             <Cell value={`${successRate}%`} label="Win Rate" ink={successRate >= 60 ? 'good' : successRate >= 35 ? 'warn' : 'bad'} />
-          </View>
+          </StatStrip>
 
           <Tabs3D
             tabs={[
@@ -1936,10 +1847,10 @@ function OfflineCrimeReportModal({ report, onDismiss }: { report: OfflineCrimeRe
         );
       })}
 
-      <View style={s.tileRow}>
+      <StatStrip>
         <Cell value={`+${fmt(report.totalEarned)}`} label="Earned" ink="money" />
         {report.heatGained > 0 && <Cell value={`+${report.heatGained.toFixed(0)}`} label="Heat" ink="bad" />}
-      </View>
+      </StatStrip>
     </Modal3D>
   );
 }
@@ -2104,13 +2015,9 @@ const s = StyleSheet.create({
   bottomPad: { height: 36 },
 
   // Stat tile luxury 3D styles
+  statTileWell: { flexBasis: '47%', flexGrow: 1 },
   statTileCard: {
-    flexBasis: '47%',
-    flexGrow: 1,
     padding: 10,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderBottomWidth: 3.5,
     gap: 8,
   },
   statTileHeader: {
@@ -2165,12 +2072,6 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#FFFDF9',
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#FDE047',
-    borderBottomWidth: 3.5,
-    borderBottomColor: '#EAB308',
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
@@ -2249,15 +2150,7 @@ const s = StyleSheet.create({
   },
   perkCard: {
     padding: 10,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderBottomWidth: 3.5,
     gap: 6,
-  },
-  perkCardLocked: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#CBD5E1',
-    borderBottomColor: '#94A3B8',
   },
   perkMainRow: {
     flexDirection: 'row',
