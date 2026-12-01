@@ -56,7 +56,7 @@ export const EmpireCapital=memo(function EmpireCapital({destinations,stats,incom
         return <SceneLabel key={def.id} testID={`capital-site-${def.id}`} accessibilityRole="button" accessibilityLabel={t(def.title)} accessibilityHint={t(def.desc)} accessibilityState={{selected:isSelected}} onPress={()=>select(def.id)}
           style={[s.marker,{left:Math.max(4,Math.min(size.width-(showName?width:44)-4,marker.x-(showName?width:44)/2)),top:marker.y-8,width:showName?width:44}]}>
           {showName?<T3D localize variant="buttonSm" size={13} color="#FFF4D3" stroke={0} shadow={false} align="center" numberOfLines={2} style={[s.name,{lineHeight:17,textShadowColor:'#173D2D',textShadowRadius:3,textShadowOffset:{width:0,height:1}}]}>{def.title}</T3D>:<SceneEntryMarker color={working[def.id]?'#A1DFBC':'#F4D28C'}/>}
-          {showName&&stats[def.id]?.[0]&&<Caption size={10} color="#E1EBD4" numberOfLines={1} style={[s.name,{textShadowColor:'#102C22',textShadowRadius:3,textShadowOffset:{width:0,height:1}}]}>{`${stats[def.id][0].val} ${t(stats[def.id][0].lbl)}`}</Caption>}
+          {showName&&stats[def.id]?.[0]&&<Caption size={10} color="#E1EBD4" numberOfLines={1} style={[s.name,{textShadowColor:'#102C22',textShadowRadius:3,textShadowOffset:{width:0,height:1}}]}>{`${t(stats[def.id][0].val)} ${t(stats[def.id][0].lbl)}`.trim()}</Caption>}
         </SceneLabel>;
       });})()}</SceneGestureOverlay>
       {(failed||!visible.length)&&<View style={[s.empty,{paddingTop:headerHeight}]}><T3D localize variant="heading" size={18}>{failed?'3D view unavailable':'No destinations found'}</T3D>

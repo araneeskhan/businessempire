@@ -262,13 +262,15 @@ const EmpireHubView = React.memo(function EmpireHubView({
     ],
     properties: [
       { val: `${fmt(propIPS)}/s`, ink: 'good',    lbl: 'Base net' },
-      { val: String(totalProps),  ink: 'primary', lbl: 'Props'  },
+      { val: String(totalProps),  ink: 'primary', lbl: 'Properties' },
     ],
-    transport: [
+    // A system the player has never used says how to START it. "$0.00/s Income"
+    // and "$0.00 Vault" on the map read as broken, not as "not begun yet".
+    transport: totalFleets === 0 ? [{ val: '', ink: 'good', lbl: 'Buy your first vehicle' }] : [
       { val: `${fmt(transIPS)}/s`, ink: 'good',    lbl: 'Income' },
       { val: String(totalFleets),  ink: 'primary', lbl: 'Fleet'  },
     ],
-    industry: [
+    industry: totalFacCount === 0 ? [{ val: '', ink: 'good', lbl: 'Build your first factory' }] : [
       { val: `${activeFacCount}/${totalFacCount}`, ink: activeFacCount > 0 ? 'good' : 'primary', lbl: 'Active' },
       { val: `${whUsed}/${whCap}`, ink: whUsed >= whCap ? 'warn' : 'primary', lbl: 'Storage' },
     ],
@@ -276,7 +278,7 @@ const EmpireHubView = React.memo(function EmpireHubView({
       { val: `${completedProjectsCount}/${MEGA_PROJECTS_LIST.length}`, ink: completedProjectsCount > 0 ? 'good' : 'primary', lbl: 'Secured' },
       { val: String(constructingProjectsCount), ink: constructingProjectsCount > 0 ? 'money' : 'muted', lbl: 'Underway' },
     ],
-    collectibles: [
+    collectibles: collectiblesCount === 0 ? [{ val: '', ink: 'good', lbl: 'Buy your first collectible' }] : [
       { val: fmt(collectiblesVal), ink: 'good', lbl: 'Vault' },
       { val: `${collectiblesCount}/${COLLECTIBLES_LIST.length}`, ink: 'primary', lbl: 'Owned' },
       { val: `${clout} Clout`, ink: 'money', lbl: 'Prestige' },
@@ -286,7 +288,7 @@ const EmpireHubView = React.memo(function EmpireHubView({
       { val: fmt(totalContrabandProfit),       ink: 'good',    lbl: 'Profit' },
       { val: String(ownedTerritories.length),  ink: 'primary', lbl: 'Turf'   },
     ],
-    stocks: [
+    stocks: totalShares === 0 ? [{ val: '', ink: 'good', lbl: 'Buy your first shares' }] : [
       { val: fmt(portfolioVal),   ink: 'money',   lbl: 'Portfolio' },
       { val: String(totalShares), ink: 'primary', lbl: 'Shares'    },
       {
@@ -310,10 +312,10 @@ const EmpireHubView = React.memo(function EmpireHubView({
     ],
     mergers: [
       { val: String(enterprises.length), ink: 'money',   lbl: 'Enterprises' },
-      { val: String(totalProps),         ink: 'primary', lbl: 'Total Props' },
+      { val: String(totalProps),         ink: 'primary', lbl: 'Properties' },
     ],
     auction: [
-      { val: activeAuction ? 'LIVE' : 'IDLE', ink: activeAuction ? 'good' : 'muted', lbl: 'Status' },
+      { val: activeAuction ? 'Live' : 'Idle', ink: activeAuction ? 'good' : 'muted', lbl: 'Status' },
       { val: String(auctionWonCount),         ink: 'money', lbl: 'Won' },
     ],
     history: [
