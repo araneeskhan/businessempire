@@ -5,6 +5,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../../context/ClockContext';
 import { useGameStore } from '../../store/gameStore';
 import { resolveMaterial, glyphOn } from '../../theme/skin';
+import { statCellStyle } from '../ui/StatStrip';
 import { Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Modal3D, Icon3D, HeroPortrait, TroopPortrait, T3D, Value, ValueSm, Caption, Label, type MaterialName, type InkRole, type GlyphName, type PortraitFlourish } from '../ui3d';
 import { Icons, type IconName } from '../../theme/icons';
 import { fmt } from '../../theme/tokens';
@@ -347,11 +348,12 @@ export function Countdown({
 
 export function Cell({ value, label, ink = 'primary', wrapLabel = false }: { value: string; label: string; ink?: InkRole; wrapLabel?: boolean }) {
   return (
-    <Well style={s.flex1} contentStyle={s.cell}>
+    // Plain content: every caller sits inside a StatStrip, which draws the one well.
+    <View style={statCellStyle}>
       <Value size={15} ink={ink} numberOfLines={1} adjustsFontSizeToFit>{value}</Value>
       <Label localize size={wrapLabel ? 8 : 9} align="center" numberOfLines={wrapLabel ? 2 : 1}
         containerStyle={wrapLabel ? { minHeight: 22, justifyContent: 'center', alignSelf: 'stretch' } : undefined}>{label}</Label>
-    </Well>
+    </View>
   );
 }
 

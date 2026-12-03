@@ -10,6 +10,7 @@ import { toNumberSafe } from '../../lib/num';
 import { LocalizedMessage as GameLocalizedMessage } from '../../i18n/LocalizedText';
 import { LocalizedMessage as GameLocalizedMessage2 } from '../../i18n/LocalizedText';
 import { BatchProgress, Cell, Chip, Countdown, RESEARCH_EFFECT_BLURB, RESEARCH_GLYPH, actionMaterial, fmtDuration } from './armyShared';
+import { StatStrip } from '../ui/StatStrip';
 import { starDisplay } from './HeroesSection';
 import { s } from './armyStyles';
 
@@ -79,11 +80,11 @@ export function ResearchSection() {
               feed the Barracks and the Field Hospital.
             </Caption>
           </View>
-          <View style={[s.heroRow, s.mt8]}>
+          <StatStrip style={s.mt8}>
             <Cell value={String(totalLevels)} label="Levels held" ink={totalLevels > 0 ? 'warn' : 'muted'} />
             <Cell value={String(researchedNodes)} label="Nodes opened" ink={researchedNodes > 0 ? 'good' : 'muted'} />
             <Cell value={active ? 'Busy' : 'Idle'} label="Lab status" ink={active ? 'warn' : 'good'} />
-          </View>
+          </StatStrip>
         </Panel>
 
         {/* Pinned above the branch tabs — an active project belongs to exactly

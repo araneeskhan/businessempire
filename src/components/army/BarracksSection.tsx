@@ -19,10 +19,15 @@ import { t } from '../../i18n';
 import { LocalizedMessage as GameLocalizedMessage } from '../../i18n/LocalizedText';
 import { LocalizedMessage as GameLocalizedMessage2 } from '../../i18n/LocalizedText';
 import { Cell, Chip, CounterHintRow, DeltaChip, EmptyIn, FacilityCard, QueueCapacity, QueueRow, ResourceStockRow, STAT_MAX, SectionTitle, Stepper, TroopIcon3D, actionMaterial, fmtDuration, fmtN, tierForQueueSlot } from './armyShared';
+import { StatStrip } from '../ui/StatStrip';
 import { HeroStatPip } from './HeroesSection';
 import { CityWallCard } from './CityWallCard';
 import { TroopTiersCard } from './TroopTiersCard';
 import { s } from './armyStyles';
+
+
+/** A per-minute rate: one decimal only while it is small enough for the decimal to matter ("−3.1", not "1299.0"). */
+const fmtRate = (v: number) => Math.abs(v) < 10 ? v.toFixed(1).replace(/\.0$/, '') : fmtN(v);
 
 export function BarracksSection() {
   const [tab, setTab] = useState<'train' | 'upgrade' | 'discharge'>('train');
@@ -112,12 +117,12 @@ export function TrainTroopsTab() {
         <Caption localize size={11}>Choose a troop, set the quantity and check the cash, food, materials and fuel cost before starting training.</Caption>
         <Caption localize size={11}>Your properties and fleet produce food, materials and fuel over time. Troops eat food, so expand production if the net rate is negative.</Caption>
         {prod <= 0 && <Caption localize size={11} ink="warn">Buy a property or vehicle to start producing food, then return here to train troops.</Caption>}
-        <View style={s.heroRow}>
+        <StatStrip>
           <Cell value={fmtN(troopsInBarracks())} label="Troops held" />
           <Cell value={fmtN(batchCap)} label="Max per batch" ink="warn" />
           <Cell value={`${trainingQueue.length}/${slots}`} label="Queues busy"
             ink={slotsFull ? 'bad' : 'good'} />
-        </View>
+        </StatStrip>
         <View style={s.mt8}>
           <Bar3D
             value={suppliesCap() > 0 ? supplies / suppliesCap() : 0}
@@ -131,9 +136,9 @@ export function TrainTroopsTab() {
         {/* Net rate in per-MINUTE units. Upkeep is authored per minute and a
             supply swing reads as a rounding error at /s (−0.05/s vs −3.1/min). */}
         <View style={[s.rowBetween, s.mt8]}>
-          <Caption localize size={11} containerStyle={s.shrink} numberOfLines={2}><GameLocalizedMessage2 message={"Empire makes {{v1}}/min · army eats {{v2}}/min"} values={{v1: ((prod * 60).toFixed(1)), v2: ((upkeep * 60).toFixed(1))}} /></Caption>
+          <Caption localize size={11} containerStyle={s.shrink} numberOfLines={2}><GameLocalizedMessage2 message={"Empire makes {{v1}}/min · army eats {{v2}}/min"} values={{v1: (fmtRate(prod * 60)), v2: (fmtRate(upkeep * 60))}} /></Caption>
           <Chip
-            label={`${net >= 0 ? '+' : ''}${(net * 60).toFixed(1)}/min`}
+            label={`${net >= 0 ? '+' : ''}${fmtRate(net * 60)}/min`}
             material={net > 0 ? 'green' : net < 0 ? 'red' : 'slate'}
           />
         </View>

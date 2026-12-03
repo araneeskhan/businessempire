@@ -29,6 +29,7 @@ import { t } from '../../i18n';
 import { LocalizedMessage as GameLocalizedMessage } from '../../i18n/LocalizedText';
 import { LocalizedMessage as GameLocalizedMessage2 } from '../../i18n/LocalizedText';
 import { Cell, Chip, CompositionRow, CooldownButton, Countdown, FORCE_PRESETS, SectionTitle, Stepper, THREAT_GLYPH, THREAT_INK, THREAT_MATERIAL, TIER_MATERIAL, TIER_OF, TroopIcon3D, WARLORD_TIER_GLYPH, actionMaterial, fmtDuration, fmtN, pctMod, stepFor } from './armyShared';
+import { StatStrip } from '../ui/StatStrip';
 import { HeroStatPip } from './HeroesSection';
 import { s } from './armyStyles';
 
@@ -478,11 +479,11 @@ export function TargetsTab({ targets, ghostsLoading, campaign = false, onScout }
       */}
       <Panel padding={12} title="Your standing army" headerTone="blue"
         titleIcon={<Icon3D name="army" size={18} material="paper" flat />}>
-        <View style={s.heroRow}>
+        <StatStrip>
           <Cell value={fmtN(myPower)} label="Power" ink={myPower > 0 ? 'good' : 'bad'} />
           <Cell value={fmtN(compositionTotal(troops as ArmyComposition))} label="Troops" />
-          <Cell value={fmtN(Math.floor(supplies))} label="Supplies" ink="warn" />
-        </View>
+          <Cell value={fmtN(Math.floor(supplies))} label="Food" ink="warn" />
+        </StatStrip>
         {myPower === 0 && (
           <Caption localize size={11} ink="warn" style={s.mt8} numberOfLines={2}>
             Nothing to send. Recruit a force in the Barracks before picking a target.
@@ -659,7 +660,7 @@ export function AttackPlanner({
         title={THREAT_LABEL[threat]}
         titleIcon={<Icon3D name={THREAT_GLYPH[threat]} size={18} material="paper" flat />}>
         <Caption localize size={11}>{THREAT_BLURB[threat]}</Caption>
-        <View style={[s.heroRow, s.mt8]}>
+        <StatStrip style={s.mt8}>
           <Cell value={fmtN(myPower)} label="Your force" ink={myPower > 0 ? 'good' : 'muted'} />
           <Cell value={hasIntel ? fmtN(target.power) : '???'} label="Their force" ink={hasIntel ? 'warn' : 'muted'} />
           <Cell
@@ -667,7 +668,7 @@ export function AttackPlanner({
             label="Win chance"
             ink={!hasIntel || total === 0 ? 'muted' : prediction!.winPct >= 60 ? 'good' : prediction!.winPct >= 35 ? 'warn' : 'bad'}
           />
-        </View>
+        </StatStrip>
         {prediction && (
           <View style={[s.rowBetween, s.mt8]}>
             <View style={s.shrink}>
@@ -695,11 +696,11 @@ export function AttackPlanner({
           <Label localize size={9}>Your combat bonuses</Label>
           <Caption localize size={10} ink="soft" containerStyle={s.shrink} align="right">Research / Heroes / Industry / Stance</Caption>
         </View>
-        <View style={[s.heroRow, s.mt6]}>
+        <StatStrip style={s.mt6}>
           <Cell value={pctMod(combatMods.attackMult)}  label="Attack"  ink={combatMods.attackMult > 1 ? 'good' : combatMods.attackMult < 1 ? 'bad' : 'muted'} />
           <Cell value={pctMod(combatMods.defenseMult)} label="Defense" ink={combatMods.defenseMult > 1 ? 'good' : combatMods.defenseMult < 1 ? 'bad' : 'muted'} />
           <Cell value={pctMod(combatMods.healthMult)}  label="Health"  ink={combatMods.healthMult  > 1 ? 'good' : 'muted'} />
-        </View>
+        </StatStrip>
         {noBonuses && (
           <Caption localize size={10} ink="soft" style={s.mt6} numberOfLines={2}>
             No research or commander bonuses assigned. Stance modifiers still apply.
@@ -932,11 +933,11 @@ export function EspionageTab(
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
       <Panel padding={12} title="Clandestine service">
-        <View style={s.heroRow}>
+        <StatStrip>
           <Cell value={spies.toLocaleString()} label="Operatives" />
           <Cell value={fmtN(influence)} label="Influence" ink="money" />
           <Cell value={String(researchLevels.spy_tradecraft ?? 0)} label="Tradecraft" ink="warn" />
-        </View>
+        </StatStrip>
         <Caption localize size={11} style={s.mt8}>
           Operatives never fight in a battle and can only be killed by other operatives.
           Keep some home — idle operatives automatically counter enemy spies.
@@ -1303,12 +1304,12 @@ export function ReportsTab() {
   return (
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
       <Panel padding={10}>
-        <View style={s.heroRow}>
+        <StatStrip>
           <Cell value={String(totalBattlesWon)}  label="Won"  ink="good" />
           <Cell value={String(totalBattlesLost)} label="Lost" ink="bad" />
           <Cell value={fmt(totalLooted)}         label="Looted" ink="money" />
           <Cell value={fmtN(troopsLostTotal)}    label="Casualties" />
-        </View>
+        </StatStrip>
         {/* Won and Lost were printed as two raw counts, so the one figure that
             says whether you are picking good fights — the rate between them —
             was left for the player to divide in their head. Hidden until the
@@ -1633,11 +1634,11 @@ export function ReportModal({ report, onClose }: { report: BattleReport; onClose
         <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} / {{v2}} supplies committed"} values={{v1: (report.briefing.stance.toUpperCase()), v2: (fmtN(report.briefing.supplies))}} /></Caption>
         {report.briefing.firstClear && <Chip label="FIRST CHAPTER CLEAR" material="gold" />}
         <Caption localize size={11}><GameLocalizedMessage2 message={"Commanders: {{v1}}"} values={{v1: (report.briefing.commanders.map(id => HERO_BY_ID[id]?.name ?? id).join(', ') || 'None')}} /></Caption>
-        <View style={s.heroRow}>
+        <StatStrip>
           <Cell label="Attack" value={pctMod(report.briefing.ownMods.attackMult)} />
           <Cell label="Defense" value={pctMod(report.briefing.ownMods.defenseMult)} />
           <Cell label="Health" value={pctMod(report.briefing.ownMods.healthMult)} />
-        </View>
+        </StatStrip>
         {report.briefing.rounds.map((round, index) => <View key={index} style={{ gap: 4 }}>
           <Divider3D horizontal />
           <Label localize size={9}>{round.phase === 'volley' ? 'OPENING VOLLEY' : <GameLocalizedMessage message={"ENGAGEMENT {{v1}}"} values={{v1: (round.index)}} />}</Label>

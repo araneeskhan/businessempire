@@ -8,6 +8,7 @@ import { canBuildWall, wallAt, MAX_WALL_LEVEL } from '../../data/cityWall';
 import { toNumberSafe } from '../../lib/num';
 import { t } from '../../i18n';
 import { Cell, DeltaChip, actionMaterial } from './armyShared';
+import { StatStrip } from '../ui/StatStrip';
 import { s } from './armyStyles';
 
 const pct = (n: number) => `+${Math.round(n * 100)}%`;
@@ -37,11 +38,11 @@ export const CityWallCard = memo(function CityWallCard() {
     <Panel padding={12} title="City wall"
       titleIcon={<Icon3D name="wall" size={18} material="paper" flat />}>
       <Caption localize size={11}>The wall guards your home army when a rival raids you. It adds defense to your garrison and keeps part of your cash if a raid still breaks through. It does nothing on a march.</Caption>
-      <View style={[s.heroRow, s.mt8]}>
+      <StatStrip style={s.mt8}>
         <Cell value={`${wallLevel}/${MAX_WALL_LEVEL}`} label="Wall level" />
         <Cell value={pct(cur?.defenseBonus ?? 0)} label="Home defense" ink={cur ? 'good' : 'muted'} />
         <Cell value={pct(cur?.lootGuard ?? 0)} label="Cash kept" ink={cur ? 'good' : 'muted'} />
-      </View>
+      </StatStrip>
       {next && (
         <View style={[s.deltaWrap, s.mt8]}>
           <DeltaChip from={cur?.defenseBonus ?? 0} to={next.defenseBonus} fmtVal={n => `${Math.round(n * 100)}% defense`} />
