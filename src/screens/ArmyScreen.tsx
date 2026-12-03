@@ -1,5 +1,5 @@
 import { ArmyForcesSummary } from '../components/army/ArmyForcesSummary';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { View, ScrollView } from 'react-native';
 import { DistrictScreen } from '../components/town/DistrictScreen';
 import { LocalArmyDistrict, OnlineArmyDistrict } from '../components/districts/DistrictBriefs';
@@ -31,7 +31,12 @@ import { s } from '../components/army/armyStyles';
 function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, entryFacility, onOpenMap }: {
   initialFocus?: NotifFocus; routeSeq?: number; legacy?: boolean; onExit?: () => void; entryFacility?: 'command' | 'walls' | 'supplies'; onOpenMap?: () => void;
 }) {
-  const [active, setActive] = useState<Section | null>(null);
+  const [active, setActiveRaw] = useState<Section | null>(null);
+  // Back from a section returns to wherever it was opened from: the hub when a
+  // card on it was tapped, the district map (onExit) when a map facility or a
+  // notification opened it. One flag, set on every open.
+  const fromHub = useRef(false);
+  const setActive = (next: Section | null) => { fromHub.current = true; setActiveRaw(next); };
   const [warOpen, setWarOpen] = useState<{ tab: WarTab; seq: number }>(
     { tab: 'campaigns', seq: 0 },
   );
@@ -41,6 +46,7 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
   // is a section on this hub. See lib/navFocus.ts.
   useEffect(() => {
     const f = initialFocus;
+    const setActive = (next: Section) => { fromHub.current = false; setActiveRaw(next); };
     if (f === 'campaigns') {
       setActive('war');
       setWarOpen(p => ({ tab: 'campaigns', seq: p.seq + 1 }));
@@ -178,7 +184,7 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
   // ── Drill-down ────────────────────────────────────────────────────────────
   if (active !== null) {
     return (
-      <DistrictScreen district="Army" compact title={legacy ? `Offline ${SECTION_LABEL[active]}` : SECTION_LABEL[active]} onBack={() => {if(onExit&&!legacy)onExit();else setActive(null);}}>
+      <DistrictScreen district="Army" compact title={legacy ? `Offline ${SECTION_LABEL[active]}` : SECTION_LABEL[active]} onBack={() => {if(onExit&&!legacy&&!fromHub.current)onExit();else setActiveRaw(null);}}>
         <View style={s.flex1}>
           {active === 'barracks' && <BarracksSection />}
           {active === 'hospital' && <HospitalSection />}
@@ -270,7 +276,7 @@ export default function ArmyScreen() {
   const [districtOpen, setDistrictOpen] = useState(false), [mapOpen, setMapOpen] = useState(false);
   const [localFacility, setLocalFacility] = useState<'command' | 'walls' | 'supplies'>();
   useFacilityRoute(districtOpen);
-  const exitSection = useDirectEntryBack(() => setDistrictOpen(false));
+  const exitSection = useDirectEntryBack(() => setDistrictOpen(true));
   useFacilityBack(!districtOpen, exitSection);
   const userId = useAuthStore(s => s.user?.id);
   const [destination, setDestination] = useState<ArmyDestination>(ARMY_HOME);
