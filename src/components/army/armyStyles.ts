@@ -128,6 +128,7 @@ export const s = StyleSheet.create({
   spoilsRow:   { flexDirection: 'row', alignItems: 'center', gap: 12 },
 
   sectorList:   { gap: 10 },
+  sectorGrid:   { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   statsRow:     { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 6 },
   stat:         { flex: 1, alignItems: 'center', gap: 2 },
 

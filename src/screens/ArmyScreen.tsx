@@ -20,7 +20,7 @@ import { MILITARY_RESEARCH } from '../data/militaryResearch';
 import { ArmyCommandDesk } from '../components/army/ArmyCommandDesk';
 import { ControlNetworkBrief } from '../components/ControlNetwork';
 import { HERO_CATALOG, MAX_STAR, RECRUIT_SHARD_COST, EVOLVE_SHARD_COST, MAX_ACTIVE_HEROES } from '../data/heroes';
-import { ArmyHero, ArmyIntroModal, SECTIONS, SECTION_LABEL, Section, SectionCard, ShieldBanner, StarvationBanner, fmtN } from '../components/army/armyShared';
+import { ArmyHero, ArmyIntroModal, SECTIONS, SECTION_LABEL, Section, SectionTile, StarvationBanner, fmtN } from '../components/army/armyShared';
 import { BarracksSection } from '../components/army/BarracksSection';
 import { HospitalSection } from '../components/army/HospitalSection';
 import { WarSection, WarTab } from '../components/army/WarSection';
@@ -198,7 +198,7 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
 
   if(entryFacility)return <DistrictScreen district="Army" compact title={entryFacility==='walls'?'Defenses':entryFacility==='supplies'?'Supply Depot':'Army Command'} eyebrow="Military Compound" onBack={onExit}>
     <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
-      <ArmyHero/><StarvationBanner/><ShieldBanner/>
+      <ArmyHero/><StarvationBanner/>
       <ArmyCommandDesk onOpen={destination=>{if(destination==='campaigns'||destination==='spy'||destination==='reports'){setWarOpen(p=>({tab:destination,seq:p.seq+1}));setActive('war');}else setActive(destination);}}/>
     </ScrollView>
   </DistrictScreen>;
@@ -213,7 +213,6 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
             the places a player actually goes sat below the fold. */}
         <ArmyHero />
         <StarvationBanner />
-        <ShieldBanner />
         <ActionCue
           eyebrow="COMMAND BOARD"
           title={unread > 0 ? `${unread} new field report${unread === 1 ? '' : 's'}`
@@ -242,14 +241,15 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
               : !activeResearch ? 'research' : 'war');
           }}
         />
-        <View style={s.sectorList}>
-          {SECTIONS.map(def => (
-            <SectionCard
+        <View style={s.sectorGrid}>
+          {SECTIONS.map((def, index) => (
+            <SectionTile
               key={def.id}
               def={def}
               stats={stats[def.id]}
               badge={badges[def.id]}
               nextUp={nextUp[def.id]}
+              wide={index === SECTIONS.length - 1 && SECTIONS.length % 2 === 1}
               onPress={() => setActive(def.id)}
             />
           ))}

@@ -1,6 +1,7 @@
-import { memo } from 'react';
-import { View } from 'react-native';
-import { DistrictStats } from '../town/DistrictScreen';
+import React, { memo } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Shield, Swords, Users, Wheat } from 'lucide-react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../../context/ClockContext';
 import { useGameStore } from '../../store/gameStore';
@@ -14,7 +15,7 @@ import { WARDEN_HOME_DEFENSE, type ArmyComposition } from '../../data/combat';
 import { barracksQueueSlots, MAX_BARRACKS_LEVEL, MAX_QUEUE_SLOTS } from '../../data/facilities';
 import { WARLORD_CATALOG } from '../../data/warlords';
 import { formatArmyModifier } from '../../data/armyDoctrine';
-import { ArmySectionCard } from './ArmySectionCard';
+import { ArmySectionCard, ArmySectionTile } from './ArmySectionCard';
 import { type ThreatLevel } from '../../data/warRoom';
 import { type TrainingBatch } from '../../store/slices/armySlice';
 import { MAX_ACTIVE_HEROES, type HeroDef, type HeroRarity } from '../../data/heroes';
@@ -876,50 +877,62 @@ export function ArmyIntroModal() {
   );
 }
 
+/**
+ * The Army landing opens on a COMMAND banner (docs/UI_BRIEF.md rule 4): power as
+ * the hero number on a deep field gradient, with troops, food, net food and the
+ * raid shield as chips. It was a pale four-number strip that read like a table,
+ * plus a separate shield card that pushed the sections down by a full panel.
+ */
 export function ArmyHero() {
   const armyPower        = useGameStore(st => st.armyPower);
   const troopsInBarracks = useGameStore(st => st.troopsInBarracks);
   const supplies         = useGameStore(st => st.supplies);
   const suppliesPerSec   = useGameStore(st => st.suppliesPerSec);
   const armyUpkeepPerSec = useGameStore(st => st.armyUpkeepPerSec);
+  const shieldUntilFn    = useGameStore(st => st.shieldUntil);
+  const now = useScreenNow(60_000);
+  const until = shieldUntilFn();
+  const shielded = isShieldedUntil(until, now);
 
   const net = suppliesPerSec() - armyUpkeepPerSec();
-  const netInk: InkRole = net > 0 ? 'good' : net < 0 ? 'bad' : 'soft';
+  const netColor = net > 0 ? HERO_INK.good : net < 0 ? HERO_INK.bad : HERO_INK.soft;
+  const netText = `${net >= 0 ? '+' : ''}${Math.abs(net) < 10 ? net.toFixed(1).replace(/\.0$/, '') : fmtN(net)}/s`;
 
   return (
     <View style={s.heroWrap}>
-      <DistrictStats items={[{value:fmtN(armyPower()),label:'Local power',ink:'warn'},{value:fmtN(troopsInBarracks()),label:'Local troops'},
-        {value:fmtN(Math.floor(supplies)),label:'Food',ink:'money'},{value:`${net>=0?'+':''}${net.toFixed(1)}/s`,label:'Net food',ink:netInk}]} />
-    </View>
-  );
-}
-
-/**
- * New-player shield status. Only renders while actually shielded — once it
- * lapses (naturally, or by attacking) it disappears rather than switching to
- * some "shield expired" state, matching StarvationBanner's convention of
- * only ever showing up when there's something to say.
- */
-export function ShieldBanner() {
-  const shieldUntilFn = useGameStore(st => st.shieldUntil);
-  const now = useScreenNow(1000);
-  const until = shieldUntilFn();
-  if (!isShieldedUntil(until, now)) return null;
-
-  return (
-    <View style={s.heroWrap}>
-      <Panel padding={10}>
-        <View style={s.row}>
-          <Slot3D size={34} material="blue" icon={<Icon3D name="shield" size={20} material={glyphOn('blue')} />} />
-          <View style={s.shrink}>
-            <ValueSm localize size={12} ink="good" numberOfLines={1}><GameLocalizedMessage2 message={"Raid shield · {{v1}} left"} values={{v1: (fmtDuration(until! - now))}} /></ValueSm>
-            <Caption localize size={11}>Rival raids can't reach your home army. Attacking ends it early.</Caption>
-          </View>
+      <View style={hero.card} testID="army-hero">
+        <LinearGradient pointerEvents="none" colors={['#465A3C', '#2A3A2C', '#1B261E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        <View pointerEvents="none" style={hero.crest}><Swords size={92} color="#FFFFFF" strokeWidth={1.2} /></View>
+        <T3D localize variant="caption" size={10.5} stroke={0} color={HERO_INK.money} style={hero.eyebrow}>Army power</T3D>
+        <T3D variant="value" size={30} stroke={0} color={HERO_INK.primary} style={hero.power} numberOfLines={1}>{fmtN(armyPower())}</T3D>
+        <View style={hero.chips}>
+          <HeroChip icon={<Users size={13} color={HERO_INK.primary} />} text={t('{{v1}} troops', { v1: fmtN(troopsInBarracks()) })} />
+          <HeroChip icon={<Wheat size={13} color={HERO_INK.money} />} text={t('{{v1}} food', { v1: fmtN(Math.floor(supplies)) })} />
+          <HeroChip text={netText} color={netColor} />
+          {shielded && <HeroChip icon={<Shield size={13} color="#9FD3F4" />} text={t('Shield {{v1}}', { v1: fmtDuration(until! - now) })} color="#CFE8F7" />}
         </View>
-      </Panel>
+      </View>
     </View>
   );
 }
+
+const HERO_INK = { primary: '#F6EFDA', soft: '#B9C8B4', money: '#F4CF7E', good: '#98E0AE', bad: '#F3A58C' } as const;
+
+function HeroChip({ icon, text, color = HERO_INK.primary }: { icon?: React.ReactNode; text: string; color?: string }) {
+  return <View style={hero.chip}>{icon}<T3D size={12} stroke={0} color={color} numberOfLines={1} style={hero.chipText}>{text}</T3D></View>;
+}
+
+const hero = StyleSheet.create({
+  card: { borderRadius: 18, overflow: 'hidden', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', borderTopColor: 'rgba(255,255,255,0.24)', backgroundColor: '#22301F' },
+  crest: { position: 'absolute', right: -8, top: -6, opacity: 0.09 },
+  eyebrow: { fontFamily: 'Nunito_800ExtraBold', letterSpacing: 0.4 },
+  power: { fontFamily: 'Nunito_900Black', fontVariant: ['tabular-nums'], lineHeight: 36 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  chipText: { fontFamily: 'Nunito_800ExtraBold', fontVariant: ['tabular-nums'] },
+});
 
 // ═════════════════════════════════════════════════════════════════════════════
 // SECTION 1 — BARRACKS
@@ -967,6 +980,15 @@ export function StarvationBanner() {
       </Panel>
     </View>
   );
+}
+
+export function SectionTile({ def, stats, badge, nextUp, onPress, wide }: {
+  def: SectionDef; stats: { val: string; ink: InkRole; lbl: string }[]; badge?: number;
+  nextUp?: { at: number; verb: string }; onPress: () => void; wide?: boolean;
+}) {
+  return <ArmySectionTile title={def.title} tag={def.badge} description={def.desc} wide={wide}
+    glyph={SECTION_GLYPH[def.id] ?? 'army'} material={def.material} stats={stats} badge={badge}
+    nextUp={nextUp ? <NextUp at={nextUp.at} verb={nextUp.verb} /> : undefined} onPress={onPress} />;
 }
 
 export function SectionCard({ def, stats, badge, nextUp, onPress }: {
