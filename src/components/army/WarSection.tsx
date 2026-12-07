@@ -20,7 +20,7 @@ import { researchTargetTotal } from '../../data/militaryResearch';
 import { WARLORD_CATALOG, WARLORD_BY_ID, ARMY_CAMPAIGNS, campaignLock, warlordLootPool, deriveGhostArmy, type GhostSource } from '../../data/warlords';
 import { ATTACK_STANCES, attackStanceMods, type AttackStance } from '../../data/armyDoctrine';
 import { threatFromRatio, bestCounter, haulFraction, haulShortfall, suggestForce, THREAT_LABEL, THREAT_BLURB, type ThreatLevel, espionageForecast, spiesForTier, INTEL_TIER_FOR_VERDICT, SPY_VERDICT_LABEL, INTEL_TIER_UNLOCK, type SpyVerdict } from '../../data/warRoom';
-import { marchSupplyCost, SPY_INFLUENCE_PER_UNIT, type BattleReport, type IntelDossier } from '../../store/slices/armySlice';
+import { SPY_INFLUENCE_PER_UNIT, type BattleReport, type IntelDossier } from '../../store/slices/armySlice';
 import { HERO_BY_ID } from '../../data/heroes';
 import { isShieldedUntil } from '../../data/shield';
 import { fetchLeaderboard, type LeaderboardRow } from '../../hooks/useCloudSync';
@@ -518,7 +518,6 @@ export function TargetsTab({ targets, ghostsLoading, campaign = false, onScout }
         <AttackPlanner
           target={picked}
           troops={troops}
-          supplies={supplies}
           hasIntel={!!dossiers[picked.id] && dossiers[picked.id].expiresAt > Date.now() && dossiers[picked.id].tier >= 2}
           mods={combatMods}
           onClose={() => setPicked(null)}
@@ -537,17 +536,16 @@ export function TargetsTab({ targets, ghostsLoading, campaign = false, onScout }
 }
 
 export function AttackPlanner({
-  target, troops, supplies, hasIntel, mods, onClose, onLaunch,
+  target, troops, hasIntel, mods, onClose, onLaunch,
 }: {
   target: TargetVM;
   troops: Record<TroopClassId, number>;
-  supplies: number;
   hasIntel: boolean;
   mods: SideMods;
   onClose: () => void;
   onLaunch: (army: ArmyComposition, stance: AttackStance) => void;
 }) {
-  const suggest = () => suggestForce(troops, hasIntel ? target.army : emptyComposition(), marchSupplyCost, Math.max(1, Math.floor(supplies)));
+  const suggest = () => suggestForce(troops, hasIntel ? target.army : emptyComposition(), compositionPower, 0);
   const [force, setForce] = useState<ArmyComposition>(suggest);
   const [stance, setStance] = useState<AttackStance>('balanced');
   const [confirmedPlan, setConfirmedPlan] = useState<string | null>(null);
@@ -564,10 +562,9 @@ export function AttackPlanner({
   const toast = useToast();
 
   const total = compositionTotal(force);
-  const supplyCost = marchSupplyCost(force);
   const validForce = COMBAT_CLASSES.every(id => Number.isSafeInteger(force[id])
     && force[id] >= 0 && force[id] <= (troops[id] ?? 0));
-  const canLaunch = total > 0 && supplies >= supplyCost && validForce;
+  const canLaunch = total > 0 && validForce;
 
   // The force the player has PICKED, not their whole army — the briefing has
   // to describe the march they are about to launch, not the one they could.
@@ -629,7 +626,6 @@ export function AttackPlanner({
           label={
             total === 0 ? 'Select a force'
             : !validForce ? 'Adjust force to available troops'
-            : supplies < supplyCost ? t('Need {{v1}} more supplies', {v1: Math.ceil(supplyCost - supplies).toLocaleString()})
             : shielded && !shieldConfirmed ? 'Confirm: end protection and march'
             : `March — ${total.toLocaleString()} troops`
           }
@@ -732,7 +728,7 @@ export function AttackPlanner({
       */}
       <View style={s.presetRow}>
         <Btn3D
-          label="Use affordable formation"
+          label="Suggest"
           size="sm" material={anyTroops ? 'blue' : 'dim'}
           muted={!anyTroops} disabled={!anyTroops}
           style={s.flex1}
@@ -743,7 +739,7 @@ export function AttackPlanner({
             onPress={() => setForce(emptyComposition())}
           />
           <Btn3D
-            label="Save Preset" size="sm" material="green" style={s.flex1} disabled={total === 0}
+            label="Save" size="sm" material="green" style={s.flex1} disabled={total === 0}
             onPress={() => {
                if (Object.keys(armyPresets).length >= 12) {
                  toast.show({ variant: 'error', title: 'Formation library full', subtitle: 'Remove a formation before saving another' });
@@ -757,7 +753,8 @@ export function AttackPlanner({
           />
       </View>
 
-      {COMBAT_CLASSES.map(id => {
+      <Panel flush>
+      {COMBAT_CLASSES.filter(id => (troops[id] ?? 0) > 0).map((id, index) => {
         const def = TROOP_BY_ID[id];
         const have = troops[id] ?? 0;
         const picked = force[id];
@@ -768,7 +765,7 @@ export function AttackPlanner({
             / Math.max(1, COMBAT_CLASSES.reduce((n, t) => n + (target.army[t] ?? 0), 0));
 
         return (
-          <Panel key={id} padding={10} style={have === 0 ? s.dim : undefined}>
+          <Panel.Row key={id} first={index === 0}>
             <View style={s.row}>
               <Slot3D size={34} material={have > 0 ? def.material : 'dim'}
                 icon={<TroopIcon3D id={id} size={17} material={have > 0 ? def.material : 'dim'} />} />
@@ -815,27 +812,20 @@ export function AttackPlanner({
                 </View>
               </>
             )}
-          </Panel>
+          </Panel.Row>
         );
       })}
+      {!anyTroops && <Panel.Row first><Caption localize size={11}>No combat troops in the barracks. Train some first.</Caption></Panel.Row>}
+      </Panel>
 
       <SectionTitle title="The march" />
       <Well contentStyle={s.wellPad}>
-        <View style={s.rowBetween}>
-          <Caption localize size={11}>Food needed</Caption>
-          <ValueSm size={12} ink={supplies >= supplyCost ? 'primary' : 'bad'}>
-            {supplyCost.toLocaleString()} / {Math.floor(supplies).toLocaleString()}
-          </ValueSm>
-        </View>
-        <View style={[s.rowBetween, s.mt4]}>
-          <Caption localize size={11}>Round trip</Caption>
-          <ValueSm size={12} ink="warn">{fmtDuration(Math.round(target.marchSec * 2 * 1000
-            * ATTACK_STANCES[stance].travel * (1 - researchTargetTotal(researchLevels, 'marchSpeed'))))}</ValueSm>
-        </View>
-        <View style={[s.rowBetween, s.mt4]}>
-          <Caption localize size={11}>Combat troops left at home</Caption>
-          <ValueSm size={12} ink={garrisonLeft === 0 && total > 0 ? 'bad' : 'good'}>{fmtN(garrisonLeft)}</ValueSm>
-        </View>
+        <StatStrip>
+          <Cell value={t('Troops')} label="Cost" ink="good" />
+          <Cell value={fmtDuration(Math.round(target.marchSec * 2 * 1000
+            * ATTACK_STANCES[stance].travel * (1 - researchTargetTotal(researchLevels, 'marchSpeed'))))} label="Round trip" ink="warn" />
+          <Cell value={fmtN(garrisonLeft)} label="Left home" ink={garrisonLeft === 0 && total > 0 ? 'bad' : 'good'} />
+        </StatStrip>
         {garrisonLeft === 0 && total > 0 && <Caption localize size={11} ink="bad" style={s.mt6}>An empty garrison cannot defend your unprotected cash.</Caption>}
         {/*
           Haul capacity vs the pool. `carryCapacity` is per unit and the loot
@@ -1631,7 +1621,9 @@ export function ReportModal({ report, onClose }: { report: BattleReport; onClose
 
       {report.briefing && <View style={{ gap: 8, marginTop: 12 }}>
         <Label localize size={10}>OPERATION RECORD</Label>
-        <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} / {{v2}} supplies committed"} values={{v1: (report.briefing.stance.toUpperCase()), v2: (fmtN(report.briefing.supplies))}} /></Caption>
+        {report.briefing.supplies > 0
+          ? <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} / {{v2}} supplies committed"} values={{v1: (report.briefing.stance.toUpperCase()), v2: (fmtN(report.briefing.supplies))}} /></Caption>
+          : <Caption localize size={11}><GameLocalizedMessage2 message={"Stance: {{v1}}"} values={{v1: (report.briefing.stance.toUpperCase())}} /></Caption>}
         {report.briefing.firstClear && <Chip label="FIRST CHAPTER CLEAR" material="gold" />}
         <Caption localize size={11}><GameLocalizedMessage2 message={"Commanders: {{v1}}"} values={{v1: (report.briefing.commanders.map(id => HERO_BY_ID[id]?.name ?? id).join(', ') || 'None')}} /></Caption>
         <StatStrip>

@@ -10,7 +10,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
-import { Btn3D, Caption, Label, ValueSm } from '../ui3d';
+import { Bar3D, Btn3D, Caption, Label, Panel, ValueSm } from '../ui3d';
+import { Clock, HandHeart } from 'lucide-react-native';
 import { useToast } from '../ui';
 import { t, translateLabel } from '../../i18n';
 import { useScreenNow } from '../../context/ClockContext';
@@ -67,45 +68,62 @@ export function AllianceHelpPanel({ jobs, inAlliance, offset, refreshWorld }: {
   const mine = list.filter(r => r.mine);
   const others = list.filter(r => !r.mine);
 
-  if (!inAlliance) return <Caption localize>Join an alliance to ask members for help and to help them.</Caption>;
+  if (!inAlliance) return <Panel title="Alliance help" titleIcon={<HandHeart size={16} color="#FFFFFF" />}><Caption localize>Join an alliance to ask members for help and to help them.</Caption></Panel>;
   return <View style={s.wrap}>
-    <Caption localize size={11}>Each help takes time off a member's training, healing or construction. Helpers earn nothing; it is a favour.</Caption>
+    <Caption localize size={11}>Each help cuts time off a member's training, healing or construction.</Caption>
     {!!error && <Caption ink="warn">{translateLabel(error)}</Caption>}
 
-    <ValueSm localize size={13}>Members need help</ValueSm>
-    {!others.length && <Caption localize>No open requests right now.</Caption>}
-    {others.map(r => {
-      const blocker = helpBlocker(r, now);
-      return <View key={r.job_id} style={s.item}>
-        <Label>{r.owner} / {jobTitle(r.kind, r.unit, r.count, r.upgrade_key)}</Label>
-        <Caption size={11}>{t('{{v1}} left / {{v2}} of {{v3}} helps', { v1: fmtDuration(Math.max(0, Date.parse(r.due_at) - now)), v2: r.helps, v3: HELP_MAX_PER_REQUEST })}</Caption>
-        <Btn3D size="sm" material={blocker ? 'dim' : 'green'} disabled={!!blocker || !!busy}
-          label={blocker === 'helped' ? t('Helped') : blocker === 'full' ? t('Fully helped') : blocker === 'done' ? t('Finished') : t('Help: −{{v1}}', { v1: fmtDuration(r.help_seconds * 1000) })}
-          onPress={() => { void act(r.job_id, async () => { const res = await giveAllianceHelp(r.job_id); return res.helped ? translateLabel('Help sent') : translateLabel('Already helped'); }); }} />
-      </View>;
-    })}
+    <Panel flush title="Members need help" titleIcon={<HandHeart size={16} color="#FFFFFF" />} headerTone="green"
+      titleRight={others.length ? <Label size={10}>{String(others.length)}</Label> : undefined}>
+      {!others.length && <Panel.Row first><Caption localize>No open requests right now.</Caption></Panel.Row>}
+      {others.map((r, index) => {
+        const blocker = helpBlocker(r, now);
+        return <Panel.Row key={r.job_id} first={index === 0} style={s.row}>
+          <View style={s.text}>
+            <ValueSm size={13} numberOfLines={1}>{jobTitle(r.kind, r.unit, r.count, r.upgrade_key)}</ValueSm>
+            <Caption size={10} numberOfLines={1}>{t('{{v1}} · {{v2}} left', { v1: r.owner, v2: fmtDuration(Math.max(0, Date.parse(r.due_at) - now)) })}</Caption>
+            <Bar3D value={r.helps / HELP_MAX_PER_REQUEST} material="green" height={8} />
+          </View>
+          <Btn3D size="sm" material={blocker ? 'dim' : 'green'} disabled={!!blocker || !!busy}
+            label={blocker === 'helped' ? t('Helped') : blocker === 'full' ? t('Full') : blocker === 'done' ? t('Finished') : t('−{{v1}}', { v1: fmtDuration(r.help_seconds * 1000) })}
+            onPress={() => { void act(r.job_id, async () => { const res = await giveAllianceHelp(r.job_id); return res.helped ? translateLabel('Help sent') : translateLabel('Already helped'); }); }} />
+        </Panel.Row>;
+      })}
+    </Panel>
 
-    <ValueSm localize size={13}>Ask for help</ValueSm>
-    {!askable.length && <Caption localize>None of your running training, healing or construction needs asking.</Caption>}
-    {askable.map(j => {
-      const base = Math.max(1, Math.ceil((Date.parse(j.due_at) - Date.parse(j.started_at)) / 1000));
-      return <View key={j.id} style={s.item}>
-        <Label>{jobTitle(j.kind, j.unit, j.count, j.upgrade_key)}</Label>
-        <Caption size={11}>{t('Each help: −{{v1}}, up to {{v2}} helps', { v1: fmtDuration(helpSeconds(base) * 1000), v2: HELP_MAX_PER_REQUEST })}</Caption>
-        <Btn3D size="sm" material="teal" disabled={!!busy} label={t('Ask alliance')}
-          onPress={() => { void act(j.id, async () => { await askAllianceHelp(j.id); return translateLabel('Request sent'); }); }} />
-      </View>;
-    })}
+    <Panel flush title="Ask for help" titleIcon={<Clock size={16} color="#FFFFFF" />} headerTone="teal">
+      {!askable.length && <Panel.Row first><Caption localize>Nothing running needs help.</Caption></Panel.Row>}
+      {askable.map((j, index) => {
+        const base = Math.max(1, Math.ceil((Date.parse(j.due_at) - Date.parse(j.started_at)) / 1000));
+        return <Panel.Row key={j.id} first={index === 0} style={s.row}>
+          <View style={s.text}>
+            <ValueSm size={13} numberOfLines={1}>{jobTitle(j.kind, j.unit, j.count, j.upgrade_key)}</ValueSm>
+            <Caption size={10}>{t('Each help −{{v1}}, up to {{v2}}', { v1: fmtDuration(helpSeconds(base) * 1000), v2: HELP_MAX_PER_REQUEST })}</Caption>
+          </View>
+          <Btn3D size="sm" material="teal" disabled={!!busy} label={t('Ask')}
+            onPress={() => { void act(j.id, async () => { await askAllianceHelp(j.id); return translateLabel('Request sent'); }); }} />
+        </Panel.Row>;
+      })}
+    </Panel>
 
-    {!!mine.length && <ValueSm localize size={13}>Your requests</ValueSm>}
-    {mine.map(r => <View key={r.job_id} style={s.item}>
-      <Label>{jobTitle(r.kind, r.unit, r.count, r.upgrade_key)}</Label>
-      <Caption size={11} ink={r.helps ? 'good' : undefined}>{t('{{v1}} of {{v2}} helps / {{v3}} left', { v1: r.helps, v2: HELP_MAX_PER_REQUEST, v3: fmtDuration(Math.max(0, Date.parse(r.due_at) - now)) })}</Caption>
-    </View>)}
+    {!!mine.length && <Panel flush title="Your requests">
+      {mine.map((r, index) => <Panel.Row key={r.job_id} first={index === 0} style={s.row}>
+        <View style={s.text}>
+          <ValueSm size={13} numberOfLines={1}>{jobTitle(r.kind, r.unit, r.count, r.upgrade_key)}</ValueSm>
+          <Bar3D value={r.helps / HELP_MAX_PER_REQUEST} material="green" height={8} />
+        </View>
+        <View style={s.side}>
+          <ValueSm size={13} ink={r.helps ? 'good' : 'primary'}>{`${r.helps}/${HELP_MAX_PER_REQUEST}`}</ValueSm>
+          <Caption size={10}>{fmtDuration(Math.max(0, Date.parse(r.due_at) - now))}</Caption>
+        </View>
+      </Panel.Row>)}
+    </Panel>}
   </View>;
 }
 
 const s = StyleSheet.create({
-  wrap: { gap: 10, paddingVertical: 8 },
-  item: { gap: 4, paddingVertical: 4 },
+  wrap: { gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  text: { flex: 1, minWidth: 0, gap: 4 },
+  side: { alignItems: 'flex-end', gap: 2 },
 });

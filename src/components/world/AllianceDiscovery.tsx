@@ -1,18 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, TextInput, View } from 'react-native';
+import { AppState, StyleSheet, View } from 'react-native';
 import { Search, Shield } from 'lucide-react-native';
 import { useAuthStore } from '../../store/authStore';
 import { commandAllianceApplication, readAllianceDirectory, type AllianceApplicationAction, type AllianceDirectory } from '../../lib/worldOperations';
 import { worldRequestId } from '../../lib/world';
-import { t, useLanguage, localizedFont } from '../../i18n';
-import { LocalizedMessage } from '../../i18n/LocalizedText';
-import { Btn3D, Caption, Panel, ValueSm, useInk } from '../ui3d';
+import { t } from '../../i18n';
+import { Btn3D, Caption, IconBtn3D, Input3D, Label, Panel, ValueSm } from '../ui3d';
+import { StatStrip } from '../ui/StatStrip';
+import { Cell } from '../army/armyShared';
 import { useToast } from '../ui';
 
 export function AllianceDiscovery({ member, allianceId, role, offset, onChanged }: {
   member: boolean; allianceId?: string; role?: string; offset: number; onChanged: () => Promise<void>;
 }) {
-  const userId = useAuthStore(s => s.user?.id), language = useLanguage(), ink = useInk(), toast = useToast();
+  const userId = useAuthStore(s => s.user?.id), toast = useToast();
   const [query, setQuery] = useState(''), [term, setTerm] = useState(''), [data, setData] = useState<AllianceDirectory | null>(null);
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const generation = useRef(0), reading = useRef(false), sending = useRef(false);
@@ -56,45 +57,42 @@ export function AllianceDiscovery({ member, allianceId, role, offset, onChanged 
   const ownAlliance = member ? data?.alliances.find(alliance => alliance.id === allianceId) : undefined;
   const search = () => { const next = query.trim(); if (next === term) void refresh(); else setTerm(next); };
   return <View style={s.section} testID="alliance-discovery">
-    {ownAlliance && <Panel padding={12}>
-      <View style={s.heading}><Shield size={20} color={ink.good}/><View style={s.flex}><ValueSm>{ownAlliance.name}</ValueSm>
-        <Caption><LocalizedMessage message="{{count}} / 12 members" values={{count: ownAlliance.member_count}} /></Caption></View></View>
-      <Caption><LocalizedMessage message="Alliance power: {{power}}" values={{power: Number(ownAlliance.power).toLocaleString()}} /></Caption>
-      <Caption localize size={10}>Combined current military power of members.</Caption>
-    </Panel>}
-    {officers && <Panel padding={12}>
-      <ValueSm localize>Applications</ValueSm>
-      {data && !data.requests.length && <Caption localize>No pending applications.</Caption>}
-      {data?.requests.map(request => <View key={request.code} style={s.request}>
-        <View style={s.flex}><ValueSm>{request.name}</ValueSm><Caption>{request.code}</Caption></View>
-        <Btn3D label="Accept" material="teal" size="sm" disabled={busy} onPress={() => { void run('accept', { code: request.code }); }} />
+    {ownAlliance && <StatStrip>
+      <Cell value={Number(ownAlliance.power).toLocaleString()} label="Alliance power" ink="good" />
+    </StatStrip>}
+    {officers && <Panel flush title="Applications" titleRight={data?.requests.length ? <Label size={10}>{String(data.requests.length)}</Label> : undefined}>
+      {data && !data.requests.length && <Panel.Row first><Caption localize>No pending applications.</Caption></Panel.Row>}
+      {data?.requests.map((request, index) => <Panel.Row key={request.code} first={index === 0} style={s.request}>
+        <View style={s.flex}><ValueSm size={13} numberOfLines={1}>{request.name}</ValueSm><Caption size={10}>{request.code}</Caption></View>
+        <Btn3D label="Accept" material="green" size="sm" disabled={busy} onPress={() => { void run('accept', { code: request.code }); }} />
         <Btn3D label="Decline" material="steel" size="sm" disabled={busy} onPress={() => { void run('decline', { code: request.code }); }} />
-      </View>)}
+      </Panel.Row>)}
     </Panel>}
-    {!member && <>
-      <View style={s.heading}><Search size={19} color={ink.good}/><ValueSm localize>Find an alliance</ValueSm></View>
-      <Caption localize>Browse alliances in your world and apply to join.</Caption>
-      <View style={s.heading}><TextInput value={query} onChangeText={setQuery} maxLength={32} placeholder={t('Search alliances')} placeholderTextColor={ink.muted}
-        accessibilityLabel={t('Search alliances')} onSubmitEditing={search}
-        style={[s.input, localizedFont(language.code), { color: ink.primary, borderColor: ink.muted }]} />
-        <Btn3D label="Search" material="steel" size="sm" onPress={search}/></View>
-      {data?.alliances.map(alliance => <Panel key={alliance.id} padding={12}>
-        <View style={s.heading}><Shield size={20} color={ink.good}/><View style={s.flex}><ValueSm>{alliance.name}</ValueSm>
-          <Caption><LocalizedMessage message="{{count}} / 12 members" values={{count: alliance.member_count}} /></Caption></View></View>
-        <Caption><LocalizedMessage message="Alliance power: {{power}}" values={{power: Number(alliance.power).toLocaleString()}} /></Caption>
-        <Caption localize size={10}>Combined current military power of members.</Caption>
-        <Btn3D label={alliance.applied ? 'Withdraw application' : alliance.member_count >= 12 ? 'Alliance full' : 'Apply to join'}
-          material={alliance.applied ? 'steel' : 'teal'} size="sm" disabled={busy || alliance.member_count >= 12 && !alliance.applied}
+    {!member && <Panel flush title="Find an alliance" titleIcon={<Search size={16} color="#FFFFFF" />} headerTone="teal">
+      <Panel.Row first style={s.heading}>
+        <Input3D value={query} onChangeText={setQuery} maxLength={32} placeholder={t('Search alliances')}
+          accessibilityLabel={t('Search alliances')} onSubmitEditing={search} style={s.input} />
+        <IconBtn3D icon={<Search size={16} color="#FFFFFF" />} accessibilityLabel={t('Search')} material="teal" size={44} onPress={search} />
+      </Panel.Row>
+      {data?.alliances.map(alliance => <Panel.Row key={alliance.id} style={s.request}>
+        <View style={s.crest}><Shield size={18} color="#FFFFFF" /></View>
+        <View style={s.flex}>
+          <ValueSm size={13} numberOfLines={1}>{alliance.name}</ValueSm>
+          <Caption size={10} numberOfLines={1}>{t('{{v1}}/12 members · {{v2}} power', { v1: alliance.member_count, v2: Number(alliance.power).toLocaleString() })}</Caption>
+        </View>
+        <Btn3D label={alliance.applied ? 'Withdraw' : alliance.member_count >= 12 ? 'Full' : 'Apply'}
+          material={alliance.applied ? 'steel' : alliance.member_count >= 12 ? 'dim' : 'teal'} size="sm" disabled={busy || alliance.member_count >= 12 && !alliance.applied}
           onPress={() => { void run(alliance.applied ? 'cancel' : 'apply', { alliance_id: alliance.id }); }}/>
-      </Panel>)}
-      {data && data.alliances.length >= 50 && <Caption localize size={11}>Showing the first 50 alliances. Search by name to narrow the list.</Caption>}
-      {data && !data.alliances.length && <Caption localize>No alliances found.</Caption>}
-    </>}
+      </Panel.Row>)}
+      {data && data.alliances.length >= 50 && <Panel.Row><Caption localize size={11}>Showing the first 50 alliances. Search by name to narrow the list.</Caption></Panel.Row>}
+      {data && !data.alliances.length && <Panel.Row><Caption localize>No alliances found.</Caption></Panel.Row>}
+    </Panel>}
     {!data && !error && <Caption localize>Loading alliances...</Caption>}
     {!!error && <><Caption ink="warn">{error.includes('not been installed') ? t('Alliance discovery is unavailable on this server.') : error}</Caption>
       <Btn3D label="Retry" material="steel" size="sm" onPress={() => { void refresh(); }}/></>}
   </View>;
 }
-const s = StyleSheet.create({ section: { gap: 10 }, heading: { flexDirection: 'row', alignItems: 'center', gap: 8 }, flex: { flex: 1, minWidth: 0 },
-  input: { flex: 1, minWidth: 0, minHeight: 44, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, fontSize: 14 },
-  request: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingVertical: 8 } });
+const s = StyleSheet.create({ section: { gap: 12 }, heading: { flexDirection: 'row', alignItems: 'center', gap: 8 }, flex: { flex: 1, minWidth: 0 },
+  input: { flex: 1, minWidth: 0, minHeight: 44 },
+  crest: { width: 34, height: 34, borderRadius: 10, backgroundColor: '#3C7F8C', alignItems: 'center', justifyContent: 'center' },
+  request: { flexDirection: 'row', alignItems: 'center', gap: 10 } });

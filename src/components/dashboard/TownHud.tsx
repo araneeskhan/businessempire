@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Menu, Moon, Sun } from 'lucide-react-native';
+import { Globe2, Menu, Moon, Sun } from 'lucide-react-native';
 import { AvatarCircle } from '../ProfileModal';
 import { IconBtn3D, T3D } from '../ui3d';
 import { IllustratedEmblem } from '../ui3d/IllustratedEmblem';
@@ -14,11 +14,13 @@ import { toggleSkinTheme, useSkinThemeName } from '../../theme/skinTheme';
  * HQ order saying "HQ 6": two numbers, and the bigger one unlocked nothing.
  * XP rank stays on the Profile as a cosmetic title.
  */
-export function TownHud({name,avatarId,hqLevel,hqTitle,notifications,onProfile,onNotifications,onMenu,onHQ,pinned}:{
+export function TownHud({name,avatarId,hqLevel,hqTitle,notifications,onProfile,onNotifications,onMenu,onHQ,onWorld,pinned}:{
   name:string;avatarId:string;hqLevel:number;hqTitle:string;notifications:number;
   onProfile:()=>void;onNotifications:()=>void;onMenu:()=>void;
   /** Opens Empire HQ — the spine lives under Home and gets its own header button. */
   onHQ?:()=>void;
+  /** Opens the shared World map. */
+  onWorld?:()=>void;
   /** The pinned Boss's Order banner — always one next action under the identity row. */
   pinned?:React.ReactNode;
 }) {
@@ -42,6 +44,8 @@ export function TownHud({name,avatarId,hqLevel,hqTitle,notifications,onProfile,o
       <View style={s.actions}>
         {__DEV__ && <IconBtn3D size={34} material="steel" shape="squircle" style={s.action} accessibilityLabel="Toggle light/dark skin"
           icon={dark?<Sun size={18} color="#F3CF82" />:<Moon size={18} color="#E4ECDD" />} onPress={toggleSkinTheme} />}
+        {onWorld && <IconBtn3D size={34} material="teal" shape="squircle" style={s.action} accessibilityLabel={t('World map')}
+          icon={<Globe2 size={19} color="#FFFFFF" />} onPress={onWorld} testID="town-world-map" />}
         {onHQ && <HQHeaderButton onPress={onHQ} />}
         <IconBtn3D size={34} material={notifications?'gold':'steel'} shape="squircle" style={s.action} accessibilityLabel="Notifications"
           badge={notifications>0?(notifications>9?'9+':notifications):undefined} icon={<IllustratedEmblem name="bell" size={27} />} onPress={onNotifications} />

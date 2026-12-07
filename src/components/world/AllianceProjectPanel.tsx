@@ -10,7 +10,8 @@ import { commandAllianceProject, type AllianceProjectAction } from '../../lib/al
 import { worldRequestId } from '../../lib/world';
 import type { WorldAccount } from '../../data/world';
 import type { ObjectiveKind } from '../../data/worldObjectives';
-import { Bar3D, Btn3D, Caption, IconBtn3D, Label, Tabs3D, ValueSm, useInk } from '../ui3d';
+import { Bar3D, Btn3D, Caption, IconBtn3D, Label, Panel, Tabs3D, ValueSm, useInk } from '../ui3d';
+import { t } from '../../i18n';
 import { ConfirmDialog, useToast } from '../ui';
 import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../../i18n/LocalizedText";
@@ -55,7 +56,7 @@ export function AllianceProjectPanel({ account, role, refreshWorld, onObjectives
     {data && !p && <Caption localize>Join an alliance to contribute to its landmark and plan shared operations.</Caption>}
     {p && <>
       <Tabs3D tabs={[{ key: 'project', label: 'Landmark' }, { key: 'rallies', label: 'Rallies' }, { key: 'ledger', label: 'Contributions' }]} active={tab} onChange={setTab} />
-      {tab === 'project' && <>
+      {tab === 'project' && <Panel title="Landmark" headerTone="gold"><View style={s.body}>
         <View style={s.row}><Svg width={100} height={100} viewBox="-55 -65 110 110"><AllianceLandmarkArt level={p.level} /></Svg>
           <View style={s.flex}><Label localize size={9}><GameLocalizedMessage message={"ALLIANCE LEVEL {{v1}}/3"} values={{v1: (p.level)}} /></Label><ValueSm size={16}>{ALLIANCE_LANDMARK_NAMES[p.level]}</ValueSm><Caption localize size={11}>Shared map landmark / No combat bonus</Caption></View></View>
         {p.level >= 3 ? <View style={s.row}><Trophy size={20} color={ink.warn} /><Caption localize ink="good">The alliance observatory is complete.</Caption></View> : p.completes_at ? <>
@@ -70,23 +71,32 @@ export function AllianceProjectPanel({ account, role, refreshWorld, onObjectives
           <View style={s.row}><Btn3D label={`Give ${credits} credits`} style={s.flex} material="gold" size="sm" disabled={busy || !p.eligible || !credits} onPress={() => setContribution({ credits, supplies: 0 })} />
             <Btn3D label={`Give ${supplies} supplies`} style={s.flex} material="teal" size="sm" disabled={busy || !p.eligible || !supplies} onPress={() => setContribution({ credits: 0, supplies })} /></View>
         </>}
-      </>}
+      </View></Panel>}
       {tab === 'rallies' && <>
-        {data.rallies.map(r => <View style={s.entry} key={r.id}><View style={s.row}><Flag size={17} color={ink.good} /><ValueSm localize><GameLocalizedMessage2 message={"{{v1}} rally"} values={{v1: (objectives.find(o => o.key === r.kind)?.label)}} /></ValueSm></View>
-          <Caption localize><GameLocalizedMessage message={"{{v1}} / {{v2}} attending"} values={{v1: (new Date(r.starts_at).toLocaleString()), v2: (r.attendees)}} /></Caption>
-          <Btn3D label={r.attending ? 'Withdraw RSVP' : 'I can attend'} material={r.attending ? 'steel' : 'teal'} size="sm" disabled={busy} onPress={() => { void command('rsvp', { id: r.id, attending: !r.attending }); }} />
-          {Date.parse(r.starts_at) <= now && <Btn3D label="Open live objectives" material="gold" size="sm" onPress={onObjectives} />}
-        </View>)}
-        {!data.rallies.length && <Caption localize>No rallies scheduled.</Caption>}
+        <Panel flush title="Rallies" titleIcon={<Flag size={16} color="#FFFFFF" />} headerTone="teal">
+          {data.rallies.map((r, index) => <Panel.Row key={r.id} first={index === 0}><View style={s.entry}>
+            <View style={s.row}><View style={s.flex}><ValueSm localize size={13}><GameLocalizedMessage2 message={"{{v1}} rally"} values={{v1: (objectives.find(o => o.key === r.kind)?.label)}} /></ValueSm>
+              <Caption size={10}>{new Date(r.starts_at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</Caption></View>
+              <ValueSm size={13} ink="good">{String(r.attendees)}</ValueSm></View>
+            <View style={s.row}>
+              <Btn3D label={r.attending ? 'Withdraw RSVP' : 'I can attend'} material={r.attending ? 'steel' : 'teal'} size="sm" disabled={busy} onPress={() => { void command('rsvp', { id: r.id, attending: !r.attending }); }} />
+              {Date.parse(r.starts_at) <= now && <Btn3D label="Open live objectives" material="gold" size="sm" onPress={onObjectives} />}
+            </View>
+          </View></Panel.Row>)}
+          {!data.rallies.length && <Panel.Row first><Caption localize>No rallies scheduled.</Caption></Panel.Row>}
+        </Panel>
         <Caption localize size={10}>RSVP reserves no troops. Deployment remains your decision when the objective opens.</Caption>
         {(role === 'leader' || role === 'officer') && <><Tabs3D scrollable tabs={objectives} active={kind} onChange={v => setKind(v as ObjectiveKind)} />
           <Tabs3D tabs={['15', '30', '60'].map(key => ({ key, label: `In ${key}m+` }))} active={minutes} onChange={setMinutes} />
           <Btn3D label="Schedule rally" icon={<CalendarDays size={16} color="#FFFFFF" />} sublabel="Aligned to the next 15-minute operation round" material="blue" disabled={busy || data.rallies.length >= 3}
             onPress={() => { void command('schedule', { kind, minutes: Number(minutes) }); }} /></>}
       </>}
-      {tab === 'ledger' && <>{data.ledger.map(row => <View key={row.id} style={s.entry}><ValueSm size={13}>{row.name}</ValueSm>
-        <Caption localize><GameLocalizedMessage message={"{{v1}} military credits / {{v2}} supplies"} values={{v1: (row.credits), v2: (row.supplies)}} /></Caption><Caption size={10}>{new Date(row.created_at).toLocaleString()}</Caption></View>)}
-        {!data.ledger.length && <Caption localize>No contributions recorded yet.</Caption>}</>}
+      {tab === 'ledger' && <Panel flush title="Contributions">{data.ledger.map((row, index) => <Panel.Row key={row.id} first={index === 0}><View style={s.row}>
+        <View style={s.flex}><ValueSm size={13} numberOfLines={1}>{row.name}</ValueSm><Caption size={10}>{new Date(row.created_at).toLocaleDateString()}</Caption></View>
+        <View style={s.side}>{row.credits > 0 && <ValueSm size={12} ink="money">{t('{{v1}} credits', { v1: row.credits })}</ValueSm>}
+          {row.supplies > 0 && <ValueSm size={12} ink="good">{t('{{v1}} supplies', { v1: row.supplies })}</ValueSm>}</View>
+      </View></Panel.Row>)}
+        {!data.ledger.length && <Panel.Row first><Caption localize>No contributions recorded yet.</Caption></Panel.Row>}</Panel>}
     </>}
     <ConfirmDialog visible={!!contribution} title="Commit to the alliance landmark?" description={`${contribution?.credits ?? 0} military credits and ${contribution?.supplies ?? 0} supplies will be spent permanently. Contributions stay with the alliance if you leave.`}
       confirmLabel="Contribute" onCancel={() => setContribution(null)} onConfirm={() => { const value = contribution; setContribution(null); if (value) void command('contribute', value); }} />
@@ -94,4 +104,4 @@ export function AllianceProjectPanel({ account, role, refreshWorld, onObjectives
 }
 
 const s = StyleSheet.create({ body: { gap: 12 }, row: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
-  flex: { flex: 1, minWidth: 0 }, entry: { gap: 7, paddingVertical: 10 } });
+  flex: { flex: 1, minWidth: 0 }, entry: { gap: 8 }, side: { alignItems: 'flex-end', gap: 2 } });

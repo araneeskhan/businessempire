@@ -53,8 +53,9 @@ import { controlBenefits, siteDrainPerMinute } from '../../data/controlNetwork';
 export const LOOT_PCT_MONEY = 0.25;
 export const LOOT_PCT_DIRTY = 0.40;
 
-/** Flat supply cost to send an army out at all — stops raid-spam. */
-export const MARCH_SUPPLY_COST_PER_UNIT = 0.5;
+/** Marching costs troops only (owner decision): no food or cash to send an army out.
+ *  Raid-spam is already bounded by 3 marches, per-target cooldowns and losses. */
+export const MARCH_SUPPLY_COST_PER_UNIT = 0;
 
 /** Healing one wounded unit. */
 export const HEAL_MONEY_PER_UNIT    = 400;
@@ -558,7 +559,6 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     if (total <= 0) return false;
 
     const supplyCost = marchSupplyCost(army);
-    if (s.supplies < supplyCost) return false;
 
     let targetName: string;
     let lootPool: number;
@@ -598,7 +598,6 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       stance, startedAt, commanders: [...s.activeHeroIds], paidSupplies: supplyCost };
     set(st => ({
       troops: remaining,
-      supplies: st.supplies - supplyCost,
       activeMarch: st.activeMarch ?? march,
       additionalMarches: st.activeMarch ? [...st.additionalMarches, march] : st.additionalMarches,
       // Launching an attack of your own breaks the new-player shield

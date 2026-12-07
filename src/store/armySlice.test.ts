@@ -89,7 +89,7 @@ describe('parallel operations', () => {
     expect(store().launchAttack('ashfall_militia', 'npc', force)).toBe(true);
     expect(store().launchAttack('glass_veil', 'npc', force)).toBe(false);
     expect(store().troops.infantry).toBe(startTroops - 30);
-    expect(store().supplies).toBeLessThan(startSupplies);
+    expect(store().supplies).toBe(startSupplies); // marching costs troops only
     expect(store().additionalMarches).toHaveLength(2);
 
     advance(120_000);

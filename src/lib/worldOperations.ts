@@ -3,6 +3,8 @@ import type { ObjectiveKind } from '../data/worldObjectives';
 export interface WorldObjective { id: string; kind: ObjectiveKind; title: string; required_power: number; reward: number; support_power: number; ends_at: string; enlisted: boolean; }
 export interface AllianceSnapshot {
   version: number; server_now: string;
+  /** world_troops_only.sql: reinforcing an objective costs troops only. */
+  free_objectives?: boolean;
   alliance: { id: string; name: string; role: 'leader' | 'officer' | 'member' } | null;
   members: { code: string; name: string; role: string }[];
   messages: { id: number; body: string; sender: string; sender_code: string | null; created_at: string }[];

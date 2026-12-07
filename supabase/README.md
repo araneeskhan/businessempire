@@ -1,5 +1,12 @@
 # Applying Database Updates
 
+## Troops-only attacks (Dec 2026)
+
+Apply `world_troops_only.sql` after `world_campaign_logistics.sql` and the alliance
+updates. Reinforcing an alliance objective then costs troops only (raids, duels and
+expeditions were already free) and the operations snapshot advertises
+`free_objectives:true`, so the client stops quoting a supply cost. Re-runnable.
+
 ## Player funnel counts (Phase 0, Nov 2026)
 
 Re-apply `gameplay_analytics.sql` (it is re-runnable). It adds five events to the

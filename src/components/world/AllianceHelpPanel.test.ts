@@ -12,9 +12,10 @@ jest.mock('../../lib/allianceHelp', () => ({
   readAllianceHelp: (...a: unknown[]) => mockRead(...a), askAllianceHelp: (...a: unknown[]) => mockAsk(...a), giveAllianceHelp: (...a: unknown[]) => mockGive(...a),
 }));
 jest.mock('../ui3d', () => {
-  const React = require('react'), { Text, Pressable } = require('react-native');
+  const React = require('react'), { Text, View, Pressable } = require('react-native');
   const text = ({ children }: any) => React.createElement(Text, {}, children);
-  return { Caption: text, Label: text, ValueSm: text,
+  const Panel = Object.assign(({ children }: any) => React.createElement(View, {}, children), { Row: ({ children }: any) => React.createElement(View, {}, children) });
+  return { Caption: text, Label: text, ValueSm: text, Panel, Bar3D: () => null,
     Btn3D: ({ label, onPress, disabled }: any) => React.createElement(Pressable, { accessibilityRole: 'button', accessibilityLabel: label, onPress, disabled }, React.createElement(Text, {}, label)) };
 });
 import { AllianceHelpPanel } from './AllianceHelpPanel';
@@ -38,7 +39,7 @@ it('asks for help on a running job and helps a member once', async () => {
   const [help, helped, ask] = buttons(r);
   expect(help.props.accessibilityLabel).toMatch(/1m 12s|72/);
   expect(helped.props.disabled).toBe(true);
-  expect(ask.props.accessibilityLabel).toBe('Ask alliance');
+  expect(ask.props.accessibilityLabel).toBe('Ask');
 
   mockGive.mockResolvedValue({ job_id: 'r1', helps: 3, helped: true, seconds: 72 });
   await act(async () => help.props.onPress());
@@ -46,10 +47,10 @@ it('asks for help on a running job and helps a member once', async () => {
 
   mockAsk.mockResolvedValue({ job_id: 'j1', helps: 0, asked: true });
   mockRead.mockResolvedValue({ server_now: '', requests: [request({ job_id: 'j1', kind: 'heal', count: 4, mine: true, helps: 0 })] });
-  await act(async () => buttons(r).find(b => b.props.accessibilityLabel === 'Ask alliance')!.props.onPress());
+  await act(async () => buttons(r).find(b => b.props.accessibilityLabel === 'Ask')!.props.onPress());
   expect(mockAsk).toHaveBeenCalledWith('j1');
   // once asked, the job moves to "Your requests" and is no longer offered
-  expect(buttons(r).some(b => b.props.accessibilityLabel === 'Ask alliance')).toBe(false);
+  expect(buttons(r).some(b => b.props.accessibilityLabel === 'Ask')).toBe(false);
   await act(async () => r.unmount());
 });
 

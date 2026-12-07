@@ -114,8 +114,6 @@ export function TrainTroopsTab() {
       */}
       <Panel padding={12} title="Logistics"
         titleIcon={<Icon3D name="truck" size={18} material="paper" flat />}>
-        <Caption localize size={11}>Choose a troop, set the quantity and check the cash, food, materials and fuel cost before starting training.</Caption>
-        <Caption localize size={11}>Your properties and fleet produce food, materials and fuel over time. Troops eat food, so expand production if the net rate is negative.</Caption>
         {prod <= 0 && <Caption localize size={11} ink="warn">Buy a property or vehicle to start producing food, then return here to train troops.</Caption>}
         <StatStrip>
           <Cell value={fmtN(troopsInBarracks())} label="Troops held" />
@@ -141,16 +139,6 @@ export function TrainTroopsTab() {
             label={`${net >= 0 ? '+' : ''}${fmtRate(net * 60)}/min`}
             material={net > 0 ? 'green' : net < 0 ? 'red' : 'slate'}
           />
-        </View>
-      </Panel>
-
-      <Panel padding={10} title="Tactical Combat Advantage"
-        titleIcon={<Icon3D name="shield" size={18} material="red" flat />}>
-        <Caption size={11}>Deploying counter units grants up to +35% attack bonus in raids and defenses:</Caption>
-        <View style={s.compRow}>
-          <Caption size={10} ink="primary">🛡️ Enforcers beat Raiders (+35%)</Caption>
-          <Caption size={10} ink="primary">⚡ Raiders beat Sharpshooters (+35%)</Caption>
-          <Caption size={10} ink="primary">🎯 Sharpshooters beat Enforcers (+35%)</Caption>
         </View>
       </Panel>
 
@@ -318,39 +306,17 @@ export function TrainTroopsTab() {
               was labelled. Now the rows are fixed, and each value tints red
               exactly when that resource is the one you are short of.
             */}
-            <Well contentStyle={s.wellPad} style={s.mt8}>
-              <View style={s.rowBetween}>
-                <Caption localize size={11}>Cash</Caption>
-                <ValueSm size={12} ink={n > 0 && money.lt(cost.money) ? 'bad' : 'money'}>
-                  {n > 0 ? fmt(cost.money) : `${fmt(per.money)} ea`}
-                </ValueSm>
-              </View>
-              <View style={[s.rowBetween, s.mt4]}>
-                <Caption localize size={11}>Food</Caption>
-                <ValueSm localize size={12} ink={n > 0 && supplies < cost.supplies ? 'bad' : 'primary'}>
-                  {n > 0 ? cost.supplies.toLocaleString() : <GameLocalizedMessage message={"{{v1}} ea"} values={{v1: (per.supplies)}} />}
-                </ValueSm>
-              </View>
-              {per.materials > 0 && <View style={[s.rowBetween, s.mt4]}>
-                <Caption localize size={11}>Materials</Caption>
-                <ValueSm localize size={12} ink={n > 0 && materials < cost.materials ? 'bad' : 'primary'}>
-                  {n > 0 ? cost.materials.toLocaleString() : <GameLocalizedMessage message={"{{v1}} ea"} values={{v1: (per.materials)}} />}
-                </ValueSm>
-              </View>}
-              {per.fuel > 0 && <View style={[s.rowBetween, s.mt4]}>
-                <Caption localize size={11}>Fuel</Caption>
-                <ValueSm localize size={12} ink={n > 0 && fuel < cost.fuel ? 'bad' : 'primary'}>
-                  {n > 0 ? cost.fuel.toLocaleString() : <GameLocalizedMessage message={"{{v1}} ea"} values={{v1: (per.fuel)}} />}
-                </ValueSm>
-              </View>}
-              <View style={[s.rowBetween, s.mt4]}>
-                <Caption localize size={11}>Time</Caption>
-                <ValueSm size={12} ink={n > 0 ? 'warn' : 'soft'}>
-                  {fmtDuration(trainingDurationSec(def.id, Math.max(1, n), speed) * 1000)}
-                  {n > 0 ? '' : ' ea'}
-                </ValueSm>
-              </View>
-            </Well>
+            <StatStrip style={s.mt8}>
+              <Cell label={n > 0 ? 'Cash' : 'Cash each'} value={fmt(n > 0 ? cost.money : per.money)}
+                ink={n > 0 && money.lt(cost.money) ? 'bad' : 'money'} />
+              <Cell label="Food" value={fmtN(n > 0 ? cost.supplies : per.supplies)}
+                ink={n > 0 && supplies < cost.supplies ? 'bad' : 'primary'} />
+              {per.materials > 0 && <Cell label="Materials" value={fmtN(n > 0 ? cost.materials : per.materials)}
+                ink={n > 0 && materials < cost.materials ? 'bad' : 'primary'} />}
+              {per.fuel > 0 && <Cell label="Fuel" value={fmtN(n > 0 ? cost.fuel : per.fuel)}
+                ink={n > 0 && fuel < cost.fuel ? 'bad' : 'primary'} />}
+              <Cell label="Time" value={fmtDuration(trainingDurationSec(def.id, Math.max(1, n), speed) * 1000)} ink="warn" />
+            </StatStrip>
 
             <Btn3D
               label={canTrain ? `Train ${n.toLocaleString()}` : 'Train'}
