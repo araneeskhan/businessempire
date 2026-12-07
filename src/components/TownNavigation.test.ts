@@ -61,6 +61,8 @@ const scene = () => renderer!.root.findAll(node => node.type === TownScene)[0];
 async function layoutTown(width = 390, height = 844) {
   const stage = renderer!.root.findAll(node => node.type === View && node.props.testID === 'town-scene')[0];
   await act(async () => stage.props.onLayout({ nativeEvent: { layout: { width, height } } }));
+  // The 3D town is armed after the first painted frame and settled interactions.
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
 }
 
 it.each(LANGUAGES.map(language => language.code))('opens dashboard destinations and their accessible alternatives in %s', async language => {

@@ -13,6 +13,8 @@ import {t,useLanguage} from '../../i18n';
 const ignoreReady=()=>{};
 const ReadyContext=createContext(ignoreReady);
 export function useTransitionReady(){return useContext(ReadyContext);}
+/** Lets a screen hear when a 3D scene has drawn its first frame (TownHub's fade-in). */
+export const SceneReadyProvider=ReadyContext.Provider;
 
 export function ScreenTransition({transitionKey,label,waitForScene=false,compact=false,children}:{
   transitionKey:string;label:string;waitForScene?:boolean;compact?:boolean;children:React.ReactNode;
