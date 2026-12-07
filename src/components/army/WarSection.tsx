@@ -29,6 +29,7 @@ import { t } from '../../i18n';
 import { LocalizedMessage as GameLocalizedMessage } from '../../i18n/LocalizedText';
 import { LocalizedMessage as GameLocalizedMessage2 } from '../../i18n/LocalizedText';
 import { MarchesPanel } from './MarchesPanel';
+import { WildernessTab } from './WildernessTab';
 import { Cell, Chip, CompositionRow, CooldownButton, Countdown, FORCE_PRESETS, SectionTitle, Stepper, THREAT_GLYPH, THREAT_INK, THREAT_MATERIAL, TIER_MATERIAL, TIER_OF, TroopIcon3D, WARLORD_TIER_GLYPH, actionMaterial, fmtDuration, fmtN, pctMod, stepFor } from './armyShared';
 import { StatStrip } from '../ui/StatStrip';
 import { HeroStatPip } from './HeroesSection';
@@ -36,7 +37,7 @@ import { s } from './armyStyles';
 
 export interface TargetVM {
   id: string;
-  kind: 'npc' | 'ghost';
+  kind: 'npc' | 'ghost' | 'wild';
   name: string;
   subtitle: string;
   icon: IconName;
@@ -68,7 +69,7 @@ export interface TargetVM {
  * already standing in the War Room on Targets. The counter is what makes a
  * repeat request distinguishable from no request.
  */
-export type WarTab = 'multiplayer' | 'campaigns' | 'targets' | 'spy' | 'reports';
+export type WarTab = 'multiplayer' | 'campaigns' | 'targets' | 'wilds' | 'spy' | 'reports';
 export function WarSection({ open }: { open?: { tab: WarTab; seq: number } }) {
   const [tab, setTab] = useState<WarTab>(open?.tab ?? 'multiplayer');
   const [commsOpen, setCommsOpen] = useState(false);
@@ -148,6 +149,7 @@ export function WarSection({ open }: { open?: { tab: WarTab; seq: number } }) {
             { key: 'multiplayer', label: 'Multiplayer', glyph: 'shield' as const },
             { key: 'campaigns', label: 'Campaign', glyph: 'medal' as const },
             { key: 'targets', label: 'Skirmishes', glyph: 'target' as const },
+            { key: 'wilds', label: 'Wilderness', glyph: 'globe' as const },
             { key: 'spy',     label: 'Local intel', glyph: 'spy' as const, badge: spyBadge },
             { key: 'reports', label: 'Reports', glyph: 'ledger' as const, badge: unread },
           ]}
@@ -164,6 +166,7 @@ export function WarSection({ open }: { open?: { tab: WarTab; seq: number } }) {
       {tab === 'multiplayer' && <WorldMilitaryBrief onOpen={openMilitary} onProfile={openMilitaryProfile} />}
       {tab === 'campaigns' && <TargetsTab targets={targets.filter(target => !!WARLORD_BY_ID[target.id]?.campaign)} ghostsLoading={false} campaign onScout={id => { setScoutTarget(id); setTab('spy'); }} />}
       {tab === 'targets' && <TargetsTab targets={targets.filter(target => !WARLORD_BY_ID[target.id]?.campaign)} ghostsLoading={ghostsLoading} />}
+      {tab === 'wilds'   && <WildernessTab />}
       {tab === 'spy'     && <EspionageTab targets={targets} ghostsLoading={ghostsLoading} scoutTarget={scoutTarget} />}
       {tab === 'reports' && <ReportsTab />}
       <View style={{ paddingHorizontal: 12, paddingVertical: 8 }}><Btn3D label="Comms" sublabel="Players / Friends / Messages"
@@ -650,10 +653,13 @@ export function AttackPlanner({
         </StatStrip>
         {prediction && (
           <View style={[s.rowBetween, s.mt8]}>
-            <View style={s.shrink}>
+            {target.lootPool > 0 ? <View style={s.shrink}>
               <Label localize size={9}>EXPECTED HAUL</Label>
               <ValueSm size={13} ink="money">{fmt(prediction.expectedHaul)}</ValueSm>
-            </View>
+            </View> : <View style={s.shrink}>
+              <Label localize size={9}>IF YOU WIN</Label>
+              <ValueSm localize size={13} ink="good">You hold the tile</ValueSm>
+            </View>}
             <View style={s.alignEnd}>
               <Label localize size={9}>AVG. LOSSES</Label>
               <ValueSm localize size={13} ink={prediction.expectedLosses > total * .2 ? 'bad' : 'warn'}><GameLocalizedMessage2 message={"{{v1}} troops"} values={{v1: (fmtN(prediction.expectedLosses))}} /></ValueSm>
@@ -816,6 +822,7 @@ export function AttackPlanner({
           the money on the floor — a rule the planner never mentioned, which
           made the payout on a won raid look like a bug.
         */}
+        {target.lootPool > 0 && <>
         <View style={[s.rowBetween, s.mt4]}>
           <Caption localize size={11}>Can carry home</Caption>
           <ValueSm localize size={12} ink={shortfall > 0 ? 'warn' : 'money'}><GameLocalizedMessage2 message={"{{v1}} of {{v2}}"} values={{v1: (fmt(capacity)), v2: (fmt(target.lootPool))}} /></ValueSm>
@@ -826,6 +833,7 @@ export function AttackPlanner({
         {shortfall > 0 && total > 0 && (
           <Caption localize size={10} ink="warn" style={s.mt6} numberOfLines={2}><GameLocalizedMessage2 message={"{{v1}} would be left behind — Raiders haul the most per unit."} values={{v1: (fmt(shortfall))}} /></Caption>
         )}
+        </>}
       </Well>
 
       {!hasIntel && (
@@ -974,7 +982,7 @@ export function EspionageTab(
                 busy={spyMissions.length >= 3 || spyMissions.some(m => m.targetId === t.id)}
                 intel={dossiers[t.id]}
                 onSend={n => {
-                  if (launchSpyMission(t.id, n, t.kind, t.ghost)) {
+                  if (t.kind !== 'wild' && launchSpyMission(t.id, n, t.kind, t.ghost)) {
                     toast.show({ variant: 'success', title: 'Operatives deployed', subtitle: `${n} sent to ${t.name}` });
                     setSend(c => ({ ...c, [t.id]: 0 }));
                   } else toast.show({ variant: 'error', title: 'Scouting unavailable', subtitle: 'Check influence, operatives and mission slots' });

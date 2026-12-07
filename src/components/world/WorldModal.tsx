@@ -35,7 +35,7 @@ import { raidBlockReason, RAID_OPT_IN_REQUIRED } from '../../data/worldRaidEligi
 import { intelligenceBounds, latestIntelligence, marchableArmy, reserveIssue, worldTerrain, WORLD_TERRAIN, type WorldTerrain } from '../../data/worldTactics';
 import { WorldMap } from './WorldMap';
 import { LocalSiteDialog } from './LocalSiteDialog';
-import { localCampaignSites, type LocalCampaignSite } from '../../data/localCampaignSites';
+import { localCampaignSites, LOCAL_SITE_DEFS_WITH_WILDS, type LocalCampaignSite } from '../../data/localCampaignSites';
 import { WorldWarRoom, WorldOperation, militaryTime as timeText, type WarRoomSection } from './WorldWarRoom';
 import type { ArmyCommandTab } from '../../lib/armyNavigation';
 import { useArmyNavigation } from '../../hooks/useArmyNavigation';
@@ -382,10 +382,11 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   // from home and the World's fixed expedition sites only — never from the
   // estates currently loaded, which change as the camera moves.
   const worldSites = snapshot?.expedition_sites ?? snapshot?.silver_mines;
-  const localSites = useMemo(() => account && atHomeWorld ? localCampaignSites(home, worldSites ?? []) : [],
+  const localSites = useMemo(() => account && atHomeWorld ? localCampaignSites(home, worldSites ?? [], LOCAL_SITE_DEFS_WITH_WILDS) : [],
     [account, atHomeWorld, home, worldSites]);
   const campaignWins = useGameStore(s => s.armyCampaignWins);
-  const localSitesDone = useMemo(() => new Set(Object.keys(campaignWins ?? {}).filter(id => (campaignWins?.[id] ?? 0) > 0)), [campaignWins]);
+  const wildTiles = useGameStore(s => s.wildTiles);
+  const localSitesDone = useMemo(() => new Set([...Object.keys(campaignWins ?? {}).filter(id => (campaignWins?.[id] ?? 0) > 0), ...Object.keys(wildTiles ?? {})]), [campaignWins, wildTiles]);
   const picked = selected?.mine ? ownEstate : selected
     ? estates.find(estate => estate.player_code === selected.player_code && estate.world_id === selected.world_id) ?? selected
     : null;

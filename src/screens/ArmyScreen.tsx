@@ -58,9 +58,9 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
       setWarOpen(p => ({ tab: 'reports', seq: p.seq + 1 }));
       return;
     }
-    if (f === 'skirmishes') {
+    if (f === 'skirmishes' || f === 'wilds') {
       setActive('war');
-      setWarOpen(p => ({ tab: 'targets', seq: p.seq + 1 }));
+      setWarOpen(p => ({ tab: f === 'wilds' ? 'wilds' : 'targets', seq: p.seq + 1 }));
       return;
     }
     if (f === 'barracks' || f === 'hospital' || f === 'war' || f === 'research' || f === 'heroes') setActive(f);
@@ -299,7 +299,7 @@ export default function ArmyScreen() {
     setDistrictOpen(false);
     setSequence(n => n + 1);
     const offline = offlineArmySection(focus);
-    if (userId && (offline || focus === 'campaigns' || focus === 'skirmishes' || focus === 'heroes')) {
+    if (userId && (offline || focus === 'campaigns' || focus === 'skirmishes' || focus === 'wilds' || focus === 'heroes')) {
       setLegacy(true); setLocalFocus(offline ?? focus); return;
     }
     setLegacy(false); setDestination(armyDestination(focus));

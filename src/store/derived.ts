@@ -13,6 +13,7 @@
 //
 // Net effect: repeated calls within one render pass collapse to one walk.
 // ─────────────────────────────────────────────────────────────────────────────
+import { wildBonuses } from '../data/wilderness';
 import { resourceRates, type ArmyResource } from '../data/armyResources';
 import { leaseIncomeMultiplier } from '../data/empireOperations';
 import { controlBenefits, controlIncomeMultiplier, networkTroops } from '../data/controlNetwork';
@@ -651,7 +652,7 @@ function _computeSuppliesPerSec(state: GameState, now = Date.now()): number {
   }
 
   const logistics = researchTargetTotal(state.militaryResearchLevels ?? {}, 'supplies');
-  return total * (1 + logistics) * controlBenefits(state.controlSites ?? {}, now).supply;
+  return total * (1 + logistics + wildBonuses(state.wildTiles).food) * controlBenefits(state.controlSites ?? {}, now).supply;
 }
 
 /**
@@ -670,8 +671,10 @@ export function armyResourceRatesAt(state: GameState, now = Date.now()): Record<
   let fleetUnits = 0;
   for (const rawEntry of Object.values(state.ownedFleets ?? {})) fleetUnits += Math.max(0, (rawEntry as { count: number })?.count ?? 0);
   const base = resourceRates({ tierCounts, fleetUnits });
-  const mult = (1 + researchTargetTotal(state.militaryResearchLevels ?? {}, 'supplies')) * controlBenefits(state.controlSites ?? {}, now).supply;
-  return { materials: base.materials * mult, fuel: base.fuel * mult };
+  const research = researchTargetTotal(state.militaryResearchLevels ?? {}, 'supplies');
+  const control = controlBenefits(state.controlSites ?? {}, now).supply;
+  const wild = wildBonuses(state.wildTiles);
+  return { materials: base.materials * (1 + research + wild.materials) * control, fuel: base.fuel * (1 + research + wild.fuel) * control };
 }
 
 /** Simulation boundaries must use their event time, not the foreground cache clock. */

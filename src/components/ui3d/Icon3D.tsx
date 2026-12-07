@@ -1036,6 +1036,27 @@ export const GLYPHS = {
   // edge and the whole thing reads as a plain rectangle. `speech` is the
   // conversation mark and could not be reused here for the no-two-share-a-
   // silhouette rule.
+  /** Food — a sheaf: three grain heads on a tied stalk bundle. */
+  wheat: (c, d) => (
+    <>
+      <Path d="M14.6 27.4 L15.2 14 H16.8 L17.4 27.4 Z" fill={c} />
+      <Ellipse cx={16} cy={8.4} rx={3} ry={5.4} fill={c} />
+      <Ellipse cx={10.4} cy={12.6} rx={2.7} ry={4.8} fill={c} transform="rotate(-28 10.4 12.6)" />
+      <Ellipse cx={21.6} cy={12.6} rx={2.7} ry={4.8} fill={c} transform="rotate(28 21.6 12.6)" />
+      <Path d="M11.6 16.8 L15.4 20.6 M20.4 16.8 L16.6 20.6" stroke={c} strokeWidth={2} strokeLinecap="round" />
+      <Rect x={12.4} y={20.4} width={7.2} height={2.4} rx={1} fill={d} />
+      <Path d="M16 4.6 V12.2" stroke={d} strokeWidth={1.1} strokeLinecap="round" />
+    </>
+  ),
+  /** Fuel — an oil drum with two hoops and a cap. */
+  barrel: (c, d) => (
+    <>
+      <Path d="M8 6.4 Q16 3.6 24 6.4 V25.6 Q16 28.4 8 25.6 Z" fill={c} />
+      <Path d="M8 12.2 Q16 14.6 24 12.2 V14.4 Q16 16.8 8 14.4 Z" fill={d} />
+      <Path d="M8 19.4 Q16 21.8 24 19.4 V21.6 Q16 24 8 21.6 Z" fill={d} />
+      <Rect x={18.2} y={3.8} width={3.4} height={2.4} rx={0.8} fill={d} />
+    </>
+  ),
   mail: (c, d) => (
     <>
       <Rect x={2.5} y={6.5} width={27} height={19} rx={3.4} fill={c} />

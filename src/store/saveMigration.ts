@@ -17,6 +17,7 @@ import { migrateCrimeEnergyCap } from '../data/crimePlanning';
 import { RESOURCE_START } from '../data/armyResources';
 import { clampWallLevel } from '../data/cityWall';
 import { sanitizeTroopTiers } from '../data/troopTiers';
+import { sanitizeWildTiles } from '../data/wilderness';
 import { normalizeOperations } from '../data/empireOperations';
 import { normalizeControlNetwork } from '../data/controlNetwork';
 import { normalizeWorldVenues } from '../data/worldVenues';
@@ -51,7 +52,7 @@ function defaultElection(): Record<string, unknown> {
   };
 }
 
-export const SAVE_VERSION = 50;
+export const SAVE_VERSION = 51;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -813,6 +814,7 @@ export function migrateSave(
   if (v < 49) s.troopTiers = {};
   // v50: world chat opens with nobody muted.
   if (v < 50) s.chatMutedCodes = [];
+  if (v < 51) s.wildTiles = {};
   s.saveVersion = SAVE_VERSION;
   return s;
 }
@@ -864,7 +866,7 @@ export const OBJECT_FIELDS = [
   'assignedCrew', 'crewLastRun', 'runs',
   'ownedFronts', 'activeBoosts', 'activeSynergies',
   'ownedFleets', 'fleetSubUpgrades', 'fleetUpgradeJobs',
-  'troops', 'hospital', 'intelDossiers', 'militaryResearchLevels', 'targetCooldowns', 'armyPresets', 'armyCampaignWins', 'troopTiers',
+  'troops', 'hospital', 'intelDossiers', 'militaryResearchLevels', 'targetCooldowns', 'armyPresets', 'armyCampaignWins', 'troopTiers', 'wildTiles',
   'heroShards', 'heroXp', 'ownedHeroes', 'nextFreeRecruitAt',
   'boostUses', 'warehouseStock', 'facilities', 'industryUpgradeJobs', 'boardrooms', 'analystAffinity',
   'megaProjects', 'incorporatedHavens', 'ownedCollectibles', 'hiredExecs',
@@ -900,6 +902,7 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
   out.graphicsQuality = sanitizeGraphics(out.graphicsQuality);
   out.wallLevel = clampWallLevel(out.wallLevel);
   out.troopTiers = sanitizeTroopTiers(out.troopTiers);
+  out.wildTiles = sanitizeWildTiles(out.wildTiles);
   out.chatMutedCodes = Array.isArray(out.chatMutedCodes) ? out.chatMutedCodes.filter((c: unknown): c is string => typeof c === 'string' && c.length > 0 && c.length <= 32).slice(-200) : [];
   for (const key of ['materials', 'fuel'] as const) { const v = (out as Record<string, unknown>)[key]; (out as Record<string, unknown>)[key] = typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0; }
   out.routeCampaigns = normalizeRouteCampaigns(out.routeCampaigns);

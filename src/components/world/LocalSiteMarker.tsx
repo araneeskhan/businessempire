@@ -4,7 +4,7 @@ import type { LocalCampaignSite } from '../../data/localCampaignSites';
 import { useLanguage, t } from '../../i18n';
 
 /** Campaign chapters fly gold, street warlords red. Both read as "only you see this" by the dashed ring. */
-const ACCENT = { campaign: '#C99A2E', warlord: '#B8443B' } as const;
+const ACCENT = { campaign: '#C99A2E', warlord: '#B8443B', wild: '#4E9A57' } as const;
 
 /**
  * A home-army target on the World map (data/localCampaignSites.ts): a war camp
@@ -14,7 +14,7 @@ export const LocalSiteMarker = memo(function LocalSiteMarker({ site, x, y, done 
   site: LocalCampaignSite; x: number; y: number; done?: boolean;
 }) {
   const language = useLanguage();
-  const accent = done ? '#6E8C6A' : ACCENT[site.kind];
+  const accent = done ? (site.kind === 'wild' ? '#D9A93A' : '#6E8C6A') : ACCENT[site.kind];
   const name = t(site.name);
   const plaqueWidth = Math.max(96, Math.min(150, Array.from(name).length * 7 + 22));
   return <G testID={`local-site-${site.id}`} transform={`translate(${x},${y}) scale(.8)`} pointerEvents="none">

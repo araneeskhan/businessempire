@@ -16,8 +16,9 @@
  */
 import { ARMY_CAMPAIGNS, WARLORD_CATALOG, type WarlordDef } from './warlords';
 import { WORLD_SIZE } from './world';
+import { WILD_TILES } from './wilderness';
 
-export type LocalSiteKind = 'campaign' | 'warlord';
+export type LocalSiteKind = 'campaign' | 'warlord' | 'wild';
 
 export interface LocalCampaignSite {
   id: string;
@@ -48,7 +49,7 @@ const inside = (n: number) => n >= 0 && n <= WORLD_SIZE - 1;
 export function localCampaignSites(
   home: { x: number; y: number },
   occupied: readonly { x: number; y: number }[] = [],
-  defs: readonly { def: WarlordDef; kind: LocalSiteKind }[] = [
+  defs: readonly { def: Pick<WarlordDef, 'id' | 'name' | 'marchSec'>; kind: LocalSiteKind }[] = [
     ...ARMY_CAMPAIGNS.map(def => ({ def, kind: 'campaign' as const })),
     ...WARLORD_CATALOG.filter(def => !def.campaign).map(def => ({ def, kind: 'warlord' as const })),
   ],
@@ -77,3 +78,10 @@ export function localCampaignSites(
   }
   return out;
 }
+
+/** Campaign camps and warlords plus the fifteen wilderness tiles — what the World map shows. */
+export const LOCAL_SITE_DEFS_WITH_WILDS: readonly { def: Pick<WarlordDef, 'id' | 'name' | 'marchSec'>; kind: LocalSiteKind }[] = [
+  ...ARMY_CAMPAIGNS.map(def => ({ def, kind: 'campaign' as const })),
+  ...WARLORD_CATALOG.filter(def => !def.campaign).map(def => ({ def, kind: 'warlord' as const })),
+  ...WILD_TILES.map(tile => ({ def: { id: tile.id, name: `${tile.name} · Lv ${tile.level}`, marchSec: tile.marchSec }, kind: 'wild' as const })),
+];

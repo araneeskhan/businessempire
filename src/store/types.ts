@@ -359,6 +359,7 @@ export interface GameState extends
   wallLevel: number;
   /** Combat classes promoted above T1 (data/troopTiers.ts). */
   troopTiers: TroopTiers;
+  wildTiles: Record<string, import('../data/wilderness').WildHolding>;
   activeBarracksUpgrade: ActiveFacilityUpgrade | null;
   activeHospitalUpgrade: ActiveFacilityUpgrade | null;
   militaryResearchLevels: Record<string, number>;
@@ -398,8 +399,9 @@ export interface GameState extends
   trainTroops: (classId: TroopClassId, count: number) => boolean;
   cancelTraining: (index: number) => boolean;
   dismissTroops: (classId: TroopClassId, count: number) => boolean;
-  launchAttack: (targetId: string, kind: 'npc' | 'ghost', army: ArmyComposition, ghost?: GhostSource, stance?: AttackStance) => boolean;
+  launchAttack: (targetId: string, kind: 'npc' | 'ghost' | 'wild', army: ArmyComposition, ghost?: GhostSource, stance?: AttackStance) => boolean;
   recallMarch: (targetId: string) => boolean;
+  abandonWildTile: (tileId: string) => boolean;
   healTroops: (classId: CombatClassId, count: number) => boolean;
   healAllWounded: () => boolean;
   saveArmyPreset: (name: string, army: ArmyComposition) => void;

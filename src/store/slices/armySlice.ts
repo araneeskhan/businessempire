@@ -43,6 +43,7 @@ import type { GameState } from '../types';
 import { ATTACK_STANCES, DEFENSE_POSTURES, attackStanceMods, defensePostureMods,
   type AttackStance, type DefensePosture } from '../../data/armyDoctrine';
 import { campaignLock } from '../../data/warlords';
+import { WILD_BY_ID, WILD_COOLDOWN_SEC, WILD_KINDS, sanitizeWildTiles, wildAttackBlocker, wildHoldLimit, wildTileBonus, type WildHolding } from '../../data/wilderness';
 import { controlBenefits, siteDrainPerMinute } from '../../data/controlNetwork';
 
 // ── Balance constants ───────────────────────────────────────────────────────
@@ -104,7 +105,7 @@ export interface SpyMission    {
 export interface ActiveMarch {
   targetId: string;
   targetName: string;
-  targetKind: 'npc' | 'ghost';
+  targetKind: 'npc' | 'ghost' | 'wild';
   army: ArmyComposition;
   returnsAt: number;
   /** Loot pool snapshotted at launch, so the payout can't shift mid-march. */
@@ -240,6 +241,8 @@ export interface ArmySlice {
   /** City wall level, 0 = none (data/cityWall.ts). */
   wallLevel: number;
   troopTiers: TroopTiers;
+  /** Wilderness tiles held (data/wilderness.ts): id → when it was taken. */
+  wildTiles: Record<string, WildHolding>;
   /** Queued facility upgrades — buildings cost real time now, like everything else. */
   activeBarracksUpgrade: ActiveFacilityUpgrade | null;
   activeHospitalUpgrade: ActiveFacilityUpgrade | null;
@@ -280,8 +283,10 @@ export interface ArmySlice {
   trainTroops: (classId: TroopClassId, count: number) => boolean;
   cancelTraining: (index: number) => boolean;
   dismissTroops: (classId: TroopClassId, count: number) => boolean;
-  launchAttack: (targetId: string, kind: 'npc' | 'ghost', army: ArmyComposition, ghost?: GhostSource, stance?: AttackStance) => boolean;
+  launchAttack: (targetId: string, kind: 'npc' | 'ghost' | 'wild', army: ArmyComposition, ghost?: GhostSource, stance?: AttackStance) => boolean;
   recallMarch: (targetId: string) => boolean;
+  /** Give up a held wilderness tile (frees a slot for another). */
+  abandonWildTile: (tileId: string) => boolean;
   healTroops: (classId: CombatClassId, count: number) => boolean;
   healAllWounded: () => boolean;
   launchSpyMission: (targetId: string, spies: number, kind: 'npc' | 'ghost', ghost?: GhostSource) => boolean;
@@ -392,6 +397,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   hospitalLevel: 1,
   wallLevel: 0,
   troopTiers: {},
+  wildTiles: {},
   activeBarracksUpgrade: null,
   activeHospitalUpgrade: null,
   militaryResearchLevels: {},
@@ -553,7 +559,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
 
   // ── Attacking ─────────────────────────────────────────────────────────────
   launchAttack: (targetId, kind, army, ghost, stance = 'balanced') => {
-    if (!Object.prototype.hasOwnProperty.call(ATTACK_STANCES, stance) || (kind !== 'npc' && kind !== 'ghost')) return false;
+    if (!Object.prototype.hasOwnProperty.call(ATTACK_STANCES, stance) || (kind !== 'npc' && kind !== 'ghost' && kind !== 'wild')) return false;
     const s = get();
     const marches = [s.activeMarch, ...s.additionalMarches].filter((m): m is ActiveMarch => m !== null);
     if (marches.length >= 3 || marches.some(m => m.targetId === targetId)) return false;
@@ -574,7 +580,14 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     let marchSec: number;
     let enemyArmy: ArmyComposition;
 
-    if (kind === 'npc') {
+    if (kind === 'wild') {
+      const tile = WILD_BY_ID[targetId];
+      if (!tile || wildAttackBlocker(tile, sanitizeWildTiles(s.wildTiles), s.hqLevel ?? 1, marches.filter(m => m.targetKind === 'wild').length)) return false;
+      targetName = `${tile.name} · Lv ${tile.level}`;
+      lootPool = 0;
+      marchSec = tile.marchSec;
+      enemyArmy = tile.army;
+    } else if (kind === 'npc') {
       const def = WARLORD_BY_ID[targetId];
       if (!def) return false;
       if (campaignLock(def, s.barracksLevel, s.armyCampaignWins)) return false;
@@ -620,6 +633,13 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   },
 
   // ── Espionage ─────────────────────────────────────────────────────────────
+  abandonWildTile: (tileId) => {
+    const held = get().wildTiles ?? {};
+    if (!held[tileId]) return false;
+    const next = { ...held }; delete next[tileId];
+    set({ wildTiles: next });
+    return true;
+  },
   recallMarch: (targetId) => {
     const s = get(), now = Date.now();
     const marches = [s.activeMarch, ...s.additionalMarches].filter((m): m is ActiveMarch => m !== null);
@@ -1114,6 +1134,18 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       if (campaign && victory) updates.armyCampaignWins = { ...campaignWins,
         [march.targetId]: (campaignWins[march.targetId] ?? 0) + 1 };
 
+      let wildNote = '';
+      if (march.targetKind === 'wild' && victory) {
+        const tile = WILD_BY_ID[march.targetId];
+        const held = sanitizeWildTiles(updates.wildTiles ?? s.wildTiles);
+        if (tile && !held[tile.id] && Object.keys(held).length < wildHoldLimit(s.hqLevel ?? 1)) {
+          updates.wildTiles = { ...held, [tile.id]: { heldAt: march.returnsAt } };
+          wildNote = `Took ${march.targetName}: +${Math.round(wildTileBonus(tile) * 100)}% ${WILD_KINDS[tile.kind].resource} production.`;
+        } else if (tile) {
+          wildNote = `Beat the garrison at ${march.targetName}, but you already hold every tile your HQ allows.`;
+        }
+      }
+
       newReports.push({
         id: makeReportId(), kind: 'attack', t: march.returnsAt, read: false,
         targetName: march.targetName,
@@ -1124,9 +1156,9 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
         enemySurvivors: result.defenderSurvivors,
         wounded,
         bledOut: admission.bledOut,
-        summary: victory
+        summary: wildNote || (victory
           ? `Victory at ${march.targetName} — hauled back $${loot.toLocaleString()}.`
-          : `Your force was broken at ${march.targetName}.`,
+          : `Your force was broken at ${march.targetName}.`),
         events: result.rounds.flatMap(r => r.events),
         briefing: { stance: march.stance ?? 'balanced', commanders: march.commanders ?? [],
           supplies: march.paidSupplies ?? 0, ownMods: march.attackMods ?? s.ownSideMods(false),
@@ -1135,7 +1167,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
 
       const cooldownSec = march.targetKind === 'npc'
         ? WARLORD_BY_ID[march.targetId]?.cooldownSec ?? 1800
-        : 2700;
+        : march.targetKind === 'wild' ? (victory ? 0 : WILD_COOLDOWN_SEC) : 2700;
 
       updates.targetCooldowns = { ...(updates.targetCooldowns ?? s.targetCooldowns), [march.targetId]: march.returnsAt + cooldownSec * 1000 };
       updates.totalBattlesWon  = (updates.totalBattlesWon ?? s.totalBattlesWon) + (victory ? 1 : 0);

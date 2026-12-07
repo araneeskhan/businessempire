@@ -647,3 +647,26 @@ describe('recalling a march', () => {
     expect(store().recallMarch('scrapyard_kings')).toBe(false);
   });
 });
+
+describe('wilderness tiles', () => {
+  const big = { infantry: 300, ranged: 100, raider: 100, guard: 0, heavy: 0, air: 0 };
+
+  it('takes a tile with troops only, holds it, and boosts food production', () => {
+    seedArmy({ hqLevel: 2, wildTiles: {}, troops: { ...store().troops, infantry: 400, ranged: 150, raider: 150 }, totalBattlesWon: 0, totalBattlesLost: 0 });
+    const before = store().suppliesPerSec();
+    expect(store().launchAttack('wild_farm_1', 'wild', big)).toBe(true);
+    advance(120_000);
+    store().tickArmy();
+    expect(store().wildTiles.wild_farm_1).toBeDefined();
+    if (before > 0) expect(store().suppliesPerSec()).toBeGreaterThan(before);
+    // HQ 2 holds one tile: a second is refused before any troops leave.
+    expect(store().launchAttack('wild_quarry_1', 'wild', big)).toBe(false);
+    expect(store().abandonWildTile('wild_farm_1')).toBe(true);
+    expect(store().wildTiles.wild_farm_1).toBeUndefined();
+  });
+
+  it('refuses a tile above the HQ level', () => {
+    seedArmy({ hqLevel: 2, wildTiles: {} });
+    expect(store().launchAttack('wild_farm_3', 'wild', { infantry: 10, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 })).toBe(false);
+  });
+});
