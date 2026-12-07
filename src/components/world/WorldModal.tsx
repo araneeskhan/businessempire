@@ -474,7 +474,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
           <CommandButton icon={<RefreshCw size={17} color={commandPalette.soft} />} tone="secondary" loading={loading} disabled={busy}
             accessibilityLabel="Refresh world" onPress={refreshWorld} />
         </>} />}
-      {embedded && tab !== 'map' && account && !(tab==='forces'&&['inventory','mines','generals'].includes(warSection)) && <Well style={styles.resourceWell} contentStyle={styles.resources}>
+      {embedded && tab !== 'map' && tab !== 'alliance' && account && !(tab==='forces'&&['inventory','mines','generals'].includes(warSection)) && <Well style={styles.resourceWell} contentStyle={styles.resources}>
         <Resource label="WAR CREDITS" value={account.credits} icon={<Wallet size={13} color={commandPalette.warn} />} />
         <Resource label="SUPPLIES" value={account.supplies} icon={<Package size={13} color={commandPalette.blue} />} />
         <Resource label="DEPLOYED" value={jobs.filter(j => ['raid', 'duel', 'spy', 'objective', 'mine', 'transport'].includes(j.kind)).length} icon={<Swords size={13} color={commandPalette.bad} />} />

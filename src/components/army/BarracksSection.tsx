@@ -99,7 +99,7 @@ export function TrainTroopsTab() {
 
   return (
     <FlashList
-      data={TROOP_CATALOG}
+      data={TROOP_CATALOG.filter(def => isTroopUnlocked(def.id))}
       keyExtractor={(def: typeof TROOP_CATALOG[0]) => def.id}
       contentContainerStyle={s.content}
       showsVerticalScrollIndicator={false}
@@ -348,7 +348,10 @@ export function TrainTroopsTab() {
           </Panel>
         );
       }}
-      ListFooterComponent={<View style={s.bottomPad} />}
+      ListFooterComponent={<>
+        <LockedTroopStrip ids={TROOP_CATALOG.filter(def => !isTroopUnlocked(def.id)).map(def => def.id)} />
+        <View style={s.bottomPad} />
+      </>}
     />
   );
 }
@@ -555,6 +558,28 @@ export function StatPip({ label, value, max, material, money = false }: {
  * (`s.dim`) made that 400px hard to read as well as useless. The upgrade path
  * is one line of information, so it gets one line.
  */
+/** Classes not yet recruitable, as one strip instead of a card each. */
+export function LockedTroopStrip({ ids }: { ids: TroopClassId[] }) {
+  if (!ids.length) return null;
+  return (
+    <Panel padding={12} title="Unlock with Barracks upgrades" titleIcon={<Icon3D name="locked" size={16} material="paper" flat />} style={s.mt8}>
+      <View style={lockedStyles.grid}>
+        {ids.map(id => (
+          <View key={id} style={lockedStyles.cell}>
+            <TroopPortrait troop={id} size={44} material="slate" silhouette />
+            <Caption localize size={10} ink="primary" align="center" numberOfLines={1}>{TROOP_BY_ID[id].name}</Caption>
+            <Label size={9} align="center">{`L${unlockLevelFor(id)}`}</Label>
+          </View>
+        ))}
+      </View>
+    </Panel>
+  );
+}
+const lockedStyles = {
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' },
+  cell: { width: '30%', alignItems: 'center', gap: 2, paddingVertical: 4 },
+} as const;
+
 export function LockedTroopRow({ id, reqLevel }: { id: TroopClassId; reqLevel: number }) {
   const def = TROOP_BY_ID[id];
   return (

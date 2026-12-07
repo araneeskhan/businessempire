@@ -117,7 +117,7 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'o
   const power = selected ? objectivePower(selected.kind, army, account) : 0;
   const supplyCost = data?.free_objectives ? 0 : Math.max(5, Math.ceil(worldArmyCount(army) * (1 - account.logistics_level * 0.05)));
   return <><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-    <View style={s.row}><Value localize size={18} style={s.flex}>{mode === 'alliance' ? 'Alliance' : 'Joint operations'}</Value><IconBtn3D icon={<RefreshCw size={16} color="#FFFFFF" />} accessibilityLabel="Refresh joint operations" size={34} onPress={() => { unavailable.current = false; void refresh(); }} /></View>
+    {mode !== 'alliance' && <View style={s.row}><Value localize size={18} style={s.flex}>Joint operations</Value><IconBtn3D icon={<RefreshCw size={16} color="#FFFFFF" />} accessibilityLabel="Refresh joint operations" size={34} onPress={() => { unavailable.current = false; void refresh(); }} /></View>}
     <Tabs3D scrollable tabs={[...TABS[mode]]} active={tab} onChange={setTab} />
     {tab === 'projects' && <AllianceProjectPanel account={account} role={data?.alliance?.role} refreshWorld={refreshWorld} onObjectives={() => onOpenOperations?.()} />}
     {!!error && <Caption localize ink="warn">{unavailable.current ? 'Alliance service unavailable. Refresh to try again.' : error}</Caption>}

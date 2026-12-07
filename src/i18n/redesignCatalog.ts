@@ -329,4 +329,5 @@ export const REDESIGN_TRANSLATIONS: readonly Row[] = [
   ['you', 'tú', 'vous', 'você', '你', 'tu', 'sen', 'أنت', 'आप', 'آپ'],
   ['Your role', 'Tu rol', 'Votre rôle', 'Seu papel', '你的职位', 'Il tuo ruolo', 'Rolün', 'دورك', 'आपकी भूमिका', 'آپ کا کردار'],
   ['Suggest', 'Sugerir', 'Suggérer', 'Sugerir', '推荐', 'Suggerisci', 'Öner', 'اقتراح', 'सुझाएँ', 'تجویز'],
+  ['Unlock with Barracks upgrades', 'Se desbloquean mejorando el cuartel', 'Débloquées en améliorant la caserne', 'Desbloqueie melhorando o quartel', '升级兵营即可解锁', 'Si sbloccano migliorando la caserma', 'Kışla yükseltmeleriyle açılır', 'تُفتح بترقية الثكنة', 'बैरक अपग्रेड से खुलते हैं', 'بیرک اپ گریڈ سے کھلتے ہیں'],
 ];
