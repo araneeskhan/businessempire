@@ -618,3 +618,32 @@ describe('new-player shield', () => {
     expect(store().isShielded()).toBe(true);
   });
 });
+
+describe('recalling a march', () => {
+  const force = { infantry: 10, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 };
+
+  it('brings every troop home with no battle, no loot and no cooldown', () => {
+    seedArmy({ totalBattlesWon: 0, totalBattlesLost: 0, totalLooted: 0 });
+    const start = store().troops.infantry;
+    expect(store().launchAttack('scrapyard_kings', 'npc', force)).toBe(true);
+    advance(5_000);
+    expect(store().recallMarch('scrapyard_kings')).toBe(true);
+    expect(store().recallMarch('scrapyard_kings')).toBe(false); // already turned round
+    expect(store().activeMarch?.returnsAt).toBe(Date.now() + 5_000);
+    advance(5_000);
+    store().tickArmy();
+    expect(store().activeMarch).toBeNull();
+    expect(store().troops.infantry).toBe(start);
+    expect(store().battleReports.filter(r => r.kind === 'attack')).toHaveLength(0);
+    expect(store().totalBattlesWon + store().totalBattlesLost).toBe(0);
+    expect(store().targetCooldowns.scrapyard_kings ?? 0).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('cannot recall once the march has reached its target', () => {
+    seedArmy();
+    expect(store().launchAttack('scrapyard_kings', 'npc', force)).toBe(true);
+    const m = store().activeMarch!;
+    advance((m.returnsAt - m.startedAt!) / 2 + 1);
+    expect(store().recallMarch('scrapyard_kings')).toBe(false);
+  });
+});

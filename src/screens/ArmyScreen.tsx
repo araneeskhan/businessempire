@@ -20,6 +20,7 @@ import { MILITARY_RESEARCH } from '../data/militaryResearch';
 import { ArmyCommandDesk } from '../components/army/ArmyCommandDesk';
 import { ControlNetworkBrief } from '../components/ControlNetwork';
 import { HERO_CATALOG, MAX_STAR, RECRUIT_SHARD_COST, EVOLVE_SHARD_COST, MAX_ACTIVE_HEROES } from '../data/heroes';
+import { MarchesPanel, useMarchCount } from '../components/army/MarchesPanel';
 import { ArmyHero, ArmyIntroModal, SECTIONS, SECTION_LABEL, Section, SectionTile, StarvationBanner, fmtN } from '../components/army/armyShared';
 import { BarracksSection } from '../components/army/BarracksSection';
 import { HospitalSection } from '../components/army/HospitalSection';
@@ -70,6 +71,7 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
   const hospital        = useGameStore(st => st.hospital);
   const activeHealing   = useGameStore(st => st.activeHealing);
   const activeMarch     = useGameStore(st => st.activeMarch);
+  const marchCount      = useMarchCount();
   const additionalMarches = useGameStore(st => st.additionalMarches);
   const spyMissions     = useGameStore(st => st.spyMissions);
   const battleReports   = useGameStore(st => st.battleReports);
@@ -213,6 +215,7 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
             the places a player actually goes sat below the fold. */}
         <ArmyHero />
         <StarvationBanner />
+        {marchCount.total > 0 && <MarchesPanel onPlan={() => setActive('war')} />}
         <ActionCue
           eyebrow="COMMAND BOARD"
           title={unread > 0 ? `${unread} new field report${unread === 1 ? '' : 's'}`

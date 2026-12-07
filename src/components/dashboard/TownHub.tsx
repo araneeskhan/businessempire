@@ -31,6 +31,7 @@ import { useSkinTheme } from '../../theme/skinTheme';
 import { haptics } from '../../theme/haptics';
 import { fmt, fmtTime } from '../../theme/tokens';
 import { CloudConflictPanel } from '../CloudConflictPanel';
+import { MarchPill } from '../army/MarchesPanel';
 import { GLASS, GLASS_INK } from '../ui/glass';
 
 /**
@@ -248,7 +249,7 @@ export const TownHub = memo(function TownHub({
         colors={dark ? ['#162B27','rgba(24,49,40,.76)','rgba(24,49,40,0)']
           : ['#4B624E','rgba(63,88,67,.66)','rgba(57,77,56,0)']} locations={[0,.43,1]} />
       <View pointerEvents="box-none" style={s.hudBody} testID="town-masthead">
-        {header}<TownBalances/><CloudConflictPanel compact/>
+        {header}<TownBalances/><MarchPill/><CloudConflictPanel compact/>
       </View>
     </View>
 

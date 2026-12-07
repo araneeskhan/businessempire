@@ -699,7 +699,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
           detail: raids ? 'This ends your starter shield and commits your estate to raids for at least 24 hours. Each raid extends that commitment. Troops and military credits can be lost. Your business wallet and properties remain protected.'
             : 'You can leave after the commitment ends and all raid missions return.', action: 'settings', payload: { raids, duels: account.duels },
         })} /> : <Empty title="No online garrison" detail={userId ? 'Enter the world to establish your verified military.' : 'Sign in to train troops in the shared world.'} />
-        : tab === 'operations' || tab === 'alliance' ? account ? <WorldOperations key={tab} account={account} jobs={jobs} mode={tab} refreshWorld={session.refresh}
+        : tab === 'operations' || tab === 'alliance' ? account ? <WorldOperations key={tab} account={account} jobs={jobs} mode={tab} refreshWorld={session.refresh} onContact={onContact}
           onOpenOperations={() => setTab('operations')}
           onFindEstate={code => { setViewWorldId(account.world_id); setFacilityOrigin(null); setTab('map'); setSelected(null); setMission(null); setQuery(code); }} />
           : <Empty title="No online garrison" detail="Enter the World to access joint operations." />

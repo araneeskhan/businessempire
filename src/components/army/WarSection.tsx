@@ -28,6 +28,7 @@ import { toNumberSafe } from '../../lib/num';
 import { t } from '../../i18n';
 import { LocalizedMessage as GameLocalizedMessage } from '../../i18n/LocalizedText';
 import { LocalizedMessage as GameLocalizedMessage2 } from '../../i18n/LocalizedText';
+import { MarchesPanel } from './MarchesPanel';
 import { Cell, Chip, CompositionRow, CooldownButton, Countdown, FORCE_PRESETS, SectionTitle, Stepper, THREAT_GLYPH, THREAT_INK, THREAT_MATERIAL, TIER_MATERIAL, TIER_OF, TroopIcon3D, WARLORD_TIER_GLYPH, actionMaterial, fmtDuration, fmtN, pctMod, stepFor } from './armyShared';
 import { StatStrip } from '../ui/StatStrip';
 import { HeroStatPip } from './HeroesSection';
@@ -440,25 +441,7 @@ export function TargetsTab({ targets, ghostsLoading, campaign = false, onScout }
         <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} / {{v2}} chapters secured"} values={{v1: (ARMY_CAMPAIGNS.filter(mission => campaignWins[mission.id] > 0).length), v2: (ARMY_CAMPAIGNS.length)}} /></Caption>
         <Bar3D value={ARMY_CAMPAIGNS.filter(mission => campaignWins[mission.id] > 0).length / ARMY_CAMPAIGNS.length} material="teal" height={12} />
       </View>}
-      {marches.length > 0 && (
-        <Panel padding={14} title={`Operations in the field · ${marches.length}/3`} headerTone="orange">
-          {marches.map((march, index) => (
-            <View key={`${march.targetId}:${march.returnsAt}`} style={index > 0 ? s.mt10 : undefined}>
-              <View style={s.row}>
-                <Slot3D size={44} material="orange" icon={<Icon3D name="army" size={21} material="orange" />} />
-                <View style={s.shrink}>
-                  <Value size={15}>{march.targetName}</Value>
-                  <Countdown target={march.returnsAt} prefix="Returns in " ink="warn" />
-                </View>
-              </View>
-              <CompositionRow army={march.army} />
-            </View>
-          ))}
-          <Caption localize size={11} style={s.mt8}>
-            Troops in the field are reserved. Raids strike only the garrison left at home.
-          </Caption>
-        </Panel>
-      )}
+      {marches.length > 0 && <MarchesPanel />}
       {/*
         The tab opens on YOUR side of every fight.
 

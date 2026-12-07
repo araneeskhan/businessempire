@@ -399,6 +399,7 @@ export interface GameState extends
   cancelTraining: (index: number) => boolean;
   dismissTroops: (classId: TroopClassId, count: number) => boolean;
   launchAttack: (targetId: string, kind: 'npc' | 'ghost', army: ArmyComposition, ghost?: GhostSource, stance?: AttackStance) => boolean;
+  recallMarch: (targetId: string) => boolean;
   healTroops: (classId: CombatClassId, count: number) => boolean;
   healAllWounded: () => boolean;
   saveArmyPreset: (name: string, army: ArmyComposition) => void;

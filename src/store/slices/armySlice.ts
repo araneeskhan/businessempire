@@ -117,6 +117,8 @@ export interface ActiveMarch {
   startedAt?: number;
   commanders?: string[];
   paidSupplies?: number;
+  /** Turned round before arriving (`recallMarch`): comes home with no battle. */
+  recalled?: boolean;
 }
 
 export interface IntelDossier {
@@ -279,6 +281,7 @@ export interface ArmySlice {
   cancelTraining: (index: number) => boolean;
   dismissTroops: (classId: TroopClassId, count: number) => boolean;
   launchAttack: (targetId: string, kind: 'npc' | 'ghost', army: ArmyComposition, ghost?: GhostSource, stance?: AttackStance) => boolean;
+  recallMarch: (targetId: string) => boolean;
   healTroops: (classId: CombatClassId, count: number) => boolean;
   healAllWounded: () => boolean;
   launchSpyMission: (targetId: string, spies: number, kind: 'npc' | 'ghost', ghost?: GhostSource) => boolean;
@@ -334,6 +337,12 @@ function combatOnly(troops: Record<TroopClassId, number>): ArmyComposition {
  */
 export const healingCost = treatmentCost;
 export const healingDurationSec = treatmentDurationSec;
+
+/** A march can be turned round only while it is still on its way out. */
+export function canRecallMarch(march: Pick<ActiveMarch, 'startedAt' | 'returnsAt' | 'recalled'>, now: number): boolean {
+  if (march.recalled || !march.startedAt) return false;
+  return now < march.startedAt + (march.returnsAt - march.startedAt) / 2;
+}
 
 export function marchSupplyCost(army: ArmyComposition): number {
   return Math.ceil(compositionTotal(army) * MARCH_SUPPLY_COST_PER_UNIT);
@@ -611,6 +620,17 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   },
 
   // ── Espionage ─────────────────────────────────────────────────────────────
+  recallMarch: (targetId) => {
+    const s = get(), now = Date.now();
+    const marches = [s.activeMarch, ...s.additionalMarches].filter((m): m is ActiveMarch => m !== null);
+    const march = marches.find(m => m.targetId === targetId);
+    if (!march || march.recalled || !canRecallMarch(march, now)) return false;
+    const spent = now - (march.startedAt ?? now);
+    const turned: ActiveMarch = { ...march, recalled: true, returnsAt: now + Math.max(1000, spent) };
+    const next = marches.map(m => m === march ? turned : m);
+    set({ activeMarch: next[0] ?? null, additionalMarches: next.slice(1) });
+    return true;
+  },
   launchSpyMission: (targetId, spies, kind, ghost) => {
     const s = get();
     if ((kind !== 'npc' && kind !== 'ghost') || s.spyMissions.length >= 3) return false;
@@ -1034,6 +1054,12 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     const allMarches = [s.activeMarch, ...s.additionalMarches].filter((m): m is ActiveMarch => m !== null);
     const returningMarches = allMarches.filter(m => now >= m.returnsAt);
     for (const march of returningMarches) {
+      if (march.recalled) {
+        // Turned round before contact: everyone comes home, nothing is fought or looted.
+        for (const id of COMBAT_CLASSES) troops[id] = (troops[id] ?? 0) + (march.army[id] ?? 0);
+        troopsChanged = true;
+        continue;
+      }
       const defenderArmy = march.enemyArmy ?? (march.targetKind === 'npc'
         ? WARLORD_BY_ID[march.targetId]?.army ?? emptyComposition()
         : (s.intelDossiers[march.targetId]?.army ?? emptyComposition()));

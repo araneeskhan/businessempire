@@ -13,6 +13,7 @@ import { OBJECTIVE_RULES, OBJECTIVE_TITLES, objectivePower, objectiveFormationIs
 import { AllianceProjectPanel } from './AllianceProjectPanel';
 import { AllianceDiscovery } from './AllianceDiscovery';
 import { WorldChatPanel } from './WorldChatPanel';
+import { FriendsPanel } from './FriendsPanel';
 import { AllianceHelpPanel } from './AllianceHelpPanel';
 import { useChatNudge } from '../../hooks/useChatNudge';
 import { allianceChatTopic, chatPollMs } from '../../data/worldChat';
@@ -35,13 +36,16 @@ const NO_JOBS: WorldJob[] = [];
  */
 const TABS = {
   operations: [{ key: 'objectives', label: 'Objectives' }, { key: 'world', label: 'World chat' }],
-  alliance: [{ key: 'alliance', label: 'Members' }, { key: 'help', label: 'Help' }, { key: 'projects', label: 'Projects & rallies' }, { key: 'chat', label: 'Alliance chat' }],
+  alliance: [{ key: 'alliance', label: 'Members' }, { key: 'help', label: 'Help' }, { key: 'projects', label: 'Projects & rallies' }, { key: 'chat', label: 'Chat' }],
 } as const;
 
-export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'operations', onOpenOperations, jobs = NO_JOBS }: {
+export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'operations', onOpenOperations, onContact, jobs = NO_JOBS }: {
   account: WorldAccount; refreshWorld: () => Promise<void>; onFindEstate?: (code: string) => void; jobs?: readonly WorldJob[];
   mode?: 'operations' | 'alliance'; onOpenOperations?: () => void;
+  /** Opens a DM thread (or the player finder with ''). */
+  onContact?: (code: string) => void;
 }) {
+  const [room, setRoom] = useState<'alliance' | 'world' | 'friends'>('alliance');
   const userId = useAuthStore(s => s.user?.id), focused = useIsFocused();
   const [data, setData] = useState<AllianceSnapshot | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<string>(TABS[mode][0].key), [name, setName] = useState(''), [code, setCode] = useState(''), [message, setMessage] = useState('');
@@ -227,7 +231,11 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'o
     </View>}
     {tab === 'help' && data && <AllianceHelpPanel jobs={jobs} inAlliance={!!data.alliance} offset={offset.current} refreshWorld={refreshWorld} />}
     {tab === 'world' && <WorldChatPanel />}
-    {tab === 'chat' && data && <View style={s.stack}>
+    {tab === 'chat' && <Tabs3D tabs={[{ key: 'alliance', label: 'Alliance' }, { key: 'world', label: 'World' }, { key: 'friends', label: 'Friends' }]}
+      active={room} onChange={key => setRoom(key as typeof room)} material="teal" />}
+    {tab === 'chat' && room === 'world' && <WorldChatPanel />}
+    {tab === 'chat' && room === 'friends' && <FriendsPanel onMessage={onContact} />}
+    {tab === 'chat' && room === 'alliance' && data && <View style={s.stack}>
       {!data.alliance ? <Panel title="Alliance chat" titleIcon={<UsersRound size={16} color="#FFFFFF" />}>
         <View style={s.stack}>
           <Caption localize>Join an alliance to talk with its members.</Caption>
