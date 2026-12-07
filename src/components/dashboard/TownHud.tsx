@@ -53,9 +53,9 @@ export function TownHud({name,avatarId,hqLevel,hqTitle,notifications,onProfile,o
   </View>;
 }
 const s=StyleSheet.create({
-  root:{paddingTop:8,paddingHorizontal:12,paddingBottom:3},
+  root:{paddingTop:6,paddingHorizontal:12,paddingBottom:2},
   identityRow:{flexDirection:'row',alignItems:'center',gap:8,width:'100%',maxWidth:960,alignSelf:'center'},
-  profile:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:10,minHeight:52},
+  profile:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:10,minHeight:48},
   compactProfile:{gap:6},smallAvatar:{width:38,height:38},
   rankLine:{flexDirection:'row',alignItems:'center',gap:6},
   avatar:{width:48,height:48,justifyContent:'center',alignItems:'center',borderRadius:24,borderWidth:2,borderColor:'#D5B277',backgroundColor:'#2F5144'},identity:{flex:1,minWidth:0,gap:2},

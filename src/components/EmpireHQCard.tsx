@@ -12,6 +12,7 @@
  * Dashboard's once-a-second re-render (money ticking) never rebuilds it.
  */
 import React, { memo, useCallback, useMemo, useRef } from 'react';
+import { GLASS, GLASS_INK } from './ui/glass';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { requestFocus } from '../lib/navFocus';
@@ -201,18 +202,19 @@ export const BossOrderBanner = memo(function BossOrderBanner({ onGo }: EmpireHQC
       ? <Btn3D label="Go" material="teal" size="sm" onPress={() => { haptics.tap(); track('boss_order_go', { bucket: destinationBucket(order.destination!) }); onGo(order.destination!); }} />
       : null;
   return (
-    <View ref={coachRef} collapsable={false}><Panel padding={8} radius={8} style={s.banner}>
+    // Glass, like everything else that floats over the town (docs/UI_BRIEF.md rule 2).
+    <View ref={coachRef} collapsable={false} style={[GLASS, s.banner]}>
       <View style={s.bannerRow}>
-        <Icon3D name="crown" size={22} material="gold" />
+        <View style={s.bannerCrest}><Icon3D name="crown" size={20} material="gold" /></View>
         <View style={s.headCopy}>
-          <Label localize size={9}>Boss's order</Label>
-          <T3D variant="value" size={13} numberOfLines={2}>{say(order)}</T3D>
+          <T3D localize variant="caption" size={10} stroke={0} color={GLASS_INK.money} style={s.bannerEyebrow}>Boss's order</T3D>
+          <T3D variant="value" size={14} stroke={0} color={GLASS_INK.primary} numberOfLines={2}>{say(order)}</T3D>
           {(order.kind === 'requirement' || order.kind === 'save') &&
             <Bar3D value={order.fraction} material={order.side === 'military' ? 'red' : 'blue'} height={6} style={s.bannerBar} />}
         </View>
         {button}
       </View>
-    </Panel></View>
+    </View>
   );
 });
 
@@ -330,7 +332,9 @@ const s = StyleSheet.create({
   stripChipReady: { backgroundColor: '#2F8F5B' },
   stripChipText: { fontFamily: 'Nunito_800ExtraBold', fontVariant: ['tabular-nums'] },
   headerBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  banner: { marginTop: 6 },
+  banner: { marginTop: 4, paddingVertical: 6, paddingHorizontal: 10 },
+  bannerCrest: { width: 30, height: 30, borderRadius: 10, backgroundColor: 'rgba(244,207,126,0.16)', alignItems: 'center', justifyContent: 'center' },
+  bannerEyebrow: { fontFamily: 'Nunito_800ExtraBold', letterSpacing: 0.3 },
   bannerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   bannerBar: { marginTop: 4 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
