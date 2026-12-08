@@ -10,19 +10,20 @@ const OFFLINE_SECTIONS = { offline_barracks: 'barracks', offline_hospital: 'hosp
 export function offlineArmySection(focus: NotifFocus): NotifFocus | undefined {
   return OFFLINE_SECTIONS[focus as keyof typeof OFFLINE_SECTIONS];
 }
-export function scopeArmyNotifications(rows: NotifDef[], verified: boolean): NotifDef[] {
-  if (!verified) return rows;
-  const offline = { barracks: 'offline_barracks', hospital: 'offline_hospital',
-    reports: 'offline_reports', heroes: 'offline_heroes' } as const;
-  return rows.map(row => {
-    const focus = row.tab === 'Army' && row.focus ? offline[row.focus as keyof typeof offline] : undefined;
-    return focus ? { ...row, title: `Offline: ${row.title}`, focus } : row;
-  });
+/** Kept for callers; home-army rows are already dropped in `selectNotifications`. */
+export function scopeArmyNotifications(rows: NotifDef[], _verified: boolean): NotifDef[] {
+  return rows;
 }
 
 export function armyDestination(focus: NotifFocus): ArmyDestination {
   switch (focus) {
-    case 'world_map': return { ...ARMY_HOME, tab: 'map' };
+    // One army (Dec 2026): the old home-army destinations land on the World army.
+    // Camps, warlords and wilds are World-map sites now.
+    case 'world_map': case 'campaigns': case 'skirmishes': case 'wilds': return { ...ARMY_HOME, tab: 'map' };
+    case 'offline_reports': return { ...ARMY_HOME, tab: 'reports' };
+    case 'offline_barracks': return { ...ARMY_HOME, section: 'training' };
+    case 'offline_hospital': return { ...ARMY_HOME, section: 'medical' };
+    case 'heroes': case 'offline_heroes': return { ...ARMY_HOME, section: 'generals' };
     case 'world_reports': case 'reports': return { ...ARMY_HOME, tab: 'reports' };
     case 'world_activity_reports': return { ...ARMY_HOME, tab: 'activity' };
     case 'world_operations': return { ...ARMY_HOME, tab: 'operations' };

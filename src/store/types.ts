@@ -360,6 +360,9 @@ export interface GameState extends
   /** Combat classes promoted above T1 (data/troopTiers.ts). */
   troopTiers: TroopTiers;
   wildTiles: Record<string, import('../data/wilderness').WildHolding>;
+  /** The one (online) army's cached headline numbers — see data/worldArmyStats.ts. */
+  worldArmy: import('../data/worldArmyStats').WorldArmyStats;
+  setWorldArmy: (next: import('../data/worldArmyStats').WorldArmyStats | null) => void;
   activeBarracksUpgrade: ActiveFacilityUpgrade | null;
   activeHospitalUpgrade: ActiveFacilityUpgrade | null;
   militaryResearchLevels: Record<string, number>;

@@ -185,8 +185,11 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
 }
 
 /** The full, severity-sorted list. Fresh array per call — read imperatively. */
+/** Rows about the retired home army (one online army since Dec 2026). The World army's own alerts come from the World inbox. */
+export const HOME_ARMY_NOTIFS: ReadonlySet<string> = new Set(['supply_crisis', 'troops_ready', 'wounded', 'hospital_full', 'commanders_ready', 'wild_slots', 'battle_reports']);
+
 export function selectNotifications(s: GameState, now = Date.now()): NotifDef[] {
-  const rows = buildNotifications(buildNotifSnapshot(s, now));
+  const rows = buildNotifications(buildNotifSnapshot(s, now)).filter(row => !HOME_ARMY_NOTIFS.has(row.id));
   const rival = s.rivalStrategy?.plan;
   if (rival && rival.deadlineAt > now) rows.push({ id: `rival_strategy_${rival.id}`, severity: 'warn', glyph: 'trending',
     title: 'Rival strategy announced', body: 'A competitor is moving into your district. Open Competitive intelligence on the dashboard to respond.', tab: 'Dashboard', intent: 'navigate' });

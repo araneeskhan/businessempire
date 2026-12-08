@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { DistrictScreen } from '../town/DistrictScreen';
 import { AdvancedOptions } from '../AdvancedOptions';
 import {SearchField3D} from '../ui3d/SearchField3D';
-import { ArrowLeft, Archive, Check, ChevronDown, ChevronUp, Crosshair, Eye, Flag, HeartPulse, MessageCircle, Package, RefreshCw, Search, Shield, Swords, UserPlus, Wallet, X } from 'lucide-react-native';
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Crosshair, Eye, Flag, HeartPulse, MessageCircle, Package, RefreshCw, Search, Shield, Swords, UserPlus, Wallet, X } from 'lucide-react-native';
 import { Screen3D, Header3D, Btn3D, IconBtn3D, Tabs3D, Well, Caption, Label, Value, ValueSm, Input3D, Modal3D, SurfaceProvider, T3D } from '../ui3d';
 import { ToastPortal } from '../ui/Toast';
 import { useToast } from '../ui';
@@ -34,8 +34,6 @@ import { affordableMarchSuggestion, combatEstimate, deploymentSlots, marchFormat
 import { raidBlockReason, RAID_OPT_IN_REQUIRED } from '../../data/worldRaidEligibility';
 import { intelligenceBounds, latestIntelligence, marchableArmy, reserveIssue, worldTerrain, WORLD_TERRAIN, type WorldTerrain } from '../../data/worldTactics';
 import { WorldMap } from './WorldMap';
-import { LocalSiteDialog } from './LocalSiteDialog';
-import { localCampaignSites, LOCAL_SITE_DEFS_WITH_WILDS, type LocalCampaignSite } from '../../data/localCampaignSites';
 import { WorldWarRoom, WorldOperation, militaryTime as timeText, type WarRoomSection } from './WorldWarRoom';
 import type { ArmyCommandTab } from '../../lib/armyNavigation';
 import { useArmyNavigation } from '../../hooks/useArmyNavigation';
@@ -81,7 +79,7 @@ interface WorldCommandProps {
   initialLootItem?: ArmyItem;
   onClose: () => void; onContact: (code: string) => void; onOpenProfile?: () => void; initialTab?: Tab;
   initialPlayerCode?: string; initialWarSection?: WarRoomSection; routeSeq?: number; embedded?: boolean;
-  onOpenArmy?: (tab: Tab, section?: WarRoomSection) => void; onOpenLegacy?: () => void;
+  onOpenArmy?: (tab: Tab, section?: WarRoomSection) => void;
   onOpenHub?: () => void;
   onCampaign?: () => void;
   modalBack?: React.RefObject<(() => boolean) | null>;
@@ -101,7 +99,7 @@ export const WorldModal = memo(function WorldModal(props: WorldCommandProps) {
   return <Modal visible animationType="slide" statusBarTranslucent onRequestClose={() => { if (!modalBack.current?.()) onClose(); }}><WorldCommand {...props} modalBack={modalBack} onOpenArmy={openArmy} /></Modal>;
 });
 export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onOpenProfile, initialTab = 'map',
-  initialPlayerCode = '', initialResources = false, initialLootItem, initialWarSection = 'command', routeSeq = 0, embedded = false, onOpenArmy, onOpenLegacy,onOpenHub, onCampaign, modalBack }: WorldCommandProps) {
+  initialPlayerCode = '', initialResources = false, initialLootItem, initialWarSection = 'command', routeSeq = 0, embedded = false, onOpenArmy, onOpenHub, onCampaign, modalBack }: WorldCommandProps) {
   const language=useLanguage(),session = useWorldSession();
   const refreshSession = session.refresh;
   const focused = useIsFocused();
@@ -119,7 +117,6 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   const empireName = useGameStore(s => s.empireNamee);
   const localPower = useGameStore(s => s.armyPower());
   const [mineSelected, setMineSelected] = useState<SilverMine | null>(null);
-  const [localSite, setLocalSite] = useState<LocalCampaignSite | null>(null);
   const expeditionDraft = useRef<{ siteId: string; order: ExpeditionDraft } | undefined>(undefined);
   const [playersOpen, setPlayersOpen] = useState(false);
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -379,15 +376,6 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
     ? [...(atHomeWorld ? [ownEstate] : []), ...(selected && !selected.mine && selected.world_id === mapWorldId ? [selected] : []),
       ...estates.filter(e => e.world_id === mapWorldId && e.player_code !== account.player_code && e.player_code !== selected?.player_code)].slice(0, 120)
     : [localEstate], [account, estates, ownEstate, selected, localEstate,atHomeWorld,mapWorldId]);
-  // Home-army camps sit around the player's own estate (Phase C step 2). Placed
-  // from home and the World's fixed expedition sites only — never from the
-  // estates currently loaded, which change as the camera moves.
-  const worldSites = snapshot?.expedition_sites ?? snapshot?.silver_mines;
-  const localSites = useMemo(() => account && atHomeWorld ? localCampaignSites(home, worldSites ?? [], LOCAL_SITE_DEFS_WITH_WILDS) : [],
-    [account, atHomeWorld, home, worldSites]);
-  const campaignWins = useGameStore(s => s.armyCampaignWins);
-  const wildTiles = useGameStore(s => s.wildTiles);
-  const localSitesDone = useMemo(() => new Set([...Object.keys(campaignWins ?? {}).filter(id => (campaignWins?.[id] ?? 0) > 0), ...Object.keys(wildTiles ?? {})]), [campaignWins, wildTiles]);
   const picked = selected?.mine ? ownEstate : selected
     ? estates.find(estate => estate.player_code === selected.player_code && estate.world_id === selected.world_id) ?? selected
     : null;
@@ -472,7 +460,6 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
       {tab !== 'map' && <Header3D scenic={embedded} title={tab === 'reports' ? 'Battle Reports' : tab === 'activity' ? 'Army Activity' : tab === 'operations' ? 'Joint Operations' : tab === 'alliance' ? 'Alliance' : sectionTitles[warSection]}
         eyebrow={tab === 'forces' && warSection === 'command' ? 'Military' : account ? `${account.player_code} / WORLD ${account.world_id}` : 'YOUR LOCAL ESTATE'}
         onBack={goBack} actions={<>
-          {embedded && tab === 'forces' && warSection === 'command' && onOpenLegacy && <CommandButton icon={<Archive size={17} color={commandPalette.soft} />} tone="secondary" accessibilityLabel="Offline campaign archive" onPress={onOpenLegacy} />}
           <CommandButton icon={<RefreshCw size={17} color={commandPalette.soft} />} tone="secondary" loading={loading} disabled={busy}
             accessibilityLabel="Refresh world" onPress={refreshWorld} />
         </>} />}
@@ -509,9 +496,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
             onAlliance={account ? openAlliance : undefined} landmark={alliance.data?.landmark?.world_id === mapWorldId ? alliance.data.landmark : null}
             initialResources={initialResources || !!lootFinder} initialLootItem={lootFinder ? lootFinder.item : initialLootItem}
             loot={snapshot?.field_loot} openCampaign={openCampaign} freeFieldDispatch={freeFieldDispatch} mines={atHomeWorld ? snapshot?.expedition_sites ?? snapshot?.silver_mines : undefined}
-            onMineSelect={account ? selectMine : undefined} onMines={account ? openExpeditions : undefined} onLandmarkSelect={openLandmark}
-            localSites={localSites} localSitesDone={localSitesDone} onLocalSiteSelect={account ? setLocalSite : undefined} />
-          <LocalSiteDialog site={localSite} onClose={() => setLocalSite(null)} onLeave={onClose} />
+            onMineSelect={account ? selectMine : undefined} onMines={account ? openExpeditions : undefined} onLandmarkSelect={openLandmark}/>
           <SurfaceProvider material="steel">
             <View testID="world-map-floating-header" pointerEvents="box-none" style={styles.mapToolbar}
               onLayout={event => setToolbarHeight(Math.round(event.nativeEvent.layout.height))}>

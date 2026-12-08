@@ -11,13 +11,26 @@ import { useAuthStore } from '../store/authStore';
 import { listSocialThreads, type SocialThread } from '../lib/comms';
 import { Btn3D, Caption, Icon3D, Label, Modal3D, Panel, Slot3D, Tabs3D, ValueSm, glyphOn, type GlyphName, type MaterialName } from './ui3d';
 import { t } from '../i18n';
-import { fmt } from '../theme/tokens';
+import { useWorldInbox } from '../store/worldStore';
+import { armyReportGroup, reportIsUnread } from '../data/armyReports';
+import type { WorldReport } from '../data/world';
 
 type Tab = 'reports' | 'messages' | 'system';
 
-/** Unread local mail (reports + Vale) — primitives only, safe to select. */
+const NO_REPORTS: WorldReport[] = [];
+/** The one army's battle reports (World raids, defenses, scouting), newest first. */
+function useBattleReports(): { list: readonly WorldReport[]; readThrough: string } {
+  const userId = useAuthStore(s => s.user?.id);
+  const list = useWorldInbox(s => (userId && s.userId === userId ? s.snapshot?.reports : null) ?? NO_REPORTS);
+  const readThrough = useWorldInbox(s => s.readThrough);
+  return { list, readThrough };
+}
+
+/** Unread mail (battle reports + Vale) — primitives only, safe to select. */
 export function useInboxUnread() {
-  const reports = useGameStore(s => (s.battleReports ?? []).reduce((n, r) => n + (r.read ? 0 : 1), 0));
+  const userId = useAuthStore(s => s.user?.id);
+  const reports = useWorldInbox(s => (userId && s.userId === userId ? s.snapshot?.reports ?? [] : [])
+    .reduce((n, r) => n + (armyReportGroup(r) === 'battle' && reportIsUnread(r, s.readThrough, s.activityReadThrough) ? 1 : 0), 0));
   const system = useGameStore(s => (s.nemesisInbox ?? []).reduce((n, m) => n + (m.read ? 0 : 1), 0));
   return { reports, system, total: reports + system };
 }
@@ -32,7 +45,7 @@ export function InboxModal({ onClose, onOpenReports, onOpenThread, onOpenComms }
 }) {
   const unread = useInboxUnread();
   const [tab, setTab] = useState<Tab>(unread.reports || !unread.system ? 'reports' : 'system');
-  const reports = useGameStore(s => s.battleReports);
+  const { list: reports, readThrough } = useBattleReports();
   const inbox = useGameStore(s => s.nemesisInbox);
   const markNemesisInboxRead = useGameStore(s => s.markNemesisInboxRead);
   const userId = useAuthStore(s => s.user?.id);
@@ -51,7 +64,8 @@ export function InboxModal({ onClose, onOpenReports, onOpenThread, onOpenComms }
   useEffect(() => { if (tab === 'system' && unread.system) markNemesisInboxRead(); }, [tab, unread.system, markNemesisInboxRead]);
 
   const messagesUnread = (threads ?? []).reduce((n, th) => n + th.unread_count, 0);
-  const sorted = [...reports].sort((a, b) => b.t - a.t).slice(0, 40);
+  const sorted = reports.filter(r => armyReportGroup(r) === 'battle')
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 40);
 
   return (
     <Modal3D visible onClose={onClose} title="Inbox" titleIcon={<Icon3D name="ledger" size={18} material="paper" flat />} maxWidth={460}
@@ -61,25 +75,22 @@ export function InboxModal({ onClose, onOpenReports, onOpenThread, onOpenComms }
         { key: 'system', label: 'System', badge: unread.system || undefined },
       ]} active={tab} onChange={key => setTab(key as Tab)} />}>
       {tab === 'reports' && <Panel flush>
-        {!sorted.length && <Panel.Row first><Caption localize>No reports yet. Attack or scout a target from the War Room.</Caption></Panel.Row>}
+        {!sorted.length && <Panel.Row first><Caption localize>No reports yet. Raid, scout or send an expedition from the World map.</Caption></Panel.Row>}
         {sorted.map((r, index) => {
-          const material: MaterialName = r.kind === 'spy' ? 'purple' : r.victory ? 'green' : 'red';
-          const glyph: GlyphName = r.kind === 'spy' ? 'spy' : r.kind === 'defense' ? 'shield' : 'army';
-          const title = r.kind === 'spy' ? t('Scout report · {{v1}}', { v1: r.targetName })
-            : r.kind === 'defense' ? t('Defense · {{v1}}', { v1: r.targetName }) : t('Attack · {{v1}}', { v1: r.targetName });
+          const won = r.outcome === 'victory' || r.outcome === 'success' || r.outcome === 'won';
+          const material: MaterialName = r.kind === 'spy' ? 'purple' : won ? 'green' : 'red';
+          const glyph: GlyphName = r.kind === 'spy' ? 'spy' : r.perspective === 'defender' ? 'shield' : 'army';
+          const unread = reportIsUnread(r, readThrough);
           return <Pressable key={r.id} accessibilityRole="button" onPress={() => { onClose(); onOpenReports(); }}>
             <Panel.Row first={index === 0} style={st.row}>
               <Slot3D size={36} material={material} icon={<Icon3D name={glyph} size={18} material={glyphOn(material)} />} />
               <View style={st.text}>
-                <ValueSm size={13} numberOfLines={1}>{title}</ValueSm>
-                <Caption size={10} numberOfLines={1} ink={r.kind === 'spy' ? 'soft' : r.victory ? 'good' : 'bad'}>
-                  {r.kind === 'spy' ? (r.victory ? t('Intel gathered') : t('Team discovered'))
-                    : r.victory ? (r.amount > 0 ? t('Victory · {{v1}}', { v1: fmt(r.amount) }) : t('Victory')) : (r.amount > 0 ? t('Defeat · lost {{v1}}', { v1: fmt(r.amount) }) : t('Defeat'))}
-                </Caption>
+                <ValueSm size={13} numberOfLines={1}>{r.title}</ValueSm>
+                <Caption size={10} numberOfLines={1} ink={r.kind === 'spy' ? 'soft' : won ? 'good' : 'bad'}>{r.detail}</Caption>
               </View>
               <View style={st.side}>
-                {!r.read && <View style={st.dot} />}
-                <Caption size={9}>{ago(r.t)}</Caption>
+                {unread && <View style={st.dot} />}
+                <Caption size={9}>{ago(Date.parse(r.created_at))}</Caption>
               </View>
             </Panel.Row>
           </Pressable>;

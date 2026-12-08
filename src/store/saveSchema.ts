@@ -223,6 +223,7 @@ export const SAVE_KEYS = [
   'wallLevel',
   'troopTiers',
   'wildTiles',
+  'worldArmy',
   'activeBarracksUpgrade',
   'activeHospitalUpgrade',
   'militaryResearchLevels',

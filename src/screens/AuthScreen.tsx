@@ -9,7 +9,6 @@ import {
   Platform,
   Animated,
   ScrollView,
-  BackHandler,
   type TextInputProps,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -289,21 +288,12 @@ export default function AuthScreen() {
   const inFlight = useRef(false);
 
   const shakeAnim = useRef(new Animated.Value(0)).current;
-  const setGuest = useAuthStore((s) => s.setGuest);
-  const guestSignInOpen = useAuthStore((s) => s.guestSignInOpen);
-  const closeGuestSignIn = useAuthStore((s) => s.closeGuestSignIn);
+  // A device that played before sign-in became required still holds its save.
+  const hadGuestSave = useAuthStore((s) => s.isGuest);
   const setSession = useAuthStore((s) => s.setSession);
   const passwordResetMode = useAuthStore((s) => s.passwordResetMode);
   const setResetMode = useAuthStore((s) => s.setPasswordResetMode);
 
-  useEffect(() => {
-    if (!guestSignInOpen || passwordResetMode) return;
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (!inFlight.current) closeGuestSignIn();
-      return true;
-    });
-    return () => subscription.remove();
-  }, [guestSignInOpen, passwordResetMode, closeGuestSignIn]);
 
   useEffect(() => {
     if (passwordResetMode) setMode("reset");
@@ -872,13 +862,9 @@ export default function AuthScreen() {
               haptic="success"
               onPress={handleSubmit}
             />
-            {!isReset && !keyboardVisible && <Btn3D label={guestSignInOpen ? 'Back to Empire' : 'Continue as Guest'} material="steel" fullWidth
-              disabled={busy} onPress={() => {
-                if (inFlight.current) return;
-                Keyboard.dismiss();
-                if (guestSignInOpen) closeGuestSignIn();
-                else setGuest();
-              }} />}
+            {!isReset && !keyboardVisible && hadGuestSave && <Caption localize size={11} align="center">
+              Your empire on this phone is kept. Sign in or create an account to keep playing — it is saved to your account.
+            </Caption>}
           </View>}
         </KeyboardAvoidingView>
       </SafeAreaView>

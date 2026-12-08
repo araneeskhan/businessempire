@@ -9,7 +9,7 @@
 import { useGameStore } from './gameStore';
 import { D } from '../lib/num';
 import { COMBAT_CLASSES, TROOP_CATALOG } from '../data/troops';
-import { RAID_CHECK_SEC } from './slices/armySlice';
+import { RAID_CHECK_SEC, HOME_RAIDS_ENABLED } from './slices/armySlice';
 import { SHIELD_DURATION_MS } from '../data/shield';
 
 const store = () => useGameStore.getState();
@@ -140,7 +140,8 @@ describe('legalVaultBalance is never lootable', () => {
     expect(store().legalVaultBalance).toBe(VAULT);
   });
 
-  it('does take on-hand cash and dirty money when a raid lands', () => {
+  // Home raids are retired with the home army (one online army, Dec 2026).
+  (HOME_RAIDS_ENABLED ? it : it.skip)('does take on-hand cash and dirty money when a raid lands', () => {
     // Sanity check on the test itself: if raids never actually fired, the
     // assertion above would pass vacuously.
     let sawALoss = false;
@@ -572,7 +573,7 @@ describe('new-player shield', () => {
     expect(store().lastArmyRaidCheck).toBeGreaterThan(before);
   });
 
-  it('does NOT suppress raids once the shield is gone', () => {
+  (HOME_RAIDS_ENABLED ? it : it.skip)('does NOT suppress raids once the shield is gone', () => {
     // Same setup as above but past the 72h window — a raid should be able to
     // land (probabilistic, so run enough windows that RAID_CHANCE = 0.28
     // makes zero hits implausible if suppression were still active).
@@ -668,5 +669,16 @@ describe('wilderness tiles', () => {
   it('refuses a tile above the HQ level', () => {
     seedArmy({ hqLevel: 2, wildTiles: {} });
     expect(store().launchAttack('wild_farm_3', 'wild', { infantry: 10, ranged: 0, raider: 0, guard: 0, heavy: 0, air: 0 })).toBe(false);
+  });
+});
+
+describe('one online army', () => {
+  it('never rolls a local warlord raid on the retired home garrison', () => {
+    for (let i = 0; i < 60; i++) {
+      jest.setSystemTime(T0 + i * RAID_CHECK_SEC * 1000);
+      seedArmy({ troops: { ...NO_TROOPS }, lastArmyRaidCheck: Date.now() - (RAID_CHECK_SEC * 1000 + 1), battleReports: [] });
+      store().tickArmy();
+      expect(store().battleReports.some(r => r.kind === 'defense')).toBe(false);
+    }
   });
 });

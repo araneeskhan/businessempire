@@ -13,6 +13,7 @@
 //   - Never change gameplay numbers; only add missing fields.
 //   - Returning the state object at the end of every case falls through to the next.
 
+import { sanitizeWorldArmy } from '../data/worldArmyStats';
 import { migrateCrimeEnergyCap } from '../data/crimePlanning';
 import { RESOURCE_START } from '../data/armyResources';
 import { clampWallLevel } from '../data/cityWall';
@@ -52,7 +53,7 @@ function defaultElection(): Record<string, unknown> {
   };
 }
 
-export const SAVE_VERSION = 51;
+export const SAVE_VERSION = 52;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -815,6 +816,8 @@ export function migrateSave(
   // v50: world chat opens with nobody muted.
   if (v < 50) s.chatMutedCodes = [];
   if (v < 51) s.wildTiles = {};
+  // v52: one online army — the cached World-army figures start empty and fill on the first World snapshot.
+  if (v < 52) s.worldArmy = { troops: 0, wins: 0, power: 0, at: 0 };
   s.saveVersion = SAVE_VERSION;
   return s;
 }
@@ -866,7 +869,7 @@ export const OBJECT_FIELDS = [
   'assignedCrew', 'crewLastRun', 'runs',
   'ownedFronts', 'activeBoosts', 'activeSynergies',
   'ownedFleets', 'fleetSubUpgrades', 'fleetUpgradeJobs',
-  'troops', 'hospital', 'intelDossiers', 'militaryResearchLevels', 'targetCooldowns', 'armyPresets', 'armyCampaignWins', 'troopTiers', 'wildTiles',
+  'troops', 'hospital', 'intelDossiers', 'militaryResearchLevels', 'targetCooldowns', 'armyPresets', 'armyCampaignWins', 'troopTiers', 'wildTiles', 'worldArmy',
   'heroShards', 'heroXp', 'ownedHeroes', 'nextFreeRecruitAt',
   'boostUses', 'warehouseStock', 'facilities', 'industryUpgradeJobs', 'boardrooms', 'analystAffinity',
   'megaProjects', 'incorporatedHavens', 'ownedCollectibles', 'hiredExecs',
@@ -903,6 +906,7 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
   out.wallLevel = clampWallLevel(out.wallLevel);
   out.troopTiers = sanitizeTroopTiers(out.troopTiers);
   out.wildTiles = sanitizeWildTiles(out.wildTiles);
+  out.worldArmy = sanitizeWorldArmy(out.worldArmy);
   out.chatMutedCodes = Array.isArray(out.chatMutedCodes) ? out.chatMutedCodes.filter((c: unknown): c is string => typeof c === 'string' && c.length > 0 && c.length <= 32).slice(-200) : [];
   for (const key of ['materials', 'fuel'] as const) { const v = (out as Record<string, unknown>)[key]; (out as Record<string, unknown>)[key] = typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0; }
   out.routeCampaigns = normalizeRouteCampaigns(out.routeCampaigns);

@@ -23,14 +23,14 @@ describe('canonical Army destinations', () => {
   it('preserves offline notifications for guests', () => {
     expect(scopeArmyNotifications(rows, false)).toBe(rows);
   });
-  it('labels and routes offline alerts without rewriting World or other alerts', () => {
-    const scoped = scopeArmyNotifications(rows, true);
-    expect(scoped[0].focus).toBe('offline_reports');
-    expect(scoped[0].title).toBe('Offline: New reports');
-    expect(offlineArmySection(scoped[0].focus!)).toBe('reports');
-    expect(scoped[1]).toBe(rows[1]);
-    expect(scoped[2]).toBe(rows[2]);
-    expect(rows[0].title).toBe('New reports');
+  it('leaves every row alone now that there is one online army', () => {
+    expect(scopeArmyNotifications(rows, true)).toBe(rows);
+  });
+  it('sends old home-army destinations to the World army', () => {
+    expect(armyDestination('campaigns').tab).toBe('map');
+    expect(armyDestination('wilds').tab).toBe('map');
+    expect(armyDestination('heroes').section).toBe('generals');
+    expect(armyDestination('offline_reports').tab).toBe('reports');
   });
   it('does not mistake verified destinations for offline ones', () => {
     expect(offlineArmySection('world_reports')).toBeUndefined();

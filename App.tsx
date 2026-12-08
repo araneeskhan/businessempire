@@ -40,6 +40,7 @@ import AuthScreen                from './src/screens/AuthScreen';
 import { handleAuthDeepLink }    from './src/lib/authLink';
 import OnboardingScreen          from './src/screens/OnboardingScreen';
 import { useGameLoop }           from './src/hooks/useGameLoop';
+import { useWorldArmySync } from './src/hooks/useWorldArmySync';
 import { useOfflineEarnings }    from './src/hooks/useOfflineEarnings';
 import { useAdPresentation } from './src/hooks/useAdPresentation';
 import { useCloudSync, useSyncStore } from './src/hooks/useCloudSync';
@@ -142,6 +143,7 @@ const CLOUD_PROMPT_KEY = 'cloud_prompt_shown';
 function GameRoot() {
   usePlayerProfileSync();
   useWorldRegistration();
+  useWorldArmySync();
   useGameLoop();
   useOfflineEarnings();
   useCloudSync();
@@ -305,8 +307,6 @@ function App() {
   });
   const setSession          = useAuthStore(s => s.setSession);
   const session             = useAuthStore(s => s.session);
-  const isGuest             = useAuthStore(s => s.isGuest);
-  const guestSignInOpen     = useAuthStore(s => s.guestSignInOpen);
   const loading             = useAuthStore(s => s.loading);
   const passwordResetMode   = useAuthStore(s => s.passwordResetMode);
   const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null);
@@ -361,19 +361,13 @@ function App() {
     if (useGameStore.getState().tutorialStep === 0) {
       useGameStore.getState().advanceTutorial();
     }
-    // Drop straight into the game as a guest instead of gating a brand-new
-    // player behind sign-up/sign-in — the cloud-save prompt in GameRoot
-    // invites them to create an account once they've actually seen the game.
-    // (Guarded on `session` in case a deep link somehow already authenticated
-    // them mid-onboarding — don't stomp a real session with guest mode.)
-    if (!session) {
-      useAuthStore.getState().setGuest();
-    }
+    // The whole game needs an account (owner decision, Dec 2026): onboarding
+    // hands over to AuthScreen; there is no guest mode any more.
   };
 
   // Show AuthScreen when in password-reset mode even if already "authed" —
   // the user needs to set a new password before entering the game.
-  const isAuthed = (!!session || isGuest) && !passwordResetMode && !guestSignInOpen;
+  const isAuthed = !!session && !passwordResetMode;
 
   /** What the launch is genuinely waiting on — printed by <LoadingScreen/>. */
   const gates: LaunchGates = {

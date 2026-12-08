@@ -1,4 +1,7 @@
 import type { StateCreator } from 'zustand';
+import { useWorldInbox } from '../worldStore';
+import { homeClassForWorld } from '../../data/rosterIdentity';
+import { WORLD_ALL_UNITS } from '../../data/world';
 import { track } from '../../lib/analytics';
 import { toNumberSafe } from '../../lib/num';
 import {
@@ -76,7 +79,8 @@ export const createNemesisSlice: StateCreator<GameState, [], [], NemesisSlice> =
       .reduce((n, p) => n + (p?.count ?? 0), 0);
     const fleet = Object.values(s.ownedFleets ?? {})
       .reduce((n, f) => n + (f?.count ?? 0), 0);
-    const troops = COMBAT_CLASSES.reduce((n, id) => n + (s.troops?.[id] ?? 0), 0);
+    // One online army: the World army's troops count alongside any left at home.
+    const troops = COMBAT_CLASSES.reduce((n, id) => n + (s.troops?.[id] ?? 0), 0) + (s.worldArmy?.troops ?? 0);
     return {
       properties,
       netWorth: netWorth(s),
@@ -175,8 +179,8 @@ export const createNemesisSlice: StateCreator<GameState, [], [], NemesisSlice> =
       const cashOnHand = toNumberSafe(s.money);
       const raw = raidTake(s.nemesisChapter, grudge, cashOnHand, s.dirtyMoney ?? 0, false);
       // Protect pillar: the standing garrison covers part of every raid (data/protection.ts).
-      const troopCount = COMBAT_CLASSES.reduce((n, id) => n + (s.troops?.[id] ?? 0), 0);
-      const cover = raidCover(s.armyPower(), compositionPower(deriveValeArmy(s.nemesisChapter, troopCount)));
+      const troopCount = COMBAT_CLASSES.reduce((n, id) => n + (s.troops?.[id] ?? 0), 0) + (s.worldArmy?.troops ?? 0);
+      const cover = raidCover(s.armyPower() + (s.worldArmy?.power ?? 0), compositionPower(deriveValeArmy(s.nemesisChapter, troopCount)));
       const cash = coveredTake(raw.cash, cover), dirty = coveredTake(raw.dirty, cover);
       const take = { cash, dirty, empty: cash <= 0 && dirty <= 0 };
       lastRaidAt = now;
@@ -271,10 +275,15 @@ export const createNemesisSlice: StateCreator<GameState, [], [], NemesisSlice> =
     const ch = chapterFor(s.nemesisChapter);
     if (!ch || ch.garrison == null) return null;
 
-    const attacker = COMBAT_CLASSES.reduce((acc, id) => {
+    const home = COMBAT_CLASSES.reduce((acc, id) => {
       acc[id] = s.troops?.[id] ?? 0;
       return acc;
     }, {} as Record<string, number>) as Parameters<typeof resolveBattle>[0];
+    // One online army (Dec 2026): with no troops left at home, the World army's
+    // ready troops fight, mapped onto their home classes. The server owns those
+    // troops, so this battle cannot write casualties back to them.
+    const fromWorld = compositionTotal(home) <= 0;
+    const attacker = fromWorld ? worldAttacker() : home;
     if (compositionTotal(attacker) <= 0) return null;
 
     const playerTroops = compositionTotal(attacker);
@@ -292,7 +301,7 @@ export const createNemesisSlice: StateCreator<GameState, [], [], NemesisSlice> =
     }, {} as Record<string, number>);
 
     set(st => ({
-      troops: { ...st.troops, ...survivors },
+      ...(fromWorld ? {} : { troops: { ...st.troops, ...survivors } }),
       nemesisBattleWon: st.nemesisBattleWon || (result.outcome === 'attacker_win'),
       nemesisSeq: seq,
       nemesisInbox: pushMessage(st.nemesisInbox, makeMessage(
@@ -310,3 +319,14 @@ export const createNemesisSlice: StateCreator<GameState, [], [], NemesisSlice> =
 });
 
 export { VALE };
+
+/** The World army's ready combat troops as a home-class composition (spies stay out). */
+function worldAttacker() {
+  const troops = useWorldInbox.getState().snapshot?.account?.troops ?? {};
+  const army = COMBAT_CLASSES.reduce((acc, id) => { acc[id] = 0; return acc; }, {} as Record<string, number>);
+  for (const unit of WORLD_ALL_UNITS) {
+    const id = homeClassForWorld(unit) as string, n = Number((troops as Record<string, unknown>)[unit]) || 0;
+    if (n > 0 && id in army) army[id] += Math.floor(n);
+  }
+  return army as Parameters<typeof resolveBattle>[0];
+}

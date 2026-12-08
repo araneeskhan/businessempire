@@ -9,7 +9,7 @@ import { incomePerSecondOf } from './derived';
 import { emptyComposition } from '../data/combat';
 import { COMBAT_CLASSES } from '../data/troops';
 import { CONTROL_INCOME_BONUS } from '../data/controlNetwork';
-import { RAID_CHECK_SEC, RAID_CHANCE } from './slices/armySlice';
+import { RAID_CHECK_SEC, RAID_CHANCE, HOME_RAIDS_ENABLED } from './slices/armySlice';
 import { rngForBattle } from '../data/combat';
 import { D } from '../lib/num';
 
@@ -56,7 +56,7 @@ describe('raids reach the undefended', () => {
     gameStartTime: 0, armyShieldBroken: true, lastArmyRaidCheck: 0, battleReports: [],
   } as never);
 
-  it('an empty garrison with the Army open loses some on-hand cash, never the vault', () => {
+  (HOME_RAIDS_ENABLED ? it : it.skip)('an empty garrison with the Army open loses some on-hand cash, never the vault', () => {
     reset(2);
     useGameStore.getState()._resolveArmyAt(now, true);
     const s = useGameStore.getState();

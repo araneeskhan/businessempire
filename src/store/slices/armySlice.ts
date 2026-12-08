@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand';
+import { EMPTY_WORLD_ARMY, mergeWorldArmy, type WorldArmyStats } from '../../data/worldArmyStats';
 import { worldUnitForHome } from '../../data/rosterIdentity';
 import { canPromote, sanitizeTroopTiers, tierClassMult, tierOf, trainCostMultFor, type TroopTiers } from '../../data/troopTiers';
 import { canBuildWall, lootAfterWall, wallDefenseBonus } from '../../data/cityWall';
@@ -51,6 +52,9 @@ import { controlBenefits, siteDrainPerMinute } from '../../data/controlNetwork';
 // adds on top. Nothing is hard-coded here any more.
 
 /** Fraction of on-hand cash / dirty money an attacker can take. */
+/** Local warlord raids on the home garrison. Off since the home army was retired (one online army). */
+export const HOME_RAIDS_ENABLED = false;
+
 export const LOOT_PCT_MONEY = 0.25;
 export const LOOT_PCT_DIRTY = 0.40;
 
@@ -243,6 +247,8 @@ export interface ArmySlice {
   troopTiers: TroopTiers;
   /** Wilderness tiles held (data/wilderness.ts): id → when it was taken. */
   wildTiles: Record<string, WildHolding>;
+  worldArmy: WorldArmyStats;
+  setWorldArmy: (next: WorldArmyStats | null) => void;
   /** Queued facility upgrades — buildings cost real time now, like everything else. */
   activeBarracksUpgrade: ActiveFacilityUpgrade | null;
   activeHospitalUpgrade: ActiveFacilityUpgrade | null;
@@ -398,6 +404,11 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   wallLevel: 0,
   troopTiers: {},
   wildTiles: {},
+  worldArmy: { ...EMPTY_WORLD_ARMY },
+  setWorldArmy: (next) => {
+    const prev = get().worldArmy ?? EMPTY_WORLD_ARMY, merged = mergeWorldArmy(prev, next);
+    if (merged !== prev) set({ worldArmy: merged });
+  },
   activeBarracksUpgrade: null,
   activeHospitalUpgrade: null,
   militaryResearchLevels: {},
@@ -1245,7 +1256,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
     if (stillSpying.length !== s.spyMissions.length) updates.spyMissions = stillSpying;
     if (dossiers !== s.intelDossiers) updates.intelDossiers = dossiers;
 
-    // ── 6. Incoming raid ───────────────────────────────────────────────────
+    // ── 6. Incoming raid (retired with the home army) ───────────────────────────────────────────────────
     // The window still advances while shielded — lastArmyRaidCheck updates
     // either way — so the instant the shield lapses there isn't a backlog of
     // missed windows all rolling at once. Only the roll itself is suppressed.
@@ -1264,7 +1275,10 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
       // same raid — replaying a tick can't reroll a loss into a win.
       const raidRng = rngForBattle(`raid:${Math.floor(now / (RAID_CHECK_SEC * 1000))}`);
 
-      if (!shielded && hasArmy && raidRng() < RAID_CHANCE) {
+      // One online army (Dec 2026): the home garrison is retired, so local
+      // warlord raids on it are off — real raids come from players on the
+      // World map and are defended by the World army server-side.
+      if (HOME_RAIDS_ENABLED && !shielded && hasArmy && raidRng() < RAID_CHANCE) {
         // Attackers scale to the player's own strength so this stays a threat
         // without ever being unlosable-by-design.
         const ownPower = compositionPower(garrison);
