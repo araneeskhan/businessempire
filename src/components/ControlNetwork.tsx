@@ -9,12 +9,11 @@ import { useScreenNow } from '../context/ClockContext';
 import { requestFocus } from '../lib/navFocus';
 import type { NotifTab, NotifFocus } from '../data/notifications';
 import { CONTROL_SITES, CONTROL_RIVALS, CONVOY_ROUTES, CONTROL_STOCK_CAP, controlSiteActive,
-  siteStockAt, siteDrainPerMinute, convoyRisk, networkTroops, type ConvoyRoute } from '../data/controlNetwork';
+  siteStockAt, siteDrainPerMinute, siteQualified, siteWorldWins, convoyRisk, networkTroops, type ConvoyRoute } from '../data/controlNetwork';
 import { LIVING_DISTRICTS, districtOwnedCount, type DistrictId } from '../data/livingDistricts';
 import { emptyComposition, compositionTotal, type ArmyComposition } from '../data/combat';
 import { COMBAT_CLASSES, TROOP_BY_ID } from '../data/troops';
 import { FLEET_CATALOG, ROUTE_CATALOG } from '../data/transportation';
-import { WARLORD_BY_ID } from '../data/warlords';
 import type { ActionResult } from '../data/empireOperations';
 import { districtProjectCost } from '../store/slices/livingDistrictsSlice';
 import { Screen3D, Header3D, Panel, Tabs3D, ValueSm, Caption, Label, Btn3D, Bar3D, IconBtn3D, Divider3D, useInk, useTone } from './ui3d';
@@ -97,37 +96,38 @@ function ForcePicker({ value, onChange, min = 0 }: { value: ArmyComposition; onC
 
 function TerritoryDesk({ selected, onSelect, onNavigate }: { selected: DistrictId; onSelect: (id: DistrictId) => void; onNavigate: (tab: NotifTab, focus: NotifFocus) => void }) {
   const sites = useGameStore(s => s.controlSites), wins = useGameStore(s => s.armyCampaignWins), owned = useGameStore(s => s.ownedProperties);
-  const [force, setForce] = useState(emptyComposition), [confirmRelease, setConfirmRelease] = useState(false);
+  const worldWins = useGameStore(s => s.worldArmy?.wins ?? 0), worldTroops = useGameStore(s => s.worldArmy?.troops ?? 0);
+  const [, setForce] = useState(emptyComposition), [confirmRelease, setConfirmRelease] = useState(false);
   const notice = useNotice(), now = useScreenNow(5000), rule = CONTROL_SITES.find(s => s.districtId === selected)!;
-  const site = sites[selected], ready = !!wins[rule.campaignId], owns = districtOwnedCount(owned, selected) > 0;
+  const site = sites[selected], ready = siteQualified(selected, wins ?? {}, worldWins), owns = districtOwnedCount(owned, selected) > 0;
   const cost = districtProjectCost({ ownedProperties: owned }, selected, 'local_partnership');
   return <View style={styles.section}>
     <TacticalMap selected={selected} onSelect={id => { setForce(emptyComposition()); setConfirmRelease(false); onSelect(id); }} />
     <Divider3D horizontal /><ValueSm localize size={18}>{rule.name}</ValueSm><Caption localize ink="good">{rule.benefit}</Caption>
     {site ? <>
       <View style={styles.metrics}><Metric label="Local stock" value={`${Math.floor(siteStockAt(site, now))}/${CONTROL_STOCK_CAP}`} />
-        <Metric label="Support" value={`${Math.round(site.support)}%`} /><Metric label="Garrison" value={String(compositionTotal(site.garrison))} /></View>
+        <Metric label="Support" value={`${Math.round(site.support)}%`} /><Metric label="Garrison" value={site.worldBacked ? t('Your army') : String(compositionTotal(site.garrison))} /></View>
       <Caption localize ink={controlSiteActive(site, now) ? 'good' : 'warn'}>{controlSiteActive(site, now) ? 'Site operational' : 'Benefits paused: maintain supplies and at least 45% support'}</Caption>
       <Caption localize><GameLocalizedMessage2 message={"{{v1}} supplies/min / {{v2}} stocked runway"} values={{v1: (siteDrainPerMinute(site).toFixed(1)), v2: (minutes(siteStockAt(site, now) / siteDrainPerMinute(site) * 60_000))}} /></Caption>
       <View style={styles.forceSummary}>{COMBAT_CLASSES.filter(id => site.garrison[id]).map(id => <Caption key={id}>{site.garrison[id]} {TROOP_BY_ID[id].name}</Caption>)}</View>
       <Btn3D label="Fund community agreement" sublabel={`${fmt(districtProjectCost({ ownedProperties: owned }, selected, 'workforce_program'))} / 5 influence / Support +10, morale & trust +5`}
         material="teal" fullWidth disabled={site.support >= 85} onPress={() => notice(useGameStore.getState().investControlSupport(selected), 'Community agreement funded')} />
-      <Btn3D label={confirmRelease ? 'Confirm recall and relinquish site' : 'Recall garrison'} icon={<RotateCcw size={16} color="#FFFFFF" />}
-        sublabel={confirmRelease ? 'Site benefits end; charter costs are not refunded' : 'Troops and remaining stock return home'} material={confirmRelease ? 'red' : 'steel'} fullWidth
+      <Btn3D label={confirmRelease ? 'Confirm and relinquish site' : site.worldBacked ? 'Relinquish site' : 'Recall garrison'} icon={<RotateCcw size={16} color="#FFFFFF" />}
+        sublabel={confirmRelease ? 'Site benefits end; charter costs are not refunded' : site.worldBacked ? 'Remaining stock returns home' : 'Troops and remaining stock return home'} material={confirmRelease ? 'red' : 'steel'} fullWidth
         onPress={() => { if (!confirmRelease) setConfirmRelease(true); else { notice(useGameStore.getState().releaseControlSite(selected), 'Garrison recalled'); setConfirmRelease(false); } }} />
       {confirmRelease && <Btn3D label="Keep site" material="blue" size="sm" onPress={() => setConfirmRelease(false)} />}
     </> : <>
       <Label localize>CONTROL REQUIREMENTS</Label>
       <Caption localize ink={owns ? 'good' : 'warn'}>{owns ? 'Property foothold established' : <GameLocalizedMessage message={"Acquire a property in {{v1}}"} values={{v1: (districtName(selected))}} />}</Caption>
-      <Caption localize ink={ready ? 'good' : 'warn'}>{ready ? 'Campaign chapter cleared' : <GameLocalizedMessage message={"Clear {{v1}}"} values={{v1: (WARLORD_BY_ID[rule.campaignId].name)}} />}</Caption>
+      <Caption localize ink={ready ? 'good' : 'warn'}>{ready ? t('World battles won: {{v1}}', { v1: worldWins }) : t('Win {{v1}} World battles ({{v2}} so far)', { v1: siteWorldWins(selected), v2: worldWins })}</Caption>
+      <Caption localize ink={worldTroops >= rule.minTroops ? 'good' : 'warn'}>{t('Army size {{v1}} / {{v2}} troops', { v1: worldTroops, v2: rule.minTroops })}</Caption>
       {!owns && <Btn3D label="Property portfolio" material="teal" size="sm" onPress={() => onNavigate('Empire', 'properties')} />}
-      {!ready && <Btn3D label="Open Army campaign" icon={<Shield size={14} color="#FFFFFF" />} material="red" size="sm" onPress={() => onNavigate('Army', 'campaigns')} />}
-      <Caption localize><GameLocalizedMessage2 message={"{{v1}} charter / 10 influence / 30 supplies / {{v2}} combat troops"} values={{v1: (fmt(cost)), v2: (rule.minTroops)}} /></Caption>
-      <ForcePicker value={force} onChange={setForce} min={rule.minTroops} />
-      <Caption localize>Assigned troops leave home defense. Local supplies cover their upkeep; no upkeep is charged twice.</Caption>
-      <Btn3D label="Secure command site" material="green" fullWidth icon={<Flag size={16} color="#FFFFFF" />}
-        disabled={!ready || !owns || compositionTotal(force) < rule.minTroops}
-        onPress={() => { const result = useGameStore.getState().claimControlSite(selected, force); notice(result, 'Command site secured'); if (result.ok) setForce(emptyComposition()); }} />
+      {(!ready || worldTroops < rule.minTroops) && <Btn3D label="Open the World map" icon={<Shield size={14} color="#FFFFFF" />} material="red" size="sm" onPress={() => onNavigate('Army', 'world_map')} />}
+      <Caption localize><GameLocalizedMessage2 message={"{{v1}} charter / 10 influence / 30 supplies"} values={{v1: (fmt(cost))}} /></Caption>
+      <Caption localize>Your army holds the site; no troops leave it. Local supplies keep it running.</Caption>
+      <Btn3D label="Secure command site" material={ready && owns && worldTroops >= rule.minTroops ? 'green' : 'dim'} fullWidth icon={<Flag size={16} color="#FFFFFF" />}
+        disabled={!ready || !owns || worldTroops < rule.minTroops}
+        onPress={() => { const result = useGameStore.getState().claimControlSite(selected, emptyComposition()); notice(result, 'Command site secured'); if (result.ok) setForce(emptyComposition()); }} />
     </>}
   </View>;
 }
@@ -183,12 +183,13 @@ function ConvoyDesk({ selected, onSelect, onNavigate }: { selected: DistrictId; 
 
 function RivalDesk({ onNavigate }: { onNavigate: (tab: NotifTab, focus: NotifFocus) => void }) {
   const rivals = useGameStore(s => s.controlRivals), intel = useGameStore(s => s.controlIntel), sites = useGameStore(s => s.controlSites);
-  const operatives = useGameStore(s => s.troops.spy), supplies = useGameStore(s => s.supplies), influence = useGameStore(s => s.influence);
+  const supplies = useGameStore(s => s.supplies), influence = useGameStore(s => s.influence);
+  const canScout = useGameStore(s => (s.troops.spy ?? 0) >= 1 || (s.worldArmy?.troops ?? 0) >= 1);
   const notice = useNotice(), now = useScreenNow(5000);
   return <View style={styles.section}>
-    <View style={styles.metrics}><Metric label="Operatives at home" value={String(operatives)} /><Metric label="Army supplies" value={String(Math.floor(supplies))} /><Metric label="Influence" value={String(Math.floor(influence))} /></View>
+    <View style={styles.metrics}><Metric label="Army" value={canScout ? t('Ready') : t('None')} /><Metric label="Army supplies" value={String(Math.floor(supplies))} /><Metric label="Influence" value={String(Math.floor(influence))} /></View>
     {intel && <Caption localize ink="warn"><GameLocalizedMessage2 message={"Operative returns in {{v1}}"} values={{v1: (seconds(intel.returnsAt - now))}} /></Caption>}
-    {!operatives && !intel && <Btn3D label="Open Operative training" material="steel" size="sm" icon={<Eye size={15} color="#FFFFFF" />} onPress={() => onNavigate('Army', 'barracks')} />}
+    {!canScout && !intel && <Btn3D label="Recruit troops" material="blue" size="sm" icon={<Eye size={15} color="#FFFFFF" />} onPress={() => onNavigate('Army', 'world_training')} />}
     {CONTROL_RIVALS.map(rule => {
       const rival = rivals[rule.id], p = rival.pressure;
       const fresh = rival.intelUntil > now;
@@ -212,7 +213,7 @@ function RivalDesk({ onNavigate }: { onNavigate: (tab: NotifTab, focus: NotifFoc
               onPress={() => notice(useGameStore.getState().respondControlRival(rule.id, 'concede'), 'Access conceded')} />
           </>}
           <Btn3D label={fresh ? 'Dossier current' : 'Scout organization'} icon={<Eye size={15} color="#FFFFFF" />} material="gold" size="sm" fullWidth
-            sublabel="1 Operative / 5 supplies / 60 seconds / 15-minute dossier" disabled={!!intel || fresh || operatives < 1 || supplies < 5}
+            sublabel="5 supplies / 60 seconds / 15-minute dossier" disabled={!!intel || fresh || !canScout || supplies < 5}
             onPress={() => notice(useGameStore.getState().scoutControlRival(rule.id), 'Operative assigned')} />
           <Label localize size={10}>ORGANIZATION MEMORY</Label>
           {rival.memory.length ? rival.memory.map((m, i) => <Caption localize key={`${m}-${i}`} size={11}>{m}</Caption>) : <Caption localize size={11}>No dealings recorded.</Caption>}

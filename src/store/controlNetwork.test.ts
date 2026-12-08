@@ -280,3 +280,28 @@ describe('persistence and bounded work', () => {
     expect(state().controlReports.length).toBeGreaterThan(0);
   });
 });
+
+describe('districts held by the one online army', () => {
+  it('claims with the World army: needs World wins and army size, keeps home troops, and is active', () => {
+    useGameStore.setState({ armyCampaignWins: {}, worldArmy: { troops: 5, wins: 0, power: 100, at: 1 } } as never);
+    expect(state().claimControlSite('civic_quarter', emptyComposition()).ok).toBe(false);
+    useGameStore.setState({ worldArmy: { troops: 50, wins: 0, power: 100, at: 1 } } as never);
+    expect(state().claimControlSite('civic_quarter', emptyComposition()).ok).toBe(false);
+    useGameStore.setState({ worldArmy: { troops: 50, wins: 1, power: 100, at: 1 } } as never);
+    const before = { ...state().troops };
+    expect(state().claimControlSite('civic_quarter', emptyComposition()).ok).toBe(true);
+    const site = state().controlSites.civic_quarter!;
+    expect(site.worldBacked).toBe(true);
+    expect(compositionTotal(site.garrison)).toBe(0);
+    expect(state().troops).toEqual(before);
+    expect(controlBenefits(state().controlSites, Date.now()).supply).toBe(1.08);
+    // The second site asks for two World wins.
+    expect(state().claimControlSite('financial_hub', emptyComposition()).ok).toBe(false);
+  });
+  it('keeps the worldBacked flag through save normalization', () => {
+    useGameStore.setState({ armyCampaignWins: {}, worldArmy: { troops: 50, wins: 1, power: 100, at: 1 } } as never);
+    state().claimControlSite('civic_quarter', emptyComposition());
+    const out = normalizeControlNetwork({ controlSites: state().controlSites }) as { controlSites: Record<string, { worldBacked?: boolean }> };
+    expect(out.controlSites.civic_quarter.worldBacked).toBe(true);
+  });
+});

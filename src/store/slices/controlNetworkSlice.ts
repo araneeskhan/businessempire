@@ -8,7 +8,7 @@ import { researchTargetTotal } from '../../data/militaryResearch';
 import { FLEET_CATALOG, ROUTE_CATALOG } from '../../data/transportation';
 import { clampMetric, districtOwnedCount, newDistrictState, type DistrictId } from '../../data/livingDistricts';
 import { districtProjectCost } from './livingDistrictsSlice';
-import { CONTROL_SITES, CONTROL_RIVALS, CONVOY_ROUTES, CONTROL_STOCK_CAP, newControlRival, siteRule,
+import { CONTROL_SITES, CONTROL_RIVALS, CONVOY_ROUTES, CONTROL_STOCK_CAP, newControlRival, siteRule, siteQualified, siteWorldWins,
   validControlForce, advanceControlSite, convoyRisk, rivalMoveDelay, type ControlSite, type ControlConvoy, type ControlRival,
   type ControlRivalId, type ControlReport, type ConvoyRoute, type RivalResponse, type ControlIntel } from '../../data/controlNetwork';
 
@@ -39,12 +39,15 @@ export const createControlNetworkSlice: StateCreator<GameState, [], [], ControlN
 
   claimControlSite: (districtId, force) => {
     const rule = siteRule(districtId);
-    if (!rule || !validControlForce(force) || compositionTotal(force) < rule.minTroops) return fail('Assign the minimum combat garrison');
+    // One online army: an empty force means "hold it with the World army".
+    const worldBacked = validControlForce(force) && compositionTotal(force) === 0;
+    if (!rule || !validControlForce(force) || (!worldBacked && compositionTotal(force) < rule.minTroops)) return fail('Assign the minimum combat garrison');
+    if (worldBacked && (get().worldArmy?.troops ?? 0) < rule.minTroops) return fail(`Your army needs at least ${rule.minTroops} troops`);
     get().tickArmy(); get().tickControlNetwork(Date.now(), true);
     const s = get(), now = Date.now();
     if (s.controlSites[districtId]) return fail('This site is already controlled');
     if (!districtOwnedCount(s.ownedProperties, districtId)) return fail('Acquire a property in this district first');
-    if (!s.armyCampaignWins[rule.campaignId]) return fail('Clear the linked Army campaign chapter first');
+    if (!siteQualified(districtId, s.armyCampaignWins ?? {}, s.worldArmy?.wins ?? 0)) return fail(`Win ${siteWorldWins(districtId)} World battles first`);
     if (!available(s, force)) return fail('These troops are not available at home');
     const cost = districtProjectCost(s, districtId, 'local_partnership');
     if (s.money.lt(cost) || s.influence < 10 || s.supplies < 30) return fail('Control requires the charter fee, 10 influence and 30 supplies');
@@ -52,11 +55,11 @@ export const createControlNetworkSlice: StateCreator<GameState, [], [], ControlN
     set({ money: s.money.subtract(cost), influence: s.influence - 10, supplies: s.supplies - 30,
       troops: transfer(s.troops, force, -1), controlSeq: seq,
       controlSites: { ...s.controlSites, [districtId]: { districtId, stock: 30, support: 65,
-        garrison: { ...force }, claimedAt: now, settledAt: now } },
+        garrison: { ...force }, claimedAt: now, settledAt: now, ...(worldBacked ? { worldBacked: true } : {}) } },
       controlRivals: { ...s.controlRivals, [rule.rivalId]: { ...rival, grudge: clampMetric(rival.grudge + 15),
         nextMoveAt: Math.max(rival.nextMoveAt, now + 10 * 60_000), memory: remember(rival, `You established ${rule.name}.`) } },
       controlReports: [{ id: `control-${seq}`, at: now, title: `${rule.name} secured`,
-        detail: `${compositionTotal(force)} troops assigned. 30 supplies stocked. ${rule.benefit} while supported and supplied.`, outcome: 'success' as const }, ...s.controlReports].slice(0, 40) });
+        detail: `${worldBacked ? 'Held by your army.' : `${compositionTotal(force)} troops assigned.`} 30 supplies stocked. ${rule.benefit} while supported and supplied.`, outcome: 'success' as const }, ...s.controlReports].slice(0, 40) });
     get()._logTx('expense', `${rule.name} charter`, -cost); return ok;
   },
 
@@ -123,8 +126,10 @@ export const createControlNetworkSlice: StateCreator<GameState, [], [], ControlN
     const s = get(), now = Date.now();
     if (s.controlIntel) return fail('Your intelligence team is already assigned');
     if (s.controlRivals[rivalId].intelUntil > now) return fail('The current dossier is still fresh');
-    if (s.troops.spy < 1 || s.supplies < 5) return fail('Recruit one Operative and reserve 5 supplies');
-    set({ troops: { ...s.troops, spy: s.troops.spy - 1 }, supplies: s.supplies - 5,
+    // One online army: a home Operative goes if there is one; otherwise the World army's scouts do the job.
+    const homeSpy = (s.troops.spy ?? 0) >= 1;
+    if ((!homeSpy && (s.worldArmy?.troops ?? 0) < 1) || s.supplies < 5) return fail('You need an army and 5 supplies');
+    set({ troops: homeSpy ? { ...s.troops, spy: s.troops.spy - 1 } : s.troops, supplies: s.supplies - 5,
       controlIntel: { rivalId, startedAt: now, returnsAt: now + 60_000 } }); return ok;
   },
 

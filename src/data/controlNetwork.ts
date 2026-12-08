@@ -9,6 +9,8 @@ export type RivalResponse = 'patrol' | 'negotiate' | 'concede';
 export interface ControlSite {
   districtId: DistrictId; stock: number; support: number; garrison: ArmyComposition;
   claimedAt: number; settledAt: number;
+  /** Held by the one online army (Dec 2026): no home garrison is reserved. */
+  worldBacked?: boolean;
 }
 export interface RivalPressure { districtId: DistrictId; openedAt: number; deadlineAt: number; }
 export interface ControlRival {
@@ -48,6 +50,19 @@ export const newControlRival = (now = 0): ControlRival => ({ grudge: 20, respect
 export const rivalMoveDelay = (rival: ControlRival) => Math.round(Math.max(5, Math.min(20,
   10 + rival.respect * 0.08 - rival.grudge * 0.05)) * 60_000);
 export function siteRule(id: DistrictId) { return CONTROL_SITES.find(s => s.districtId === id); }
+/**
+ * One online army (Dec 2026): a site is claimed with the World army. The old
+ * home-campaign chapter is replaced by World battles won (1, 2, 3, 4 in site
+ * order); a save that already cleared the chapter keeps qualifying.
+ */
+export function siteWorldWins(id: DistrictId): number {
+  const i = CONTROL_SITES.findIndex(s => s.districtId === id);
+  return i < 0 ? Infinity : i + 1;
+}
+export function siteQualified(id: DistrictId, campaignWins: Record<string, number>, worldWins: number): boolean {
+  const rule = siteRule(id);
+  return !!rule && ((campaignWins[rule.campaignId] ?? 0) > 0 || worldWins >= siteWorldWins(id));
+}
 export function siteDrainPerMinute(site: ControlSite): number {
   return 1 + COMBAT_CLASSES.reduce((sum, id) => sum + site.garrison[id] * TROOP_BY_ID[id].upkeepSuppliesPerSec * 60, 0);
 }
@@ -56,7 +71,8 @@ export function siteStockAt(site: ControlSite, now: number): number {
 }
 export function controlSiteActive(site: ControlSite | undefined, now: number): boolean {
   return !!site && site.support >= 45 && siteStockAt(site, now) > 0
-    && COMBAT_CLASSES.reduce((n, id) => n + site.garrison[id], 0) >= (siteRule(site.districtId)?.minTroops ?? Infinity);
+    && (site.worldBacked === true
+      || COMBAT_CLASSES.reduce((n, id) => n + site.garrison[id], 0) >= (siteRule(site.districtId)?.minTroops ?? Infinity));
 }
 export function controlBenefits(sites: Partial<Record<DistrictId, ControlSite>>, now: number) {
   return { supply: controlSiteActive(sites.civic_quarter, now) ? 1.08 : 1,
@@ -118,7 +134,8 @@ export function normalizeControlNetwork(raw: Record<string, unknown>): Record<st
     const v = savedSites[rule.districtId];
     if (obj(v) && v.districtId === rule.districtId && validControlForce(v.garrison)
       && num(v.stock, CONTROL_STOCK_CAP) && num(v.support, 100) && num(v.claimedAt) && num(v.settledAt)
-      && v.settledAt >= v.claimedAt) sites[rule.districtId] = { ...v, garrison: { ...v.garrison } } as unknown as ControlSite;
+      && v.settledAt >= v.claimedAt) sites[rule.districtId] = { ...v, garrison: { ...v.garrison },
+        ...(v.worldBacked === true ? { worldBacked: true } : { worldBacked: undefined }) } as unknown as ControlSite;
   }
   const rivals = {} as Record<ControlRivalId, ControlRival>;
   const savedRivals = obj(raw.controlRivals) ? raw.controlRivals : {};
