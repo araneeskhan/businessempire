@@ -1,3 +1,4 @@
+import { wildFreeSlots } from '../data/wilderness';
 /**
  * The only file that knows WHERE each notification's number lives.
  *
@@ -168,6 +169,8 @@ export function buildNotifSnapshot(s: GameState, now = Date.now()): NotifSnapsho
     readyTrainingBatches: (s.trainingQueue ?? []).filter(b => b.completesAt <= now).length,
     woundedTroops: COMBAT_CLASSES.reduce((n, id) => n + (s.hospital?.[id] ?? 0), 0),
     unreadBattleReports: (s.battleReports ?? []).filter(r => !r.read).length,
+    wildSlotsFree: wildFreeSlots(s.wildTiles, s.hqLevel ?? 1,
+      [s.activeMarch, ...(s.additionalMarches ?? [])].filter(m => m?.targetKind === 'wild').length),
     hospitalOccupiedBeds: COMBAT_CLASSES.reduce((sum, id) => sum + (s.hospital?.[id] ?? 0), 0)
       + (s.activeHealing ?? []).reduce((sum, batch) => sum + batch.count, 0),
     hospitalBedCapacity: typeof s.hospitalCapacity === 'function' ? s.hospitalCapacity() : 0,

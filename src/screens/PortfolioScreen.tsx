@@ -97,6 +97,7 @@ const GOAL_GLYPH: Record<GoalDef['targetType'], GlyphName> = {
   routeCount:         'pin',
   troopCount:         'helmet',
   battlesWon:         'army',
+  wildTiles:          'globe',
   crimeEarnings:      'mask',
   infamy:             'crime',
   territoryCount:     'globe',

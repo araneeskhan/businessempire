@@ -1,3 +1,4 @@
+import { sanitizeWildTiles, wildHoldLimit } from '../data/wilderness';
 /**
  * commandSelector — flattens the store into the snapshot `data/command.ts` reads.
  *
@@ -39,6 +40,8 @@ export function commandSnapshot(s: GameState): CommandSnapshot {
     trainingBusy: (s.trainingQueue ?? []).length,
     trainingSlots: num(s.queueSlots?.()),
     woundedCount: wounded,
+    wildHeld: Object.keys(sanitizeWildTiles(s.wildTiles)).length,
+    wildLimit: wildHoldLimit(s.hqLevel ?? 1),
     hospitalCapacity: num(s.hospitalCapacity?.()),
     armyUnlocked: lvl >= ARMY_LEVEL,
 

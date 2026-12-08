@@ -20,6 +20,7 @@ import { MILITARY_RESEARCH } from '../data/militaryResearch';
 import { ArmyCommandDesk } from '../components/army/ArmyCommandDesk';
 import { ControlNetworkBrief } from '../components/ControlNetwork';
 import { HERO_CATALOG, MAX_STAR, RECRUIT_SHARD_COST, EVOLVE_SHARD_COST, MAX_ACTIVE_HEROES } from '../data/heroes';
+import { wildHoldLimit } from '../data/wilderness';
 import { MarchesPanel, useMarchCount } from '../components/army/MarchesPanel';
 import { ArmyHero, ArmyIntroModal, SECTIONS, SECTION_LABEL, Section, SectionTile, StarvationBanner, fmtN } from '../components/army/armyShared';
 import { BarracksSection } from '../components/army/BarracksSection';
@@ -72,6 +73,8 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
   const activeHealing   = useGameStore(st => st.activeHealing);
   const activeMarch     = useGameStore(st => st.activeMarch);
   const marchCount      = useMarchCount();
+  const wildHeld        = useGameStore(st => Object.keys(st.wildTiles ?? {}).length);
+  const wildLimit       = wildHoldLimit(useGameStore(st => st.hqLevel ?? 1));
   const additionalMarches = useGameStore(st => st.additionalMarches);
   const spyMissions     = useGameStore(st => st.spyMissions);
   const battleReports   = useGameStore(st => st.battleReports);
@@ -122,8 +125,8 @@ function LocalArmyScreen({ initialFocus, routeSeq = 0, legacy = false, onExit, e
       { val: `${wounded + activeHealing.reduce((sum, batch) => sum + batch.count, 0)}/${hospitalCapacity()}`, ink: wounded > 0 ? 'bad' : 'muted', lbl: 'Occupied beds' },
     ],
     war: [
-      { val: String(totalBattlesWon), ink: 'good', lbl: 'Wins' },
       { val: activeMarch ? `${1 + additionalMarches.length}/3` : '0/3', ink: activeMarch ? 'warn' : 'muted', lbl: 'Marches' },
+      ...(wildLimit > 0 ? [{ val: `${wildHeld}/${wildLimit}`, ink: wildHeld < wildLimit ? 'warn' : 'good', lbl: 'Tiles' } as const] : [{ val: String(totalBattlesWon), ink: 'good', lbl: 'Wins' } as const]),
       { val: String(unread), ink: unread > 0 ? 'warn' : 'muted', lbl: 'Unread' },
     ],
     research: [

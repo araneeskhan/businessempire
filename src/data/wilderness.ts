@@ -93,6 +93,12 @@ export function wildBonuses(held: Readonly<Record<string, WildHolding>> | undefi
   return out;
 }
 
+/** Free hold slots left (limit − held − already marching), never negative. */
+export function wildFreeSlots(held: Readonly<Record<string, WildHolding>> | undefined, hqLevel: number, marching = 0): number {
+  const count = Object.keys(held ?? {}).filter(id => WILD_BY_ID[id]).length;
+  return Math.max(0, wildHoldLimit(hqLevel) - count - marching);
+}
+
 /** Why a tile cannot be attacked right now, or null when it can. */
 /** `marching` = wild tiles already being marched on, so two marches can't race for the last slot. */
 export function wildAttackBlocker(tile: WildTileDef, held: Readonly<Record<string, WildHolding>>, hqLevel: number, marching = 0): 'held' | 'locked' | 'full' | null {

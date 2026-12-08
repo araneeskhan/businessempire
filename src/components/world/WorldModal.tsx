@@ -28,7 +28,7 @@ import { inkFor } from '../../theme/skin';
 import { readWorldReports, useWorldInbox } from '../../store/worldStore';
 import { armyReportGroup, latestArmyReportTime, reportIsUnread } from '../../data/armyReports';
 import { ARMY_ITEMS, armyItemEntries, type ArmyItem } from '../../data/armyExpedition';
-import { emptyWorldArmy, WORLD_ALL_UNITS, WORLD_CAMPAIGN_UNITS, WORLD_UNIT_RULES, worldArmyCount, worldUnitCount, worldUnitsFor,
+import { emptyWorldArmy, parseWorldCoords, WORLD_ALL_UNITS, WORLD_CAMPAIGN_UNITS, WORLD_UNIT_RULES, worldArmyCount, worldUnitCount, worldUnitsFor,
   type WorldAccount, type WorldAction, type WorldArmy, type WorldBounds, type WorldEstate, type WorldJob, type WorldReport, type WorldStance, type WorldUnit } from '../../data/world';
 import { affordableMarchSuggestion, combatEstimate, deploymentSlots, marchFormationIssue, missionQuote, WORLD_MILITARY_VERSION, WORLD_STANCES } from '../../data/worldMilitary';
 import { raidBlockReason, RAID_OPT_IN_REQUIRED } from '../../data/worldRaidEligibility';
@@ -161,6 +161,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   const [skylineError, setSkylineError] = useState('');
   const regionTicket = useRef(0);
   const searchTicket = useRef(0);
+  const coords = useMemo(() => parseWorldCoords(query), [query]);
   const live = useRef(true);
   const identity = useRef(userId); identity.current = userId;
   const friendLock = useRef(false);
@@ -323,7 +324,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   }, [accountCode, accountWorld, mapWorldId, bounds, tab, active, regionRefreshWindow]);
   useEffect(() => {
     const ticket = ++searchTicket.current;
-    if (!accountCode || !active || tab !== 'map' || query.trim().length < 2) { setResults([]); setSearchError(''); setSearching(false); return; }
+    if (!accountCode || !active || tab !== 'map' || query.trim().length < 2 || parseWorldCoords(query)) { setResults([]); setSearchError(''); setSearching(false); return; }
     setResults([]); setSearchError('');
     setSearching(true);
     const timer = setTimeout(() => {
@@ -538,7 +539,13 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
           <View pointerEvents="box-none" style={[styles.mapOverlay, {top: toolbarHeight + 17}]}>
             {searchOpen && account && <View style={[styles.searchResults, { backgroundColor: panelBg, borderColor: border }]}>
               <SearchField3D value={query} onChangeText={setQuery} maxLength={40} autoFocus
-                placeholder="Player name or ID" accessibilityLabel="Search world players" clearLabel="Clear player search" loading={searching} />
+                placeholder="Player name, ID or X, Y" accessibilityLabel="Search world players" clearLabel="Clear player search" loading={searching} />
+              {!!coords && <Pressable accessibilityRole="button" testID="world-goto"
+                onPress={() => { closeSearch(); setSelected(null); setMission(null); setDestination({ x: coords.x, y: coords.y, seq: Date.now() }); }}
+                style={({ pressed }) => [styles.searchRow, pressed && { backgroundColor: commandPalette.inset }]}>
+                <View style={styles.flex}><ValueSm size={14}>{t('Go to {{v1}}, {{v2}}', { v1: coords.x, v2: coords.y })}</ValueSm>
+                  <Caption localize size={11}>Move the map to this tile</Caption></View>
+              </Pressable>}
               {(results.length > 0 || !!searchError) && <ScrollView style={{ maxHeight: Math.min(220, mapPaneHeight * .42) }}
                 keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
                 {results.map(estate => <Pressable key={estate.player_code} accessibilityRole="button"

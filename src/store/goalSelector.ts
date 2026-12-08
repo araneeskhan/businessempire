@@ -41,6 +41,7 @@ export function goalProgressState(s: GameState): GoalProgressState {
 
     troopCount: TROOP_CATALOG.reduce((t, d) => t + num(s.troops?.[d.id]), 0),
     battlesWon: num(s.totalBattlesWon),
+    wildTiles: Object.keys(s.wildTiles ?? {}).length,
 
     crimeEarnings: num(s.totalCrimeEarnings),
     infamy: num(s.infamy),

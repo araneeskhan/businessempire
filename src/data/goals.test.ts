@@ -117,9 +117,9 @@ describe('getSystemGoals', () => {
   });
 
   it('falls back to the lowest target when nothing has progress', () => {
-    const army = getSystemGoals([], { troopCount: 0, battlesWon: 0 })
+    const army = getSystemGoals([], { troopCount: 0, battlesWon: 0, wildTiles: 0 })
       .find(r => r.system.id === 'army')!;
-    expect(army.goal.targetValue).toBe(5);
+    expect(army.goal.targetValue).toBe(1);
   });
 
   it('drops a system once every one of its goals is claimed', () => {
@@ -192,7 +192,7 @@ describe('getClaimableGoals', () => {
     totalEarned: 1e11, netWorth: 1e11, incomePerSecond: 1e8,
     propertyCount: 200, subCount: 40, upgradeCount: 500,
     stockProfit: 1e7, stockValue: 1e8, contractsCompleted: 100,
-    fleetCount: 200, routeCount: 10, troopCount: 10_000, battlesWon: 100,
+    fleetCount: 200, routeCount: 10, troopCount: 10_000, battlesWon: 100, wildTiles: 6,
     crimeEarnings: 1e8, infamy: 100, territoryCount: 10,
     vaultBalance: 1e9, researchCount: 20, prestigeCount: 10,
   };

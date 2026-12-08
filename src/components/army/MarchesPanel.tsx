@@ -12,7 +12,9 @@ import { GLASS, GLASS_INK } from '../ui/glass';
 import { useGameStore } from '../../store/gameStore';
 import { SPY_MISSION_SEC, type ActiveMarch } from '../../store/slices/armySlice';
 import { compositionTotal } from '../../data/combat';
-import { marchRows } from '../../data/marchList';
+import { marchRows, worldMarchRows, type WorldMarchKind, type WorldMarchSource } from '../../data/marchList';
+import { useWorldInbox } from '../../store/worldStore';
+import { useAuthStore } from '../../store/authStore';
 import { useScreenNow } from '../../context/ClockContext';
 import { Bar3D, Btn3D, Caption, Icon3D, Label, Modal3D, Panel, Slot3D, T3D, ValueSm, glyphOn } from '../ui3d';
 import { useToast } from '../ui';
@@ -25,8 +27,21 @@ export const MAX_MARCHES = 3;
 export function useMarchCount() {
   const main = useGameStore(s => (s.activeMarch ? 1 : 0) + (s.additionalMarches?.length ?? 0));
   const spies = useGameStore(s => s.spyMissions?.length ?? 0);
-  return { attacks: main, total: main + spies };
+  const world = useWorldMarchJobs().length;
+  return { attacks: main, total: main + spies + world };
 }
+
+const NO_JOBS: WorldMarchSource[] = [];
+/** Shared-World marches from the last World snapshot (no polling of its own). */
+function useWorldMarchJobs(): readonly WorldMarchSource[] {
+  const userId = useAuthStore(s => s.user?.id);
+  const jobs = useWorldInbox(s => (userId && s.userId === userId ? s.snapshot?.jobs : null) ?? NO_JOBS);
+  return useMemo(() => jobs.filter(j => WORLD_MARCH_KINDS.has(j.kind)), [jobs]);
+}
+const WORLD_MARCH_KINDS: ReadonlySet<string> = new Set(['raid', 'duel', 'spy', 'mine', 'transport', 'objective']);
+const WORLD_LABEL: Record<WorldMarchKind, string> = {
+  raid: 'World raid', duel: 'World duel', spy: 'World scouting', mine: 'Expedition', transport: 'Supply convoy', objective: 'Alliance objective',
+};
 
 export const MarchesPanel = memo(function MarchesPanel({ onPlan, plain = false }: { onPlan?: () => void; plain?: boolean }) {
   const now = useScreenNow(1000);
@@ -40,27 +55,33 @@ export const MarchesPanel = memo(function MarchesPanel({ onPlan, plain = false }
     marches.map(m => ({ targetId: m.targetId, targetName: m.targetName, returnsAt: m.returnsAt, startedAt: m.startedAt, recalled: m.recalled, troops: compositionTotal(m.army) })),
     spyMissions.map(m => ({ targetId: m.targetId, targetName: m.targetName, returnsAt: m.returnsAt, spies: m.spies })),
     SPY_MISSION_SEC * 1000, now);
+  const worldJobs = useWorldMarchJobs();
+  const offset = useWorldInbox(s => s.serverOffset ?? 0);
+  const worldRows = worldMarchRows(worldJobs, now + offset);
+  const all = [...rows, ...worldRows];
 
   return (
     <Panel flush title={plain ? undefined : 'Marches'} titleIcon={plain ? undefined : <Icon3D name="army" size={16} material="paper" flat />}
       titleRight={plain ? undefined : <Label size={10}>{t('{{v1}} of {{v2}} slots', { v1: marches.length, v2: MAX_MARCHES })}</Label>}>
-      {rows.length === 0 && <Panel.Row first style={st.row}>
+      {all.length === 0 && <Panel.Row first style={st.row}>
         <Caption localize size={11} containerStyle={st.text}>No troops on the march.</Caption>
         {onPlan && <Btn3D label="Plan an attack" size="sm" material="red" onPress={onPlan} />}
       </Panel.Row>}
-      {rows.map((r, index) => {
-        const material = r.kind === 'scout' ? 'purple' : r.phase === 'returning' ? 'green' : 'red';
-        const left = fmtDuration(Math.max(0, r.legEndsAt - now));
-        const status = r.kind === 'scout'
+      {all.map((r, index) => {
+        const material = r.kind === 'world' ? 'teal' : r.kind === 'scout' ? 'purple' : r.phase === 'returning' ? 'green' : 'red';
+        const left = fmtDuration(Math.max(0, r.legEndsAt - (r.kind === 'world' ? now + offset : now)));
+        const status = r.kind === 'world'
+          ? `${t(WORLD_LABEL[r.worldKind ?? 'raid'])} · ${r.phase === 'outbound' ? t('arrives in {{v1}}', { v1: left }) : t('home in {{v1}}', { v1: left })}`
+          : r.kind === 'scout'
           ? (r.phase === 'outbound' ? t('Scouting · {{v1}}', { v1: left }) : t('Reporting back · {{v1}}', { v1: left }))
           : (r.phase === 'outbound' ? t('Marching · arrives in {{v1}}', { v1: left }) : t('Returning · home in {{v1}}', { v1: left }));
         return (
           <Panel.Row key={r.id} first={index === 0} style={st.row}>
-            <Slot3D size={38} material={material} icon={<Icon3D name={r.kind === 'scout' ? 'spy' : 'army'} size={19} material={glyphOn(material)} />} />
+            <Slot3D size={38} material={material} icon={<Icon3D name={r.kind === 'world' ? 'globe' : r.kind === 'scout' ? 'spy' : 'army'} size={19} material={glyphOn(material)} />} />
             <View style={st.text}>
               <View style={st.titleLine}>
                 <ValueSm size={13} numberOfLines={1} containerStyle={st.shrink}>{r.targetName}</ValueSm>
-                <Caption size={10} ink="soft" numberOfLines={1}>{t('{{v1}} troops', { v1: r.troops.toLocaleString() })}</Caption>
+                {r.troops > 0 && <Caption size={10} ink="soft" numberOfLines={1}>{t('{{v1}} troops', { v1: r.troops.toLocaleString() })}</Caption>}
               </View>
               <Caption size={10} ink={r.phase === 'returning' ? 'good' : 'warn'} numberOfLines={1}>{status}</Caption>
               <Bar3D value={r.progress} material={material} height={8} />

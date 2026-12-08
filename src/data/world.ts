@@ -124,6 +124,14 @@ export type WorldAction = 'train' | 'heal' | 'raid' | 'duel' | 'spy' | 'defense'
 export type WorldUpgrade = 'barracks' | 'hospital' | 'fort' | 'weapons' | 'armor' | 'logistics';
 export type WorldStance = 'balanced' | 'assault' | 'cautious';
 
+/** "120, 45" / "120 45" / "x120 y45" → a tile on this world, or null. */
+export function parseWorldCoords(text: string): { x: number; y: number } | null {
+  const m = /^\s*x?\s*(\d{1,4})\s*[,;\s]\s*y?\s*(\d{1,4})\s*$/i.exec(text);
+  if (!m) return null;
+  const x = Number(m[1]), y = Number(m[2]);
+  return x < WORLD_SIZE && y < WORLD_SIZE ? { x, y } : null;
+}
+
 export function worldTravelSeconds(a: { x: number; y: number; logistics_level?: number }, b: { x: number; y: number }) {
   return Math.max(15, Math.ceil(Math.min(900, Math.max(30, Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) * 6))) * (100 - 4 * (a.logistics_level ?? 0)) / 100));
 }

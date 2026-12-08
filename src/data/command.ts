@@ -65,6 +65,9 @@ export interface CommandSnapshot {
   trainingBusy: number;
   trainingSlots: number;
   woundedCount: number;
+  /** Wilderness tiles held / allowed by the HQ (optional for older callers). */
+  wildHeld?: number;
+  wildLimit?: number;
   hospitalCapacity: number;
   armyUnlocked: boolean;
 
@@ -155,6 +158,19 @@ export function buildCommandBoard(s: CommandSnapshot): CommandRow[] {
       hint: 'Army → Barracks',
       fill: fill01(busy, slots),
     });
+
+    // ── Wilderness ──────────────────────────────────────────────────────────
+    const wildLimit = Math.max(0, n(s.wildLimit ?? 0));
+    if (wildLimit > 0) {
+      const held = Math.min(wildLimit, Math.max(0, n(s.wildHeld ?? 0)));
+      rows.push({
+        id: 'wilds', label: 'Wilderness', glyph: 'army',
+        state: held < wildLimit ? 'idle' : 'active',
+        status: held < wildLimit ? `${held}/${wildLimit} tiles held — ${wildLimit - held} free` : `All ${wildLimit} tiles held`,
+        hint: 'Army → War Room → Wilderness',
+        fill: fill01(held, wildLimit),
+      });
+    }
 
     // ── Hospital ────────────────────────────────────────────────────────────
     if (n(s.woundedCount) > 0) {

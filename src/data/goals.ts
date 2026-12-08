@@ -36,7 +36,7 @@ export interface GoalDef {
     // Loop 4 — logistics
     | 'fleetCount' | 'routeCount'
     // Loop 5 — warfare
-    | 'troopCount' | 'battlesWon'
+    | 'troopCount' | 'battlesWon' | 'wildTiles'
     // Crime & underground
     | 'crimeEarnings' | 'infamy' | 'territoryCount'
     // Meta — banking, research, prestige
@@ -109,6 +109,8 @@ export const ALL_GOALS: GoalDef[] = [
   { id: 'troops_1k',   title: 'Private Army',    description: 'Field 1,000 troops',    rewardCash: 6_000_000,   rewardXP: 900,  targetType: 'troopCount',  targetValue: 1_000, difficulty: 'hard'   },
   { id: 'troops_5k',   title: 'Warlord',         description: 'Field 5,000 troops',    rewardCash: 300_000_000, rewardXP: 2500, targetType: 'troopCount',  targetValue: 5_000, difficulty: 'epic'   },
   { id: 'battles_5',   title: 'Blooded',         description: 'Win 5 battles',         rewardCash: 250_000,     rewardXP: 350,  targetType: 'battlesWon',  targetValue: 5,     difficulty: 'medium' },
+  { id: 'wild_1',      title: 'Frontier Claim',  description: 'Hold a wilderness tile',  rewardCash: 150_000,     rewardXP: 300,  targetType: 'wildTiles',   targetValue: 1,     difficulty: 'medium' },
+  { id: 'wild_4',      title: 'Landholder',      description: 'Hold 4 wilderness tiles', rewardCash: 25_000_000,  rewardXP: 1200, targetType: 'wildTiles',   targetValue: 4,     difficulty: 'hard'   },
   { id: 'battles_50',  title: 'Undefeated',      description: 'Win 50 battles',        rewardCash: 40_000_000,  rewardXP: 1800, targetType: 'battlesWon',  targetValue: 50,    difficulty: 'epic'   },
 
   // ── Crime & underground ─────────────────────────────────────────────────────
@@ -153,6 +155,7 @@ export interface GoalProgressState {
   routeCount?: number;
   troopCount?: number;
   battlesWon?: number;
+  wildTiles?: number;
   crimeEarnings?: number;
   infamy?: number;
   territoryCount?: number;
@@ -177,6 +180,7 @@ export function getGoalProgress(goal: GoalDef, state: GoalProgressState): number
     case 'routeCount':         return n(state.routeCount);
     case 'troopCount':         return n(state.troopCount);
     case 'battlesWon':         return n(state.battlesWon);
+    case 'wildTiles':          return n(state.wildTiles);
     case 'crimeEarnings':      return n(state.crimeEarnings);
     case 'infamy':             return n(state.infamy);
     case 'territoryCount':     return n(state.territoryCount);
@@ -240,7 +244,7 @@ export function isMoneyGoal(t: GoalDef['targetType']): boolean {
       return true;
     case 'propertyCount': case 'subCount': case 'upgradeCount':
     case 'contractsCompleted': case 'fleetCount': case 'routeCount':
-    case 'troopCount': case 'battlesWon': case 'infamy':
+    case 'troopCount': case 'battlesWon': case 'wildTiles': case 'infamy':
     case 'territoryCount': case 'researchCount': case 'prestigeCount':
       return false;
   }
@@ -314,7 +318,7 @@ export const GOAL_SYSTEMS: GoalSystem[] = [
   { id: 'markets',   label: 'Markets',     glyph: 'trending', types: ['stockProfit', 'stockValue'] },
   { id: 'contracts', label: 'Contracts',   glyph: 'contract', types: ['contractsCompleted'] },
   { id: 'transport', label: 'Transport',   glyph: 'plane',    types: ['fleetCount', 'routeCount'] },
-  { id: 'army',      label: 'Army',        glyph: 'army',     types: ['troopCount', 'battlesWon'] },
+  { id: 'army',      label: 'Army',        glyph: 'army',     types: ['troopCount', 'battlesWon', 'wildTiles'] },
   { id: 'crime',     label: 'Crime',       glyph: 'crime',    types: ['crimeEarnings', 'infamy', 'territoryCount'] },
   { id: 'legal',     label: 'Banking',     glyph: 'legal',    types: ['vaultBalance'] },
   { id: 'meta',      label: 'Legacy',      glyph: 'research', types: ['researchCount', 'prestigeCount'] },

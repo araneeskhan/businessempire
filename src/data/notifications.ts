@@ -253,6 +253,8 @@ export interface NotifSnapshot {
   readyTrainingBatches?: number;
   woundedTroops?: number;
   unreadBattleReports?: number;
+  /** Wilderness tiles the HQ lets you hold but you don't yet (data/wilderness.ts). */
+  wildSlotsFree?: number;
   hospitalOccupiedBeds?: number;
   hospitalBedCapacity?: number;
   commanderOpportunities?: number;
@@ -600,6 +602,15 @@ export function buildNotifications(s: NotifSnapshot): NotifDef[] {
       id: 'prestige_tokens', severity: 'opportunity', glyph: 'crown', tab: 'HQ', focus: 'legacy',
       title: `${s.prestigeTokens} prestige tokens banked`,
       body: 'They buy permanent upgrades.',
+    });
+  }
+
+  if ((s.wildSlotsFree ?? 0) > 0) {
+    const n = s.wildSlotsFree ?? 0;
+    push({
+      id: 'wild_slots', severity: 'opportunity', glyph: 'globe', tab: 'Army', focus: 'wilds',
+      title: `Wilderness tiles to take: ${n}`,
+      body: 'Held tiles raise food, materials or fuel production.',
     });
   }
 
