@@ -117,7 +117,7 @@ it('uses the verified roster and keeps map/report shortcuts in the shared flow',
   await act(async () => { renderer = TestRenderer.create(React.createElement(WorldWarRoom, handlers)); });
   expect(text()).toContain('Garrison Overview'); expect(text()).toContain('82'); expect(text()).toMatch(/88\s*%/);
   await act(async () => button('Tactical map').props.onPress());
-  await act(async () => button('Battle reports').props.onPress());
+  await act(async () => button('Battle Reports').props.onPress()); // the section card; the duplicate shortcut button is gone
   expect(handlers.onMap).toHaveBeenCalledTimes(1); expect(handlers.onReports).toHaveBeenCalledTimes(1);
   expect(handlers.onAction).not.toHaveBeenCalled();
 });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { ArrowLeft, ChevronRight, HeartPulse, Shield, Swords } from 'lucide-react-native';
 import { Surface3D } from '../ui3d';
 import { useSkinTheme } from '../../theme/skinTheme';
@@ -23,32 +23,37 @@ const unitAccents: Record<WorldUnit, string> = { infantry:'#BDCB8C', armor:'#D6A
 const counteredBy: Partial<Record<WorldUnit,WorldUnit>> = { infantry:'armor', armor:'artillery', artillery:'infantry', raider:'warden', warden:'artillery' };
 export function ArmyRoster({ account, jobs, onSelect }: { account: WorldAccount; jobs: WorldJob[]; onSelect: (unit: WorldUnit) => void }) {
   const language = useLanguage();
-  const theme = useSkinTheme(), palette = useCommandPalette(), { width } = useWindowDimensions();
+  const theme = useSkinTheme(), palette = useCommandPalette();
   const roster = armyRoster(account, jobs);
   return <View style={s.section}>
     <View style={s.heading}><View style={s.flex}><CommandTitle localize size={18}>Army roster</CommandTitle>
       <CommandCaption size={11}>{number(account.power)} {t('Power')}</CommandCaption></View>
       <View style={s.total}><CommandValue size={22}>{number(roster.living)}</CommandValue><CommandLabel localize>Total living</CommandLabel></View>
     </View>
-    <View style={s.grid}>{worldUnitsFor(account).map(unit => {
-      const counts = roster.units[unit], locked = account.barracks_level < WORLD_UNIT_UNLOCK[unit];
-      return <Pressable key={unit} accessibilityRole="button" accessibilityLabel={t('Inspect {{unit}}', { unit: t(WORLD_UNIT_RULES[unit].name) })}
-        onPress={() => onSelect(unit)} style={({ pressed }) => [s.card, width < 360 && s.single, pressed && { opacity: 0.75 }]}>
-        <Surface3D material={theme.panel} radius={8} depth={3} grow contentStyle={s.cardBody} style={s.fill}>
-          <ShowcaseCard compact title={WORLD_UNIT_RULES[unit].name} subtitle={MILITARY_UNIT_DETAILS[unit].role}
-            art={<WorldUnitPortrait unit={unit} size={84}/>} accent={unitAccents[unit]} testID={`troop-card-${unit}`} />
-            <View style={s.readyRow}><CommandValue size={22} ink={counts.ready ? 'good' : 'primary'}>{number(counts.ready)}</CommandValue>
-            <CommandLabel localize>Ready</CommandLabel></View>
-          <View style={[s.cardStates, { borderColor: palette.border }]}>
-            <SmallStat label="Deployed" value={counts.marching} /><SmallStat label="Recovery" value={counts.wounded + counts.healing} />
-            <SmallStat label="In training" value={counts.training} />
+    <Surface3D material={theme.panel} radius={10} depth={3} grow={false} contentStyle={s.list}>
+      {worldUnitsFor(account).map((unit, index) => {
+        const counts = roster.units[unit], locked = account.barracks_level < WORLD_UNIT_UNLOCK[unit];
+        const extra = [
+          counts.marching ? `${number(counts.marching)} ${t('Deployed').toLowerCase()}` : '',
+          counts.wounded + counts.healing ? `${number(counts.wounded + counts.healing)} ${t('Recovery').toLowerCase()}` : '',
+          counts.training ? `${number(counts.training)} ${t('In training').toLowerCase()}` : '',
+        ].filter(Boolean).join(' · ');
+        return <Pressable key={unit} testID={`troop-card-${unit}`} accessibilityRole="button" accessibilityLabel={t('Inspect {{unit}}', { unit: t(WORLD_UNIT_RULES[unit].name) })}
+          onPress={() => onSelect(unit)} style={({ pressed }) => [s.unitRow, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border }, pressed && { opacity: 0.7 }]}>
+          <View style={[s.portrait, { borderColor: unitAccents[unit] }, locked && s.locked]}><WorldUnitPortrait unit={unit} size={50} /></View>
+          <View style={s.flex}>
+            <CommandTitle localize size={15} numberOfLines={1}>{WORLD_UNIT_RULES[unit].name}</CommandTitle>
+            <CommandCaption localize size={10} numberOfLines={1}>{locked
+              ? <LocalizedMessage message="Unlocks at barracks level {{level}}" values={{ level: WORLD_UNIT_UNLOCK[unit] }} />
+              : MILITARY_UNIT_DETAILS[unit].counter}</CommandCaption>
+            {!!extra && <CommandCaption size={10} ink="muted" numberOfLines={1}>{extra}</CommandCaption>}
           </View>
-          <View style={s.cardFoot}><CommandCaption localize size={10} containerStyle={s.flex}>{locked
-            ? <LocalizedMessage message="Unlocks at barracks level {{level}}" values={{ level: WORLD_UNIT_UNLOCK[unit] }} />
-            : MILITARY_UNIT_DETAILS[unit].counter}</CommandCaption><ChevronRight size={16} color={palette.soft} style={language.rtl ? { transform: [{ rotate: '180deg' }] } : undefined} /></View>
-        </Surface3D>
-      </Pressable>;
-    })}</View>
+          <View style={s.ready}><CommandValue size={18} ink={counts.ready ? 'good' : 'primary'}>{number(counts.ready)}</CommandValue>
+            <CommandLabel localize size={9}>Ready</CommandLabel></View>
+          <ChevronRight size={16} color={palette.soft} style={language.rtl ? { transform: [{ rotate: '180deg' }] } : undefined} />
+        </Pressable>;
+      })}
+    </Surface3D>
   </View>;
 }
 
@@ -101,9 +106,6 @@ export function ArmyUnitDetails({ unit, account, jobs, busy, onBack, onTrain, on
   </View>;
 }
 
-function SmallStat({ label, value }: { label: string; value: number }) {
-  return <View style={s.smallStat}><CommandValue size={13}>{number(value)}</CommandValue><CommandCaption localize size={10}>{label}</CommandCaption></View>;
-}
 function DetailStat({ label, value, icon }: { label: string; value: string; icon?: React.ReactNode }) {
   const palette = useCommandPalette();
   return <View style={[s.detailStat, { borderColor: palette.border }]}>
@@ -117,6 +119,9 @@ const s = StyleSheet.create({
   cardBody: { padding: 12, gap: 7 }, art: { height: 96, alignItems: 'center', justifyContent: 'center' },
   name: { minHeight: 42 }, role: { minHeight: 30 }, readyRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' },
   cardStates: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 9, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  list: { paddingVertical: 2 }, unitRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  portrait: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  locked: { opacity: 0.55 }, ready: { alignItems: 'flex-end', minWidth: 48 },
   smallStat: { flexGrow: 1, flexBasis: 50, minWidth: 0, gap: 3 }, cardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, minHeight: 36 },
   detailHero: { alignItems: 'center', gap: 7, paddingVertical: 12 }, stateList: { padding: 12, gap: 12 },
   stateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 }, stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

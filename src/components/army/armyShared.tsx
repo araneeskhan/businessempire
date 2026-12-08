@@ -430,7 +430,7 @@ export function Stepper({
               label={`${p}`}
               size="sm"
               style={s.flex1}
-              material={reachable ? (value === p ? 'green' : 'slate') : 'dim'}
+              material={reachable ? (value === p ? 'green' : 'blue') : 'dim'}
               muted={!reachable}
               disabled={!reachable}
               onPress={() => onChange(p)}
@@ -448,7 +448,7 @@ export function Stepper({
         />
       </View>
       <View style={s.stepper}>
-        <IconBtn3D icon={<Icons.minus size={14} color="#FFFFFF" />} size={30} material="slate"
+        <IconBtn3D icon={<Icons.minus size={14} color="#FFFFFF" />} size={30} material={value > 0 ? 'blue' : 'dim'} disabled={value <= 0}
           accessibilityLabel={`Fewer, minus ${step}`}
           onPress={() => onChange(Math.max(0, value - step))} />
         <View style={s.stepperVal}>
@@ -456,7 +456,7 @@ export function Stepper({
             {value.toLocaleString()}
           </Value>
         </View>
-        <IconBtn3D icon={<Icons.plus size={14} color="#FFFFFF" />} size={30} material="blue"
+        <IconBtn3D icon={<Icons.plus size={14} color="#FFFFFF" />} size={30} material={value < max ? 'blue' : 'dim'} disabled={value >= max}
           accessibilityLabel={`More, plus ${step}`}
           onPress={() => onChange(Math.min(max, value + step))} />
       </View>

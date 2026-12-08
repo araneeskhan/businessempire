@@ -21,6 +21,7 @@ import { affordableTroopCount, defenseMultiplier, deploymentSlots, healingSlots,
 import { CommandButton, CommandCaption, CommandLabel, CommandPanel, CommandProgress, CommandTabs, CommandTitle,
   CommandValue, useCommandPalette } from './CommandUI';
 import { CommandBase } from './CommandBase';
+import { StatStrip, statCellStyle } from '../ui/StatStrip';
 import { ArmySectionCard } from '../army/ArmySectionCard';
 import { WORLD_TERRAIN, worldTerrain } from '../../data/worldTactics';
 import { WorldUnitPortrait } from './WorldUnitPortrait';
@@ -118,11 +119,11 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
               <View style={s.readinessBar}><CommandProgress value={readiness / 100} /><CommandCaption size={10}>{readiness}% of field roster ready</CommandCaption></View>
             </View><View style={[s.baseArt, compact && s.baseArtCompact]}><CommandBase dark={dark} /></View>
           </Well>
-          <View style={s.metrics}>
+          <Metrics>
             <Metric label="TOTAL POWER" value={account.power} />
             <Metric label="READY TROOPS" value={roster.ready} tone="good" /><Metric label="DEPLOYED" value={roster.deployed} />
 
-          </View>
+          </Metrics>
           {trainings.length > 0 && <NextCompletion jobs={trainings} offset={offset} verb="Next batch" />}
           {priority !== 'map' && <CommandButton label={priority === 'incoming' ? 'Review fortifications' : priority === 'medical' ? 'Treat wounded'
             : priority === 'training' ? 'View training queue' : priority === 'recruit' ? 'Recruit troops' : 'Tactical map'}
@@ -135,8 +136,7 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
             }} />}
           <View style={s.actions}>{priority !== 'recruit' && priority !== 'training' &&
             <CommandButton label="Recruit" tone="secondary" style={s.action} onPress={() => openSection('training')} />}
-            <CommandButton label="Tactical map" icon={<Map size={16} color="#FFFFFF" />} style={s.action} onPress={onMap} />
-            <CommandButton label="Battle reports" tone="secondary" icon={<Swords size={16} color={palette.soft} />} style={s.action} onPress={onReports} /></View>
+            <CommandButton label="Tactical map" icon={<Map size={16} color="#FFFFFF" />} style={s.action} onPress={onMap} /></View>
           </CommandPanel>
           <SectionHeading title="Active deployments" detail={deployments.length + ' / ' + deploymentSlots(account) + ' formations / 250 troops per formation'} />
           {deployments.length ? deployments.map(job => <WorldOperation key={job.id} job={job} offset={offset} busy={busy} onAction={onAction} />)
@@ -149,8 +149,8 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
               expeditionRecall={(account.campaign_version ?? 0) >= 3} />)}</>}
           <ArmyRoster account={account} jobs={rosterJobs} onSelect={setSelectedUnit} />
           {snapshot?.generals?.active&&<CommandCaption>{`${t('Active general')}: ${WORLD_GENERALS[snapshot.generals.active]?.name??''} · ${t('Rank')} ${snapshot.generals.ranks[snapshot.generals.active]??1}`}</CommandCaption>}
-          <View style={s.actions}><CommandButton label="Expeditions" style={s.action} onPress={()=>openSection('mines')} /><CommandButton label="Inventory" tone="secondary" style={s.action} onPress={()=>openSection('inventory')} /></View>
-          <CommandButton label="Generals" tone="secondary" onPress={()=>openSection('generals')}/>
+          <View style={s.actions}><CommandButton label="Expeditions" style={s.actionThird} onPress={()=>openSection('mines')} /><CommandButton label="Inventory" tone="secondary" style={s.actionThird} onPress={()=>openSection('inventory')} />
+            <CommandButton label="Generals" tone="secondary" style={s.actionThird} onPress={()=>openSection('generals')}/></View>
           <View style={s.sectors}>
             <ArmySectionCard title="Barracks" tag="Recruitment" description="Recruit troops and grow your ready force." glyph="helmet" material="blue"
               stats={[{ val: `Lv ${account.barracks_level}`, lbl: 'Barracks', ink: 'primary' },
@@ -201,17 +201,16 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
             <EngagementSwitch label="Contested raids" detail={account.raids ? 'Troops and military credits at risk' : 'Off / Your estate cannot be raided'} value={account.raids} busy={busy} onChange={onEngagement} />
             <Protection account={account} offset={offset} />
           </CommandPanel>
-          <View style={s.metrics}><Metric label="RAID WINS" value={account.wins} /><Metric label="RAID LOSSES" value={account.losses} />
-            <Metric label="ENEMY KILLED" value={account.troops_killed} /><Metric label="OWN LOSSES" value={account.troops_lost} /></View>
+          <Metrics><Metric label="RAID WINS" value={account.wins} /><Metric label="RAID LOSSES" value={account.losses} />
+            <Metric label="ENEMY KILLED" value={account.troops_killed} /><Metric label="OWN LOSSES" value={account.troops_lost} /></Metrics>
         </>}
         {section === 'training' && <>
           <SectionTitle title="Recruitment academy" detail={'Barracks level ' + account.barracks_level + ' / ' + trainings.length + ' of ' + trainingSlots(account) + ' slots occupied'} icon={<Flag size={22} color={palette.blue} />} />
-          <View style={s.metrics}>
-            <Metric label="War credits" value={account.credits} tone="good" />
+          <Metrics>
             <Metric label="Queues" value={`${trainings.length} / ${trainingSlots(account)}`}
               tone={trainings.length >= trainingSlots(account) ? 'warn' : 'primary'} />
             <Metric label="Roster capacity" value={militaryNumber(roster.total) + ' / ' + militaryNumber(roster.capacity)} />
-          </View>
+          </Metrics>
           <CommandProgress value={roster.total / roster.capacity} tone="blue" />
           <HomeTroopTransfer snapshot={snapshot} busy={busy} onAction={onAction} />
           <CommandTabs active={trainingView} onChange={setTrainingView} material="teal" tabs={[
@@ -283,8 +282,8 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
         </>}
         {section === 'medical' && <>
           <SectionTitle title="Field hospital" detail={'Hospital level ' + account.hospital_level + ' / ' + treatments.length + ' of ' + healingSlots(account) + ' treatment slots occupied'} icon={<HeartPulse size={22} color={palette.good} />} />
-          <View style={s.metrics}><Metric label="AWAITING CARE" value={roster.wounded} tone={roster.wounded ? 'warn' : 'good'} /><Metric label="IN TREATMENT" value={roster.healing} />
-            <Metric label="BEDS OCCUPIED" value={roster.beds + ' / ' + hospitalCapacity(account)} /><Metric label="PERMANENT LOSSES" value={account.troops_lost} /></View>
+          <Metrics><Metric label="AWAITING CARE" value={roster.wounded} tone={roster.wounded ? 'warn' : 'good'} /><Metric label="IN TREATMENT" value={roster.healing} />
+            <Metric label="BEDS OCCUPIED" value={roster.beds + ' / ' + hospitalCapacity(account)} /><Metric label="PERMANENT LOSSES" value={account.troops_lost} /></Metrics>
           <CommandProgress value={roster.beds / hospitalCapacity(account)} tone={roster.beds >= hospitalCapacity(account) ? 'bad' : 'good'} />
           <CommandCaption size={10}>Up to 70% of casualties admitted, specialists first. Overflow is permanently lost; treatment still occupies beds.</CommandCaption>
           {!!treatments.length && <><SectionHeading title="Treatment queue" />{treatments.map(job => <WorldOperation key={job.id} job={job} offset={offset} busy={busy} onAction={onAction} inventory={snapshot?.army_inventory} />)}</>}
@@ -296,9 +295,9 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
         </>}
         {section === 'treasury' && <>
           <SectionTitle title="Military treasury" detail="Verified war chest / Funded by your businesses" icon={<Wallet size={22} color={palette.warn} />} />
-          <View style={s.metrics}><Metric label="AVAILABLE CREDITS" value={account.credits} tone="good" /><Metric label="LOOT IN TRANSIT" value={account.escrow_credits} />
+          <Metrics><Metric label="AVAILABLE CREDITS" value={account.credits} tone="good" /><Metric label="LOOT IN TRANSIT" value={account.escrow_credits} />
             <Metric label="SUPPLIES" value={account.supplies} /><Metric label="TOTAL SPENDING" value={account.credits_spent} />
-            <Metric label="BATTLE RECEIPTS" value={account.looted_total} /><Metric label="BATTLE LOSSES" value={account.looted_lost} tone="warn" /></View>
+            <Metric label="BATTLE RECEIPTS" value={account.looted_total} /><Metric label="BATTLE LOSSES" value={account.looted_lost} tone="warn" /></Metrics>
           <Well contentStyle={s.funding}>
             <View style={s.flex}><CommandLabel>CREDIT FUNDING</CommandLabel><CommandValue size={15}>+10 / min</CommandValue><CommandCaption size={10}>20,000 cap including transit</CommandCaption></View>
             <View style={s.flex}><CommandLabel>SUPPLY PRODUCTION</CommandLabel><CommandValue size={15}>{account.campaign_version
@@ -340,8 +339,15 @@ function SectionHeading({ title, detail, icon, action, onPress }: { title: strin
     {!!action && onPress && <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={action} style={s.textAction}>
       <CommandCaption size={11} ink="good">{action}</CommandCaption><ChevronRight size={14} color={palette.good} /></Pressable>}</View>;
 }
+/** KPI numbers as recessed strips of at most three cells (four become two rows of two). */
+function Metrics({ children }: { children: React.ReactNode }) {
+  const items = React.Children.toArray(children).filter(Boolean);
+  const per = items.length === 4 ? 2 : 3, rows: React.ReactNode[][] = [];
+  for (let i = 0; i < items.length; i += per) rows.push(items.slice(i, i + per));
+  return <View style={s.metrics}>{rows.map((row, i) => <StatStrip key={i}>{row}</StatStrip>)}</View>;
+}
 function Metric({ label, value, tone = 'primary' }: { label: string; value: number | string; tone?: 'primary' | 'good' | 'warn' }) {
-  return <Well style={s.metric} contentStyle={s.metricBody}><CommandLabel size={9}>{label}</CommandLabel><CommandValue size={20} ink={tone} numberOfLines={1} adjustsFontSizeToFit>{typeof value === 'number' ? militaryNumber(value) : value}</CommandValue></Well>;
+  return <View style={statCellStyle}><CommandValue size={17} ink={tone} numberOfLines={1} adjustsFontSizeToFit>{typeof value === 'number' ? militaryNumber(value) : value}</CommandValue><CommandLabel size={9} align="center" numberOfLines={2}>{label}</CommandLabel></View>;
 }
 function SupplyBalance({ account, freeFieldDispatch }: { account: WorldAccount; freeFieldDispatch: boolean }) {
   const verified = account.business_supply_per_hour ?? 0;
@@ -350,11 +356,11 @@ function SupplyBalance({ account, freeFieldDispatch }: { account: WorldAccount; 
   const runout = net < 0 ? militaryTime(account.supplies * 3600 / -net) : null;
   const rate = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 1 });
   return <CommandPanel title="Supply balance" headerTone={net < 0 ? 'gold' : 'teal'}>
-    <View style={s.metrics}>
-      <Metric label="VERIFIED BUSINESS / HOUR" value={`+${rate(verified)}`} />
-      <Metric label="TROOP UPKEEP / HOUR" value={`−${rate(upkeep)}`} />
-      <Metric label="NET SUPPLIES / HOUR" value={`${net >= 0 ? '+' : '−'}${rate(Math.abs(net))}`} tone={net < 0 ? 'warn' : 'good'} />
-    </View>
+    <Metrics>
+      <Metric label="VERIFIED BUSINESS / HOUR" value={`${verified > 0 ? '+' : ''}${rate(verified)}`} />
+      <Metric label="TROOP UPKEEP / HOUR" value={`${upkeep > 0 ? '−' : ''}${rate(upkeep)}`} />
+      <Metric label="NET SUPPLIES / HOUR" value={`${net > 0 ? '+' : net < 0 ? '−' : ''}${rate(Math.abs(net))}`} tone={net < 0 ? 'warn' : 'good'} />
+    </Metrics>
     {net < 0 && <CommandCaption size={11} ink="warn">{account.supplies > 0 ? `${t('Estimated time to empty')} · ${runout}` : t('Supply stockpile empty')}</CommandCaption>}
     <CommandCaption localize size={11}>{freeFieldDispatch
       ? 'Supplies support troop upkeep, scouting and alliance convoys.'
@@ -411,7 +417,7 @@ const RecruitCard = memo(function RecruitCard({ unit, account, busy, heal, queue
     <View style={[s.quantityRow, { borderColor: palette.border }]}><View style={s.flex}><CommandLabel>{heal ? 'PATIENTS' : 'RECRUITMENT SIZE'}</CommandLabel>
       <CommandCaption size={10}>Up to {max} this batch</CommandCaption></View><WorldQuantity value={count} max={max} onChange={setQuantity} disabled={busy || locked} label={t(WORLD_UNIT_RULES[unit].name) + ' ' + t('quantity')} /></View>
     <View style={s.presets}>{(account.army_expansion_version&&!heal?[25,100,500]:[5,25,100]).map(n => <Btn3D key={n} accessibilityLabel={`${t('Select')} ${n} ${t(WORLD_UNIT_RULES[unit].name)}`}
-      label={String(n)} size="xs" material={count === n ? 'green' : 'slate'} disabled={busy || locked || max < n} onPress={() => setQuantity(n)} />)}<Btn3D label="Max" accessibilityLabel="Max" size="xs" material="teal" disabled={busy || locked || !max} onPress={()=>setQuantity(max)}/></View>
+      label={String(n)} size="xs" material={busy || locked || max < n ? 'dim' : count === n ? 'green' : 'blue'} disabled={busy || locked || max < n} onPress={() => setQuantity(n)} />)}<Btn3D label="Max" accessibilityLabel="Max" size="xs" material={busy || locked || !max ? 'dim' : count === max ? 'green' : 'blue'} disabled={busy || locked || !max} onPress={()=>setQuantity(max)}/></View>
     <Well contentStyle={s.quote}><View style={s.flex}><CommandLabel>War credits</CommandLabel><CommandValue size={17}>{militaryNumber(quote.credits)}</CommandValue></View>
       <View style={s.flex}><CommandLabel>Duration</CommandLabel><CommandValue size={17}>{militaryTime(quote.seconds)}</CommandValue></View>
       <View style={s.flex}><CommandLabel>Power gain</CommandLabel><CommandValue size={17} ink="good">+{militaryNumber(quote.power)}</CommandValue></View></Well>
@@ -532,7 +538,7 @@ function LogisticsRecruitCard({ unit, account, jobs, busy, queueFull, onAction }
     <ShowcaseCard title={rule.name} compact subtitle={unit === 'cargo_carrier' ? 'Heavy convoy transport' : 'Fast supply escort'}
       art={unit === 'cargo_carrier' ? <Truck size={54} color="#E6CD89" /> : <Package size={48} color="#E6CD89" />}
       testID={`logistics-card-${unit}`} />
-    <View style={s.metrics}><Metric label="READY" value={ready} /><Metric label="TRAINING" value={training} /><Metric label="DEPLOYED" value={deployed} /></View>
+    <Metrics><Metric label="READY" value={ready} /><Metric label="TRAINING" value={training} /><Metric label="DEPLOYED" value={deployed} /></Metrics>
     <CommandCaption size={11}>{t('Carry')} {rule.carry} · {t('March speed')} {rule.speed}%</CommandCaption>
     {locked ? <CommandCaption size={11} ink="warn">{t('Barracks')} {rule.barracks} · {t('Military Logistics')} {rule.logistics}</CommandCaption> : <>
       <View style={s.row}><View style={s.flex}><CommandCaption size={11}>{militaryNumber(quote.credits)} {t('War credits')} · {count ? militaryTime(quote.seconds) : '—'}</CommandCaption></View>
@@ -581,8 +587,8 @@ const s = StyleSheet.create({
   readiness: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 10 }, readinessCopy: { flex: 1, minWidth: 0, alignSelf: 'stretch', justifyContent: 'center', gap: 5 },
   readinessCompact: { flexDirection: 'column', gap: 12 }, baseArtCompact: { width: '100%', maxWidth: 190, minWidth: 0 },
   readinessBar: { maxWidth: 250, gap: 5, paddingTop: 4 }, baseArt: { width: '48%', maxWidth: 260, minWidth: 120 },
-  metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, metric: { flexGrow: 1, flexBasis: '45%', minWidth: 100 }, metricBody: { padding: 10, gap: 5 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, action: { flexGrow: 1, flexBasis: 130 },
+  metrics: { gap: 8 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, action: { flexGrow: 1, flexBasis: 130 }, actionThird: { flexGrow: 1, flexBasis: 90 },
   unitGrid: { flexDirection: 'row', paddingVertical: 12 }, unitSummary: { flex: 1, minWidth: 0, alignItems: 'center', gap: 5 },
   cardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 }, halfCard: { width: '48%', flexGrow: 1, minWidth: 280 }, fullCard: { width: '100%' },
   status: { maxWidth: '42%' }, statusBody: { paddingHorizontal: 8, paddingVertical: 6 },
