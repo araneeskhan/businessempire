@@ -53,6 +53,8 @@ interface Props {
   localSites?: readonly LocalCampaignSite[]; localSitesDone?: ReadonlySet<string>; onLocalSiteSelect?: (site: LocalCampaignSite) => void;
   onHome?: () => void;
   chromeInset?: number;
+  /** Space a bottom dock (chat strip, quick actions) takes; bottom controls sit above it. */
+  bottomInset?: number;
   controlsCovered?: boolean;
   online?: boolean;
   onVenueSelect?: (id: VenueId) => void; venueSelected?: VenueId | null; developments?: Partial<Record<VenueId, VenueDevelopment>>;
@@ -72,7 +74,7 @@ const MINIMAP_GROUND = (() => {
   return paths;
 })();
 export const WorldMap = memo(function WorldMap({ estates, selected, jobs, incoming = NO_MARCHES, home, destination, onSelect, onRegion, serverOffset = 0, onPlayers, onHome, onCampaign, onAlliance,
-  onVenueSelect, venueSelected, developments = EMPTY_DEVELOPMENTS, bookings, landmark, onLandmarkSelect, online = false, openCampaign = false, freeFieldDispatch = false, initialResources = false, initialLootItem, loot, mines, onMineSelect, onMines, localSites, localSitesDone, onLocalSiteSelect, chromeInset = 12, controlsCovered = false }: Props) {
+  onVenueSelect, venueSelected, developments = EMPTY_DEVELOPMENTS, bookings, landmark, onLandmarkSelect, online = false, openCampaign = false, freeFieldDispatch = false, initialResources = false, initialLootItem, loot, mines, onMineSelect, onMines, localSites, localSitesDone, onLocalSiteSelect, chromeInset = 12, bottomInset = 0, controlsCovered = false }: Props) {
   const language = useLanguage();
   const markedSources = useMemo(() => new Set(loot?.filter(rule => rule.chance === 100).map(rule => rule.source)), [loot]);
   const groundPattern = `world-ground-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -392,7 +394,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, incomi
   const [hudHeight,setHudHeight]=useState(86);
   const panelTop = chromeInset + (compactTools ? hudHeight + 10 : Math.min(hudHeight + 6, 82));
   const panelPosition = { top: panelTop, right: rightPanel,
-    maxHeight: Math.max(100, size.height - panelTop - (narrowCompactTools ? 66 : 14)) };
+    maxHeight: Math.max(100, size.height - panelTop - bottomInset - (narrowCompactTools ? 66 : 14)) };
   return <View testID="world-map" {...directionProps('ltr', styles.root)} onLayout={e => {
     const { width: w, height: h } = e.nativeEvent.layout;
     setSize(previous => previous.width === w && previous.height === h ? previous : { width: w, height: h });
@@ -473,7 +475,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, incomi
       </View>
       {online && <MapLayers active={layer} counts={counts} dark compact={size.width < 480} onChange={key=>{setLayer(key);setPlacesOpen(false);setSettingsOpen(false);}}/>}
     </View>}
-    {!controlsCovered && !selected && !venueSelected && layer === 'all' && <View pointerEvents="box-none" style={[styles.minimap,{backgroundColor:palette.panel,borderColor:palette.line}]}>
+    {!controlsCovered && !selected && !venueSelected && layer === 'all' && <View pointerEvents="box-none" style={[styles.minimap,{bottom:68+bottomInset,backgroundColor:palette.panel,borderColor:palette.line}]}>
       <Pressable onPress={e => {
         let { locationX, locationY } = e.nativeEvent;
         if (Platform.OS === 'web') {
@@ -508,7 +510,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, incomi
       </Pressable>
     </View>}
     {!controlsCovered && online && layer !== 'all' && !settingsOpen && !placesOpen && <View pointerEvents="box-none" accessibilityLiveRegion="polite"
-      style={[styles.layerNotice, !selected && !venueSelected ? { bottom: 64 } : { top: chromeInset + hudHeight + 8 },
+      style={[styles.layerNotice, !selected && !venueSelected ? { bottom: 64 + bottomInset } : { top: chromeInset + hudHeight + 8 },
         { width: Math.max(0, Math.min(300, size.width - 80)), backgroundColor: palette.panel, borderColor: palette.line }]}>
       <View pointerEvents="none"><Label localize size={10}>{layer === 'allies' ? 'ALLIED ESTATES' : 'RAID-ENABLED RIVALS'}</Label>
       <Caption localize size={11}>{!counts[layer] ? <GameLocalizedMessage message={"No {{v1}} estates loaded."} values={{v1: (layer === 'allies' ? 'allied' : 'contested')}} />
@@ -519,7 +521,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, incomi
       {counts[layer] > 0 && <Btn3D label="Locate matches" size="sm" material={layer === 'allies' ? 'blue' : 'red'}
         icon={<LocateFixed size={14} color="#FFFFFF" />} onPress={frameDistrict} />}
     </View>}
-    {!controlsCovered && <View pointerEvents="box-none" style={narrowCompactTools ? styles.bottomTools : [styles.controls, { top: chromeInset + (compactTools ? 0 : hudHeight + 10) }, compactTools && styles.compactControls]}>
+    {!controlsCovered && <View pointerEvents="box-none" style={narrowCompactTools ? [styles.bottomTools, { bottom: 12 + bottomInset }] : [styles.controls, { top: chromeInset + (compactTools ? 0 : hudHeight + 10) }, compactTools && styles.compactControls]}>
       {onPlayers && <MapTool compact={narrowCompactTools} icon={<Users size={19} color="#FFFFFF" />} label="Browse player estates" material="blue" onPress={onPlayers} />}
       {onAlliance && (!narrowCompactTools || !hasDirectory) && <MapTool compact={narrowCompactTools} icon={<Flag size={17} color="#FFFFFF" />} label="Alliance" material="teal" onPress={onAlliance} />}
       {onCampaign && <MapTool compact={narrowCompactTools} icon={<Flag size={17} color="#49300A" />} label="Campaign" caption={size.width > 740 && !compactTools ? 'Campaign' : undefined} material="gold" onPress={onCampaign} />}
@@ -533,7 +535,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, incomi
         <MapTool compact icon={<Plus size={19} color="#FFFFFF" />} label="Zoom in" material="steel" disabled={camera.zoom>=maximumZoom} onPress={()=>zoomBy(.2)}/>
         <MapTool compact icon={<Minus size={19} color="#FFFFFF" />} label="Zoom out" material="steel" disabled={camera.zoom<=minimumZoom} onPress={()=>zoomBy(-.2)}/></>}
     </View>}
-    {!controlsCovered && !narrowCompactTools&&<View pointerEvents="box-none" style={styles.zoomControls}>
+    {!controlsCovered && !narrowCompactTools&&<View pointerEvents="box-none" style={[styles.zoomControls, { bottom: 12 + bottomInset }]}>
       <MapTool icon={<LocateFixed size={18} color="#FFFFFF" />} label="Recenter on your estate"
         material="teal" onPress={() => onHome ? onHome() : jumpTo(home)} />
       <MapTool icon={<Minus size={18} color="#FFFFFF" />} label="Zoom out"
@@ -585,7 +587,7 @@ export const WorldMap = memo(function WorldMap({ estates, selected, jobs, incomi
         }} />
       </ScrollView>
     </View>}
-    {!controlsCovered && !selected && !venueSelected && !narrowCompactTools && <View pointerEvents="none" style={styles.coordinates} testID="world-map-coordinates">
+    {!controlsCovered && !selected && !venueSelected && !narrowCompactTools && <View pointerEvents="none" style={[styles.coordinates, { bottom: 10 + bottomInset }]} testID="world-map-coordinates">
       <View style={[styles.coordinateFace, { backgroundColor: palette.panel }]}>
         <Caption size={10} color={palette.ink} style={{ writingDirection: 'ltr' }}>{`X ${Math.round(camera.x)}  Y ${Math.round(camera.y)}  /  ${Math.round(camera.zoom * 100)}%`}</Caption>
         <Caption size={10} color={palette.ink} style={{ writingDirection: language.rtl ? 'rtl' : 'ltr' }}>{t(WORLD_TERRAIN[worldTerrain(Math.floor(camera.x), Math.floor(camera.y))].name)}</Caption>

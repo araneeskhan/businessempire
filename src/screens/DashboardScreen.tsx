@@ -17,6 +17,7 @@ import { PowerCardWidget } from "../components/PowerCardModal";
 import { ProfileModal, AvatarCircle } from "../components/ProfileModal";
 import { LeaderboardModal } from "../components/LeaderboardModal";
 import { InboxModal, useInboxUnread } from '../components/InboxModal';
+import { ChatWindow } from '../components/chat/ChatWindow';
 import { CommsModal } from "../components/CommsModal";
 import { OperationsModal, type OperationsSection } from "../components/EmpireOperations";
 import { DashboardActivity } from "../components/dashboard/DashboardActivity";
@@ -501,6 +502,7 @@ export default function DashboardScreen() {
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [commsOpen, setCommsOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const inboxUnread = useInboxUnread();
   const [operationsSection, setOperationsSection] = useState<OperationsSection | null>(null);
   const [operationsPropertyId, setOperationsPropertyId] = useState('');
@@ -687,12 +689,14 @@ export default function DashboardScreen() {
 
       </View>}
 
-      {townView ? <TownHub signedIn={Boolean(townUserId)} sharedStep={sharedStep} onWork={openTownWork} paused={worldOpen || inventoryOpen || profileOpen || settingsOpen || saveChoiceOpen || drawerOpen || notifPanelOpen || !!townProperty || commsOpen || inboxOpen} onOpen={openTownBuilding} onDaily={()=>goTab('Portfolio','challenges')} onInventory={()=>setInventoryOpen(true)} header={<TownHud
+      {townView ? <TownHub signedIn={Boolean(townUserId)} sharedStep={sharedStep} onWork={openTownWork} paused={worldOpen || inventoryOpen || profileOpen || settingsOpen || saveChoiceOpen || drawerOpen || notifPanelOpen || !!townProperty || commsOpen || inboxOpen || chatOpen} onOpen={openTownBuilding} onDaily={()=>goTab('Portfolio','challenges')} onInventory={()=>setInventoryOpen(true)}
+        onWorld={()=>openWorldMap()} onChat={()=>setChatOpen(true)} onQuests={()=>goTab('Portfolio','goals')}
+        onAlliance={()=>navigation.navigate('Alliance')} onInbox={()=>setInboxOpen(true)} inbox={inboxUnread.total} header={<TownHud
         name={empireNamee.trim()?empireName(empireNamee):translateLabel('My Empire')} avatarId={avatarId}
         hqLevel={hqLevel} hqTitle={translateLabel(hqLevelDef(hqLevel).title)} notifications={notifCount}
         onProfile={()=>{haptics.tap();setHasOpenedProfile(true);setProfileOpen(true);}}
         onNotifications={()=>{haptics.tap();setNotifPanelOpen(true);}}
-        onMenu={()=>{haptics.tap();setDrawerOpen(true);}} onHQ={()=>navigation.navigate('HQ')} onWorld={()=>{haptics.tap();openWorldMap();}} onInbox={()=>{haptics.tap();setInboxOpen(true);}} inbox={inboxUnread.total} pinned={<BossOrderBanner onGo={goHQDestination} />} />} /> : squareView ? <TownSquareDistrict onVenue={openVenue} onChronicle={()=>goTab('Empire','city_people')} onRewards={()=>setSpinModalOpen(true)} onOverview={()=>navigation.setParams({view:'overview'})}/> : <ScrollView
+        onMenu={()=>{haptics.tap();setDrawerOpen(true);}} onHQ={()=>navigation.navigate('HQ')} pinned={<BossOrderBanner onGo={goHQDestination} />} />} /> : squareView ? <TownSquareDistrict onVenue={openVenue} onChronicle={()=>goTab('Empire','city_people')} onRewards={()=>setSpinModalOpen(true)} onOverview={()=>navigation.setParams({view:'overview'})}/> : <ScrollView
         ref={dashboardScroll}
         style={s.scroll}
         contentContainerStyle={s.content}
@@ -923,7 +927,10 @@ export default function DashboardScreen() {
         onExplore={item => { setInventoryOpen(false); openWorldMap(); setWorldResources(true); setWorldLootItem(item); }}
         onLoot={()=>{setInventoryOpen(false);goTab('Crime','loot');}}
         onWorkshop={()=>{setInventoryOpen(false);goTab('Empire','transport');}} />}
-      {inboxOpen && <InboxModal onClose={() => setInboxOpen(false)} onOpenReports={() => goTab('Army', 'reports')}
+      {chatOpen && <ChatWindow visible onClose={() => setChatOpen(false)}
+        onFindAlliance={() => navigation.navigate('Alliance')}
+        onViewEstate={code => { setWorldQuery(code); setWorldOpen(true); }} />}
+      {inboxOpen && <InboxModal onClose={() => setInboxOpen(false)} onOpenChat={() => { setInboxOpen(false); setChatOpen(true); }} onOpenReports={() => goTab('Army', 'reports')}
         onOpenThread={code => { setCommsQuery(code); setCommsContact(code); setCommsOpen(true); }}
         onOpenComms={() => { setCommsQuery(''); setCommsContact(''); setCommsOpen(true); }}
         onOpenAlliance={() => { setInboxOpen(false); navigation.navigate('Alliance'); }} />}

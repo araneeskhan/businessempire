@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Svg from 'react-native-svg';
 import { Coins, MapPin, PackageOpen, Pickaxe } from 'lucide-react-native';
 import { Btn3D, Caption, Modal3D, Slot3D, Tabs3D, T3D, Value, Well } from '../ui3d';
 import { AdvancedOptions } from '../AdvancedOptions';
+import { SearchField3D } from '../ui3d/SearchField3D';
 import { useOverlayDismissal } from '../GameModal';
 import { useScreenNow } from '../../context/ClockContext';
 import { ARMY_ITEMS, ARMY_ITEM_IDS, EXPEDITION_SITES, armyItemEntries, canRecallExpedition, expeditionOccupied, expeditionLosses, expeditionSilver, inventoryUseIssue, miningArmy, miningJob, miningQuote, miningRules, type ExpeditionFrontline, type ExpeditionKind, type ArmyItem, type SilverMine } from '../../data/armyExpedition';
@@ -24,7 +25,7 @@ import type { MilitaryAction } from '../world/WorldWarRoom';
 
 const number = (n: number) => Math.max(0, Math.floor(n)).toLocaleString();
 const timer = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2,'0')}:${String(s % 60).padStart(2,'0')}`; };
-const inventoryTabs = [{key:'owned',label:'Owned'},{key:'recovered',label:'Recovered'},{key:'exchange',label:'Exchange'}];
+const inventoryTabs = [{key:'owned',label:'Items'},{key:'exchange',label:'Exchange'},{key:'recovered',label:'Recovered'}];
 const inventoryEffects = [
   { id: 'peace_8h', key: 'peace_until', label: 'Peace treaty active' },
   { id: 'assault_orders', key: 'assault_until', label: 'Assault orders' },
@@ -41,6 +42,9 @@ export function ArmyInventory({ snapshot, busy, onAction, offset, onGenerals, on
   const [tab, setTab] = useState('owned');
   // Game-style bag: owned items are a grid of slots; tapping one opens its card below.
   const [focus, setFocus] = useState<ArmyItem | null>(null);
+  const [category, setCategory] = useState<ItemCategory>('all');
+  const [showAll, setShowAll] = useState(false);
+  const [query, setQuery] = useState('');
   const cancelItem = () => { if (!busy) setSelected(null); };
   useOverlayDismissal(!!selected, cancelItem);
   const recent = useMemo(() => fieldLootHistory(snapshot).slice(0, 8), [snapshot]);
@@ -62,11 +66,18 @@ export function ArmyInventory({ snapshot, busy, onAction, offset, onGenerals, on
     if (selected && !selectedIssue && await onAction('use_item', { item_id: selected, ...(jobId ? { job_id: jobId } : {}) }, 'Item used'))
       setSelected(null);
   };
+  const lowered = query.trim().toLowerCase();
+  const rows = (tab === 'exchange' ? ARMY_ITEM_IDS.filter(id => ARMY_ITEMS[id].price > 0)
+    : showAll ? ARMY_ITEM_IDS.slice() : owned.map(entry => entry.id))
+    .filter(id => category === 'all' || ARMY_ITEMS[id].kind === category)
+    .filter(id => !lowered || t(ARMY_ITEMS[id].name).toLowerCase().includes(lowered) || ARMY_ITEMS[id].name.toLowerCase().includes(lowered))
+    .map(id => ({ id, quantity: inventory.items[id] ?? 0 }));
   return <View style={s.stack} testID="army-inventory">
     <Well contentStyle={s.wallet}>
-      <View style={s.icon}><Coins size={25} color="#F0D491" /></View>
-      <View style={s.flex}><Caption localize size={11}>Silver</Caption><Value size={24}>{number(inventory.silver)}</Value></View>
-      <View style={s.walletCount}><Caption localize size={11}>Army items</Caption><Value size={19}>{number(owned.reduce((sum, entry) => sum + entry.quantity, 0))}</Value></View>
+      <View style={s.icon}><Coins size={22} color="#F0D491" /></View>
+      <View style={s.flex}><Caption localize size={10}>Silver</Caption><Value size={20}>{number(inventory.silver)}</Value></View>
+      <View style={s.walletCount}><Caption localize size={10}>Army items</Caption><Value size={17}>{number(owned.reduce((sum, entry) => sum + entry.quantity, 0))}</Value></View>
+      {onExplore && <Btn3D label="Find loot" size="xs" material="gold" icon={<MapPin size={14} color="#50330E" />} onPress={() => onExplore()} />}
     </Well>
     {effects.length > 0 && <Well contentStyle={s.effects}>
       <T3D localize size={13} stroke={0}>Active effects</T3D>
@@ -76,14 +87,23 @@ export function ArmyInventory({ snapshot, busy, onAction, offset, onGenerals, on
         <Value size={13} ink="good">{timer(expiry - now)}</Value>
       </View>)}
     </Well>}
-    {onExplore && <Btn3D label="Find loot" size="sm" fullWidth material="gold"
-      icon={<MapPin size={17} color="#50330E" />} onPress={() => onExplore()} />}
     <Tabs3D scrollable tabs={inventoryTabs} active={tab} onChange={key => { setTab(key); setSelected(null); setFocus(null); }} material="teal" />
-    {tab === 'owned' && owned.length > 0 && <View style={s.bag} testID="inventory-grid">
-      {owned.map(({ id, quantity }) => <Slot3D key={id} size={64} material={ITEM_RARITY[ARMY_ITEMS[id].kind]} qty={quantity > 999 ? '999+' : quantity}
-        selected={(focus ?? owned[0].id) === id} onPress={() => { setFocus(id); setSelected(null); }}
-        icon={<FieldItemIcon item={id} size={22} />} label={slotLabel(id)} testID={`inventory-slot-${id}`} />)}
-    </View>}
+    {tab !== 'recovered' && <>
+      <View style={s.chips}>{ITEM_CATEGORIES.map(c => <Pressable key={c.key} accessibilityRole="button" accessibilityState={{ selected: category === c.key }}
+        onPress={() => setCategory(c.key)} style={[s.chip, category === c.key && s.chipOn]}>
+        <Caption localize size={11} color={category === c.key ? '#2A1E08' : undefined}>{c.label}</Caption>
+      </Pressable>)}</View>
+      <View style={s.filterRow}>
+        <View style={s.flex}><SearchField3D value={query} onChangeText={setQuery} maxLength={30} placeholder="Search items"
+          accessibilityLabel="Search items" clearLabel="Clear item search" /></View>
+        {tab === 'owned' && <View style={s.toggle}>
+          {([[true, 'Show all'], [false, 'Only owned']] as const).map(([value, label]) => <Pressable key={label} accessibilityRole="button"
+            accessibilityState={{ selected: showAll === value }} onPress={() => setShowAll(value)} style={[s.toggleSeg, showAll === value && s.toggleOn]}>
+            <Caption localize size={10} color={showAll === value ? '#FFFFFF' : undefined}>{label}</Caption>
+          </Pressable>)}
+        </View>}
+      </View>
+    </>}
     {tab === 'recovered' && (recent.length ? recent.map(entry => <Well key={entry.id} contentStyle={s.effects}>
       <View style={s.row}><T3D localize size={14} stroke={0} style={s.flex}>{entry.label}</T3D>
         {entry.level != null && <Caption size={11}>{t('Level')} {entry.level}</Caption>}</View>
@@ -93,41 +113,44 @@ export function ArmyInventory({ snapshot, busy, onAction, offset, onGenerals, on
         <FieldItemIcon item={id} size={13} /><Caption localize style={s.flex}>{ARMY_ITEMS[id].name}</Caption><Value size={14}>+{number(quantity)}</Value>
       </View>)}
     </Well>) : <Caption localize>No recovered loot yet.</Caption>)}
-    {tab === 'owned' && !owned.length && <Well contentStyle={s.effects}>
+    {tab === 'owned' && !owned.length && !showAll && <Well contentStyle={s.effects}>
       <View style={s.row}><PackageOpen size={23} color="#9A713D" /><T3D localize size={15} stroke={0}>No items yet</T3D></View>
       <Caption localize>These items are for your shared-world army.</Caption>
       <Caption localize>Complete expeditions or trade silver in Exchange.</Caption>
     </Well>}
-    {(tab === 'exchange' ? ARMY_ITEM_IDS.filter(id => ARMY_ITEMS[id].price > 0).map(id => ({ id, quantity: inventory.items[id] ?? 0 }))
-      : tab === 'owned' ? owned.filter(entry => entry.id === (focus ?? owned[0]?.id)) : []).map(({ id, quantity }) => {
+    {tab !== 'recovered' && !!rows.length && <View style={s.list} testID="inventory-grid">{rows.map(({ id, quantity }, index) => {
       const item = ARMY_ITEMS[id];
       const sources = (snapshot.field_loot ?? []).filter(row => row.item === id);
       const canFindSite = sources.some(row => row.source !== 'raid');
-      const useIssue = item.kind !== 'seal' && tab === 'owned' ? inventoryUseIssue(id, snapshot, now)
+      const useIssue = item.kind !== 'seal' && tab === 'owned' ? quantity < 1 ? 'None owned' : inventoryUseIssue(id, snapshot, now)
         ?? (item.kind === 'speed' && selected === id && !jobs.length ? 'No eligible active jobs.' : null) : null;
-      return <Well key={id} contentStyle={s.item}>
+      const shop = tab === 'exchange' || (quantity < 1 && item.price > 0);
+      return <View key={id} style={[s.itemRow, index > 0 && s.itemDivider, focus === id && s.itemFocus]}>
         <View style={s.row}>
-          <FieldItemIcon item={id} size={24} />
-          <View style={s.flex}><T3D localize size={15} stroke={0}>{item.name}</T3D>
-            <Caption localize size={11}>{item.kind === 'speed' && expeditionSpeedups ? 'Training, healing, facility upgrades or expeditions' : item.detail}</Caption>
+          <View style={s.itemArt}>
+            <Slot3D size={58} material={ITEM_RARITY[item.kind]} onPress={() => { setFocus(id); }}
+              icon={<FieldItemIcon item={id} size={26} />} testID={`inventory-slot-${id}`} />
+            <Caption size={10} ink={quantity ? 'good' : 'muted'} align="center">{t('Owned: {{v1}}', { v1: number(quantity) })}</Caption>
           </View>
-          <Value size={17}>×{number(quantity)}</Value>
-        </View>
-        {!!sources.length && <Caption size={11}>
-          <LocalizedMessage message="Found at {{v1}}" values={{ v1: sources.map(row => t(row.source === 'raid' ? 'Player raid' : EXPEDITION_SITES[row.source].name)).join(' · ') }} />
-        </Caption>}
-        {!!useIssue && <Caption localize size={11} ink="warn">{useIssue}</Caption>}
-        <View style={s.actionRow}>
-          {tab === 'exchange' ? <Btn3D label="Exchange" sublabel={`${number(item.price)} ${t('Silver')}`}
-            size="sm" material="gold" style={s.flex} disabled={busy || inventory.silver < item.price || quantity >= 9999}
-            onPress={() => { void onAction('buy_item', { item_id: id }, 'Item added to inventory'); }} />
-          : <Btn3D testID={selected === id ? 'inventory-cancel-use' : `inventory-use-${id}`}
-            label={selected === id ? 'Cancel' : item.kind === 'seal' ? 'Generals' : item.kind === 'crate' ? 'Open' : 'Use'}
-            size="sm" material={selected === id ? 'paper' : 'teal'} style={s.flex}
-            disabled={busy || (selected !== id && (item.kind === 'seal' ? !onGenerals : !!useIssue))}
-            onPress={() => selected === id ? cancelItem() : item.kind === 'seal' ? onGenerals?.() : setSelected(id)} />}
-          {onExplore && canFindSite && selected !== id &&
-            <Btn3D label="Find sites" size="sm" material="paper" style={s.flex} disabled={busy} onPress={() => onExplore(id)} />}
+          <View style={s.flex}>
+            <T3D localize size={15} stroke={0} numberOfLines={1}>{item.name}</T3D>
+            <Caption localize size={11} numberOfLines={2}>{item.kind === 'speed' && expeditionSpeedups ? 'Training, healing, facility upgrades or expeditions' : item.detail}</Caption>
+            {!!sources.length && <Caption size={10} numberOfLines={1}>
+              <LocalizedMessage message="Found at {{v1}}" values={{ v1: sources.map(row => t(row.source === 'raid' ? 'Player raid' : EXPEDITION_SITES[row.source].name)).join(' · ') }} />
+            </Caption>}
+            {!!useIssue && quantity > 0 && <Caption localize size={10} ink="warn">{useIssue}</Caption>}
+          </View>
+          <View style={s.itemActions}>
+            {shop ? <Btn3D label="Buy" sublabel={`${number(item.price)} ${t('Silver')}`} size="sm" material={inventory.silver >= item.price ? 'gold' : 'dim'}
+              disabled={busy || inventory.silver < item.price || quantity >= 9999} testID={`inventory-buy-${id}`}
+              onPress={() => { void onAction('buy_item', { item_id: id }, 'Item added to inventory'); }} />
+            : <Btn3D testID={selected === id ? 'inventory-cancel-use' : `inventory-use-${id}`}
+              label={selected === id ? 'Cancel' : item.kind === 'seal' ? 'Generals' : item.kind === 'crate' ? 'Open' : 'Use'}
+              size="sm" material={selected === id ? 'paper' : (item.kind === 'seal' ? !onGenerals : !!useIssue) ? 'dim' : 'teal'}
+              disabled={busy || (selected !== id && (item.kind === 'seal' ? !onGenerals : !!useIssue))}
+              onPress={() => { setFocus(id); if (selected === id) cancelItem(); else if (item.kind === 'seal') onGenerals?.(); else setSelected(id); }} />}
+            {onExplore && canFindSite && selected !== id && <Btn3D label="Find" size="xs" material="paper" disabled={busy} onPress={() => onExplore(id)} />}
+          </View>
         </View>
         {selected === id && <View style={s.useDetails} testID="inventory-use-details">
           {item.kind === 'speed' ? <>
@@ -146,10 +169,14 @@ export function ArmyInventory({ snapshot, busy, onAction, offset, onGenerals, on
               disabled={busy || !!selectedIssue || quantity < 1} onPress={() => { void use(); }} />
           </>}
         </View>}
-      </Well>;
-    })}
+      </View>;
+    })}</View>}
+    {tab !== 'recovered' && !rows.length && (tab !== 'owned' || showAll || owned.length > 0) && <Caption localize align="center">No items match this filter.</Caption>}
   </View>;
 }
+const ITEM_CATEGORIES = [{ key: 'all', label: 'All' }, { key: 'speed', label: 'Speed-ups' }, { key: 'peace', label: 'Protection' },
+  { key: 'boost', label: 'Boosts' }, { key: 'crate', label: 'Chests' }, { key: 'seal', label: 'Seals' }] as const;
+type ItemCategory = typeof ITEM_CATEGORIES[number]['key'];
 export function ExpeditionRecall({ job, busy, now, offset, onAction }: {
   job: WorldJob; busy: boolean; now: number; offset: number; onAction: MilitaryAction;
 }) {
@@ -352,4 +379,13 @@ function slotLabel(id: ArmyItem): string {
 }
 /** Slot colour by item kind, the way a game bag colours by rarity. */
 const ITEM_RARITY: Record<string, 'blue' | 'purple' | 'gold' | 'red' | 'teal'> = { speed: 'blue', peace: 'purple', crate: 'gold', boost: 'red', seal: 'teal' };
-const s=StyleSheet.create({bag:{flexDirection:'row',flexWrap:'wrap',gap:12},useDetails:{gap:8,paddingTop:10,borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#77938988'},footer:{gap:4},quote:{flexDirection:'row',alignItems:'center',paddingHorizontal:8,paddingVertical:7,gap:8},stack:{gap:12},row:{flexDirection:'row',alignItems:'center',gap:12},presets:{flexDirection:'row',flexWrap:'wrap',gap:8},flex:{flex:1,minWidth:0},effects:{gap:7,paddingVertical:10},actionRow:{flexDirection:'row',gap:8},walletCount:{alignItems:'flex-end',maxWidth:'40%'},wallet:{flexDirection:'row',alignItems:'center',gap:14,paddingVertical:12},item:{gap:12,paddingVertical:12},icon:{width:44,height:48,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:'#31594C'}});
+const s=StyleSheet.create({bag:{flexDirection:'row',flexWrap:'wrap',gap:12},
+  chips:{flexDirection:'row',flexWrap:'wrap',gap:6},
+  chip:{paddingHorizontal:11,paddingVertical:5,borderRadius:14,borderWidth:1,borderColor:'#B38A3F99',backgroundColor:'#FFFFFF10'},
+  chipOn:{backgroundColor:'#E8C46F',borderColor:'#E8C46F'},
+  filterRow:{flexDirection:'row',alignItems:'center',gap:8},
+  toggle:{flexDirection:'row',borderRadius:10,overflow:'hidden',borderWidth:1,borderColor:'#3D7B6C'},
+  toggleSeg:{paddingHorizontal:9,paddingVertical:7},toggleOn:{backgroundColor:'#2E8B74'},
+  list:{borderRadius:12,borderWidth:1,borderColor:'#77938955',overflow:'hidden'},
+  itemRow:{padding:10,gap:8},itemDivider:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#77938988'},itemFocus:{backgroundColor:'#3B82F614'},
+  itemArt:{alignItems:'center',gap:3,width:72},itemActions:{alignItems:'stretch',gap:6,minWidth:84},useDetails:{gap:8,paddingTop:10,borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#77938988'},footer:{gap:4},quote:{flexDirection:'row',alignItems:'center',paddingHorizontal:8,paddingVertical:7,gap:8},stack:{gap:12},row:{flexDirection:'row',alignItems:'center',gap:12},presets:{flexDirection:'row',flexWrap:'wrap',gap:8},flex:{flex:1,minWidth:0},effects:{gap:7,paddingVertical:10},actionRow:{flexDirection:'row',gap:8},walletCount:{alignItems:'flex-end',maxWidth:'40%'},wallet:{flexDirection:'row',alignItems:'center',gap:14,paddingVertical:12},item:{gap:12,paddingVertical:12},icon:{width:44,height:48,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:'#31594C'}});

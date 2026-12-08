@@ -5,7 +5,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useIsFocused } from '@react-navigation/native';
 import { ArrowUpRight, Building2, Coins, Factory, Fuel, Hammer, Landmark, TrainFront, TrendingUp, TriangleAlert } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Btn3D, IconBtn3D, T3D } from '../ui3d';
+import { Btn3D, T3D } from '../ui3d';
 import { useGameStore } from '../../store/gameStore';
 import { useTabBadges } from '../../hooks/useTabBadges';
 import { useRegisterCoachmark } from '../../context/CoachmarkContext';
@@ -33,6 +33,7 @@ import { fmt, fmtTime } from '../../theme/tokens';
 import { CloudConflictPanel } from '../CloudConflictPanel';
 import { MarchPill } from '../army/MarchesPanel';
 import { GLASS, GLASS_INK } from '../ui/glass';
+import { TownFunctionBar, TownSideRail, chatRailIcon, type RailButton } from './TownRails';
 
 /**
  * Cash is the hero number; income and net worth sit beside it at a smaller size
@@ -100,6 +101,12 @@ export const TownHub = memo(function TownHub({
   sharedStep,
   header,
   paused = false,
+  onWorld,
+  onChat,
+  onQuests,
+  onAlliance,
+  onInbox,
+  inbox = 0,
 }: {
   onOpen: (destination: TownDestination) => void;
   onInventory?: () => void;
@@ -109,6 +116,14 @@ export const TownHub = memo(function TownHub({
   sharedStep?: 'join' | 'training' | 'explore';
   header?: React.ReactNode;
   paused?: boolean;
+  /** Travel & talk — the left rail. */
+  onWorld?: () => void;
+  onChat?: () => void;
+  /** Your things — the labelled bar above the task card. */
+  onQuests?: () => void;
+  onAlliance?: () => void;
+  onInbox?: () => void;
+  inbox?: number;
 }) {
   const language = useLanguage(), theme = useSkinTheme(), focused = useIsFocused();
   const insets = useSafeAreaInsets(), badges = useTabBadges(), reduced = useReducedMotion(), graphics = useGraphicsQuality();
@@ -191,6 +206,16 @@ export const TownHub = memo(function TownHub({
   const sceneStyle = useAnimatedStyle(() => ({ opacity: sceneOpacity.value }));
   const hasScene = armed && viewport.width > 0 && viewport.height > 0 && !failed;
   const priority = destination ?? (needsRepair || finishAt ? 'Empire' : undefined);
+  const sideRail: RailButton[] = [
+    ...(onWorld ? [{ key: 'world', label: 'World', emblem: 'map' as const, onPress: onWorld, testID: 'town-world-map' }] : []),
+    ...(onChat ? [{ key: 'chat', label: 'Chat', icon: chatRailIcon, onPress: onChat, testID: 'town-chat' }] : []),
+  ];
+  const functionBar: RailButton[] = [
+    ...(onInventory ? [{ key: 'items', label: 'Items', emblem: 'chest' as const, onPress: onInventory, testID: 'town-inventory' }] : []),
+    ...(onQuests ? [{ key: 'quests', label: 'Quests', emblem: 'scroll' as const, badge: badges.Portfolio || undefined, onPress: onQuests }] : []),
+    ...(onAlliance ? [{ key: 'alliance', label: 'Alliance', emblem: 'shield' as const, onPress: onAlliance }] : []),
+    ...(onInbox ? [{ key: 'mail', label: 'Mail', emblem: 'mail' as const, badge: inbox || undefined, onPress: onInbox, testID: 'town-inbox' }] : []),
+  ];
   const labels = hasScene ? visibleTownLabels(markers, viewport.width, viewport.height, hudHeight, dockHeight + 4, priority, LABEL_WIDTHS) : [];
 
   return <View {...directionProps(language.rtl ? 'rtl' : 'ltr', [s.root, { backgroundColor: dark ? '#30493D' : '#A6B884' }])} testID="town-hub">
@@ -238,8 +263,6 @@ export const TownHub = memo(function TownHub({
         </SceneGestureOverlay>
         <View pointerEvents="box-none" style={[s.camera, { top: hudHeight + 9, end: Math.max(insets.right, insets.left, 12) }]}>
           <SceneCameraTools size={32} onReset={() => scene.current?.reset()} onZoom={amount => scene.current?.zoom(amount)} />
-          {onInventory && <IconBtn3D size={40} material="steel" shape="squircle" accessibilityLabel="Inventory" style={s.inventory}
-            icon={<IllustratedEmblem name="chest" size={30} />} onPress={onInventory} />}
         </View>
       </>}
     </View>
@@ -253,11 +276,13 @@ export const TownHub = memo(function TownHub({
       </View>
     </View>
 
+    <TownSideRail items={sideRail} top={hudHeight + 9} />
     <View pointerEvents="box-none" onLayout={event => setDockHeight(Math.ceil(event.nativeEvent.layout.height))}
       style={[s.dockOverlay, { paddingBottom: insets.bottom + 8 }]}>
       <LinearGradient pointerEvents="none" style={s.bottomShade}
         colors={['rgba(20,42,30,0)', 'rgba(20,42,30,.87)']} />
       <View pointerEvents="box-none" style={s.footer}>
+        <TownFunctionBar items={functionBar} />
         <View style={s.footerRow}>
         {(destination || onDaily) && <Pressable ref={guideRef} accessibilityRole="button"
           accessibilityLabel={translateLabel(actionTitle)} accessibilityHint={actionLabel ? t(actionLabel) : undefined}

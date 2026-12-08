@@ -1,11 +1,11 @@
 import React, { memo, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View, useWindowDimensions } from 'react-native';
 import { ArrowDownLeft, ArrowUpRight, ArrowRight, Building2, Check, ChevronRight, Clock3, Crosshair, Eye, Flag,
-  HeartPulse, LockKeyhole, Map, Package, Plus, Shield, Swords, Truck, Wallet } from 'lucide-react-native';
+  HeartPulse, LockKeyhole, Map, Package, Plus, Shield, Swords, Truck, Wallet, X } from 'lucide-react-native';
 import { Btn3D, Icon3D, Modal3D, Slot3D, Surface3D, Well, glyphOn, type MaterialName } from '../ui3d';
 import { useScreenNow } from '../../context/ClockContext';
 import { useSkinThemeName } from '../../theme/skinTheme';
-import { WORLD_UNIT_RULES, worldArmyCount, worldUnitsFor, worldUnitCount, emptyWorldArmy, type WorldArmy, type WorldAccount, type WorldAction, type WorldJob,
+import { WORLD_UNIT_RULES, WORLD_UNIT_SPEED, worldArmyCount, worldUnitsFor, worldUnitCount, emptyWorldArmy, type WorldArmy, type WorldAccount, type WorldAction, type WorldJob,
   type WorldJournalEntry, type WorldUnit, type WorldUpgrade } from '../../data/world';
 import type { WorldSnapshot } from '../../data/world';
 import { SUPPORT_BATCH_LIMIT, SUPPORT_CAPACITY, SUPPORT_RULES, SUPPORT_UNITS, logisticsTrainingQuote, supportCount, supportRosterUsed, type SupportUnit } from '../../data/worldConvoys';
@@ -17,7 +17,7 @@ import { ARMY_ITEMS, armyJobsWithExpeditions, miningJob, type ArmyInventory as A
 import { WORLD_GENERALS } from '../../data/worldGenerals';
 import { t } from '../../i18n';
 import { affordableTroopCount, defenseMultiplier, deploymentSlots, healingSlots, hospitalCapacity, rosterSummary, trainingQuote, trainingSlots,
-  upgradeQuote, upgradeImpact, WORLD_UNIT_UNLOCK, WORLD_UPGRADES, trainingBatchLimit, netMilitarySupplies } from '../../data/worldMilitary';
+  upgradeQuote, upgradeImpact, WORLD_UNIT_UNLOCK, WORLD_UPGRADES, trainingBatchLimit, netMilitarySupplies, WORLD_COMBAT_STATS } from '../../data/worldMilitary';
 import { CommandButton, CommandCaption, CommandLabel, CommandPanel, CommandProgress, CommandTabs, CommandTitle,
   CommandValue, useCommandPalette } from './CommandUI';
 import { CommandBase } from './CommandBase';
@@ -34,7 +34,7 @@ import { TRANSFERABLE, TRANSFER_DAILY } from '../../data/worldTransfer';
 import { useGameStore } from '../../store/gameStore';
 import { HomeTroopTransfer } from './HomeTroopTransfer';
 import { BusinessFunding } from './BusinessFunding';
-import { WorldTroopStats } from './WorldFormationEditor';
+import { TroopSlider } from './TroopSlider';
 export { WorldQuantity } from './WorldQuantity';
 export { WorldUnitPortrait } from './WorldUnitPortrait';
 
@@ -238,26 +238,25 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
             </View>
             <Btn3D label="Treasury" material="paper" size="xs" onPress={() => openSection('treasury')} />
           </View>
-          {!!account.army_expansion_version && <View style={s.cardGrid}>{availableUnits.map(unit => {
+          {!!account.army_expansion_version && <CommandPanel title="Garrison troops" headerTone="steel" bodyStyle={s.garrisonBody}>{availableUnits.map((unit, index) => {
             const active = unitOrder[0] === unit;
             const locked = account.barracks_level < WORLD_UNIT_UNLOCK[unit];
             return <Pressable key={unit} testID={`recruit-unit-${unit}`} accessibilityRole="button"
               accessibilityLabel={t(WORLD_UNIT_RULES[unit].name)} accessibilityState={{ selected: active }}
               onPress={() => setPreferredUnit(unit)}
-              style={[s.recruitUnit, { borderColor: active ? palette.good : palette.border, backgroundColor: active ? palette.inset : palette.panel }]}>
-              <WorldUnitPortrait unit={unit} size={40} />
+              style={({ pressed }) => [s.garrisonRow, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border },
+                active && { backgroundColor: palette.inset }, pressed && { opacity: .85 }]}>
+              <WorldUnitPortrait unit={unit} size={48} />
               <View style={s.flex}>
-                <CommandValue localize size={13}>{WORLD_UNIT_RULES[unit].name}</CommandValue>
-                <CommandCaption localize size={10}>{MILITARY_UNIT_DETAILS[unit].role}</CommandCaption>
-                <View style={s.unitStatus}>
-                  {locked && <LockKeyhole size={11} color={palette.warn} />}
-                  <CommandCaption size={10} ink={locked ? 'warn' : 'good'}>{locked
-                    ? `${t('Barracks')} ${WORLD_UNIT_UNLOCK[unit]}`
-                    : `${militaryNumber(worldUnitCount(account.troops, unit))} ${t('Ready')}`}</CommandCaption>
-                </View>
+                <CommandValue localize size={14}>{WORLD_UNIT_RULES[unit].name}</CommandValue>
+                <CommandCaption size={11} ink={locked ? 'warn' : 'good'}>{locked
+                  ? `${t('Barracks')} ${WORLD_UNIT_UNLOCK[unit]}`
+                  : t('Owned: {{v1}}', { v1: militaryNumber(worldUnitCount(account.troops, unit)) })}</CommandCaption>
+                <CommandCaption localize size={10} ink="muted" numberOfLines={1}>{MILITARY_UNIT_DETAILS[unit].role}</CommandCaption>
               </View>
+              {locked ? <LockKeyhole size={16} color={palette.warn} /> : active ? <Check size={18} color={palette.good} /> : <ChevronRight size={18} color={palette.muted} />}
             </Pressable>;
-          })}</View>}
+          })}</CommandPanel>}
           <View style={s.cardGrid}>{(account.army_expansion_version?[unitOrder[0]]:unitOrder).map(unit => <View key={unit} style={account.army_expansion_version?s.fullCard:wide ? s.halfCard : s.fullCard}>
             <RecruitCard unit={unit} account={account} busy={busy} heal={false} queueFull={trainings.length >= trainingSlots(account)}
               capacityLeft={roster.capacity - roster.total} onAction={onAction} onUpgrade={() => openSection('development')} /></View>)}</View>
@@ -392,6 +391,12 @@ function Protection({ account, offset }: { account: WorldAccount; offset: number
     {account.raids && <CommandCaption size={10} ink="warn">{lock > 0 ? 'Raid commitment / ' + militaryTime(lock) + ' remaining' : 'Commitment ended / Active raids must return before leaving'}</CommandCaption>}
   </View>;
 }
+/**
+ * Train / treat one unit (DoA troop sheet): the unit's portrait and owned
+ * count, a stats grid, a quantity slider with batch presets, a requirements
+ * table (what it needs vs what you have, each ticked or crossed) and the
+ * Train button with the time it takes.
+ */
 const RecruitCard = memo(function RecruitCard({ unit, account, busy, heal, queueFull, capacityLeft, onAction, onUpgrade }: {
   unit: WorldUnit; account: WorldAccount; busy: boolean; heal: boolean; queueFull: boolean; capacityLeft: number; onAction: MilitaryAction; onUpgrade?: () => void;
 }) {
@@ -399,7 +404,8 @@ const RecruitCard = memo(function RecruitCard({ unit, account, busy, heal, queue
   const [quantity, setQuantity] = useState(account.army_expansion_version&&!heal?25:5);
   const affordable = affordableTroopCount(account, unit, heal);
   const waiting = worldUnitCount(account.wounded,unit);
-  const max = Math.max(0, Math.min(heal?100:trainingBatchLimit(account), heal ? waiting : capacityLeft, affordable));
+  const batchCap = heal ? 100 : trainingBatchLimit(account);
+  const max = Math.max(0, Math.min(batchCap, heal ? waiting : capacityLeft, affordable));
   const count = Math.min(quantity, max);
   const quote = trainingQuote(account, unit, count, heal);
   const locked = !heal && account.barracks_level < WORLD_UNIT_UNLOCK[unit];
@@ -407,29 +413,74 @@ const RecruitCard = memo(function RecruitCard({ unit, account, busy, heal, queue
     : t('Unlocks at Barracks L{{v1}}', { v1: WORLD_UNIT_UNLOCK[unit] }) : queueFull ? 'All facility slots occupied'
     : max === 0 ? heal && waiting <= 0 ? 'No troops awaiting care' : !heal && capacityLeft <= 0 ? 'Roster capacity reached' : 'Not enough military credits' : count === 0 ? 'Select a troop quantity'
       : account.credits < quote.credits ? militaryNumber(quote.credits - account.credits) + ' more credits needed' : null;
-  const hasShowcase = !!account.army_expansion_version && !heal;
-  return <CommandPanel title={hasShowcase ? undefined : WORLD_UNIT_RULES[unit].name} headerTone={heal ? 'green' : locked ? 'slate' : UNIT_MATERIAL[unit]}>
-    {hasShowcase && <ShowcaseCard compact title={WORLD_UNIT_RULES[unit].name} subtitle={MILITARY_UNIT_DETAILS[unit].role}
-      art={<WorldUnitPortrait unit={unit} size={102} />} testID={`barracks-unit-${unit}`} />}
-    <View style={s.row}>{!hasShowcase && <WorldUnitPortrait unit={unit} size={60} />}<View style={s.flex}>
-      <CommandCaption size={11}>{heal ? waiting + ' awaiting care' : militaryNumber(worldUnitCount(account.troops,unit)) + ' ready / ' + WORLD_UNIT_RULES[unit].power + ' base power'}</CommandCaption>
-      {!hasShowcase && <CommandCaption localize size={10} ink="muted">{MILITARY_UNIT_DETAILS[unit].role}</CommandCaption>}
-      <CommandCaption localize size={10} ink="muted">{MILITARY_UNIT_DETAILS[unit].counter}</CommandCaption>
-      </View>{locked && <LockKeyhole size={16} color={palette.muted} />}</View>
-    {!heal && <WorldTroopStats unit={unit} showSpeed={(account.army_expansion_version ?? 0) >= 5} />}
-    <View style={[s.quantityRow, { borderColor: palette.border }]}><View style={s.flex}><CommandLabel>{heal ? 'PATIENTS' : 'RECRUITMENT SIZE'}</CommandLabel>
-      <CommandCaption size={10}>Up to {max} this batch</CommandCaption></View><WorldQuantity value={count} max={max} onChange={setQuantity} disabled={busy || locked} label={t(WORLD_UNIT_RULES[unit].name) + ' ' + t('quantity')} /></View>
-    <View style={s.presets}>{(account.army_expansion_version&&!heal?[25,100,500]:[5,25,100]).map(n => <Btn3D key={n} accessibilityLabel={`${t('Select')} ${n} ${t(WORLD_UNIT_RULES[unit].name)}`}
-      label={String(n)} size="xs" material={busy || locked || max < n ? 'dim' : count === n ? 'green' : 'blue'} disabled={busy || locked || max < n} onPress={() => setQuantity(n)} />)}<Btn3D label="Max" accessibilityLabel="Max" size="xs" material={busy || locked || !max ? 'dim' : count === max ? 'green' : 'blue'} disabled={busy || locked || !max} onPress={()=>setQuantity(max)}/></View>
-    <Well contentStyle={s.quote}><View style={s.flex}><CommandLabel>War credits</CommandLabel><CommandValue size={17}>{militaryNumber(quote.credits)}</CommandValue></View>
-      <View style={s.flex}><CommandLabel>Duration</CommandLabel><CommandValue size={17}>{militaryTime(quote.seconds)}</CommandValue></View>
-      <View style={s.flex}><CommandLabel>Power gain</CommandLabel><CommandValue size={17} ink="good">+{militaryNumber(quote.power)}</CommandValue></View></Well>
+  const stats = WORLD_COMBAT_STATS[unit];
+  const owned = worldUnitCount(account.troops, unit);
+  const name = WORLD_UNIT_RULES[unit].name;
+  const statCells: [string, string | number][] = heal ? [['Awaiting care', waiting], ['Health', stats.health]] : [
+    ...(unit !== 'spy' ? [['Attack', stats.attack], ['Defense', stats.defense]] as [string, number][] : []),
+    ['Health', stats.health], ['Power', WORLD_UNIT_RULES[unit].power],
+    ...((account.army_expansion_version ?? 0) >= 5 ? [['Speed', `${WORLD_UNIT_SPEED[unit]}%`]] as [string, string][] : []),
+    ['Load', MILITARY_UNIT_DETAILS[unit].carry],
+  ];
+  const requirements: { label: string; need: string; have: string; ok: boolean }[] = [
+    ...(!heal ? [{ label: 'Barracks level', need: String(WORLD_UNIT_UNLOCK[unit]), have: String(account.barracks_level), ok: !locked }] : []),
+    { label: 'War credits', need: militaryNumber(quote.credits), have: militaryNumber(account.credits), ok: account.credits >= quote.credits },
+    heal ? { label: 'Patients', need: militaryNumber(count), have: militaryNumber(waiting), ok: waiting >= count }
+      : { label: 'Roster space', need: militaryNumber(count), have: militaryNumber(Math.max(0, capacityLeft)), ok: capacityLeft >= count },
+    { label: heal ? 'Treatment slot' : 'Training slot', need: '1', have: queueFull ? '0' : '1', ok: !queueFull },
+  ];
+  const presets = account.army_expansion_version&&!heal?[25,100,500]:[5,25,100];
+  const off = busy || locked;
+  return <CommandPanel headerTone={heal ? 'green' : locked ? 'slate' : UNIT_MATERIAL[unit]}>
+    <View style={s.row} testID={`barracks-unit-${unit}`}>
+      <WorldUnitPortrait unit={unit} size={64} />
+      <View style={s.flex}>
+        <CommandValue localize size={17}>{name}</CommandValue>
+        <CommandCaption size={11} ink="good">{heal ? t('{{v1}} awaiting care', { v1: militaryNumber(waiting) }) : t('Owned: {{v1}}', { v1: militaryNumber(owned) })}</CommandCaption>
+        <CommandCaption localize size={10} ink="muted">{MILITARY_UNIT_DETAILS[unit].role}</CommandCaption>
+        {!heal && <CommandCaption localize size={10} ink="muted">{MILITARY_UNIT_DETAILS[unit].counter}</CommandCaption>}
+      </View>
+      {locked && <LockKeyhole size={18} color={palette.muted} />}
+    </View>
+    <View style={[s.statGrid, { borderColor: palette.border }]}>
+      {statCells.map(([label, value]) => <View key={label} style={[s.statCell, { borderColor: palette.border }]}>
+        <CommandCaption localize size={10}>{label}</CommandCaption>
+        <CommandValue size={13}>{typeof value === 'number' ? militaryNumber(value) : value}</CommandValue>
+      </View>)}
+    </View>
+    <View style={s.quantityHead}><CommandLabel>{heal ? 'PATIENTS' : 'RECRUITMENT SIZE'}</CommandLabel>
+      <CommandCaption size={10}>Up to {max} this batch</CommandCaption></View>
+    <TroopSlider value={count} max={max} onChange={setQuantity} disabled={off} label={t(name) + ' ' + t('quantity')} />
+    <View style={s.presets}>{presets.map(n => <Btn3D key={n} accessibilityLabel={`${t('Select')} ${n} ${t(name)}`}
+      label={String(n)} size="xs" material={off || max < n ? 'dim' : count === n ? 'green' : 'blue'} disabled={off || max < n} onPress={() => setQuantity(n)} />)}
+      <Btn3D label="Max" accessibilityLabel="Max" size="xs" material={off || !max ? 'dim' : count === max ? 'green' : 'blue'} disabled={off || !max} onPress={()=>setQuantity(max)}/></View>
+    <View style={[s.reqTable, { borderColor: palette.border }]}>
+      <View style={[s.reqRow, s.reqHead, { borderColor: palette.border, backgroundColor: palette.inset }]}>
+        <CommandLabel style={s.reqType}>Type</CommandLabel><CommandLabel style={s.reqCell}>Required</CommandLabel><CommandLabel style={s.reqCell}>You own</CommandLabel>
+      </View>
+      {requirements.map(r => <View key={r.label} style={[s.reqRow, { borderColor: palette.border }]}>
+        <CommandCaption localize size={11} style={s.reqType}>{r.label}</CommandCaption>
+        <CommandValue size={12} style={s.reqCell}>{r.need}</CommandValue>
+        <View style={[s.reqCell, s.reqHave]}>
+          <CommandValue size={12} ink={r.ok ? 'good' : 'bad'}>{r.have}</CommandValue>
+          {r.ok ? <Check size={13} color={palette.good} /> : <X size={13} color={palette.bad} />}
+        </View>
+      </View>)}
+    </View>
     {!heal && !!account.campaign_version && count > 0 && <CommandCaption size={11}><LocalizedMessage
       message="+{{v1}} supplies/hour after training" values={{ v1: (count * 0.12).toLocaleString(undefined, { maximumFractionDigits: 2 }) }} /></CommandCaption>}
     {!!reason && <CommandCaption size={10} ink={locked || max === 0 ? 'muted' : 'warn'}>{reason}</CommandCaption>}
-    {locked && onUpgrade ? <CommandButton label="Expand barracks" disabled={busy} onPress={onUpgrade} /> : <CommandButton label={locked ? 'Unit locked' : heal ? 'Begin treatment' : account.army_expansion_version?t('Train {{count}} troops',{count}):'Recruit troops'} disabled={busy || !!reason}
-      icon={locked ? <LockKeyhole size={15} color="#FFFFFF" /> : heal ? <HeartPulse size={15} color="#FFFFFF" /> : <Plus size={15} color="#FFFFFF" />}
-      onPress={() => { void onAction(heal ? 'heal' : 'train', { unit, count }, heal ? 'Treatment started' : 'Training started'); }} />}
+    <View style={s.trainFooter}>
+      <View style={s.trainTime}>
+        <Clock3 size={14} color={palette.muted} /><CommandValue size={14}>{militaryTime(quote.seconds)}</CommandValue>
+        {!heal && count > 0 && <CommandCaption size={11} ink="good">{`+${militaryNumber(quote.power)} ${t('power')}`}</CommandCaption>}
+      </View>
+      <View style={s.trainButton}>
+        {locked && onUpgrade ? <CommandButton label="Expand barracks" disabled={busy} onPress={onUpgrade} /> : <CommandButton label={locked ? 'Unit locked' : heal ? 'Begin treatment' : account.army_expansion_version?t('Train {{count}} troops',{count}):'Recruit troops'} disabled={busy || !!reason}
+          icon={locked ? <LockKeyhole size={15} color="#FFFFFF" /> : heal ? <HeartPulse size={15} color="#FFFFFF" /> : <Plus size={15} color="#FFFFFF" />}
+          onPress={() => { void onAction(heal ? 'heal' : 'train', { unit, count }, heal ? 'Treatment started' : 'Training started'); }} />}
+      </View>
+    </View>
   </CommandPanel>;
 });
 const FacilityCard = memo(function FacilityCard({ upgrade, account, busy, occupied, onAction }: {
@@ -598,9 +649,23 @@ const s = StyleSheet.create({
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54 },
   recruitUnit: { width: '48%', minHeight: 84, padding: 7, gap: 7, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 11 },
   unitStatus: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
+  garrisonBody: { padding: 0 },
+  garrisonRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8, minHeight: 64 },
   quantityRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 12, borderTopWidth: 1 },
   presets: { flexDirection: 'row', justifyContent: 'flex-end', gap: 6 },
   quote: { flexDirection: 'row', gap: 8, padding: 10 },
+  statGrid: { flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1, borderRadius: 10, overflow: 'hidden' },
+  statCell: { width: '50%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10, paddingVertical: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderEndWidth: StyleSheet.hairlineWidth },
+  quantityHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  reqTable: { borderWidth: 1, borderRadius: 10, overflow: 'hidden' },
+  reqRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth },
+  reqHead: { paddingVertical: 5 },
+  reqType: { flex: 1.3, minWidth: 0 }, reqCell: { flex: 1, minWidth: 0, textAlign: 'right' },
+  reqHave: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
+  trainFooter: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  trainTime: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
+  trainButton: { flex: 1, minWidth: 150 },
   levels: { flexDirection: 'row', gap: 5 }, level: { flex: 1, height: 5, borderRadius: 2 }, operation: { marginBottom: 2 },
   timer: { flexDirection: 'row', gap: 4, alignItems: 'center', minWidth: 72, maxWidth: '35%', justifyContent: 'flex-end' },
   empty: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 22, paddingHorizontal: 4 },

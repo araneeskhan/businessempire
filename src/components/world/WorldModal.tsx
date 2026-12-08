@@ -1,5 +1,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MarchPill } from '../army/MarchesPanel';
+import { MarchPill, useMarchCount } from '../army/MarchesPanel';
+import { MapChatDock, MAP_DOCK_HEIGHT, type DockAction } from '../chat/MapChatDock';
+import { ChatWindow } from '../chat/ChatWindow';
 import { IllustratedEmblem } from '../ui3d/IllustratedEmblem';
 import { ActivityIndicator, AppState, BackHandler, FlatList, Image, Keyboard, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GameModal as Modal } from "../GameModal";
@@ -7,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { DistrictScreen } from '../town/DistrictScreen';
 import { AdvancedOptions } from '../AdvancedOptions';
 import {SearchField3D} from '../ui3d/SearchField3D';
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Crosshair, Eye, Flag, HeartPulse, MessageCircle, Package, RefreshCw, Search, Shield, Swords, UserPlus, Wallet, X } from 'lucide-react-native';
+import { ArrowLeft, Check, ChevronDown, Clock3, ChevronUp, Crosshair, Eye, Flag, HeartPulse, MessageCircle, Package, RefreshCw, Search, Shield, Swords, UserPlus, Wallet, X } from 'lucide-react-native';
 import { Screen3D, Header3D, Btn3D, IconBtn3D, Tabs3D, Well, Caption, Label, Value, ValueSm, Input3D, Modal3D, SurfaceProvider, T3D } from '../ui3d';
 import { ToastPortal } from '../ui/Toast';
 import { useToast } from '../ui';
@@ -123,6 +125,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   const [playersOpen, setPlayersOpen] = useState(false);
   const [tab, setTab] = useState<Tab>(initialTab);
   const [allianceOpen, setAllianceOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const alliance = useAllianceProjects(tab === 'map' && !!account);
   const [warSection, setWarSection] = useState<WarRoomSection>(initialWarSection);
   const recentMine = useRef<SilverMine | null>(null);
@@ -166,6 +169,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
   const friendLock = useRef(false);
   const visitRequested = useRef('');
   const readThrough = useWorldInbox(s => s.userId === userId ? s.readThrough : '');
+  const marchCount = useMarchCount().total;
   const activityReadThrough = useWorldInbox(s => s.userId === userId ? s.activityReadThrough : '');
   const battleReports = reports.filter(r => armyReportGroup(r) === 'battle');
   const activityReports = reports.filter(r => armyReportGroup(r) === 'activity');
@@ -454,6 +458,13 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
     else if (onOpenHub) onOpenHub();
     else backToCommand();
   };
+  const dockShown = tab === 'map' && !!account && atHomeWorld && !picked && !mineSelected && !searchOpen && !playersOpen;
+  const dockActions: DockAction[] = [
+    { key: 'march', label: 'March', glyph: 'army', material: 'red', badge: marchCount || undefined, onPress: () => visitFacility('command') },
+    { key: 'train', label: 'Train', glyph: 'helmet', material: 'teal', onPress: () => visitFacility('training') },
+    { key: 'research', label: 'Research', glyph: 'research', material: 'blue', onPress: () => visitFacility('development') },
+    { key: 'reports', label: 'Reports', glyph: 'mail', material: 'gold', badge: unread || undefined, onPress: () => setTab('reports') },
+  ];
   const refreshWorld = () => { void session.refresh(); setBounds(previous => previous ? { ...previous } : previous); };
 
   return (
@@ -490,7 +501,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
           <Btn3D label="View defense" material="steel" size="xs" onPress={() => openArmy('forces', 'command')} />
         </View>}
         <View style={styles.flex}>
-          <WorldMap key={mapWorldId} estates={displayedEstates} selected={picked?.player_code ?? null} home={atHomeWorld ? home : NEUTRAL_CENTER}
+          <WorldMap key={mapWorldId} bottomInset={dockShown ? MAP_DOCK_HEIGHT : 0} estates={displayedEstates} selected={picked?.player_code ?? null} home={atHomeWorld ? home : NEUTRAL_CENTER}
             chromeInset={toolbarHeight + 20} controlsCovered={searchOpen || playersOpen}
             destination={destination} jobs={atHomeWorld ? jobs : EMPTY_JOBS} incoming={atHomeWorld ? incoming : undefined}
             onSelect={pick} onRegion={onRegion} onHome={returnHome} serverOffset={serverOffset} online={!!account}
@@ -508,6 +519,14 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
                 <View style={styles.mapTitleText} pointerEvents="none">
                   <T3D localize accessibilityRole="header" variant="heading" size={17} color="#FFF2D6" numberOfLines={2}>World Map</T3D>
                   {!!account && <Caption localize size={10} color="#CADCC5" numberOfLines={1}><GameLocalizedMessage message="World {{v1}}" values={{v1: mapWorldId}} /></Caption>}
+                </View>
+                {!!account && <Pressable testID="world-coords-box" accessibilityRole="button" accessibilityLabel={t('Go to coordinates')}
+                  onPress={() => { setPlayersOpen(false); setSelected(null); setMineSelected(null); setMission(null); setSearchOpen(true); }}
+                  style={({ pressed }) => [styles.coordsBox, pressed && { opacity: .8 }]}>
+                  <Caption size={10} color="#F3D27A" style={styles.coordsText}>X</Caption><Caption size={11} color="#FFF2D6">{home.x}</Caption>
+                  <Caption size={10} color="#F3D27A" style={styles.coordsText}>Y</Caption><Caption size={11} color="#FFF2D6">{home.y}</Caption>
+                </Pressable>}
+                <View style={styles.titleSpacer} pointerEvents="none">
                 </View>
               </View>
               <View style={styles.mapTools} pointerEvents="box-none">
@@ -551,6 +570,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
                 onClose={closePlayers} onSelect={visitEstate} />
             </View>}
           </View>
+          {dockShown && <MapChatDock enabled={active && !chatOpen} actions={dockActions} onOpenChat={() => setChatOpen(true)} />}
           {!searchOpen && !playersOpen && (!!regionError || truncated) && <View pointerEvents="none" style={[styles.regionNotice, {backgroundColor: panelBg}]}>
             {regionError ? <Caption size={11} ink="warn">{regionError}</Caption>
               : <Caption localize size={11}>Dense district. Zoom in to reveal more estates.</Caption>}
@@ -641,20 +661,13 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
               </AdvancedOptions>}
               {!!account.campaign_version && generalPlan && <MissionGeneralPicker generals={snapshot?.generals} busy={generalPlan.busy}
                 choice={generalChoice} selected={generalPlan.selected} issue={generalPlan.issue} disabled={busy} onChange={setGeneralChoice} onGenerals={() => visitFacility('generals')} />}
-              {quote && <Well contentStyle={styles.marchTimeline}>
-                <View style={styles.flex}><Caption localize size={10}>Outbound</Caption><ValueSm size={14}>{timeText(quote.seconds)}</ValueSm></View>
-                <View style={styles.flex}><Caption localize size={10}>Round trip</Caption><ValueSm size={14}>{timeText(quote.seconds * 2)}</ValueSm></View>
-                {mission !== 'spy' && <View style={styles.flex}><Caption localize size={10}>Formation power</Caption><ValueSm size={14}>{format(quote.power)}</ValueSm></View>}
-              </Well>}
               {mission === 'raid' && <FieldLootPreview rules={snapshot?.field_loot} source="raid" />}
               {mission === 'duel' && <Caption localize size={11}>No battle losses</Caption>}
               {mission !== 'spy' && <AdvancedOptions compact title="Tactics"><Tabs3D tabs={Object.entries(WORLD_STANCES).map(([key, rule]) => ({ key, label: rule.label }))} active={stance} onChange={key => setStance(key as WorldStance)} material="red" />
                 <Caption localize size={10}><GameLocalizedMessage2 message={"Attack x{{v1}} / Casualties x{{v2}} / Carry x{{v3}}"} values={{v1: (quote?.multiplier.toFixed(2)), v2: (WORLD_STANCES[stance].casualties.toFixed(2)), v3: (WORLD_STANCES[stance].haul.toFixed(2))}} /></Caption>
                 <Caption localize size={10}><GameLocalizedMessage message={"{{v1}} estimated attack with terrain, before unit counters / Enemy garrison is private"} values={{v1: (format(quote?.power ?? 0))}} /></Caption>
                 {quote && <Caption localize size={10}><GameLocalizedMessage message={"{{v1}}: infantry x{{v2}}, armor x{{v3}}, artillery x{{v4}} / Defender cover x{{v5}}"} values={{v1: (WORLD_TERRAIN[quote.terrain].name), v2: (WORLD_TERRAIN[quote.terrain].infantry.toFixed(2)), v3: (WORLD_TERRAIN[quote.terrain].armor.toFixed(2)), v4: (WORLD_TERRAIN[quote.terrain].artillery.toFixed(2)), v5: (WORLD_TERRAIN[quote.terrain].defense.toFixed(2))}} translateValues={["v1"]} /></Caption>}</AdvancedOptions>}
-              <Caption localize size={10}>Travel times are estimates. Your formation returns after the mission resolves.</Caption>
               {mission !== 'spy' && intel && quote && <IntelForecast report={intel} army={army} multiplier={quote.multiplier} offset={serverOffset} terrain={quote.terrain} campaign={!!account.campaign_version} />}
-              <Caption localize size={10}><GameLocalizedMessage message={"{{v1}} troops remain at home"} values={{v1: (worldArmyCount(quote?.remaining ?? emptyWorldArmy()))}} /></Caption>
               {worldArmyCount(army) === 0 && <Btn3D label="Barracks" material="teal" size="sm" fullWidth onPress={() => visitFacility('training', mission === 'spy' ? 'spy' : undefined)} />}
               {!!reserveIssue(account, army) && <Btn3D label="Review home reserves" material="steel" size="sm" fullWidth onPress={() => visitFacility('command')} />}
               {quote && account.supplies < quote.supplies && <FieldResupply snapshot={snapshot ?? undefined} busy={busy} onAction={perform} />}
@@ -668,6 +681,13 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
             </>}
           </ScrollView>
           {mission && quote && <View style={[styles.marchFooter, { borderColor: border }]}>
+            <View style={styles.marchStats} testID="march-footer-stats">
+              <View style={styles.marchStat}><Clock3 size={13} color={commandPalette.soft} /><ValueSm size={13}>{timeText(quote.seconds)}</ValueSm></View>
+              <View style={styles.marchStat}><Swords size={13} color={commandPalette.soft} />
+                <ValueSm size={13}>{`${format(worldArmyCount(army))}/${format(250)}`}</ValueSm></View>
+              {mission !== 'spy' && <View style={styles.marchStat}><Flag size={13} color={commandPalette.soft} /><ValueSm size={13}>{format(quote.power)}</ValueSm></View>}
+              <Caption size={10} style={styles.marchHome}>{t('{{v1}} at home', { v1: format(worldArmyCount(quote.remaining ?? emptyWorldArmy())) })}</Caption>
+            </View>
             <Caption size={11} ink={canAffordMarch ? 'muted' : 'warn'}>
               {!quote.credits && !quote.supplies ? t('No deployment cost') : quote.supplies ? <GameLocalizedMessage2 message="{{v1}} credits + {{v2}} supplies{{v3}}"
                 values={{ v1: format(quote.credits), v2: format(quote.supplies), v3: '' }} />
@@ -711,6 +731,8 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
           {tab === 'reports' && account && <CommandCaption size={12}>{`${account.wins} raid wins / ${account.losses} raid losses`}</CommandCaption>}
         </View>}
         ListEmptyComponent={<Empty title={tab === 'activity' ? 'No activity reports yet' : 'No battle reports yet'} detail={tab === 'activity' ? 'Completed training, healing, upgrades and convoy deliveries appear here.' : 'Raids, defenses, reconnaissance, exercises and joint operations appear here.'} />} />}
+      {!!account && <ChatWindow visible={chatOpen} onClose={() => setChatOpen(false)} onFindAlliance={openAlliance}
+        onViewEstate={code => { setViewWorldId(account.world_id); setSelected(null); setMission(null); setPlayersOpen(false); setSearchOpen(true); setQuery(code); }} />}
       {tab === 'map' && mineSelected && account && snapshot && <MineDispatch key={mineSelected.id}
         mine={(snapshot.expedition_sites ?? snapshot.silver_mines)?.find(mine => mine.id === mineSelected.id) ?? mineSelected}
         draft={expeditionDraft.current?.siteId === mineSelected.id ? expeditionDraft.current.order : undefined}
@@ -888,9 +910,16 @@ const styles = StyleSheet.create({
   mapEnroll: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, gap: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   enrollCopy: { flex: 1, minWidth: 0 },
   mapToolbar: { position: 'absolute', left: 10, right: 10, top: 8, zIndex: 12, flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  mapTitleBand: { flex: 1, minWidth: 0, maxWidth: 270, borderRadius: 23, paddingEnd: 9, flexDirection: 'row', alignItems: 'center', gap: 7,
+  mapTitleBand: { flex: 1, minWidth: 0, maxWidth: 330, borderRadius: 23, paddingEnd: 9, flexDirection: 'row', alignItems: 'center', gap: 7,
     backgroundColor: '#19372FE8', borderWidth: StyleSheet.hairlineWidth, borderColor: '#8CA893' },
   mapTitleText: { flex: 1, minWidth: 0, paddingVertical: 2 },
+  marchStats: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
+  marchStat: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  marchHome: { marginStart: 'auto' },
+  coordsBox: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 12,
+    backgroundColor: 'rgba(10,18,22,0.72)', borderWidth: 1, borderColor: '#B38A3F' },
+  coordsText: { fontWeight: '900' },
+  titleSpacer: { width: 0 },
   mapTools: { marginStart: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6 },
   mapOverlay: { position: 'absolute', left: 10, right: 10, maxWidth: 440, zIndex: 13 },
   searchResults: { borderWidth: 1, borderRadius: 15, padding: 7, gap: 5, elevation: 6 },
