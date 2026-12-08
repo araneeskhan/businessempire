@@ -1,5 +1,15 @@
 # Applying Database Updates
 
+## Is my Supabase up to date? (Dec 2026)
+
+Paste `check_install.sql` into the Supabase SQL editor and run it. It is
+read-only and lists 30 steps with `installed` true/false. For every `false`,
+apply that file from this folder, then every later file in the list, in order.
+The World map, the online army, alliances and World/Alliance chat all need
+steps 5–30. `scripts/test-world-sql.sh` installs the same chain on a throwaway
+local Postgres and checks it (this list was verified to read all-true there).
+
+
 ## Troops-only attacks (Dec 2026)
 
 Apply `world_troops_only.sql` after `world_campaign_logistics.sql` and the alliance

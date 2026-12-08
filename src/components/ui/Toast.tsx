@@ -27,6 +27,7 @@ import { space } from '../../theme/tokens';
 import { duration, swipeThreshold } from '../../theme/motion';
 import { haptics } from '../../theme/haptics';
 import { playSfx } from '../../lib/audio';
+import { admitToast, emptyToastHistory } from '../../lib/toastPolicy';
 import { registerToastHandler, type ToastPayload, type ToastVariant } from '../../lib/toastDispatch';
 export { showToastImperative } from '../../lib/toastDispatch';
 export type { ToastPayload, ToastVariant } from '../../lib/toastDispatch';
@@ -52,7 +53,8 @@ interface ToastContextValue {
 
 // ─── config ───────────────────────────────────────────────────────────────────
 
-const MAX_STACK = 2;
+// One toast at a time: a second one replaces the first (owner: toasts were annoying).
+const MAX_STACK = 1;
 const DEFAULT_DURATION_MS = 1500;
 
 const VARIANT_CONFIG: Record<ToastVariant, {
@@ -139,27 +141,11 @@ let _portalSeq = 0;
  * Safe to mount unconditionally: it renders nothing unless it is the top
  * claimant AND there is something to show.
  */
-import { useGameStore } from '../../store/gameStore';
 
 export function ToastPortal() {
   const { toasts, dismiss, claim, release, top } = useContext(ToastRenderContext);
-  const { show } = useContext(ToastContext);
-  
-  const chronicleLength = useGameStore(s => s.chronicle?.length || 0);
-  const latestEvent = useGameStore(s => s.chronicle?.[0]);
-  const lastLenRef = useRef(chronicleLength);
-
-  useEffect(() => {
-    if (chronicleLength > lastLenRef.current && latestEvent) {
-      haptics.success();
-      show({
-        variant: 'info',
-        title: 'Chronicle Updated',
-        subtitle: latestEvent.message,
-      });
-    }
-    lastLenRef.current = chronicleLength;
-  }, [chronicleLength, latestEvent, show]);
+  // (A "Chronicle Updated" toast used to fire here — once per mounted portal,
+  // so every open modal repeated it. The chronicle is a log; it needs no toast.)
 
   const idRef = useRef<number>(0);
   if (idRef.current === 0) idRef.current = ++_portalSeq;
@@ -294,7 +280,9 @@ function ToastEntry({ item, onDismiss }: { item: ToastItem; onDismiss: () => voi
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
+  const history = useRef(emptyToastHistory());
   const show = useCallback((payload: ToastPayload) => {
+    if (!admitToast(payload, history.current, Date.now())) return;
     const id = Math.random().toString(36).slice(2);
     // keep max MAX_STACK newest
     setToasts(prev => [...prev.slice(-(MAX_STACK - 1)), { ...payload, id }]);
