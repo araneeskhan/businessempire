@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { CalendarDays, Flag, RefreshCw, Shield, Trophy } from 'lucide-react-native';
+import { CalendarDays, Flag, Trophy } from 'lucide-react-native';
 import Svg from 'react-native-svg';
 import { AllianceLandmarkArt, ALLIANCE_LANDMARK_NAMES } from './AllianceLandmarkArt';
 import { useAllianceProjects } from '../../hooks/useAllianceProjects';
@@ -10,7 +10,7 @@ import { commandAllianceProject, type AllianceProjectAction } from '../../lib/al
 import { worldRequestId } from '../../lib/world';
 import type { WorldAccount } from '../../data/world';
 import type { ObjectiveKind } from '../../data/worldObjectives';
-import { Bar3D, Btn3D, Caption, IconBtn3D, Label, Panel, Tabs3D, ValueSm, useInk } from '../ui3d';
+import { Bar3D, Btn3D, Caption, Label, Panel, Tabs3D, ValueSm, useInk } from '../ui3d';
 import { t } from '../../i18n';
 import { ConfirmDialog, useToast } from '../ui';
 import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
@@ -50,7 +50,6 @@ export function AllianceProjectPanel({ account, role, refreshWorld, onObjectives
   const credits = p ? Math.max(0, Math.min(100, p.daily_credits_left, account.credits, p.credit_goal - p.credits)) : 0;
   const supplies = p ? Math.max(0, Math.min(25, p.daily_supplies_left, account.supplies, p.supply_goal - p.supplies)) : 0;
   return <View style={s.body}>
-    <View style={s.row}><Shield size={20} color={ink.good} /><ValueSm localize style={s.flex}>Alliance legacy</ValueSm><IconBtn3D icon={<RefreshCw size={16} color="#FFFFFF" />} accessibilityLabel="Refresh alliance projects" size={32} disabled={loading} onPress={() => { void refresh(); }} /></View>
     {!!error && <Caption ink="warn">{error.includes('not been installed') ? 'Alliance projects are not available on this server yet.' : error}</Caption>}
     {!data && loading && <Caption localize>Loading shared projects...</Caption>}
     {data && !p && <Caption localize>Join an alliance to contribute to its landmark and plan shared operations.</Caption>}

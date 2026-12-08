@@ -406,5 +406,9 @@ export const REDESIGN_TRANSLATIONS: readonly Row[] = [
   ['Player name, ID or X, Y', 'Nombre, ID o X, Y', 'Nom, ID ou X, Y', 'Nome, ID ou X, Y', '玩家名、ID 或 X, Y', 'Nome, ID o X, Y', 'Oyuncu adı, kimlik veya X, Y', 'اسم اللاعب أو المعرّف أو X، Y', 'खिलाड़ी नाम, ID या X, Y', 'کھلاڑی کا نام، ID یا X, Y'],
   ['World duel', 'Duelo mundial', 'Duel mondial', 'Duelo mundial', '世界决斗', 'Duello mondiale', 'Dünya düellosu', 'مبارزة عالمية', 'विश्व द्वंद्व', 'عالمی مقابلہ'],
   ['World raid', 'Asalto mundial', 'Raid mondial', 'Ataque mundial', '世界突袭', 'Razzia mondiale', 'Dünya baskını', 'غارة عالمية', 'विश्व छापा', 'عالمی چھاپہ'],
+  ['Show message actions', 'Mostrar acciones del mensaje', 'Afficher les actions du message', 'Mostrar ações da mensagem', '显示消息操作', 'Mostra azioni del messaggio', 'Mesaj işlemlerini göster', 'إظهار إجراءات الرسالة', 'संदेश क्रियाएँ दिखाएँ', 'پیغام کے اختیارات دکھائیں'],
+  ['Leader', 'Líder', 'Chef', 'Líder', '首领', 'Capo', 'Lider', 'القائد', 'नेता', 'رہنما'],
+  ['Officer', 'Oficial', 'Officier', 'Oficial', '军官', 'Ufficiale', 'Subay', 'ضابط', 'अधिकारी', 'افسر'],
+  ['Member', 'Miembro', 'Membre', 'Membro', '成员', 'Membro', 'Üye', 'عضو', 'सदस्य', 'رکن'],
   ['World scouting', 'Exploración mundial', 'Repérage mondial', 'Espionagem mundial', '世界侦察', 'Ricognizione mondiale', 'Dünya keşfi', 'استطلاع عالمي', 'विश्व जासूसी', 'عالمی جاسوسی'],
 ];

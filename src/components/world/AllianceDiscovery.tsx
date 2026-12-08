@@ -10,8 +10,10 @@ import { StatStrip } from '../ui/StatStrip';
 import { Cell } from '../army/armyShared';
 import { useToast } from '../ui';
 
-export function AllianceDiscovery({ member, allianceId, role, offset, onChanged }: {
+export function AllianceDiscovery({ member, allianceId, role, offset, onChanged, onOwnPower }: {
   member: boolean; allianceId?: string; role?: string; offset: number; onChanged: () => Promise<void>;
+  /** When given, the caller shows the alliance's power in its own header instead of a separate strip here. */
+  onOwnPower?: (power: number | null) => void;
 }) {
   const userId = useAuthStore(s => s.user?.id), toast = useToast();
   const [query, setQuery] = useState(''), [term, setTerm] = useState(''), [data, setData] = useState<AllianceDirectory | null>(null);
@@ -55,9 +57,11 @@ export function AllianceDiscovery({ member, allianceId, role, offset, onChanged 
   };
   const officers = role === 'leader' || role === 'officer';
   const ownAlliance = member ? data?.alliances.find(alliance => alliance.id === allianceId) : undefined;
+  const ownPower = ownAlliance && Number.isFinite(Number(ownAlliance.power)) ? Number(ownAlliance.power) : null;
+  useEffect(() => { onOwnPower?.(ownPower); }, [onOwnPower, ownPower]);
   const search = () => { const next = query.trim(); if (next === term) void refresh(); else setTerm(next); };
   return <View style={s.section} testID="alliance-discovery">
-    {ownAlliance && <StatStrip>
+    {ownAlliance && !onOwnPower && <StatStrip>
       <Cell value={Number(ownAlliance.power).toLocaleString()} label="Alliance power" ink="good" />
     </StatStrip>}
     {officers && <Panel flush title="Applications" titleRight={data?.requests.length ? <Label size={10}>{String(data.requests.length)}</Label> : undefined}>

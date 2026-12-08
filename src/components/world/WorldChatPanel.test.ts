@@ -13,6 +13,8 @@ jest.mock('../ui3d', () => {
   const React = require('react'), { View, Text, Pressable } = require('react-native');
   const text = ({ children }: any) => React.createElement(Text, {}, children);
   return { Caption: text, Label: text, useInk: () => ({ primary: '#000', muted: '#888' }),
+    Well: ({ children }: any) => React.createElement(View, {}, children),
+    IconBtn3D: ({ accessibilityLabel, onPress, disabled }: any) => React.createElement(Pressable, { accessibilityRole: 'button', accessibilityLabel, onPress, disabled }),
     Btn3D: ({ label, onPress, disabled }: any) => React.createElement(Pressable, { accessibilityRole: 'button', accessibilityLabel: label, onPress, disabled }, React.createElement(Text, {}, label)) };
 });
 import { WorldChatPanel } from './WorldChatPanel';
@@ -34,7 +36,7 @@ it('loads messages, mutes a player locally, and sends a trimmed message once', a
   let r!: ReactTestRenderer;
   await act(async () => { r = TestRenderer.create(React.createElement(WorldChatPanel)); });
   expect(texts(r)).toContain('spam spam');
-  await act(async () => press(r, 'More', 1));
+  await act(async () => r.root.findAll(n => n.props.accessibilityHint === 'Show message actions' && typeof n.props.onPress === 'function')[1].props.onPress());
   await act(async () => press(r, 'Mute'));
   expect(useGameStore.getState().chatMutedCodes).toEqual(['BBB']);
   expect(texts(r)).not.toContain('spam spam');

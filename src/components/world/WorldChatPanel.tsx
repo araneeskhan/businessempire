@@ -11,12 +11,12 @@
  * (two-way, server-side, also stops direct messages) and Report.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, TextInput, View } from 'react-native';
+import { AppState, StyleSheet, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
-import { Send } from 'lucide-react-native';
-import { Btn3D, Caption, Label, useInk } from '../ui3d';
+import { Btn3D, Caption, Well } from '../ui3d';
+import { ChatBubble, ChatComposer } from './ChatParts';
 import { useToast } from '../ui';
-import { t, translateLabel, useLanguage, localizedFont } from '../../i18n';
+import { t, translateLabel } from '../../i18n';
 import { useGameStore } from '../../store/gameStore';
 import { blockSocialPlayer } from '../../lib/comms';
 import { worldRequestId } from '../../lib/world';
@@ -25,7 +25,7 @@ import { useChatNudge } from '../../hooks/useChatNudge';
 import { CHAT_MAX_LENGTH, chatPollMs, worldChatTopic, chatDraftIssue, lastChatId, mergeChat, visibleChat, type ChatReportReason, type WorldChatMessage } from '../../data/worldChat';
 
 export function WorldChatPanel() {
-  const language = useLanguage(), ink = useInk(), toast = useToast(), focused = useIsFocused();
+  const toast = useToast(), focused = useIsFocused();
   const muted = useGameStore(s => s.chatMutedCodes);
   const toggleMute = useGameStore(s => s.toggleChatMute);
   const [list, setList] = useState<WorldChatMessage[]>([]);
@@ -100,39 +100,28 @@ export function WorldChatPanel() {
   };
 
   const shown = visibleChat(list, muted ?? []);
-  const issue = chatDraftIssue(draft);
   return <View style={s.wrap}>
     <Caption localize size={11}>Everyone on your World map can read this room. Be kind; reports from three players hide a message.</Caption>
     {live && <Caption localize size={10} ink="good">Live: new messages appear as they are sent.</Caption>}
     {!!error && <Caption ink="warn">{translateLabel(error)}</Caption>}
-    {!shown.length && !error && <Caption localize>No messages yet.</Caption>}
-    {shown.map(m => <View key={m.id} style={s.message}>
-      <Label>{m.mine ? t('You') : m.sender} / {new Date(m.created_at).toLocaleTimeString()}</Label>
-      <Caption>{m.body}</Caption>
-      {!m.mine && !!m.sender_code && (open === m.id
-        ? <View style={s.row}>
-            <Btn3D label={muted?.includes(m.sender_code) ? 'Unmute' : 'Mute'} size="xs" material="slate" onPress={() => { toggleMute(m.sender_code!); setOpen(null); }} />
-            <Btn3D label="Block" size="xs" material="slate" onPress={() => { void block(m); }} />
-            <Btn3D label="Report spam" size="xs" material="red" onPress={() => { void report(m, 'spam'); }} />
-            <Btn3D label="Report abuse" size="xs" material="red" onPress={() => { void report(m, 'abuse'); }} />
-          </View>
-        : <Btn3D label="More" size="xs" material="slate" onPress={() => setOpen(m.id)} />)}
-    </View>)}
-    <TextInput style={[s.input, localizedFont(language.code), { color: ink.primary, borderColor: ink.muted }]}
-      value={draft} onChangeText={setDraft} placeholder={t('Message the World')} placeholderTextColor={ink.muted}
-      maxLength={CHAT_MAX_LENGTH} multiline accessibilityLabel={t('World chat message')} />
-    <View style={s.row}>
-      <Caption size={10} ink="muted" containerStyle={s.flex}>{`${draft.trim().length}/${CHAT_MAX_LENGTH}`}</Caption>
-      <Btn3D label="Send" icon={<Send size={15} color="#FFFFFF" />} material={issue ? 'dim' : 'teal'} size="sm"
-        disabled={busy || !!issue} onPress={() => { void send(); }} />
-    </View>
+    {!shown.length && !error && <Well contentStyle={s.empty}><Caption localize align="center">No messages yet.</Caption></Well>}
+    {shown.map(m => {
+      const canAct = !m.mine && !!m.sender_code;
+      return <ChatBubble key={m.id} sender={m.sender} body={m.body} at={m.created_at} mine={!!m.mine} open={open === m.id}
+        onPress={canAct ? () => setOpen(open === m.id ? null : m.id) : undefined}
+        actions={canAct ? <>
+          <Btn3D label={muted?.includes(m.sender_code!) ? 'Unmute' : 'Mute'} size="xs" material="slate" onPress={() => { toggleMute(m.sender_code!); setOpen(null); }} />
+          <Btn3D label="Block" size="xs" material="slate" onPress={() => { void block(m); }} />
+          <Btn3D label="Report spam" size="xs" material="red" onPress={() => { void report(m, 'spam'); }} />
+          <Btn3D label="Report abuse" size="xs" material="red" onPress={() => { void report(m, 'abuse'); }} />
+        </> : undefined} />;
+    })}
+    <ChatComposer value={draft} onChangeText={setDraft} placeholder={t('Message the World')} maxLength={CHAT_MAX_LENGTH}
+      sending={busy} onSend={() => { void send(); }} accessibilityLabel={t('World chat message')} />
   </View>;
 }
 
 const s = StyleSheet.create({
   wrap: { gap: 10, paddingVertical: 8 },
-  message: { gap: 4, paddingVertical: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  flex: { flex: 1 },
-  input: { minHeight: 44, borderWidth: 1, borderRadius: 6, padding: 10, fontSize: 14 },
+  empty: { padding: 12 },
 });

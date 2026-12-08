@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, View, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
-import { Flag, UsersRound, Send, RefreshCw, ChevronDown, UserPlus } from 'lucide-react-native';
+import { Flag, UsersRound, RefreshCw, ChevronDown, UserPlus } from 'lucide-react-native';
 import { useAuthStore } from '../../store/authStore';
 import { WORLD_UNIT_RULES, emptyWorldArmy, worldArmyCount, worldUnitCount, type WorldArmy, type WorldAccount, type WorldJob } from '../../data/world';
 import { readWorldOperations, commandWorldOperations, type AllianceAction, type AllianceSnapshot, type WorldObjective } from '../../lib/worldOperations';
@@ -12,12 +12,13 @@ import { WorldFormationPresets } from './WorldFormationPresets';
 import { OBJECTIVE_RULES, OBJECTIVE_TITLES, objectivePower, objectiveFormationIssue, objectiveUnitsFor } from '../../data/worldObjectives';
 import { AllianceProjectPanel } from './AllianceProjectPanel';
 import { AllianceDiscovery } from './AllianceDiscovery';
+import { ChatBubble, ChatComposer } from './ChatParts';
 import { WorldChatPanel } from './WorldChatPanel';
 import { FriendsPanel } from './FriendsPanel';
 import { AllianceHelpPanel } from './AllianceHelpPanel';
 import { useChatNudge } from '../../hooks/useChatNudge';
 import { allianceChatTopic, chatPollMs } from '../../data/worldChat';
-import { Tabs3D, Panel, Well, Bar3D, Input3D, Value, ValueSm, Caption, Label, Btn3D, IconBtn3D, useInk } from '../ui3d';
+import { Tabs3D, Panel, Well, Bar3D, Input3D, Value, ValueSm, Caption, Btn3D, IconBtn3D, useInk } from '../ui3d';
 import { StatStrip } from '../ui/StatStrip';
 import { Cell, Chip } from '../army/armyShared';
 import { useToast, ConfirmDialog } from '../ui';
@@ -50,6 +51,7 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'o
   const [data, setData] = useState<AllianceSnapshot | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<string>(TABS[mode][0].key), [name, setName] = useState(''), [code, setCode] = useState(''), [message, setMessage] = useState('');
   const [openMember, setOpenMember] = useState<string | null>(null), [openMessage, setOpenMessage] = useState<number | null>(null);
+  const [alliancePower, setAlliancePower] = useState<number | null>(null);
   const [selected, setSelected] = useState<WorldObjective | null>(null), [army, setArmy] = useState<WorldArmy>(emptyWorldArmy);
   const [confirmation, setConfirmation] = useState<{ action: AllianceAction; payload: Record<string, unknown>; title: string; description: string; success: string } | null>(null);
   const live = useRef(0), reading = useRef(false), readAgain = useRef(false), sending = useRef(false), offset = useRef(0), unavailable = useRef(false);
@@ -167,15 +169,15 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'o
         <View style={s.stack}>
           <StatStrip>
             <Cell value={`${data.members.length}/12`} label="Members" />
-            <Cell value={t(data.alliance.role)} label="Your role" ink="good" />
-            <Cell value={String(Math.max(0, 12 - data.members.length))} label="Open seats" />
+            <Cell value={roleLabel(data.alliance.role)} label="Your role" ink="good" />
+            <Cell value={alliancePower === null ? '—' : alliancePower.toLocaleString()} label="Alliance power" />
           </StatStrip>
           {data.version >= 2 && <Caption localize size={11}>Members pool troops on shared objectives and can't raid or spy on each other.</Caption>}
         </View>
       </Panel>}
-      <AllianceDiscovery member={!!data.alliance} allianceId={data.alliance?.id} role={data.alliance?.role} offset={offset.current} onChanged={refresh} />
+      <AllianceDiscovery onOwnPower={setAlliancePower} member={!!data.alliance} allianceId={data.alliance?.id} role={data.alliance?.role} offset={offset.current} onChanged={refresh} />
       {data.alliance ? <>
-        <Panel flush title="Members" titleRight={<Label size={10}>{`${data.members.length}/12`}</Label>}>
+        <Panel flush title="Members">
           {data.members.map((member, index) => {
             const open = openMember === member.code, me = member.code === account.player_code;
             return <View key={member.code}>
@@ -188,7 +190,7 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'o
                     <ValueSm size={14} numberOfLines={1}>{me ? `${member.name} (${t('you')})` : member.name}</ValueSm>
                     <Caption size={10} numberOfLines={1}>{member.code}</Caption>
                   </View>
-                  <Chip label={member.role.toUpperCase()} material={member.role === 'leader' ? 'gold' : member.role === 'officer' ? 'teal' : 'slate'} compact />
+                  <Chip label={roleLabel(member.role)} material={member.role === 'leader' ? 'gold' : member.role === 'officer' ? 'teal' : 'slate'} compact />
                   {!me && <ChevronDown size={16} color={ink.muted} style={open ? s.flip : undefined} />}
                 </Panel.Row>
               </Pressable>
@@ -213,7 +215,7 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'o
             <Btn3D label="Invite" material="teal" size="sm" disabled={busy || !code.trim()} onPress={() => { void command('invite', { code }, 'Invitation sent').then(ok => { if (ok) setCode(''); }); }} />
           </View>
         </Panel>}
-        <Btn3D label="Leave alliance" material="steel" size="sm" disabled={busy} onPress={() => setConfirmation({ action: 'leave', payload: {}, title: 'Leave this alliance?', description: 'Committed reinforcements must return first. Transfer leadership if other members remain. Landmark contributions are not refunded; the landmark is removed if the alliance dissolves.', success: 'Alliance left' })} />
+        <Btn3D label="Leave alliance" material="red" size="sm" fullWidth disabled={busy} onPress={() => setConfirmation({ action: 'leave', payload: {}, title: 'Leave this alliance?', description: 'Committed reinforcements must return first. Transfer leadership if other members remain. Landmark contributions are not refunded; the landmark is removed if the alliance dissolves.', success: 'Alliance left' })} />
       </> : <>
         {data.invites.length > 0 && <Panel flush title="Invitations" headerTone="gold">
           {data.invites.map((invite, index) => <Panel.Row key={invite.id} first={index === 0} style={s.memberRow}>
@@ -245,30 +247,19 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'o
         {chatLive && <Caption localize size={10} ink="good">Live: new messages appear as they are sent.</Caption>}
         {!data.messages.length && <Well contentStyle={s.wellPad}><Caption localize align="center">No messages yet. Say hello to your alliance.</Caption></Well>}
         {data.messages.map(m => {
-          const mine = m.sender_code === account.player_code;
-          return <View key={m.id} style={[s.bubbleWrap, mine && s.bubbleMine]}>
-            <Pressable disabled={mine || !m.sender_code} onLongPress={() => setOpenMessage(openMessage === m.id ? null : m.id)} onPress={() => setOpenMessage(openMessage === m.id ? null : m.id)}>
-              <Well style={s.bubble} contentStyle={s.bubblePad}>
-                <View style={s.row}>
-                  <Label size={10} ink={mine ? 'good' : 'primary'} style={s.flex} numberOfLines={1}>{mine ? t('You') : (m.sender ?? t('Former member'))}</Label>
-                  <Caption size={9}>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Caption>
-                </View>
-                <Caption size={13} ink="primary">{m.body}</Caption>
-              </Well>
-            </Pressable>
-            {openMessage === m.id && !mine && m.sender_code && <View style={s.row}>
-              <Btn3D label="Report" size="sm" material="steel" disabled={busy} onPress={() => { void command('report', { message_id: m.id, reason: 'abuse' }, 'Report submitted'); }} />
-              <Btn3D label="Block" size="sm" material="steel" disabled={busy} onPress={() => { void blockPlayer(m.sender_code!); }} />
-            </View>}
-          </View>;
+          const mine = m.sender_code === account.player_code, canAct = !mine && !!m.sender_code;
+          return <ChatBubble key={m.id} sender={m.sender ?? t('Former member')} body={m.body} at={m.created_at} mine={mine} open={openMessage === m.id}
+            onPress={canAct ? () => setOpenMessage(openMessage === m.id ? null : m.id) : undefined}
+            actions={canAct ? <>
+              <Btn3D label="Block" size="xs" material="slate" disabled={busy} onPress={() => { void blockPlayer(m.sender_code!); }} />
+              <Btn3D label="Report abuse" size="xs" material="red" disabled={busy} onPress={() => { void command('report', { message_id: m.id, reason: 'abuse' }, 'Report submitted'); }} />
+            </> : undefined} />;
         })}
-        <View style={s.composer}>
-          <Input3D style={[s.input, s.flex]} value={message} onChangeText={setMessage} placeholder={t('Message your alliance')} maxLength={500} multiline accessibilityLabel={t('Alliance message')} />
-          <IconBtn3D icon={<Send size={16} color="#FFFFFF" />} accessibilityLabel={t('Send')} material="teal" size={44} disabled={busy || !message.trim()} onPress={() => {
+        <ChatComposer value={message} onChangeText={setMessage} placeholder={t('Message your alliance')} maxLength={500} sending={busy}
+          accessibilityLabel={t('Alliance message')} onSend={() => {
             const sentMessage = message;
             void command('message', { body: sentMessage }, 'Message sent').then(ok => { if (ok) setMessage(current => current === sentMessage ? '' : current); });
           }} />
-        </View>
       </>}
     </View>}
   </ScrollView>
@@ -278,6 +269,9 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'o
     }} />
   </>;
 }
+const ROLE_LABEL: Record<string, string> = { leader: 'Leader', officer: 'Officer', member: 'Member' };
+const roleLabel = (role: string) => t(ROLE_LABEL[role] ?? role);
+
 const s = StyleSheet.create({
   content: { padding: 16, gap: 12, paddingBottom: 32 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
@@ -291,8 +285,4 @@ const s = StyleSheet.create({
   avatar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.55)' },
   avatarText: { color: '#FFFFFF' },
   flip: { transform: [{ rotate: '180deg' }] },
-  bubbleWrap: { alignSelf: 'flex-start', maxWidth: '86%', gap: 6 },
-  bubbleMine: { alignSelf: 'flex-end' },
-  bubble: { minWidth: 120 },
-  bubblePad: { paddingHorizontal: 12, paddingVertical: 8, gap: 3 },
 });
