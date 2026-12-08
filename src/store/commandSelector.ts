@@ -16,7 +16,6 @@ import type { GameState } from './types';
 const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 
 /** Army unlocks at XP level 15 — TAB_UNLOCK_LEVEL in TabBar3D. */
-const ARMY_LEVEL = 15;
 const CRIME_LEVEL = 10;
 const level = (xp: number) => getPlayerLevel(num(xp));
 
@@ -43,7 +42,8 @@ export function commandSnapshot(s: GameState): CommandSnapshot {
     wildHeld: Object.keys(sanitizeWildTiles(s.wildTiles)).length,
     wildLimit: wildHoldLimit(s.hqLevel ?? 1),
     hospitalCapacity: num(s.hospitalCapacity?.()),
-    armyUnlocked: lvl >= ARMY_LEVEL,
+    // The home army is retired (one online army); its rows live in Army Command now.
+    armyUnlocked: false,
 
     contractsActive: (s.activeContracts ?? []).length,
     contractSlots: CONTRACT_SLOTS,

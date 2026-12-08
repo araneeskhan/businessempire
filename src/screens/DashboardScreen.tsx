@@ -925,7 +925,8 @@ export default function DashboardScreen() {
         onWorkshop={()=>{setInventoryOpen(false);goTab('Empire','transport');}} />}
       {inboxOpen && <InboxModal onClose={() => setInboxOpen(false)} onOpenReports={() => goTab('Army', 'reports')}
         onOpenThread={code => { setCommsQuery(code); setCommsContact(code); setCommsOpen(true); }}
-        onOpenComms={() => { setCommsQuery(''); setCommsContact(''); setCommsOpen(true); }} />}
+        onOpenComms={() => { setCommsQuery(''); setCommsContact(''); setCommsOpen(true); }}
+        onOpenAlliance={() => { setInboxOpen(false); navigation.navigate('Alliance'); }} />}
       {commsOpen && <CommsModal visible initialQuery={commsQuery} initialContactCode={commsContact} onClose={() => {
         setCommsOpen(false); setCommsContact('');
         if (returnToWorldFromComms.current) {

@@ -238,8 +238,8 @@ export const TownHub = memo(function TownHub({
         </SceneGestureOverlay>
         <View pointerEvents="box-none" style={[s.camera, { top: hudHeight + 9, end: Math.max(insets.right, insets.left, 12) }]}>
           <SceneCameraTools size={32} onReset={() => scene.current?.reset()} onZoom={amount => scene.current?.zoom(amount)} />
-          {onInventory && <IconBtn3D size={32} material="steel" shape="circle" accessibilityLabel="Inventory" style={s.inventory}
-            icon={<IllustratedEmblem name="chest" size={20} />} onPress={onInventory} />}
+          {onInventory && <IconBtn3D size={40} material="steel" shape="squircle" accessibilityLabel="Inventory" style={s.inventory}
+            icon={<IllustratedEmblem name="chest" size={30} />} onPress={onInventory} />}
         </View>
       </>}
     </View>

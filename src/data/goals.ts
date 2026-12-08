@@ -108,9 +108,8 @@ export const ALL_GOALS: GoalDef[] = [
   { id: 'troops_100',  title: 'Standing Force',  description: 'Field 100 troops',      rewardCash: 100_000,     rewardXP: 300,  targetType: 'troopCount',  targetValue: 100,   difficulty: 'medium' },
   { id: 'troops_1k',   title: 'Private Army',    description: 'Field 1,000 troops',    rewardCash: 6_000_000,   rewardXP: 900,  targetType: 'troopCount',  targetValue: 1_000, difficulty: 'hard'   },
   { id: 'troops_5k',   title: 'Warlord',         description: 'Field 5,000 troops',    rewardCash: 300_000_000, rewardXP: 2500, targetType: 'troopCount',  targetValue: 5_000, difficulty: 'epic'   },
+  { id: 'battles_1',   title: 'First Blood',     description: 'Win your first battle', rewardCash: 150_000,     rewardXP: 300,  targetType: 'battlesWon',  targetValue: 1,     difficulty: 'medium' },
   { id: 'battles_5',   title: 'Blooded',         description: 'Win 5 battles',         rewardCash: 250_000,     rewardXP: 350,  targetType: 'battlesWon',  targetValue: 5,     difficulty: 'medium' },
-  { id: 'wild_1',      title: 'Frontier Claim',  description: 'Hold a wilderness tile',  rewardCash: 150_000,     rewardXP: 300,  targetType: 'wildTiles',   targetValue: 1,     difficulty: 'medium' },
-  { id: 'wild_4',      title: 'Landholder',      description: 'Hold 4 wilderness tiles', rewardCash: 25_000_000,  rewardXP: 1200, targetType: 'wildTiles',   targetValue: 4,     difficulty: 'hard'   },
   { id: 'battles_50',  title: 'Undefeated',      description: 'Win 50 battles',        rewardCash: 40_000_000,  rewardXP: 1800, targetType: 'battlesWon',  targetValue: 50,    difficulty: 'epic'   },
 
   // ── Crime & underground ─────────────────────────────────────────────────────
@@ -318,7 +317,7 @@ export const GOAL_SYSTEMS: GoalSystem[] = [
   { id: 'markets',   label: 'Markets',     glyph: 'trending', types: ['stockProfit', 'stockValue'] },
   { id: 'contracts', label: 'Contracts',   glyph: 'contract', types: ['contractsCompleted'] },
   { id: 'transport', label: 'Transport',   glyph: 'plane',    types: ['fleetCount', 'routeCount'] },
-  { id: 'army',      label: 'Army',        glyph: 'army',     types: ['troopCount', 'battlesWon', 'wildTiles'] },
+  { id: 'army',      label: 'Army',        glyph: 'army',     types: ['troopCount', 'battlesWon'] },
   { id: 'crime',     label: 'Crime',       glyph: 'crime',    types: ['crimeEarnings', 'infamy', 'territoryCount'] },
   { id: 'legal',     label: 'Banking',     glyph: 'legal',    types: ['vaultBalance'] },
   { id: 'meta',      label: 'Legacy',      glyph: 'research', types: ['researchCount', 'prestigeCount'] },

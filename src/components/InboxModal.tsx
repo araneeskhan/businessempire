@@ -12,10 +12,11 @@ import { listSocialThreads, type SocialThread } from '../lib/comms';
 import { Btn3D, Caption, Icon3D, Label, Modal3D, Panel, Slot3D, Tabs3D, ValueSm, glyphOn, type GlyphName, type MaterialName } from './ui3d';
 import { t } from '../i18n';
 import { useWorldInbox } from '../store/worldStore';
+import { WorldChatPanel } from './world/WorldChatPanel';
 import { armyReportGroup, reportIsUnread } from '../data/armyReports';
 import type { WorldReport } from '../data/world';
 
-type Tab = 'reports' | 'messages' | 'system';
+type Tab = 'reports' | 'messages' | 'chat' | 'system';
 
 const NO_REPORTS: WorldReport[] = [];
 /** The one army's battle reports (World raids, defenses, scouting), newest first. */
@@ -40,8 +41,10 @@ function ago(at: number) {
   return m < 1 ? t('just now') : m < 60 ? t('{{v1}}m ago', { v1: m }) : m < 1440 ? t('{{v1}}h ago', { v1: Math.floor(m / 60) }) : t('{{v1}}d ago', { v1: Math.floor(m / 1440) });
 }
 
-export function InboxModal({ onClose, onOpenReports, onOpenThread, onOpenComms }: {
+export function InboxModal({ onClose, onOpenReports, onOpenThread, onOpenComms, onOpenAlliance }: {
   onClose: () => void; onOpenReports: () => void; onOpenThread: (code: string) => void; onOpenComms: () => void;
+  /** Opens the Alliance tab on its chat. */
+  onOpenAlliance?: () => void;
 }) {
   const unread = useInboxUnread();
   const [tab, setTab] = useState<Tab>(unread.reports || !unread.system ? 'reports' : 'system');
@@ -69,9 +72,10 @@ export function InboxModal({ onClose, onOpenReports, onOpenThread, onOpenComms }
 
   return (
     <Modal3D visible onClose={onClose} title="Inbox" titleIcon={<Icon3D name="ledger" size={18} material="paper" flat />} maxWidth={460}
-      headerContent={<Tabs3D tabs={[
+      headerContent={<Tabs3D scrollable tabs={[
         { key: 'reports', label: 'Reports', badge: unread.reports || undefined },
         { key: 'messages', label: 'Messages', badge: messagesUnread || undefined },
+        { key: 'chat', label: 'Chat' },
         { key: 'system', label: 'System', badge: unread.system || undefined },
       ]} active={tab} onChange={key => setTab(key as Tab)} />}>
       {tab === 'reports' && <Panel flush>
@@ -121,6 +125,11 @@ export function InboxModal({ onClose, onOpenReports, onOpenThread, onOpenComms }
         </Pressable>)}
         <Panel.Row><Btn3D label="Players & friends" material="teal" size="sm" fullWidth onPress={() => { onClose(); onOpenComms(); }} /></Panel.Row>
       </Panel>)}
+
+      {tab === 'chat' && <View style={st.stack}>
+        <WorldChatPanel />
+        {onOpenAlliance && <Btn3D label="Alliance chat" material="blue" size="sm" fullWidth onPress={() => { onClose(); onOpenAlliance(); }} />}
+      </View>}
 
       {tab === 'system' && <Panel flush>
         {!inbox.length && <Panel.Row first><Caption localize>No system mail.</Caption></Panel.Row>}

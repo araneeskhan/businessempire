@@ -9,6 +9,7 @@ jest.mock('../ui3d',()=>{
  const copy=({children}:any)=>React.createElement(Text,{},children);
  return {Caption:copy,T3D:copy,Value:copy,ValueSm:copy,Label:copy,HeroPortrait:()=>null,useInk:()=>({muted:'#666',soft:'#444'}),Tabs3D:(props:any)=>React.createElement(View,{testID:'inventory-tabs',...props}),Well:({children}:any)=>React.createElement(View,{},children),Input3D:(props:any)=>React.createElement(TextInput,props),
  Btn3D:(props:any)=>React.createElement(Pressable,{...props,icon:undefined,accessibilityLabel:props.label},React.createElement(Text,{},props.label)),
+ Slot3D:({onPress,label,testID}:any)=>React.createElement(Pressable,{onPress,testID,accessibilityLabel:label}),
  Modal3D:({visible,children,footer}:any)=>visible?React.createElement(View,{},children,footer):null};
 });
 jest.mock('../world/WorldUnitPortrait',()=>({WorldUnitPortrait:()=>null}));
@@ -29,6 +30,8 @@ it('requires an explicit use action for a peace treaty and never consumes on ope
  const onAction=jest.fn().mockResolvedValue(true);
  await act(async()=>{renderer=Renderer.create(React.createElement(ArmyInventory,{snapshot:{...snapshot,jobs:snapshot.jobs.filter(job=>job.kind!=='raid')},busy:false,offset:0,onAction}));});
  expect(onAction).not.toHaveBeenCalled();
+ await act(async()=>renderer.root.findAll(n=>n.props.testID==='inventory-slot-peace_24h'&&typeof n.props.onPress==='function')[0].props.onPress());
+ expect(onAction).not.toHaveBeenCalled();
  await act(async()=>renderer.root.findAll(n=>n.props.testID==='inventory-use-peace_24h'&&typeof n.props.onPress==='function')[0].props.onPress());
  expect(onAction).not.toHaveBeenCalled();
  await act(async()=>buttons('Use').at(-1)!.props.onPress());
@@ -37,6 +40,7 @@ it('requires an explicit use action for a peace treaty and never consumes on ope
 it('shows why a peace treaty cannot be used while raiding', async () => {
   const onAction = jest.fn();
   await act(async () => { renderer = Renderer.create(React.createElement(ArmyInventory, { snapshot, busy: false, offset: 0, onAction })); });
+  await act(async () => renderer.root.findAll(n => n.props.testID === 'inventory-slot-peace_24h' && typeof n.props.onPress === 'function')[0].props.onPress());
   const treaty = renderer.root.findAll(n => n.props.testID === 'inventory-use-peace_24h' && typeof n.props.onPress === 'function')[0];
   expect(treaty.props.disabled).toBe(true);
   expect(JSON.stringify(renderer.toJSON())).toContain('Your raiding troops must return before using a peace treaty');

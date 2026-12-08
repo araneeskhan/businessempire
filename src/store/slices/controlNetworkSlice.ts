@@ -59,7 +59,8 @@ export const createControlNetworkSlice: StateCreator<GameState, [], [], ControlN
       controlRivals: { ...s.controlRivals, [rule.rivalId]: { ...rival, grudge: clampMetric(rival.grudge + 15),
         nextMoveAt: Math.max(rival.nextMoveAt, now + 10 * 60_000), memory: remember(rival, `You established ${rule.name}.`) } },
       controlReports: [{ id: `control-${seq}`, at: now, title: `${rule.name} secured`,
-        detail: `${worldBacked ? 'Held by your army.' : `${compositionTotal(force)} troops assigned.`} 30 supplies stocked. ${rule.benefit} while supported and supplied.`, outcome: 'success' as const }, ...s.controlReports].slice(0, 40) });
+        detail: worldBacked ? `Held by your army. 30 supplies stocked. ${rule.benefit} while supported and supplied.`
+          : `${compositionTotal(force)} troops assigned. 30 supplies stocked. ${rule.benefit} while supported and supplied.`, outcome: 'success' as const }, ...s.controlReports].slice(0, 40) });
     get()._logTx('expense', `${rule.name} charter`, -cost); return ok;
   },
 

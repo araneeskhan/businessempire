@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg from 'react-native-svg';
 import { Coins, MapPin, PackageOpen, Pickaxe } from 'lucide-react-native';
-import { Btn3D, Caption, Modal3D, Tabs3D, T3D, Value, Well } from '../ui3d';
+import { Btn3D, Caption, Modal3D, Slot3D, Tabs3D, T3D, Value, Well } from '../ui3d';
 import { AdvancedOptions } from '../AdvancedOptions';
 import { useOverlayDismissal } from '../GameModal';
 import { useScreenNow } from '../../context/ClockContext';
@@ -39,6 +39,8 @@ export function ArmyInventory({ snapshot, busy, onAction, offset, onGenerals, on
   const now = useScreenNow(5000) + offset, inventory = snapshot.army_inventory;
   const [selected, setSelected] = useState<ArmyItem | null>(null);
   const [tab, setTab] = useState('owned');
+  // Game-style bag: owned items are a grid of slots; tapping one opens its card below.
+  const [focus, setFocus] = useState<ArmyItem | null>(null);
   const cancelItem = () => { if (!busy) setSelected(null); };
   useOverlayDismissal(!!selected, cancelItem);
   const recent = useMemo(() => fieldLootHistory(snapshot).slice(0, 8), [snapshot]);
@@ -76,7 +78,12 @@ export function ArmyInventory({ snapshot, busy, onAction, offset, onGenerals, on
     </Well>}
     {onExplore && <Btn3D label="Find loot" size="sm" fullWidth material="gold"
       icon={<MapPin size={17} color="#50330E" />} onPress={() => onExplore()} />}
-    <Tabs3D scrollable tabs={inventoryTabs} active={tab} onChange={key => { setTab(key); setSelected(null); }} material="teal" />
+    <Tabs3D scrollable tabs={inventoryTabs} active={tab} onChange={key => { setTab(key); setSelected(null); setFocus(null); }} material="teal" />
+    {tab === 'owned' && owned.length > 0 && <View style={s.bag} testID="inventory-grid">
+      {owned.map(({ id, quantity }) => <Slot3D key={id} size={64} material={ITEM_RARITY[ARMY_ITEMS[id].kind]} qty={quantity > 999 ? '999+' : quantity}
+        selected={(focus ?? owned[0].id) === id} onPress={() => { setFocus(id); setSelected(null); }}
+        icon={<FieldItemIcon item={id} size={22} />} label={slotLabel(id)} testID={`inventory-slot-${id}`} />)}
+    </View>}
     {tab === 'recovered' && (recent.length ? recent.map(entry => <Well key={entry.id} contentStyle={s.effects}>
       <View style={s.row}><T3D localize size={14} stroke={0} style={s.flex}>{entry.label}</T3D>
         {entry.level != null && <Caption size={11}>{t('Level')} {entry.level}</Caption>}</View>
@@ -92,7 +99,7 @@ export function ArmyInventory({ snapshot, busy, onAction, offset, onGenerals, on
       <Caption localize>Complete expeditions or trade silver in Exchange.</Caption>
     </Well>}
     {(tab === 'exchange' ? ARMY_ITEM_IDS.filter(id => ARMY_ITEMS[id].price > 0).map(id => ({ id, quantity: inventory.items[id] ?? 0 }))
-      : tab === 'owned' ? owned : []).map(({ id, quantity }) => {
+      : tab === 'owned' ? owned.filter(entry => entry.id === (focus ?? owned[0]?.id)) : []).map(({ id, quantity }) => {
       const item = ARMY_ITEMS[id];
       const sources = (snapshot.field_loot ?? []).filter(row => row.item === id);
       const canFindSite = sources.some(row => row.source !== 'raid');
@@ -336,4 +343,13 @@ export function MineDispatch({ mine, snapshot, busy, onAction, offset, onClose, 
     </AdvancedOptions>
   </Modal3D>;
 }
-const s=StyleSheet.create({useDetails:{gap:8,paddingTop:10,borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#77938988'},footer:{gap:4},quote:{flexDirection:'row',alignItems:'center',paddingHorizontal:8,paddingVertical:7,gap:8},stack:{gap:12},row:{flexDirection:'row',alignItems:'center',gap:12},presets:{flexDirection:'row',flexWrap:'wrap',gap:8},flex:{flex:1,minWidth:0},effects:{gap:7,paddingVertical:10},actionRow:{flexDirection:'row',gap:8},walletCount:{alignItems:'flex-end',maxWidth:'40%'},wallet:{flexDirection:'row',alignItems:'center',gap:14,paddingVertical:12},item:{gap:12,paddingVertical:12},icon:{width:44,height:48,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:'#31594C'}});
+/** A short slot caption (the full name is on the card below the grid). */
+function slotLabel(id: ArmyItem): string {
+  const item = ARMY_ITEMS[id];
+  if (item.kind === 'speed') return item.seconds >= 3600 ? t('{{v1}}h speed-up', { v1: item.seconds / 3600 }) : t('{{v1}}m speed-up', { v1: item.seconds / 60 });
+  if (item.kind === 'peace') return t('{{v1}}h peace', { v1: item.seconds / 3600 });
+  return t(item.name);
+}
+/** Slot colour by item kind, the way a game bag colours by rarity. */
+const ITEM_RARITY: Record<string, 'blue' | 'purple' | 'gold' | 'red' | 'teal'> = { speed: 'blue', peace: 'purple', crate: 'gold', boost: 'red', seal: 'teal' };
+const s=StyleSheet.create({bag:{flexDirection:'row',flexWrap:'wrap',gap:12},useDetails:{gap:8,paddingTop:10,borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#77938988'},footer:{gap:4},quote:{flexDirection:'row',alignItems:'center',paddingHorizontal:8,paddingVertical:7,gap:8},stack:{gap:12},row:{flexDirection:'row',alignItems:'center',gap:12},presets:{flexDirection:'row',flexWrap:'wrap',gap:8},flex:{flex:1,minWidth:0},effects:{gap:7,paddingVertical:10},actionRow:{flexDirection:'row',gap:8},walletCount:{alignItems:'flex-end',maxWidth:'40%'},wallet:{flexDirection:'row',alignItems:'center',gap:14,paddingVertical:12},item:{gap:12,paddingVertical:12},icon:{width:44,height:48,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:'#31594C'}});

@@ -39,8 +39,9 @@ export function goalProgressState(s: GameState): GoalProgressState {
       .reduce((t, f) => t + num((f as { count?: number })?.count), 0),
     routeCount: (s.activeRoutes ?? []).length,
 
-    troopCount: TROOP_CATALOG.reduce((t, d) => t + num(s.troops?.[d.id]), 0),
-    battlesWon: num(s.totalBattlesWon),
+    // One online army: World troops and wins count, plus anything left at home.
+    troopCount: TROOP_CATALOG.reduce((t, d) => t + num(s.troops?.[d.id]), 0) + num(s.worldArmy?.troops),
+    battlesWon: num(s.totalBattlesWon) + num(s.worldArmy?.wins),
     wildTiles: Object.keys(s.wildTiles ?? {}).length,
 
     crimeEarnings: num(s.totalCrimeEarnings),

@@ -1,4 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MarchPill } from '../army/MarchesPanel';
+import { IllustratedEmblem } from '../ui3d/IllustratedEmblem';
 import { ActivityIndicator, AppState, BackHandler, FlatList, Image, Keyboard, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GameModal as Modal } from "../GameModal";
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -517,8 +519,9 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
                   disabled={busy || loading} onPress={refreshWorld}
                   icon={loading ? <ActivityIndicator color="#FFF2D6" size="small" /> : <RefreshCw size={16} color="#FFF2D6" />} />
                 {!!account && <IconBtn3D size={40} material="steel" shape="circle" accessibilityLabel="Community"
-                  icon={<MessageCircle size={17} color="#FFF2D6" />} onPress={() => { onClose(); onContact(''); }} />}
+                  icon={<IllustratedEmblem name="mail" size={26} />} onPress={() => { onClose(); onContact(''); }} />}
               </View>
+              {!!account && <MarchPill />}
             </View>
           </SurfaceProvider>
           <View pointerEvents="box-none" style={[styles.mapOverlay, {top: toolbarHeight + 17}]}>

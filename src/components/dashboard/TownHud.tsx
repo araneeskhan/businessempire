@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Globe2, Mail, Menu, Moon, Sun } from 'lucide-react-native';
+import { Moon, Sun } from 'lucide-react-native';
 import { AvatarCircle } from '../ProfileModal';
 import { IconBtn3D, T3D } from '../ui3d';
 import { IllustratedEmblem } from '../ui3d/IllustratedEmblem';
@@ -46,15 +46,15 @@ export function TownHud({name,avatarId,hqLevel,hqTitle,notifications,onProfile,o
       <View style={s.actions}>
         {__DEV__ && <IconBtn3D size={34} material="steel" shape="squircle" style={s.action} accessibilityLabel="Toggle light/dark skin"
           icon={dark?<Sun size={18} color="#F3CF82" />:<Moon size={18} color="#E4ECDD" />} onPress={toggleSkinTheme} />}
-        {onWorld && <IconBtn3D size={34} material="teal" shape="squircle" style={s.action} accessibilityLabel={t('World map')}
-          icon={<Globe2 size={19} color="#FFFFFF" />} onPress={onWorld} testID="town-world-map" />}
+        {onWorld && <IconBtn3D size={34} material="steel" shape="squircle" style={s.action} accessibilityLabel={t('World map')}
+          icon={<IllustratedEmblem name="map" size={28} />} onPress={onWorld} testID="town-world-map" />}
         {onHQ && <HQHeaderButton onPress={onHQ} />}
         {onInbox && <IconBtn3D size={34} material="steel" shape="squircle" style={s.action} accessibilityLabel={t('Inbox')}
-          badge={inbox>0?(inbox>9?'9+':inbox):undefined} icon={<Mail size={18} color="#F2EACD" />} onPress={onInbox} testID="town-inbox" />}
+          badge={inbox>0?(inbox>9?'9+':inbox):undefined} icon={<IllustratedEmblem name="mail" size={27} />} onPress={onInbox} testID="town-inbox" />}
         <IconBtn3D size={34} material={notifications?'gold':'steel'} shape="squircle" style={s.action} accessibilityLabel="Notifications"
           badge={notifications>0?(notifications>9?'9+':notifications):undefined} icon={<IllustratedEmblem name="bell" size={27} />} onPress={onNotifications} />
         <IconBtn3D size={34} material="steel" shape="squircle" style={s.action} accessibilityLabel="Open menu"
-          icon={<Menu size={19} color="#F2EACD" />} onPress={onMenu} />
+          icon={<IllustratedEmblem name="gear" size={26} />} onPress={onMenu} />
       </View>
     </View>
     {pinned}

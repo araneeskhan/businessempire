@@ -30,6 +30,8 @@ import { armyPriority, MILITARY_UNIT_DETAILS } from '../../data/armyRoster';
 import { LocalizedMessage } from '../../i18n/LocalizedText';
 import { WorldQuantity } from './WorldQuantity';
 import { FieldResupply } from './FieldResupply';
+import { TRANSFERABLE, TRANSFER_DAILY } from '../../data/worldTransfer';
+import { useGameStore } from '../../store/gameStore';
 import { HomeTroopTransfer } from './HomeTroopTransfer';
 import { BusinessFunding } from './BusinessFunding';
 import { WorldTroopStats } from './WorldFormationEditor';
@@ -109,6 +111,7 @@ export const WorldWarRoom = memo(function WorldWarRoom({ account, jobs, incoming
         {section === 'command' && <>
           {incoming.length > 0 && <><SectionHeading title="Estate operations" icon={<Shield size={17} color={palette.blue} />} />
             {incoming.map(job => <WorldOperation key={job.id} job={job} offset={offset} incoming />)}</>}
+          <HomeTroopsBanner enabled={!!snapshot?.home_transfer} onMove={() => openSection('training')} />
           <CommandPanel title="Garrison Overview" headerTone="blue" titleIcon={<Icon3D name="army" material="paper" size={20} flat />}>
           <View style={s.row}><View style={s.flex}><CommandLabel>WORLD {account.world_id} / {rank.toUpperCase()}</CommandLabel>
             <CommandCaption size={11}>{account.player_code} / Estate {account.x}:{account.y}</CommandCaption></View>
@@ -604,3 +607,13 @@ const s = StyleSheet.create({
   funding: { flexDirection: 'row', padding: 14, gap: 16 }, journal: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   journalIcon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 5 }, alignEnd: { alignItems: 'flex-end', gap: 3, maxWidth: '35%' },
 });
+
+/** One online army: troops still sitting in the retired home army are moved over here (World › Recruit). */
+function HomeTroopsBanner({ enabled, onMove }: { enabled: boolean; onMove: () => void }) {
+  const left = useGameStore(s => TRANSFERABLE.reduce((n, e) => n + Math.max(0, Math.floor(s.troops?.[e.home] ?? 0)), 0));
+  if (!enabled || left <= 0) return null;
+  return <CommandPanel title="Troops waiting to join" headerTone="gold" titleIcon={<Icon3D name="army" material="paper" size={18} flat />}>
+    <CommandCaption size={12}>{t('{{v1}} troops from your old home army can join this army. Move them from Recruit (up to {{v2}} a day).', { v1: militaryNumber(left), v2: TRANSFER_DAILY })}</CommandCaption>
+    <CommandButton label="Move troops" onPress={onMove} />
+  </CommandPanel>;
+}
