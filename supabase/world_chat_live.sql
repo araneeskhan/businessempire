@@ -56,10 +56,31 @@ drop trigger if exists alliance_chat_nudge on world_private.alliance_messages;
 create trigger alliance_chat_nudge after insert on world_private.alliance_messages
   for each row execute function world_private.nudge_chat();
 
-alter table realtime.messages enable row level security;
-drop policy if exists "chat nudges for own world and alliance" on realtime.messages;
-create policy "chat nudges for own world and alliance" on realtime.messages
-  for select to authenticated
-  using (realtime.messages.extension = 'broadcast' and realtime.topic() = any (public.my_chat_topics()));
+-- Hosted Supabase owns realtime.messages as supabase_realtime_admin and already
+-- has RLS on; the SQL editor's role cannot ALTER it ("must be owner of table
+-- messages"). Only switch RLS on where it is off and we are allowed to.
+do $rls$
+begin
+  if not (select relrowsecurity from pg_class where oid = 'realtime.messages'::regclass) then
+    begin
+      execute 'alter table realtime.messages enable row level security';
+    exception when insufficient_privilege then
+      raise notice 'realtime.messages: RLS is off and this role cannot enable it; enable it in the dashboard';
+    end;
+  end if;
+end;
+$rls$;
+-- Same ownership caveat for the policy: if this role may not create policies on
+-- realtime.messages, chat still works — the apps fall back to polling.
+do $policy$
+begin
+  execute 'drop policy if exists "chat nudges for own world and alliance" on realtime.messages';
+  execute $p$create policy "chat nudges for own world and alliance" on realtime.messages
+    for select to authenticated
+    using (realtime.messages.extension = 'broadcast' and realtime.topic() = any (public.my_chat_topics()))$p$;
+exception when insufficient_privilege then
+  raise notice 'realtime.messages: this role cannot create the chat policy; live chat falls back to polling';
+end;
+$policy$;
 
 commit;
