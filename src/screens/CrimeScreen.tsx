@@ -1,4 +1,5 @@
 import { FeatureGuide } from '../components/FeatureGuide';
+import { UnderworldSwitch } from '../components/districts/UnderworldSwitch';
 import { StatStrip, statCellStyle } from '../components/ui/StatStrip';
 import { ProgressiveTabs } from '../components/ProgressiveTabs';
 import React, { useState, memo, useCallback } from 'react';
@@ -1910,9 +1911,9 @@ function HeroCard({ onDrawer }: { onDrawer: () => void }) {
 // ROOT
 // ═══════════════════════════════════════════════════════════════════════════════
 export default function CrimeScreen() {
-  const [districtOpen,setDistrictOpen]=useState(true);
+  const [districtOpen,setDistrictOpen]=useState(false);
   useFacilityRoute(districtOpen);
-  const exitSection=useDirectEntryBack(()=>setDistrictOpen(true));
+  const exitSection=useDirectEntryBack();
   useFacilityBack(!districtOpen,exitSection);
   const offlineCrimeReport = useGameStore(st => st.offlineCrimeReport);
   const dismissOfflineCrimeReport = useGameStore(st => st.dismissOfflineCrimeReport);
@@ -1933,12 +1934,13 @@ export default function CrimeScreen() {
   // "3 crew members idle" lands on Crew. Guarded — see lib/navFocus.ts.
   useFocusSection('Crime', f => {
     if (CRIME_FOCUS.has(f)) {setActiveTab(f as SubTab);setDistrictOpen(false);}
-  }, () => {setDistrictOpen(true);setDrawerOpen(false);});
+  }, () => {setDistrictOpen(false);setDrawerOpen(false);});
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   if(districtOpen)return <CrimeDistrict onEnter={id=>{setActiveTab(id as SubTab);setDistrictOpen(false);}} onList={()=>{setActiveTab('crimes');setDistrictOpen(false);}}/>;
   return (
-    <DistrictScreen district="Crime" eyebrow="The Backstreets" title={SUB_TABS.find(row=>row.key===activeTab)?.label??'Crime'} onBack={exitSection}>
+    <DistrictScreen district="Crime" eyebrow="The Backstreets" title={SUB_TABS.find(row=>row.key===activeTab)?.label??'Crime'} onBack={exitSection}
+      actions={<UnderworldSwitch current="Crime" accent="#C9A7F2"/>}>
       {activeTab === 'overview' && <FeatureGuide message="Train skills, then choose an unlocked job. Check success chance, energy cost and risk before starting." />}
 
 

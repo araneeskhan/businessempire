@@ -10,7 +10,7 @@ import { t, useLanguage } from '../i18n';
 import { useSkinTheme } from '../theme/skinTheme';
 import type { MaterialName } from '../theme/skin';
 
-export function DashboardDrawer({ visible, onClose, onEvents, onOperations, onControl, onWorld, onCommunity, onLeaderboard, onProfile, onSettings, onInventory }: {
+export function DashboardDrawer({ visible, onClose, onEvents, onOperations, onControl, onWorld, onCommunity, onLeaderboard, onProfile, onSettings, onReport }: {
   visible: boolean;
   onClose: () => void;
   onEvents: () => void;
@@ -22,6 +22,8 @@ export function DashboardDrawer({ visible, onClose, onEvents, onOperations, onCo
   onProfile: () => void;
   onSettings: () => void;
   onInventory?: () => void;
+  /** The Empire report (Home's old dashboard of cards). */
+  onReport?: () => void;
 }) {
   const user = useAuthStore(s => s.user);
   const theme = useSkinTheme();
@@ -56,8 +58,8 @@ export function DashboardDrawer({ visible, onClose, onEvents, onOperations, onCo
           </View>
           <ScrollView contentContainerStyle={styles.items} style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
             <Label localize size={10}>PLAY</Label>
+            {onReport&&row('Empire report', 'Income, goals, rivals & world news', <CalendarDays size={19} color="#FFFFFF" />, 'gold', onReport)}
             {row('World', 'Islands, match days, venues & estates', <Map size={19} color="#FFFFFF" />, 'teal', onWorld)}
-            {user&&onInventory&&row('Inventory','Silver, peace treaties & speed-ups',<PackageOpen size={19} color="#FFFFFF"/>,'steel',onInventory)}
             {row('Regional Command', 'Territory, supply lines & rival organizations', <Flag size={19} color="#FFFFFF" />, 'red', onControl)}
             {row('Events', hasEvent ? 'Decision pending' : 'No pending decisions', <CalendarDays size={19} color="#FFFFFF" />, 'blue', onEvents, hasEvent)}
             {row('Empire Operations', 'Tenants, freight & negotiations', <UsersRound size={19} color="#FFFFFF" />, 'green', onOperations)}

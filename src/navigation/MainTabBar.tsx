@@ -1,5 +1,5 @@
 /**
- * The ONE bottom bar: Home · Business · Army · Alliance · Underworld
+ * The ONE bottom bar: City · Business · Army · Quests · Alliance
  * (data/mainTabs.ts). Shown on every screen, including the town and the district
  * maps, so a player always knows where they are and can reach any part of the
  * game in one tap.
@@ -34,10 +34,10 @@ import { useAllianceHelpBadge } from '../hooks/useAllianceHelpBadge';
 export function tabBadgeCount(tab: MainTab, badges: TabBadges, allianceHelp = 0): number {
   switch (tab) {
     case 'alliance': return allianceHelp;
-    case 'home': return badges.Dashboard + badges.Portfolio + badges.HQ;
+    case 'home': return badges.Dashboard + badges.HQ + badges.Crime + badges.Legal;
     case 'business': return badges.Empire;
     case 'army': return badges.Army;
-    case 'underworld': return badges.Crime + badges.Legal;
+    case 'quests': return badges.Portfolio;
     default: return 0;
   }
 }
@@ -83,8 +83,7 @@ export const MainTabBar = memo(function MainTabBar({ state, navigation }: Bottom
           showToastImperative({ variant: 'info', title: t(tab.label), subtitle: t('Upgrade your HQ to level {{v1}} to open this', { v1: featureUnlockLevel(tab.feature!) }) });
         } : () => {
           // Tapping the tab you are on returns to its front page (the town for Home).
-          if (selected && tab.id === 'home') go('Dashboard', { view: 'town' });
-          else go(tab.route, tab.id === 'home' ? { view: 'town' } : undefined);
+          go(tab.route, tab.id === 'home' ? { view: 'town' } : undefined);
         };
         return <Pressable key={tab.id} onPress={onPress} accessibilityRole="tab"
           accessibilityLabel={locked ? `${t(tab.label)}, ${t('Locked')}` : t(tab.label)}

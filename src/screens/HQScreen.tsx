@@ -1537,10 +1537,10 @@ const HQTabsBar = memo(function HQTabsBar({
 
 export default function HQScreen() {
   const step=useGameStore(s=>s.tutorialStep);
-  const [districtOpen,setDistrictOpen]=useState(true);
+  const [districtOpen,setDistrictOpen]=useState(false);
   const immersive=districtOpen;
   useFacilityRoute(immersive);
-  const exitSection=useDirectEntryBack(()=>setDistrictOpen(true));
+  const exitSection=useDirectEntryBack();
   useFacilityBack(!districtOpen,exitSection);
   const { guided } = useGuidedView();
   const [activeTab, setActiveTab] = useState<Tab>('economy');
@@ -1558,7 +1558,7 @@ export default function HQScreen() {
   // "Research complete" lands on R&D. Guarded — see lib/navFocus.ts.
   useFocusSection('HQ', f => {
     if (HQ_FOCUS.has(f)) handleTabChange(f as Tab);
-  }, () => setDistrictOpen(true));
+  }, () => setDistrictOpen(false));
 
   // New-player tour step 8 — spotlights this whole sub-tab row.
   const tabsRef = useRef<View>(null);

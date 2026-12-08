@@ -400,10 +400,10 @@ export default function PortfolioScreen({ navigation, route }: {
     navigation.navigate('Empire', { challengeEntry: focus, challengeFromTown: route?.params?.townEntry === 'challenges' });
   }, [navigation, route?.params?.townEntry]);
   const step=useGameStore(s=>s.tutorialStep);
-  const [districtOpen,setDistrictOpen]=useState(true);
+  const [districtOpen,setDistrictOpen]=useState(false);
   const immersive=districtOpen;
   useFacilityRoute(immersive);
-  const exitSection=useDirectEntryBack(()=>setDistrictOpen(true));
+  const exitSection=useDirectEntryBack();
   useFacilityBack(!districtOpen,exitSection);
   const { guided } = useGuidedView();
   const [active, setActive] = useState<Tab>('goals');
@@ -424,7 +424,7 @@ export default function PortfolioScreen({ navigation, route }: {
     if (PORTFOLIO_FOCUS.has(f)) {
       handleTabChange(f as Tab);
     }
-  }, () => setDistrictOpen(true));
+  }, () => setDistrictOpen(false));
 
   // New-player tour step 6 — spotlights this whole sub-tab row.
   const tabsRef = useRef<View>(null);
@@ -432,7 +432,7 @@ export default function PortfolioScreen({ navigation, route }: {
 
   if(immersive)return <PortfolioDistrict badges={badges} onEnter={id=>{if(PORTFOLIO_FOCUS.has(id)||id==='achievements')handleTabChange(id as Tab);}} onList={()=>setDistrictOpen(false)}/>;
   return (
-    <DistrictScreen district="Portfolio" eyebrow="Overview" title="Portfolio" onBack={exitSection}>
+    <DistrictScreen district="Portfolio" eyebrow="Goals & rewards" title="Quests">
 
       <PortfolioHero />
 

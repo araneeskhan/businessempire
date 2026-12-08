@@ -18,7 +18,7 @@ import { ProfileModal } from '../components/ProfileModal';
 export default function ArmyScreen() {
   const [districtOpen, setDistrictOpen] = useState(false), [mapOpen, setMapOpen] = useState(false);
   useFacilityRoute(districtOpen);
-  const exitSection = useDirectEntryBack(() => setDistrictOpen(true));
+  const exitSection = useDirectEntryBack();
   useFacilityBack(!districtOpen, exitSection);
   const userId = useAuthStore(s => s.user?.id);
   const [destination, setDestination] = useState<ArmyDestination>(ARMY_HOME);

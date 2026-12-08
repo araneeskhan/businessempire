@@ -13,6 +13,7 @@ import { featureUnlockLevel, isFeatureUnlocked, type HQFeature } from '../../dat
 import { haptics } from '../../theme/haptics';
 import { showToastImperative } from '../../lib/toastDispatch';
 import { t } from '../../i18n';
+import { useSkinThemeName } from '../../theme/skinTheme';
 
 const HALVES: readonly { route: 'Crime' | 'Legal'; label: string; feature: HQFeature }[] = [
   { route: 'Crime', label: 'Crime', feature: 'crime' },
@@ -20,9 +21,11 @@ const HALVES: readonly { route: 'Crime' | 'Legal'; label: string; feature: HQFea
 ];
 
 export const UnderworldSwitch = memo(function UnderworldSwitch({ current, ink, accent }: {
-  current: 'Crime' | 'Legal'; ink: string; accent: string;
+  current: 'Crime' | 'Legal'; ink?: string; accent: string;
 }) {
   const navigation = useNavigation<any>();
+  const themeName = useSkinThemeName();
+  const inkColor = ink ?? (themeName === 'dark' ? '#F3EBD6' : '#24372E');
   const hqLevel = useGameStore(s => s.hqLevel);
   const legacy = useGameStore(s => s.hqLegacyAccess);
   return <View style={[s.track, { borderColor: `${accent}66` }]} accessibilityRole="tablist" testID="underworld-switch">
@@ -38,7 +41,7 @@ export const UnderworldSwitch = memo(function UnderworldSwitch({ current, ink, a
           navigation.navigate(half.route);
         }}
         style={[s.segment, selected && { backgroundColor: accent }]}>
-        <T3D localize variant="buttonSm" size={12} stroke={0} color={selected ? '#1F2A2C' : ink} numberOfLines={1}>
+        <T3D localize variant="buttonSm" size={12} stroke={0} color={selected ? '#1F2A2C' : inkColor} numberOfLines={1}>
           {locked ? `${half.label} · HQ ${featureUnlockLevel(half.feature)}` : half.label}
         </T3D>
       </Pressable>;

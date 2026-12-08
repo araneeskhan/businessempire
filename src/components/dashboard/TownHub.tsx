@@ -1,33 +1,34 @@
+/**
+ * Home = THE CITY (round 50: one map, no district/city split).
+ *
+ * The plot city (components/city/CityBuilder.tsx) is the only map in the game:
+ * Empire HQ in the middle, the core buildings on plots around it, and the
+ * business landmarks (Business · Port · Factory · Underworld · Courthouse) on
+ * its edge, each opening its screen. Around it sit exactly four HUD groups:
+ *
+ *   top      → header (profile · HQ · alerts · menu) + balances + march pill
+ *   left     → go / talk: World map · Chat
+ *   bottom   → your stuff: Items · Rewards · Events · Mail, then ONE task card
+ *   tab bar  → City · Business · Army · Quests · Alliance (navigation/MainTabBar)
+ *
+ * The old 3D district town, its labels, camera tools and "Places" index are gone.
+ */
 import { isFeatureUnlocked } from '../../data/empireHQ';
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { InteractionManager, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import React, { memo, useCallback, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
-import { ArrowUpRight, Building2, Coins, Factory, Fuel, Hammer, Landmark, TrainFront, TrendingUp, TriangleAlert } from 'lucide-react-native';
+import { ArrowUpRight, Building2, Coins, Fuel, Landmark, TrendingUp } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Btn3D, T3D } from '../ui3d';
+import { T3D } from '../ui3d';
 import { useGameStore } from '../../store/gameStore';
-import { useTabBadges } from '../../hooks/useTabBadges';
 import { useRegisterCoachmark } from '../../context/CoachmarkContext';
-import { TOWN_BUILDINGS, TOWN_PURPOSES, townTutorialDestination, type TownDestination } from '../../data/town';
-import { HubPlaces } from '../districts/HubPlaces';
+import { TOWN_BUILDINGS, townTutorialDestination, type TownDestination } from '../../data/town';
 import { IllustratedEmblem } from '../ui3d/IllustratedEmblem';
-import { TownScene } from '../town/TownScene';
-import { TownBackdrop } from '../town/TownBackdrop';
-import { SceneReadyProvider } from '../ui3d/ScreenTransition';
-import { afterPaint } from '../../lib/afterPaint';
-import type { TownMarker, TownSceneHandle } from '../town/townEngine';
-import { SceneGestureOverlay, SceneLabel } from '../districts/SceneGestureOverlay';
-import { SceneCameraTools } from '../districts/SceneCameraTools';
-import { visibleTownLabels } from './townLabels';
 import { useTownProgress, useTownWork, type TownWorkRoute } from './townWork';
-import { useReducedMotion } from '../../hooks/useReducedMotion';
-import { useGraphicsQuality } from '../../hooks/useGraphicsQuality';
 import { useScreenNow } from '../../context/ClockContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t, translateLabel, useLanguage } from '../../i18n';
 import { directionProps } from '../../i18n/layoutDirection';
-import { useSkinTheme } from '../../theme/skinTheme';
 import { haptics } from '../../theme/haptics';
 import { fmt, fmtTime } from '../../theme/tokens';
 import { CloudConflictPanel } from '../CloudConflictPanel';
@@ -83,11 +84,6 @@ const TownBalances = memo(function TownBalances() {
   );
 });
 
-const DISTRICT_SIGN_ICONS = { Empire: Building2, Industry: Factory, Transport: TrainFront };
-const LABEL_WIDTHS: Partial<Record<TownDestination, number>> = {
-  Empire: 113, Transport: 88, Industry: 87, Overview: 86, Portfolio: 81, Markets: 69, Legal: 61, Crime: 59, HQ: 49, Army: 54,
-};
-
 function TownWorkTimer({ finishAt }: { finishAt: number }) {
   const now = useScreenNow();
   return <T3D localize size={11} stroke={0} color="#F9E5B1" style={s.workTimer}>{fmtTime(finishAt - now)}</T3D>;
@@ -98,60 +94,46 @@ export const TownHub = memo(function TownHub({
   onInventory,
   onDaily,
   onWork,
-  signedIn = false,
-  sharedStep,
   header,
-  paused = false,
   onWorld,
   onChat,
-  onQuests,
-  onAlliance,
+  onRewards,
+  onEvents,
   onInbox,
   inbox = 0,
-  mode = 'town',
-  onToggleMode,
   onOpenHQ,
   onMarket,
 }: {
+  /** Opens a landmark's screen (Business, Port, Factory, Underworld, Courthouse, Markets). */
   onOpen: (destination: TownDestination) => void;
   onInventory?: () => void;
   onDaily?: () => void;
   onWork?: (route: TownWorkRoute) => void;
-  signedIn?: boolean;
-  sharedStep?: 'join' | 'training' | 'explore';
   header?: React.ReactNode;
-  paused?: boolean;
-  /** Travel & talk — the left rail. */
   onWorld?: () => void;
   onChat?: () => void;
-  /** Your things — the labelled bar above the task card. */
-  onQuests?: () => void;
-  onAlliance?: () => void;
+  onRewards?: () => void;
+  onEvents?: () => void;
   onInbox?: () => void;
   inbox?: number;
-  /** 'city' = the plot builder (data/cityBuilder.ts); 'town' = the 3D district town. */
-  mode?: 'city' | 'town';
-  onToggleMode?: () => void;
   onOpenHQ?: () => void;
   onMarket?: () => void;
 }) {
-  const language = useLanguage(), theme = useSkinTheme(), focused = useIsFocused();
-  const insets = useSafeAreaInsets(), badges = useTabBadges(), reduced = useReducedMotion(), graphics = useGraphicsQuality();
-  const scene = useRef<TownSceneHandle>(null), guideRef = useRef<View>(null);
+  const language = useLanguage(), focused = useIsFocused();
+  const insets = useSafeAreaInsets();
+  const guideRef = useRef<View>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [hudHeight, setHudHeight] = useState(112), [dockHeight, setDockHeight] = useState(122);
-  const [markers, setMarkers] = useState<TownMarker[]>([]);
-  const [failed, setFailed] = useState(false);
   const guide = townTutorialDestination(useGameStore(state => state.tutorialStep));
   const daily = useGameStore(state => state.dailyChallenges);
   const completed = useGameStore(state => state.completedChallengeIds);
+  const hasEvent = useGameStore(state => !!state.activeCeoEvent);
   // Never suggest an area the Empire HQ has not opened yet (boolean selectors only).
   const legalOpen = useGameStore(state => isFeatureUnlocked(state.hqLevel, 'legal', state.hqLegacyAccess));
   const { hasProperty, finishAt, workLabel, needsRepair, fuelEmpty, workId, repairId } = useTownWork();
   const progress = useTownProgress();
   const nextTask = daily?.find(task => !completed?.includes(task.id));
   const compact = viewport.height > 0 && viewport.height < 600;
-  const dark = theme.name === 'dark';
 
   let action: { destination: TownDestination; title: string; detail?: string; route?: TownWorkRoute } | undefined;
   if (guide && guide.destination !== 'Empire') action = { destination: guide.destination, title: guide.label };
@@ -167,125 +149,40 @@ export const TownHub = memo(function TownHub({
       detail: workLabel ? undefined : needsRepair ? 'Restore the income lost to wear.' : 'Rent starts when construction finishes.',
       route: !guide && propertyId && onWork ? { kind: 'property', id: propertyId } : undefined };
   }
-  // Goals (upgrade, first vehicle, troops, campaign, shared world) are the
-  // Boss's Order's job, pinned at the top. This banner only carries what is
-  // urgent or already in progress, then the daily challenge, so the screen
-  // never shows two different "next steps" at once.
+  // Goals belong to the Boss's Order (pinned in the header) and the Quests tab.
+  // This card carries only what is urgent or already in progress, then the
+  // daily challenge, so the screen never shows two different "next steps".
   const destination = action?.destination;
   const actionTitle = action?.title ?? nextTask?.description ?? nextTask?.title ?? (daily?.length ? 'Completed' : 'Daily challenges');
   const actionLabel = action?.detail ?? (destination ? TOWN_BUILDINGS.find(building => building.destination === destination)?.label : 'Daily challenges');
-  useRegisterCoachmark(focused && !paused ? guide?.coachmark : null, guideRef);
+  useRegisterCoachmark(focused ? guide?.coachmark : null, guideRef);
 
   const open = useCallback((id: TownDestination) => { haptics.tap(); onOpen(id); }, [onOpen]);
   const measure = useCallback(({ nativeEvent: { layout } }: LayoutChangeEvent) => {
     const width = Math.round(layout.width), height = Math.round(layout.height);
     setViewport(previous => previous.width === width && previous.height === height ? previous : { width, height });
   }, []);
-  const retry = () => { setMarkers([]); setFailed(false); setDrawn(false); setSettled(false); drawnRef.current = false; sceneOpacity.value = 0; };
-  const places = TOWN_BUILDINGS.map(building => {
-    const id = building.destination;
-    const attention = id === 'Empire' ? Number(needsRepair) : id === 'Transport' ? Number(fuelEmpty)
-      : id === 'Industry' || id === 'Markets' ? 0 : badges[id === 'Overview' ? 'Dashboard' : id];
-    return { id, title: building.label, description: TOWN_PURPOSES[id], attention,
-      finishAt: id === 'Empire' ? finishAt : undefined, working: id === 'Empire' && !!finishAt };
-  });
-  // First frame first (docs/UI_BRIEF.md rule 6): the HUD and a painted backdrop
-  // paint immediately; the WebGL town is armed only after that frame has been
-  // shown and interactions have settled, then fades in over the backdrop once it
-  // has drawn. Building it in the navigation frame froze a budget phone on a
-  // flat green screen.
-  const [armed, setArmed] = useState(false), [drawn, setDrawn] = useState(false), [settled, setSettled] = useState(false);
-  const drawnRef = useRef(false), sceneOpacity = useSharedValue(0);
-  // Re-entry is free (rule 7): once armed, the scene stays mounted while Home is
-  // blurred. useTownLifecycle already stops drawing on blur (and the tab is frozen),
-  // so a kept scene costs no frames; tearing it down cost ~7 s of long tasks to
-  // rebuild the GL context, shaders and shadow map on every return to Home.
-  useEffect(() => {
-    if (!focused || armed || mode === 'city') return;
-    let task: { cancel: () => void } | undefined;
-    const cancel = afterPaint(() => { task = InteractionManager.runAfterInteractions(() => setArmed(true)); });
-    return () => { cancel(); task?.cancel(); };
-  }, [focused, armed]);
-  const onDrawn = useCallback(() => { if (!drawnRef.current) { drawnRef.current = true; setDrawn(true); } }, []);
-  useEffect(() => {
-    if (!drawn) return;
-    sceneOpacity.value = withTiming(1, { duration: reduced ? 0 : 260 });
-    const timer = setTimeout(() => setSettled(true), reduced ? 0 : 320);
-    return () => clearTimeout(timer);
-  }, [drawn, reduced, sceneOpacity]);
-  const sceneStyle = useAnimatedStyle(() => ({ opacity: sceneOpacity.value }));
-  const city = mode === 'city';
-  const hasScene = !city && armed && viewport.width > 0 && viewport.height > 0 && !failed;
-  const priority = destination ?? (needsRepair || finishAt ? 'Empire' : undefined);
   const sideRail: RailButton[] = [
     ...(onWorld ? [{ key: 'world', label: 'World', emblem: 'map' as const, onPress: onWorld, testID: 'town-world-map' }] : []),
     ...(onChat ? [{ key: 'chat', label: 'Chat', icon: chatRailIcon, onPress: onChat, testID: 'town-chat' }] : []),
-    ...(onToggleMode ? [{ key: 'mode', label: city ? 'Districts' : 'City', emblem: (city ? 'compass' : 'anvil') as 'compass' | 'anvil',
-      onPress: onToggleMode, testID: 'town-mode-toggle' }] : []),
   ];
   const functionBar: RailButton[] = [
     ...(onInventory ? [{ key: 'items', label: 'Items', emblem: 'chest' as const, onPress: onInventory, testID: 'town-inventory' }] : []),
-    ...(onQuests ? [{ key: 'quests', label: 'Quests', emblem: 'scroll' as const, badge: badges.Portfolio || undefined, onPress: onQuests }] : []),
-    ...(onAlliance ? [{ key: 'alliance', label: 'Alliance', emblem: 'shield' as const, onPress: onAlliance }] : []),
+    ...(onRewards ? [{ key: 'rewards', label: 'Rewards', emblem: 'coins' as const, onPress: onRewards, testID: 'town-rewards' }] : []),
+    ...(onEvents ? [{ key: 'events', label: 'Events', emblem: 'star' as const, badge: hasEvent ? 1 : undefined, onPress: onEvents, testID: 'town-events' }] : []),
     ...(onInbox ? [{ key: 'mail', label: 'Mail', emblem: 'mail' as const, badge: inbox || undefined, onPress: onInbox, testID: 'town-inbox' }] : []),
   ];
-  const labels = hasScene ? visibleTownLabels(markers, viewport.width, viewport.height, hudHeight, dockHeight + 4, priority, LABEL_WIDTHS) : [];
 
-  return <View {...directionProps(language.rtl ? 'rtl' : 'ltr', [s.root, { backgroundColor: dark ? '#30493D' : '#A6B884' }])} testID="town-hub">
+  return <View {...directionProps(language.rtl ? 'rtl' : 'ltr', [s.root, { backgroundColor: '#6E9450' }])} testID="town-hub">
     <View {...directionProps('ltr', s.stage)} onLayout={measure} testID="town-scene">
-      {city && <CityBuilder width={viewport.width} height={viewport.height} topInset={hudHeight} bottomInset={dockHeight}
-        onOpenHQ={() => onOpenHQ ? onOpenHQ() : open('Overview')} onWorld={() => onWorld?.()} onMarket={() => onMarket ? onMarket() : open('Markets')} />}
-      {!city && !settled && !failed && <TownBackdrop width={viewport.width} height={viewport.height} dark={dark} />}
-      {hasScene && <Animated.View style={[StyleSheet.absoluteFill, sceneStyle]}><SceneReadyProvider value={onDrawn}>
-        <TownScene ref={scene} {...viewport} dark={dark} reduced={reduced} graphics={graphics} dashboard active={!paused}
-          topInset={hudHeight} bottomInset={dockHeight} construction={!!finishAt} preferred={priority}
-          onMarkers={setMarkers} onSelect={open} onFailure={() => setFailed(true)} />
-      </SceneReadyProvider></Animated.View>}
-      {!city && failed && <ScrollView style={[s.unavailable, { top: hudHeight + 10, bottom: dockHeight + 8 }]}
-        contentContainerStyle={s.fallback} showsVerticalScrollIndicator={false}>
-        <View style={s.fallbackHeading}>
-          <T3D localize variant="heading" size={17} stroke={0} color="#FFF2D2">3D view unavailable</T3D>
-          <Btn3D label="Retry" size="sm" material="teal" onPress={retry} />
-        </View>
-        {places.map(place => <Btn3D key={place.id} label={place.title} sublabel={place.description}
-          size="sm" block material="steel" onPress={() => open(place.id)} />)}
-      </ScrollView>}
-      {hasScene && <>
-        <SceneGestureOverlay testID="town-label-gestures" onPan={(dx, dy) => scene.current?.pan(dx, dy)} onZoom={amount => scene.current?.zoom(amount)}>
-          {labels.map(({ destination: id, x, y, width }) => {
-            const place = places.find(item => item.id === id)!;
-            const status = id === 'Empire' ? workLabel ?? (needsRepair ? 'Needs refurbishment' : undefined)
-              : id === 'Transport' && fuelEmpty ? 'Out of fuel' : undefined;
-            const StatusIcon = id === 'Transport' ? Fuel : finishAt ? Hammer : TriangleAlert;
-            const working = id === 'Empire' && !!finishAt;
-            const emphasized = priority === id || !!status;
-            const DistrictIcon = id === 'Empire' || id === 'Industry' || id === 'Transport' ? DISTRICT_SIGN_ICONS[id] : undefined;
-            const signColor = status && !working ? '#FFF1D4' : emphasized ? '#3C3020' : '#243B35';
-            return <SceneLabel key={id} testID={`town-building-${id}`}
-              accessibilityRole="button" accessibilityLabel={t(place.title)} accessibilityHint={t(status ?? place.description)}
-              onFocus={() => scene.current?.highlight(id)} onBlur={() => scene.current?.highlight(null)}
-              onPress={() => open(id)}
-              style={({ pressed }) => [s.labelHit, { left: x, top: y, width }, pressed && s.pressed]}>
-              <View pointerEvents="none" style={[s.sign, DistrictIcon && s.businessSign, emphasized && s.emphasizedSign, status && !working && s.warningSign]}>
-                {status ? <StatusIcon size={12} color={signColor} /> : DistrictIcon && <DistrictIcon size={12} color="#305E53" />}
-                <T3D localize variant="caption" size={DistrictIcon && id !== 'Transport' ? 12 : 11} stroke={0} color={signColor} numberOfLines={1} adjustsFontSizeToFit style={s.signName}>
-                  {place.title}
-                </T3D>
-                {working && finishAt && <View style={s.signTimer}><TownWorkTimer finishAt={finishAt} /></View>}
-              </View>
-            </SceneLabel>;
-          })}
-        </SceneGestureOverlay>
-        <View pointerEvents="box-none" style={[s.camera, { top: hudHeight + 9, end: Math.max(insets.right, insets.left, 12) }]}>
-          <SceneCameraTools size={32} onReset={() => scene.current?.reset()} onZoom={amount => scene.current?.zoom(amount)} />
-        </View>
-      </>}
+      <CityBuilder width={viewport.width} height={viewport.height} topInset={hudHeight} bottomInset={dockHeight}
+        onOpenHQ={() => onOpenHQ?.()} onWorld={() => onWorld?.()} onMarket={() => onMarket ? onMarket() : open('Markets')}
+        onLandmark={open} />
     </View>
 
     <View pointerEvents="box-none" onLayout={event => setHudHeight(Math.ceil(event.nativeEvent.layout.height))} style={s.topOverlay}>
       <LinearGradient pointerEvents="none" style={s.topShade}
-        colors={dark ? ['#162B27','rgba(24,49,40,.76)','rgba(24,49,40,0)']
-          : ['#4B624E','rgba(63,88,67,.66)','rgba(57,77,56,0)']} locations={[0,.43,1]} />
+        colors={['#4B624E','rgba(63,88,67,.66)','rgba(57,77,56,0)']} locations={[0,.43,1]} />
       <View pointerEvents="box-none" style={s.hudBody} testID="town-masthead">
         {header}<TownBalances/><MarchPill/><CloudConflictPanel compact/>
       </View>
@@ -298,7 +195,6 @@ export const TownHub = memo(function TownHub({
         colors={['rgba(20,42,30,0)', 'rgba(20,42,30,.87)']} />
       <View pointerEvents="box-none" style={s.footer}>
         <TownFunctionBar items={functionBar} />
-        <View style={s.footerRow}>
         {(destination || onDaily) && <Pressable ref={guideRef} accessibilityRole="button"
           accessibilityLabel={translateLabel(actionTitle)} accessibilityHint={actionLabel ? t(actionLabel) : undefined}
           testID="town-next-action" onPress={() => action?.route && onWork ? onWork(action.route) : destination ? open(destination) : onDaily?.()}
@@ -317,15 +213,6 @@ export const TownHub = memo(function TownHub({
           {destination === 'Empire' && finishAt && <View style={s.taskTime}><TownWorkTimer finishAt={finishAt} /></View>}
           <View style={s.taskArrow}><ArrowUpRight size={18} color={GLASS_INK.primary} style={language.rtl ? { transform: [{ scaleX: -1 }] } : undefined} /></View>
         </Pressable>}
-        {/* World and Reports moved to the Army tab and the town now shares the one
-            bottom bar; Places stays here as the map's own index, like every district. */}
-        <View style={s.placesRow} testID="town-quick-dock">
-          <HubPlaces title="Places" menuOnly places={places} onOpen={id => {
-            const place = places.find(item => item.id === id);
-            if (place) open(place.id);
-          }} />
-        </View>
-        </View>
       </View>
     </View>
   </View>;

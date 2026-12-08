@@ -1,4 +1,5 @@
 import React, { useState, memo, useCallback, useMemo } from "react";
+import { UnderworldSwitch } from '../components/districts/UnderworldSwitch';
 import { StatStrip, statCellStyle } from '../components/ui/StatStrip';
 import { useGuidedView } from '../hooks/useGuidedView';
 import { AdvancedOptions } from '../components/AdvancedOptions';
@@ -1642,9 +1643,9 @@ const AlertsTab = memo(function AlertsTab() {
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function LegalScreen() {
-  const [districtOpen,setDistrictOpen]=useState(true);
+  const [districtOpen,setDistrictOpen]=useState(false);
   useFacilityRoute(districtOpen);
-  const exitSection=useDirectEntryBack(()=>setDistrictOpen(true));
+  const exitSection=useDirectEntryBack();
   useFacilityBack(!districtOpen,exitSection);
   const { guided } = useGuidedView();
   const [tab, setTab] = useState<LegalTab>("overview");
@@ -1663,7 +1664,7 @@ export default function LegalScreen() {
   // audit on Vault — the three things that notification could have meant.
   useFocusSection("Legal", (f) => {
     if (LEGAL_FOCUS.has(f)) {handleTabChange(f as LegalTab);setDistrictOpen(false);}
-  }, () => setDistrictOpen(true));
+  }, () => setDistrictOpen(false));
   const openCase = useGameStore((st) => st.activeLegalCase);
   const legalDebt = useGameStore((st) => st.legalDebt);
   const govTrust = useGameStore((st) => st.govTrust);
@@ -1694,6 +1695,7 @@ export default function LegalScreen() {
         eyebrow={`Trust ${govTrust}/100 · ${status.label}`}
         title={tab==='overview'?'Legal Affairs':tabs.find(row=>row.key===tab)?.label??'Legal Affairs'}
         onBack={exitSection}
+        actions={<UnderworldSwitch current="Legal" accent="#9ED8B0"/>}
       >
 
       {tab === 'overview' && (!guided || openCase || legalDebt > 0 || auditActive || alertCount > 0) && <View style={s.cueWrap}>

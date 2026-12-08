@@ -1,6 +1,5 @@
 /**
- * The ONE bottom bar (UI redesign, Nov 2026): Home · Business · Army · Alliance ·
- * Underworld. Replaces two bars that disagreed — the town's own dock (Inventory ·
+ * The ONE bottom bar: City · Business · Army · Quests · Alliance (round 50). Replaces two bars that disagreed — the town's own dock (Inventory ·
  * World · Reports · Places) and the inner screens' strip (Home · Empire · Army ·
  * Crime · Legal · Portfolio · HQ).
  *
@@ -11,7 +10,7 @@
 import type { GlyphName } from '../components/ui3d/Icon3D';
 import type { HQFeature } from './empireHQ';
 
-export type MainTab = 'home' | 'business' | 'army' | 'alliance' | 'underworld';
+export type MainTab = 'home' | 'business' | 'army' | 'quests' | 'alliance';
 
 export interface MainTabDef {
   id: MainTab;
@@ -25,25 +24,28 @@ export interface MainTabDef {
   signedIn?: boolean;
 }
 
+/**
+ * Round 50 (one city): City · Business · Army · Quests · Alliance.
+ * Home IS the city — there is no separate district town. Crime and Legal are
+ * buildings in that city (the Underworld landmark), so they belong to Home;
+ * Quests (goals, daily challenges, rewards) moved up from Home because "what do
+ * I do next" is the question a simple game answers in one tap.
+ */
 export const MAIN_TABS: readonly MainTabDef[] = [
-  { id: 'home', label: 'Home', route: 'Dashboard', glyph: 'home' },
+  { id: 'home', label: 'City', route: 'Dashboard', glyph: 'home' },
   { id: 'business', label: 'Business', route: 'Empire', glyph: 'empire' },
   { id: 'army', label: 'Army', route: 'Army', glyph: 'army', feature: 'army' },
+  { id: 'quests', label: 'Quests', route: 'Portfolio', glyph: 'target' },
   { id: 'alliance', label: 'Alliance', route: 'Alliance', glyph: 'crown', signedIn: true },
-  { id: 'underworld', label: 'Underworld', route: 'Crime', glyph: 'crime', feature: 'crime' },
 ];
 
-/**
- * Which tab a route lives under. HQ (the progression spine) and Portfolio
- * (goals, challenges, rewards) answer "what do I do next", so they sit under
- * Home; Legal is the other half of the Underworld.
- */
+/** Which tab a route lives under. HQ, Crime and Legal are city buildings. */
 export const ROUTE_TAB: Record<string, MainTab> = {
-  Dashboard: 'home', HQ: 'home', Portfolio: 'home',
+  Dashboard: 'home', HQ: 'home', Crime: 'home', Legal: 'home',
+  Portfolio: 'quests',
   Empire: 'business',
   Army: 'army',
   Alliance: 'alliance',
-  Crime: 'underworld', Legal: 'underworld',
 };
 
 export function mainTabForRoute(route: string): MainTab {

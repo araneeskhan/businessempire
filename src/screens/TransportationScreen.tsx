@@ -1752,20 +1752,15 @@ function TransportTabs({initialTab='overview',onFleet}:{initialTab?:SubTab;onFle
   );
 }
 
-/** Embedded inside EmpireScreen drill-down (back header provided by EmpireScreen). */
-export function TransportationContent({onBack,onHome}:{onBack?:()=>void;onHome?:()=>void}={}) {
-  const [management,setManagement]=useState<TransportManagementTab|null>(null);
-  const [selectedFleet,setSelectedFleet]=useState<string|null>(null);
-  useFacilityBack(!!management,()=>setManagement(null));
-  if (!management) return <View style={s.flex1}>
-    <TransportDistrict active={!selectedFleet} onOpenFleet={setSelectedFleet} onManage={setManagement} onBack={onBack} onHome={onHome}/>
-    {selectedFleet&&<FleetDetailModal fleetId={selectedFleet} onClose={()=>setSelectedFleet(null)}/>}
-  </View>;
+/**
+ * Embedded inside EmpireScreen drill-down. Round 50 (one city): opens straight
+ * on the management tabs; the 3D transport district is no longer shown.
+ */
+export function TransportationContent({onBack}:{onBack?:()=>void;onHome?:()=>void}={}) {
   return (
     <SafeAreaView style={s.flex1} edges={['top']}>
-      <View style={s.managementHeader}><IconBtn3D size={40} material="steel" accessibilityLabel="Back" icon={<ArrowLeft size={19} color="#F2E7BF"/>} onPress={()=>setManagement(null)}/><T3D localize variant="heading" size={20} containerStyle={s.shrink}>Transportation</T3D><IconBtn3D size={40} material="teal" accessibilityLabel="3D hub" icon={<Map size={19} color="#F2E7BF"/>} onPress={()=>setManagement(null)}/></View>
-      <FeatureGuide message="Buy a vehicle. Keep fuel in reserve. Add routes when your fleet is ready." />
-      <TransportTabs key={management} initialTab={management} onFleet={management === 'fleet' ? undefined : () => setManagement(null)}/>
+      <View style={s.managementHeader}>{onBack&&<IconBtn3D size={40} material="steel" accessibilityLabel="Back" icon={<ArrowLeft size={19} color="#F2E7BF"/>} onPress={onBack}/>}<T3D localize variant="heading" size={20} containerStyle={s.shrink}>Transportation</T3D></View>
+      <TransportTabs initialTab="overview"/>
     </SafeAreaView>
   );
 }

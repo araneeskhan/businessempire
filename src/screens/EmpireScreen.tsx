@@ -51,12 +51,7 @@ const SECTOR_GROUPS: { label: string; sub: string; ids: EmpireSection[] }[] = [
   {
     label: 'Core Business',
     sub: 'Real assets that generate passive income',
-    ids: ['city', 'properties', 'transport', 'industry', 'megaprojects'],
-  },
-  {
-    label: 'Prestige & Luxury',
-    sub: 'Ultra-wealth alternative asset vaults & VIP auctions',
-    ids: ['collectibles'],
+    ids: ['properties', 'transport', 'industry', 'megaprojects', 'collectibles'],
   },
   {
     label: 'Capital Markets',
@@ -66,12 +61,7 @@ const SECTOR_GROUPS: { label: string; sub: string; ids: EmpireSection[] }[] = [
   {
     label: 'Underground',
     sub: 'High-risk illicit operations',
-    ids: ['blackmarket'],
-  },
-  {
-    label: 'Events & Records',
-    sub: 'Live auctions and transaction ledger',
-    ids: ['auction', 'history'],
+    ids: ['blackmarket', 'auction', 'history'],
   },
 ];
 
@@ -330,7 +320,6 @@ const EmpireHubView = React.memo(function EmpireHubView({
     <DistrictScreen district="Empire" eyebrow="Business Empire" title="Your Empire">
 
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
-        <Btn3D label="Empire Capital" material="teal" onPress={onCapital}/>
         <GuideViewSwitch />
         {guided && <NextStepCard onExplore={() => onSelectSector('contracts')} />}
 
@@ -377,7 +366,9 @@ const EmpireHubView = React.memo(function EmpireHubView({
 export default function EmpireScreen({ navigation, route }: { navigation?: { setParams: (params: object) => void; navigate: (name: string, params?: object) => void }; route?: { params?: { townEntry?: string; challengeEntry?: string; challengeFromTown?: boolean } } } = {}) {
   const [active, setActive] = useState<EmpireSection | null>(null);
   const [cityEntry,setCityEntry]=useState<'people'|undefined>(undefined);
-  const [capital,setCapital]=useState(true);
+  // Round 50 (one city): Business is a plain list. The "Empire Capital" district
+  // map is gone; the city on Home is the only map.
+  const capital=false;
   const tutorialStep = useGameStore(s => s.tutorialStep);
   const immersiveProperties = active === 'properties';
   const immersiveTransport = active === 'transport';
@@ -411,7 +402,7 @@ export default function EmpireScreen({ navigation, route }: { navigation?: { set
   useFocusSection('Empire', f => {
     if(f==='city_people'){setCityEntry('people');setActive('city');}
     else if (EMPIRE_FOCUS.has(f)){setCityEntry(undefined);setActive(f as EmpireSection);}
-  }, () => {setActive(null);setCapital(true);});
+  }, () => {setActive(null);});
 
   // ── Drill-down view ────────────────────────────────────────────────────────
   if (active !== null) {
@@ -436,7 +427,7 @@ export default function EmpireScreen({ navigation, route }: { navigation?: { set
     );
   }
 
-  const hub=<EmpireHubView onSelectSector={section=>{navigation?.setParams({townEntry:undefined});setActive(section);}} capital={capital} onList={()=>setCapital(false)} onCapital={()=>setCapital(true)} onHome={()=>navigation?.navigate('Dashboard',{view:'town'})}/>;
+  const hub=<EmpireHubView onSelectSector={section=>{navigation?.setParams({townEntry:undefined});setActive(section);}} capital={capital} onList={()=>{}} onCapital={()=>{}} onHome={()=>navigation?.navigate('Dashboard',{view:'town'})}/>;
   return hub;
 }
 

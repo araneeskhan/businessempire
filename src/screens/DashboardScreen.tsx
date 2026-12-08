@@ -31,7 +31,6 @@ import type { TownWorkRoute } from '../components/dashboard/townWork';
 import { PropertyDetailModal } from '../components/PropertyDetailModal';
 import { resetTownOnBlur } from '../navigation/townNavigation';
 import { TownHud } from '../components/dashboard/TownHud';
-import {TownSquareDistrict} from '../components/districts/CivicDistricts';
 import { townDestinationRoute, type TownDestination } from '../data/town';
 import { hqLevelDef } from '../data/empireHQ';
 import { IllustratedEmblem } from '../components/ui3d/IllustratedEmblem';
@@ -480,8 +479,10 @@ export default function DashboardScreen() {
   // ── UI state ───────────────────────────────────────────────────────────────
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
-  const squareView=route.params?.view==='square';
-  const townView = route.params?.view !== 'overview'&&!squareView;
+  // Round 50 (one city): Home is the city; 'overview' is the Empire report
+  // (reached from the menu and from notifications). The town square is gone.
+  const squareView=false;
+  const townView = route.params?.view !== 'overview';
   // A tab retains its params when it loses focus. Always return to the town
   // after visiting another tab, rather than reopening a stale dashboard subview.
   useEffect(() => resetTownOnBlur(navigation), [navigation]);
@@ -503,8 +504,6 @@ export default function DashboardScreen() {
   const [commsOpen, setCommsOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  // Home opens on the city builder (plots around Empire HQ); the 3D district town is one tap away.
-  const [homeMode, setHomeMode] = useState<'city' | 'town'>('city');
   const inboxUnread = useInboxUnread();
   const [operationsSection, setOperationsSection] = useState<OperationsSection | null>(null);
   const [operationsPropertyId, setOperationsPropertyId] = useState('');
@@ -578,7 +577,7 @@ export default function DashboardScreen() {
     setOperationsSection(section);
   }, []);
   const openTownBuilding = useCallback((destination: TownDestination) => {
-    if (destination === 'Overview') navigation.setParams({ view: 'square' });
+    if (destination === 'Overview') navigation.setParams({ view: 'overview' });
     else { const route = townDestinationRoute(destination); goTab(route.tab, route.focus); }
   }, [navigation, goTab]);
   const openVenue = useCallback((id: VenueId, section: VenueSection = 'manage') => {
@@ -641,18 +640,13 @@ export default function DashboardScreen() {
             {/* Actions */}
             <View style={[s.hudActions, width < 350 && s.hudActionsCompact]}>
               <IconBtn3D
-                icon={
-                  themeName === "dark" ? (
-                    <Icons.sun size={17} color="#FFFFFF" />
-                  ) : (
-                    <Icons.moon size={16} color="#FFFFFF" />
-                  )
-                }
-                material={themeName === "dark" ? "gold" : "purple"}
+                icon={<Icon3D name="home" size={20} flat />}
+                material="teal"
                 size={36}
                 shape="squircle"
-                accessibilityLabel="Toggle light/dark skin"
-                onPress={toggleSkinTheme}
+                accessibilityLabel="Back to city"
+                testID="report-back-city"
+                onPress={() => { haptics.tap(); navigation.setParams({ view: 'town' }); }}
               />
               <IconBtn3D
                 icon={<IllustratedEmblem name="bell" size={28} />}
@@ -691,15 +685,15 @@ export default function DashboardScreen() {
 
       </View>}
 
-      {townView ? <TownHub signedIn={Boolean(townUserId)} sharedStep={sharedStep} onWork={openTownWork} paused={worldOpen || inventoryOpen || profileOpen || settingsOpen || saveChoiceOpen || drawerOpen || notifPanelOpen || !!townProperty || commsOpen || inboxOpen || chatOpen} onOpen={openTownBuilding} onDaily={()=>goTab('Portfolio','challenges')} onInventory={()=>setInventoryOpen(true)}
-        onWorld={()=>openWorldMap()} onChat={()=>setChatOpen(true)} onQuests={()=>goTab('Portfolio','goals')}
-        onAlliance={()=>navigation.navigate('Alliance')} onInbox={()=>setInboxOpen(true)} inbox={inboxUnread.total}
-        mode={homeMode} onToggleMode={()=>setHomeMode(m=>m==='city'?'town':'city')} onOpenHQ={()=>navigation.navigate('HQ')} onMarket={()=>goTab('Empire','stocks')} header={<TownHud
+      {townView ? <TownHub onWork={openTownWork} onOpen={openTownBuilding} onDaily={()=>goTab('Portfolio','challenges')} onInventory={()=>setInventoryOpen(true)}
+        onWorld={()=>openWorldMap()} onChat={()=>setChatOpen(true)} onRewards={()=>setSpinModalOpen(true)} onEvents={()=>setEventsOpen(true)}
+        onInbox={()=>setInboxOpen(true)} inbox={inboxUnread.total}
+        onOpenHQ={()=>navigation.navigate('HQ')} onMarket={()=>goTab('Empire','stocks')} header={<TownHud
         name={empireNamee.trim()?empireName(empireNamee):translateLabel('My Empire')} avatarId={avatarId}
         hqLevel={hqLevel} hqTitle={translateLabel(hqLevelDef(hqLevel).title)} notifications={notifCount}
         onProfile={()=>{haptics.tap();setHasOpenedProfile(true);setProfileOpen(true);}}
         onNotifications={()=>{haptics.tap();setNotifPanelOpen(true);}}
-        onMenu={()=>{haptics.tap();setDrawerOpen(true);}} onHQ={()=>navigation.navigate('HQ')} pinned={<BossOrderBanner onGo={goHQDestination} />} />} /> : squareView ? <TownSquareDistrict onVenue={openVenue} onChronicle={()=>goTab('Empire','city_people')} onRewards={()=>setSpinModalOpen(true)} onOverview={()=>navigation.setParams({view:'overview'})}/> : <ScrollView
+        onMenu={()=>{haptics.tap();setDrawerOpen(true);}} onHQ={()=>navigation.navigate('HQ')} pinned={<BossOrderBanner onGo={goHQDestination} />} />} /> : <ScrollView
         ref={dashboardScroll}
         style={s.scroll}
         contentContainerStyle={s.content}
@@ -917,7 +911,8 @@ export default function DashboardScreen() {
         onCommunity={() => { setCommsQuery(''); setCommsContact(''); setCommsOpen(true); }}
         onLeaderboard={() => setLeaderboardOpen(true)}
         onProfile={() => { setHasOpenedProfile(true); setProfileOpen(true); }}
-        onSettings={() => setSettingsOpen(true)} />}
+        onSettings={() => setSettingsOpen(true)}
+        onReport={() => navigation.setParams({ view: 'overview' })} />}
       {townProperty && <PropertyDetailModal propertyId={townProperty} immersive onClose={() => setTownProperty(null)} />}
       {worldOpen && <WorldModal initialPlayerCode={worldQuery} initialResources={worldResources} initialLootItem={worldLootItem}
         onClose={() => { setWorldOpen(false); setWorldResources(false); }}

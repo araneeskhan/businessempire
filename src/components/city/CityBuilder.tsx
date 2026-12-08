@@ -34,7 +34,20 @@ import { upgradeQuote, WORLD_UPGRADES } from '../../data/worldMilitary';
 import type { WorldAccount, WorldJob, WorldUpgrade } from '../../data/world';
 import { CITY_BUILDING, CITY_BUILDINGS, CITY_PLOTS, buildFor, builderCount, canPlace, hqBuildSeconds, plotOccupant, plotUnlockHQ,
   plotsUnlocked, wallBuildSeconds, type CityBuild, type CityBuildingId, type CityStructure } from '../../data/cityBuilder';
-import { CityBuildingArt, EmptyPlotArt, ScaffoldArt } from './CityBuildingArt';
+import { CityBuildingArt, EmptyPlotArt, LandmarkArt, ScaffoldArt, type CityLandmarkArt } from './CityBuildingArt';
+import type { TownDestination } from '../../data/town';
+import { featureUnlockLevel, isFeatureUnlocked, type HQFeature } from '../../data/empireHQ';
+
+/**
+ * The business half of the city (round 50: one map). Four fixed landmarks on the
+ * corners open their screens; they are not built or levelled here.
+ */
+const LANDMARKS: readonly { id: TownDestination; label: string; art: CityLandmarkArt; corner: 'tl' | 'tr' | 'bl' | 'br'; feature?: HQFeature }[] = [
+  { id: 'Empire', label: 'Business', art: 'business', corner: 'tl' },
+  { id: 'Crime', label: 'Underworld', art: 'underworld', corner: 'tr', feature: 'crime' },
+  { id: 'Transport', label: 'Port', art: 'port', corner: 'bl' },
+  { id: 'Industry', label: 'Factory', art: 'factory', corner: 'br' },
+];
 
 const NO_JOBS: WorldJob[] = [];
 const WORLD_MAX_LEVEL = 5;
@@ -70,10 +83,13 @@ function worldBuildEnd(id: CityStructure, jobs: readonly WorldJob[], offset: num
   return Number.isFinite(due) ? due - offset : 0;
 }
 
-export const CityBuilder = memo(function CityBuilder({ width, height, topInset, bottomInset, leftInset = 72, onOpenHQ, onWorld, onMarket }: {
+export const CityBuilder = memo(function CityBuilder({ width, height, topInset, bottomInset, leftInset = 72, onOpenHQ, onWorld, onMarket, onLandmark }: {
   width: number; height: number; topInset: number; bottomInset: number; leftInset?: number;
   onOpenHQ: () => void; onWorld: () => void; onMarket: () => void;
+  /** Opens a landmark's screen. Without it the landmarks are not drawn. */
+  onLandmark?: (id: TownDestination) => void;
 }) {
+  const hqLegacy = useGameStore(s => s.hqLegacyAccess);
   const hqLevel = useGameStore(s => s.hqLevel ?? 1);
   const wallLevel = useGameStore(s => s.wallLevel ?? 0);
   const plots = useGameStore(s => s.cityPlots);
@@ -86,13 +102,18 @@ export const CityBuilder = memo(function CityBuilder({ width, height, topInset, 
     const areaH = bottom - top, usableW = Math.max(200, width - leftInset - 8);
     const size = Math.max(70, Math.min(118, Math.min(usableW, areaH) * 0.25));
     const cx = leftInset + usableW / 2, cy = top + areaH / 2;
+    const mark = Math.round(size * 0.74);
     const rx = Math.max(size * 1.05, Math.min(usableW / 2 - size / 2, size * 1.9));
-    const ry = Math.max(size * 0.95, Math.min(areaH / 2 - size * 0.62, size * 1.45));
+    // Leave the corners to the landmarks: the ring stays inside them vertically.
+    const ry = Math.max(size * 0.8, Math.min(areaH / 2 - size * 0.62, size * 1.45, areaH / 2 - mark * 0.55 - 18));
+    const xL = leftInset + mark / 2 + 2, xR = width - 8 - mark / 2;
+    const yT = top + mark / 2 + 26, yB = bottom - mark / 2 - 12;
+    const corners = { tl: { x: xL, y: yT }, tr: { x: xR, y: yT }, bl: { x: xL, y: yB }, br: { x: xR, y: yB } };
     const spots = CITY_PLOTS.map((plot, i) => {
       const angle = (-90 + 60 * i) * Math.PI / 180;
       return { plot, x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) };
     });
-    return { cx, cy, rx, ry, size, spots };
+    return { cx, cy, rx, ry, size, spots, mark, corners };
   }, [width, height, topInset, bottomInset, leftInset]);
 
   if (width <= 0 || height <= 0) return null;
@@ -100,6 +121,14 @@ export const CityBuilder = memo(function CityBuilder({ width, height, topInset, 
   const hqJob = buildFor(builds, 'hq');
   return <View style={StyleSheet.absoluteFill} testID="city-builder">
     <CityGround width={width} height={height} layout={layout} />
+    {onLandmark && LANDMARKS.map(mark => {
+      const at = layout.corners[mark.corner];
+      const locked = !!mark.feature && !isFeatureUnlocked(hqLevel, mark.feature, hqLegacy);
+      return <PlotButton key={mark.id} x={at.x} y={at.y} size={layout.mark} testID={`city-landmark-${mark.id}`}
+        art={<LandmarkArt kind={mark.art} size={layout.mark} />} muted={locked}
+        label={locked && mark.feature ? t('{{v1}} · HQ {{v2}}', { v1: translateLabel(mark.label), v2: featureUnlockLevel(mark.feature) }) : translateLabel(mark.label)}
+        onPress={() => { haptics.tap(); onLandmark(mark.id); }} />;
+    })}
     <PlotButton x={layout.cx} y={layout.cy} size={layout.size * 1.4} testID="city-plot-hq"
       art={<CityBuildingArt id="hq" level={hqLevel} size={layout.size * 1.4} />}
       label={translateLabel('Empire HQ')} level={hqLevel} endsAt={hqJob?.endsAt}

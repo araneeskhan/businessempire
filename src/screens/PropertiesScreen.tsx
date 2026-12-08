@@ -343,7 +343,7 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
   const [buyKey,     setBuyKey]     = useState<string>('x1');
   const { guided } = useGuidedView();
   const [allProperties, setAllProperties] = useState(false);
-  const [view, setView] = useState('district');
+  const [view, setView] = useState('list');  // round 50: no district map
   const buyOpt   = BUY_OPTS.find(o => o.key === buyKey) ?? BUY_OPTS[0];
   const buyCount = guided ? 1 : buyOpt.n;
 
@@ -492,7 +492,6 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
         <View style={s.titleRow}>
           {onBack && <IconBtn3D size={40} material="steel" accessibilityLabel="Back" icon={<Icons.chevronLeft size={18} color="#FFFFFF" />} onPress={onBack} />}
           <View style={s.titleBlock}><Label localize>Real Estate</Label><T3D localize variant="display" size={24} numberOfLines={1}>Properties</T3D></View>
-          {!tutorialList && <Btn3D label="3D district" material="teal" size="sm" onPress={() => setView('district')} />}
         </View>
         {guided && !districtView && <Caption localize size={12}>Buy a business, wait for it to open, then reinvest its income.</Caption>}
         {(pendingUnits > 0 || repairsInProgress > 0 || upgradesInProgress > 0) && (

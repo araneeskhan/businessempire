@@ -106,3 +106,47 @@ export const ScaffoldArt = memo(function ScaffoldArt({ id, size }: { id: CityStr
     <Line x1={60} y1={20} x2={60} y2={32} stroke="#5A4A2A" strokeWidth={1} /><Rect x={56} y={32} width={8} height={6} fill="#8C6A3A" />
   </Svg>;
 });
+
+// ─── Landmarks (round 50: the business side lives in the same city) ───────────
+
+export type CityLandmarkArt = 'business' | 'port' | 'factory' | 'underworld';
+
+/** The four fixed landmarks on the city's edge. Not buildable, not levelled. */
+export const LandmarkArt = memo(function LandmarkArt({ kind, size }: { kind: CityLandmarkArt; size: number }) {
+  return <Svg width={size} height={size} viewBox="0 0 100 100">
+    <Ellipse cx={50} cy={86} rx={44} ry={12} fill="#4F6B37" />
+    <Ellipse cx={50} cy={84} rx={42} ry={11} fill="#8A9A6E" />
+    {kind === 'business' && <G>
+      <Rect x={22} y={34} width={26} height={50} rx={2} fill="#9FC3D9" stroke="#3E6378" strokeWidth={1.5} />
+      <Rect x={50} y={18} width={28} height={66} rx={2} fill="#BBD7E8" stroke="#3E6378" strokeWidth={1.5} />
+      {[24, 32, 40, 48, 56, 64, 72].map(y => <Rect key={y} x={54} y={y} width={20} height={3} fill="#5B88A3" />)}
+      {[40, 50, 60, 70].map(y => <Rect key={y} x={26} y={y} width={18} height={3} fill="#5B88A3" />)}
+      <Rect x={60} y={10} width={8} height={8} fill="#E1B44C" stroke="#8C6A2C" strokeWidth={1.2} />
+    </G>}
+    {kind === 'port' && <G>
+      <Rect x={10} y={70} width={80} height={14} fill="#4C7EA8" />
+      <Rect x={14} y={60} width={44} height={12} rx={2} fill="#C8423A" stroke="#6E2420" strokeWidth={1.4} />
+      <Rect x={20} y={50} width={12} height={10} fill="#E9DDBE" stroke="#6E5A3E" strokeWidth={1.2} />
+      <Rect x={34} y={52} width={10} height={8} fill="#3FA463" />
+      <Line x1={70} y1={84} x2={70} y2={22} stroke="#5A4A2A" strokeWidth={3} />
+      <Line x1={70} y1={24} x2={90} y2={34} stroke="#5A4A2A" strokeWidth={2.4} />
+      <Line x1={86} y1={32} x2={86} y2={48} stroke="#5A4A2A" strokeWidth={1.2} />
+      <Rect x={82} y={48} width={8} height={6} fill="#E1B44C" />
+    </G>}
+    {kind === 'factory' && <G>
+      <Path d="M14 84V52l18 10V52l18 10V52l18 10V40h18v44Z" fill="#B9A58A" stroke="#6E5A3E" strokeWidth={1.5} />
+      <Rect x={70} y={20} width={9} height={22} fill="#8C826D" stroke="#5E5546" strokeWidth={1.2} />
+      <Circle cx={76} cy={14} r={5} fill="#D8D8D8" opacity={0.8} />
+      <Circle cx={84} cy={9} r={4} fill="#E8E8E8" opacity={0.7} />
+      {[22, 40, 58].map(x => <Rect key={x} x={x} y={68} width={8} height={7} fill="#F2C14E" />)}
+    </G>}
+    {kind === 'underworld' && <G>
+      <Rect x={20} y={44} width={60} height={40} rx={2} fill="#4A3F5C" stroke="#241D30" strokeWidth={1.5} />
+      <Polygon points="16,46 50,28 84,46" fill="#2E2640" stroke="#16111F" strokeWidth={1.5} />
+      <Rect x={42} y={62} width={16} height={22} fill="#1C1626" />
+      <Rect x={26} y={54} width={10} height={8} fill="#C9A7F2" />
+      <Rect x={64} y={54} width={10} height={8} fill="#C9A7F2" opacity={0.6} />
+      <Rect x={38} y={48} width={24} height={8} rx={2} fill="#7E3F9E" />
+    </G>}
+  </Svg>;
+});

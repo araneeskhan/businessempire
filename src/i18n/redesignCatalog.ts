@@ -545,4 +545,12 @@ export const REDESIGN_TRANSLATIONS: readonly Row[] = [
   ['Needs HQ {{v1}}', 'Requiere CG {{v1}}', 'Nécessite QG {{v1}}', 'Requer QG {{v1}}', '需要总部 {{v1}}', 'Richiede QG {{v1}}', 'Karargâh {{v1}} gerekli', 'يتطلب المقر {{v1}}', 'मुख्यालय {{v1}} चाहिए', 'ہیڈکوارٹر {{v1}} درکار'],
   ['Opens at HQ {{v1}}', 'Se abre con CG {{v1}}', 'S\'ouvre au QG {{v1}}', 'Abre no QG {{v1}}', '总部 {{v1}} 开启', 'Si apre al QG {{v1}}', 'Karargâh {{v1}}\'de açılır', 'يُفتح عند المقر {{v1}}', 'मुख्यालय {{v1}} पर खुलता है', 'ہیڈکوارٹر {{v1}} پر کھلتا ہے'],
   ['HQ construction started: {{v1}} (level {{v2}}).', 'Obra del CG iniciada: {{v1}} (nivel {{v2}}).', 'Construction du QG lancée : {{v1}} (niveau {{v2}}).', 'Obra do QG iniciada: {{v1}} (nível {{v2}}).', '总部开始施工：{{v1}}（{{v2}} 级）。', 'Costruzione del QG avviata: {{v1}} (livello {{v2}}).', 'Karargâh inşaatı başladı: {{v1}} (seviye {{v2}}).', 'بدأ بناء المقر: {{v1}} (المستوى {{v2}}).', 'मुख्यालय निर्माण शुरू: {{v1}} (स्तर {{v2}})।', 'ہیڈکوارٹر کی تعمیر شروع: {{v1}} (لیول {{v2}})۔'],
+  // Round 50 — one city
+  ['Rewards', 'Recompensas', 'Récompenses', 'Recompensas', '奖励', 'Ricompense', 'Ödüller', 'المكافآت', 'इनाम', 'انعامات'],
+  ['Port', 'Puerto', 'Port', 'Porto', '港口', 'Porto', 'Liman', 'الميناء', 'बंदरगाह', 'بندرگاہ'],
+  ['Factory', 'Fábrica', 'Usine', 'Fábrica', '工厂', 'Fabbrica', 'Fabrika', 'المصنع', 'कारखाना', 'کارخانہ'],
+  ['Empire report', 'Informe del imperio', 'Rapport de l’empire', 'Relatório do império', '帝国报告', 'Rapporto dell’impero', 'İmparatorluk raporu', 'تقرير الإمبراطورية', 'साम्राज्य रिपोर्ट', 'سلطنت کی رپورٹ'],
+  ['Income, goals, rivals & world news', 'Ingresos, objetivos, rivales y noticias', 'Revenus, objectifs, rivaux et actualités', 'Renda, metas, rivais e notícias', '收入、目标、对手与世界新闻', 'Entrate, obiettivi, rivali e notizie', 'Gelir, hedefler, rakipler ve haberler', 'الدخل والأهداف والمنافسون والأخبار', 'आय, लक्ष्य, प्रतिद्वंद्वी और समाचार', 'آمدنی، اہداف، حریف اور خبریں'],
+  ['Back to city', 'Volver a la ciudad', 'Retour à la ville', 'Voltar à cidade', '返回城市', 'Torna alla città', 'Şehre dön', 'العودة إلى المدينة', 'शहर पर लौटें', 'شہر واپس جائیں'],
+  ['{{v1}} · HQ {{v2}}', '{{v1}} · Sede {{v2}}', '{{v1}} · QG {{v2}}', '{{v1}} · Sede {{v2}}', '{{v1}} · 总部 {{v2}}', '{{v1}} · Sede {{v2}}', '{{v1}} · Merkez {{v2}}', '{{v1}} · المقر {{v2}}', '{{v1}} · मुख्यालय {{v2}}', '{{v1}} · صدر دفتر {{v2}}'],
 ];

@@ -32,18 +32,12 @@ type WarehouseSale = { good: FinishedGoodId; qty: number };
 const routeNames: Record<OutputRoute, string> = { export: 'Export', domestic: 'Domestic', military: 'Military' };
 const statusNames = { unbuilt: 'UNBUILT', paused: 'PAUSED', inputs: 'NEEDS INPUTS', storage: 'STORAGE BLOCKED', running: 'PRODUCING' };
 
-export function IndustryContent({onBack,onHome}:{onBack?:()=>void;onHome?:()=>void}={}) {
-  const [management,setManagement]=useState<IndustryManagementTab|null>(null),[selected,setSelected]=useState<string|null>(null),[freight,setFreight]=useState(false);
-  useFacilityBack(!!management,()=>setManagement(null));
-  const exportBonus=useGameStore(s=>s.getMegaProjectBuffs().exportPriceBonusPct??0),def=INDUSTRY_FACILITIES.find(site=>site.id===selected);
-  if(management)return <SafeAreaView style={s.flex} edges={['top']}><View style={s.managementHeader}><IconBtn3D size={40} material="steel" accessibilityLabel="Back" icon={<ArrowLeft size={19} color="#F2E7BF"/>} onPress={()=>setManagement(null)}/><T3D localize variant="heading" size={20} containerStyle={s.flex}>Heavy Industry</T3D><IconBtn3D size={40} material="teal" accessibilityLabel="3D hub" icon={<Map size={19} color="#F2E7BF"/>} onPress={()=>setManagement(null)}/></View><IndustryManagementContent key={management} initialTab={management}/></SafeAreaView>;
-  return <View style={s.flex}><IndustryDistrict active={!selected&&!freight} onOpenFactory={setSelected} onManage={setManagement} onFreight={()=>setFreight(true)} onBack={onBack} onHome={onHome}/>
-    {!!def&&<Modal3D visible onClose={()=>setSelected(null)} title={def.name} headerTone={def.material} scrollable maxWidth={460}>
-      <FacilityCard def={def} exportBonus={exportBonus} embedded/>
-      <Btn3D label="Open warehouse" material="teal" onPress={()=>{setSelected(null);setManagement('warehouse');}}/>
-    </Modal3D>}
-    {freight&&<OperationsModal initialSection="deliveries" onClose={()=>setFreight(false)}/>}
-  </View>;
+/**
+ * Embedded inside EmpireScreen drill-down. Round 50 (one city): opens straight
+ * on the factories desk; the 3D industry district is no longer shown.
+ */
+export function IndustryContent({onBack}:{onBack?:()=>void;onHome?:()=>void}={}) {
+  return <SafeAreaView style={s.flex} edges={['top']}><View style={s.managementHeader}>{onBack&&<IconBtn3D size={40} material="steel" accessibilityLabel="Back" icon={<ArrowLeft size={19} color="#F2E7BF"/>} onPress={onBack}/>}<T3D localize variant="heading" size={20} containerStyle={s.flex}>Heavy Industry</T3D></View><IndustryManagementContent initialTab="factories"/></SafeAreaView>;
 }
 export function IndustryManagementContent({initialTab='factories'}:{initialTab?:IndustryTab}={}) {
   const [tab, setTab] = useState<IndustryTab>(initialTab), [filter, setFilter] = useState('all'), [freight, setFreight] = useState(false);
