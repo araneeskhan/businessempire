@@ -20,6 +20,26 @@ import { armyJobsWithExpeditions } from '../data/armyExpedition';
 
 export const WORLD_ARMY_SYNC_MS = 120_000;
 
+let syncing = false;
+/**
+ * Reads the World once and publishes it to the shared inbox (no enrolment, no
+ * command). Used by the periodic sync and after a command that changed the
+ * World (e.g. a building upgrade from Home). A failed read changes nothing.
+ */
+export async function syncWorldNow(userId = useAuthStore.getState().user?.id): Promise<void> {
+  if (!userId || syncing || AppState.currentState !== 'active') return;
+  syncing = true;
+  try {
+    const data = await readWorld();
+    const time = Date.parse(data.server_now);
+    if (!data.account || !Number.isFinite(time) || useAuthStore.getState().user?.id !== userId) return;
+    const normalized = normalizeWorldSnapshot(data);
+    normalized.jobs = armyJobsWithExpeditions(normalized.jobs, Array.isArray(data.mining_missions) ? data.mining_missions : [], time);
+    publishWorldInbox(userId, normalized);
+  } catch { /* offline or no World yet: keep the cached figures */ }
+  finally { syncing = false; }
+}
+
 export function useWorldArmySync() {
   const userId = useAuthStore(s => s.user?.id);
   useEffect(() => {
@@ -34,20 +54,8 @@ export function useWorldArmySync() {
 
   useEffect(() => {
     if (!userId) return;
-    let live = true, reading = false;
-    const read = async () => {
-      if (reading || AppState.currentState !== 'active') return;
-      reading = true;
-      try {
-        const data = await readWorld();
-        const time = Date.parse(data.server_now);
-        if (!live || !data.account || !Number.isFinite(time) || useAuthStore.getState().user?.id !== userId) return;
-        const normalized = normalizeWorldSnapshot(data);
-        normalized.jobs = armyJobsWithExpeditions(normalized.jobs, Array.isArray(data.mining_missions) ? data.mining_missions : [], time);
-        publishWorldInbox(userId, normalized);
-      } catch { /* offline or no World yet: keep the cached figures */ }
-      finally { reading = false; }
-    };
+    let live = true;
+    const read = async () => { if (live) await syncWorldNow(userId); };
     void loadWorldInbox(userId).then(read);
     const timer = setInterval(() => { void read(); }, WORLD_ARMY_SYNC_MS);
     return () => { live = false; clearInterval(timer); };

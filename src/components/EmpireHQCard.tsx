@@ -27,6 +27,8 @@ import { compositionPower } from '../data/combat';
 import { COMBAT_CLASSES } from '../data/troops';
 import { Panel, Btn3D, T3D, Caption, Label, Bar3D, Well, Icon3D, IconBtn3D, Modal3D, type GlyphName } from './ui3d';
 import { fmt } from '../theme/tokens';
+import { fmtDuration } from '../utils/formatDuration';
+import { buildFor } from '../data/cityBuilder';
 import { haptics } from '../theme/haptics';
 import { showToastImperative } from '../lib/toastDispatch';
 import { t, translateLabel, useLanguage } from '../i18n';
@@ -92,13 +94,19 @@ function useUpgradeAction() {
     if (result.ok) {
       haptics.success();
       const opened = hqLevelDef(result.level).unlocks.map(f => translateLabel(FEATURE_LABEL[f])).join(', ');
-      showToastImperative({ variant: 'success', title: t('HQ upgraded to {{v1}}', { v1: title(result.level) }),
-        subtitle: opened ? t('Now open: {{v1}}', { v1: opened }) : undefined });
+      showToastImperative({ variant: 'success', title: t('HQ construction started · ready in {{v1}}', { v1: fmtDuration(result.endsAt - Date.now()) }),
+        subtitle: opened ? t('Opens when it finishes: {{v1}}', { v1: opened }) : undefined });
     } else {
       haptics.tap();
       showToastImperative({ variant: 'warning', title: translateLabel(result.reason) });
     }
   }, [upgradeHQ]);
+}
+
+/** The HQ is under construction: one line that counts down, never a second upgrade button. */
+function HQBuildTimer({ endsAt }: { endsAt: number }) {
+  const now = useScreenNow(1000);
+  return <Btn3D label={t('Upgrading · {{v1}} left', { v1: fmtDuration(Math.max(0, endsAt - now)) })} material="dim" fullWidth size="sm" disabled onPress={() => {}} />;
 }
 
 export const EmpireHQCard = memo(function EmpireHQCard({ onGo }: EmpireHQCardProps) {
@@ -109,7 +117,10 @@ export const EmpireHQCard = memo(function EmpireHQCard({ onGo }: EmpireHQCardPro
   const def = hqLevelDef(hqLevel);
   const next = progress.next;
 
-  const action = order.kind === 'upgrade'
+  const hqBuild = useGameStore(s => buildFor(s.cityBuilds, 'hq')?.endsAt ?? 0);
+  const action = hqBuild
+    ? <HQBuildTimer endsAt={hqBuild} />
+    : order.kind === 'upgrade'
     ? <Btn3D label={t('Upgrade HQ · {{v1}}', { v1: fmt(next?.cost ?? 0) })} material="green" fullWidth glow onPress={onUpgrade} />
     : order.kind === 'save'
       ? <Btn3D label={t('Save {{v1}} more', { v1: fmt(Math.max(0, order.target - order.current)) })} muted fullWidth size="sm" onPress={() => haptics.tap()} />
@@ -230,6 +241,7 @@ export const HQHeaderButton = memo(function HQHeaderButton({ onPress }: { onPres
   const hqLevel = useGameStore(s => s.hqLevel);
   const ready = useMemo(() => {
     const s = useGameStore.getState();
+    if (buildFor(s.cityBuilds, 'hq')) return false;   // already under construction
     return canUpgradeHQ(hqLevel, selectHQSnapshot(s), s.money.toNumber()).ok;
     // `now` is the refresh clock; the snapshot is read imperatively on purpose.
     // eslint-disable-next-line react-hooks/exhaustive-deps

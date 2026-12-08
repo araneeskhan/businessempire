@@ -5,6 +5,8 @@ import { PROPERTY_CATALOG } from '../data/properties';
 import { FLEET_CATALOG } from '../data/transportation';
 import { fleetUpgradeLabel } from '../data/fleetWork';
 import { useToast } from '../components/ui';
+import { CITY_BUILDING } from '../data/cityBuilder';
+import { t as tr } from '../i18n';
 
 const TICK_MS = 1000;
 
@@ -65,6 +67,7 @@ export function useGameLoop() {
     tickCityLife: useGameStore.getState().tickCityLife,
     tickPropertyWork:     useGameStore.getState().tickPropertyWork,
     tickFleetUpgrades:    useGameStore.getState().tickFleetUpgrades,
+    tickCityBuilds:       useGameStore.getState().tickCityBuilds,
     expireCeoEvent:       useGameStore.getState().expireCeoEvent,
     checkLevelUp:         useGameStore.getState().checkLevelUp,
     tryFireMarketEvent:   useGameStore.getState().tryFireMarketEvent,
@@ -154,6 +157,14 @@ export function useGameLoop() {
           title: fleetCompleted.length > 1 ? `${fleetCompleted.length} fleet upgrades completed` : 'Fleet refit complete',
           subtitle: fleetCompleted.length > 1 ? 'Your transport upgrades are now active' : `${name}: ${fleetUpgradeLabel(job)} now active`,
         });
+      }
+      const built = a.tickCityBuilds();
+      if (built.length) {
+        const job = built[0];
+        const name = job.building === 'hq' ? 'Empire HQ' : CITY_BUILDING[job.building as keyof typeof CITY_BUILDING]?.name ?? 'Building';
+        toastRef.current.show({ variant: 'success',
+          title: job.kind === 'place' ? tr('{{v1}} built', { v1: tr(name) }) : tr('{{v1}} reached level {{v2}}', { v1: tr(name), v2: job.toLevel ?? 1 }),
+          subtitle: built.length > 1 ? tr('{{v1}} construction jobs finished', { v1: built.length }) : undefined });
       }
       a.checkLevelUp();
       if (t % INTERVALS.floor === 0) a.tickFloor();

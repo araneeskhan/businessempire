@@ -5,6 +5,7 @@ import { canPromote, sanitizeTroopTiers, tierClassMult, tierOf, trainCostMultFor
 import { canBuildWall, lootAfterWall, wallDefenseBonus } from '../../data/cityWall';
 import { accrue, RESOURCE_START, stockpileCap, type ArmyResource } from '../../data/armyResources';
 import { Decimal, D, toNumberSafe } from '../../lib/num';
+import { buildFor, builderIssue, cityBuildId, wallBuildSeconds } from '../../data/cityBuilder';
 import {
   TROOP_BY_ID, TROOP_CATALOG, COMBAT_CLASSES,
   trainingCost, trainingDurationSec,
@@ -754,10 +755,13 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   // sees `completesAt` has passed.
   buildWall: () => {
     const s = get();
+    // The wall is a city building: a level takes real time on a builder (data/cityBuilder.ts).
+    if (buildFor(s.cityBuilds, 'wall') || builderIssue(s.cityBuilds, s.hqLevel ?? 1)) return false;
     const verdict = canBuildWall(s.wallLevel ?? 0, s.hqLevel ?? 1, toNumberSafe(s.money));
     if (!verdict.ok) return false;
-    const to = verdict.to;
-    set(st => ({ money: st.money.subtract(to.cost), wallLevel: to.level }));
+    const to = verdict.to, now = Date.now();
+    set(st => ({ money: st.money.subtract(to.cost), cityBuilds: [...(st.cityBuilds ?? []),
+      { id: cityBuildId(now), kind: 'wall' as const, building: 'wall' as const, toLevel: to.level, startedAt: now, endsAt: now + wallBuildSeconds(to.level) * 1000, cost: to.cost }] }));
     get()._logTx('barracks', `City wall → level ${to.level}`, -to.cost);
     return true;
   },

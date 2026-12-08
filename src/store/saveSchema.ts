@@ -224,6 +224,8 @@ export const SAVE_KEYS = [
   'troopTiers',
   'wildTiles',
   'worldArmy',
+  'cityPlots',
+  'cityBuilds',
   'activeBarracksUpgrade',
   'activeHospitalUpgrade',
   'militaryResearchLevels',

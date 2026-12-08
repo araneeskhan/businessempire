@@ -14,6 +14,7 @@ import { createEmpireEngagementSlice } from './slices/empireEngagementSlice';
 import { createRivalStrategySlice } from './slices/rivalStrategySlice';
 import { createCityLifeSlice } from './slices/cityLifeSlice';
 import { createEmpireHQSlice } from './slices/empireHQSlice';
+import { createCitySlice } from './slices/citySlice';
 import { leaseIncomeMultiplier, type TenantLease } from '../data/empireOperations';
 import { createMetaSlice } from './slices/metaSlice';
 import { createLoansSlice } from './slices/loansSlice';
@@ -211,6 +212,7 @@ export const useGameStore = create<GameState>()(
   ...createRivalStrategySlice(set, get, api),
   ...createCityLifeSlice(set, get, api),
   ...createEmpireHQSlice(set, get, api),
+  ...createCitySlice(set, get, api),
   ...createGoldSlice(set, get, api),
   ...createAdBoostSlice(set, get, api),
   ...createLoansSlice(set, get, api),

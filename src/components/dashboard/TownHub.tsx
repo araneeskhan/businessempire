@@ -34,6 +34,7 @@ import { CloudConflictPanel } from '../CloudConflictPanel';
 import { MarchPill } from '../army/MarchesPanel';
 import { GLASS, GLASS_INK } from '../ui/glass';
 import { TownFunctionBar, TownSideRail, chatRailIcon, type RailButton } from './TownRails';
+import { CityBuilder } from '../city/CityBuilder';
 
 /**
  * Cash is the hero number; income and net worth sit beside it at a smaller size
@@ -107,6 +108,10 @@ export const TownHub = memo(function TownHub({
   onAlliance,
   onInbox,
   inbox = 0,
+  mode = 'town',
+  onToggleMode,
+  onOpenHQ,
+  onMarket,
 }: {
   onOpen: (destination: TownDestination) => void;
   onInventory?: () => void;
@@ -124,6 +129,11 @@ export const TownHub = memo(function TownHub({
   onAlliance?: () => void;
   onInbox?: () => void;
   inbox?: number;
+  /** 'city' = the plot builder (data/cityBuilder.ts); 'town' = the 3D district town. */
+  mode?: 'city' | 'town';
+  onToggleMode?: () => void;
+  onOpenHQ?: () => void;
+  onMarket?: () => void;
 }) {
   const language = useLanguage(), theme = useSkinTheme(), focused = useIsFocused();
   const insets = useSafeAreaInsets(), badges = useTabBadges(), reduced = useReducedMotion(), graphics = useGraphicsQuality();
@@ -191,7 +201,7 @@ export const TownHub = memo(function TownHub({
   // so a kept scene costs no frames; tearing it down cost ~7 s of long tasks to
   // rebuild the GL context, shaders and shadow map on every return to Home.
   useEffect(() => {
-    if (!focused || armed) return;
+    if (!focused || armed || mode === 'city') return;
     let task: { cancel: () => void } | undefined;
     const cancel = afterPaint(() => { task = InteractionManager.runAfterInteractions(() => setArmed(true)); });
     return () => { cancel(); task?.cancel(); };
@@ -204,11 +214,14 @@ export const TownHub = memo(function TownHub({
     return () => clearTimeout(timer);
   }, [drawn, reduced, sceneOpacity]);
   const sceneStyle = useAnimatedStyle(() => ({ opacity: sceneOpacity.value }));
-  const hasScene = armed && viewport.width > 0 && viewport.height > 0 && !failed;
+  const city = mode === 'city';
+  const hasScene = !city && armed && viewport.width > 0 && viewport.height > 0 && !failed;
   const priority = destination ?? (needsRepair || finishAt ? 'Empire' : undefined);
   const sideRail: RailButton[] = [
     ...(onWorld ? [{ key: 'world', label: 'World', emblem: 'map' as const, onPress: onWorld, testID: 'town-world-map' }] : []),
     ...(onChat ? [{ key: 'chat', label: 'Chat', icon: chatRailIcon, onPress: onChat, testID: 'town-chat' }] : []),
+    ...(onToggleMode ? [{ key: 'mode', label: city ? 'Districts' : 'City', emblem: (city ? 'compass' : 'anvil') as 'compass' | 'anvil',
+      onPress: onToggleMode, testID: 'town-mode-toggle' }] : []),
   ];
   const functionBar: RailButton[] = [
     ...(onInventory ? [{ key: 'items', label: 'Items', emblem: 'chest' as const, onPress: onInventory, testID: 'town-inventory' }] : []),
@@ -220,13 +233,15 @@ export const TownHub = memo(function TownHub({
 
   return <View {...directionProps(language.rtl ? 'rtl' : 'ltr', [s.root, { backgroundColor: dark ? '#30493D' : '#A6B884' }])} testID="town-hub">
     <View {...directionProps('ltr', s.stage)} onLayout={measure} testID="town-scene">
-      {!settled && !failed && <TownBackdrop width={viewport.width} height={viewport.height} dark={dark} />}
+      {city && <CityBuilder width={viewport.width} height={viewport.height} topInset={hudHeight} bottomInset={dockHeight}
+        onOpenHQ={() => onOpenHQ ? onOpenHQ() : open('Overview')} onWorld={() => onWorld?.()} onMarket={() => onMarket ? onMarket() : open('Markets')} />}
+      {!city && !settled && !failed && <TownBackdrop width={viewport.width} height={viewport.height} dark={dark} />}
       {hasScene && <Animated.View style={[StyleSheet.absoluteFill, sceneStyle]}><SceneReadyProvider value={onDrawn}>
         <TownScene ref={scene} {...viewport} dark={dark} reduced={reduced} graphics={graphics} dashboard active={!paused}
           topInset={hudHeight} bottomInset={dockHeight} construction={!!finishAt} preferred={priority}
           onMarkers={setMarkers} onSelect={open} onFailure={() => setFailed(true)} />
       </SceneReadyProvider></Animated.View>}
-      {failed && <ScrollView style={[s.unavailable, { top: hudHeight + 10, bottom: dockHeight + 8 }]}
+      {!city && failed && <ScrollView style={[s.unavailable, { top: hudHeight + 10, bottom: dockHeight + 8 }]}
         contentContainerStyle={s.fallback} showsVerticalScrollIndicator={false}>
         <View style={s.fallbackHeading}>
           <T3D localize variant="heading" size={17} stroke={0} color="#FFF2D2">3D view unavailable</T3D>

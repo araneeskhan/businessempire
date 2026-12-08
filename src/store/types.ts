@@ -67,11 +67,12 @@ import type { WorldVenuesSlice } from './slices/worldVenuesSlice';
 import type { EmpireEngagementSlice } from './slices/empireEngagementSlice';
 import type { RivalStrategySlice } from './slices/rivalStrategySlice';
 import type { CityLifeSlice } from './slices/cityLifeSlice';
+import type { CitySlice } from './slices/citySlice';
 import type { EmpireHQSlice } from './slices/empireHQSlice';
 import type { CeoEventsSlice } from './slices/ceoEventsSlice';
 
 export interface GameState extends
-  ChronicleSlice, IndustrySlice, BoardroomSlice, PoliticsSlice, MegaProjectsSlice, OffshoreSlice, CollectiblesSlice, ExecutiveSlice, LivingDistrictsSlice, RiskDeskSlice, PropertyWorkSlice, CeoEventsSlice, EmpireOperationsSlice, ControlNetworkSlice, WorldVenuesSlice, EmpireEngagementSlice, RivalStrategySlice, CityLifeSlice, EmpireHQSlice {
+  ChronicleSlice, IndustrySlice, BoardroomSlice, PoliticsSlice, MegaProjectsSlice, OffshoreSlice, CollectiblesSlice, ExecutiveSlice, LivingDistrictsSlice, RiskDeskSlice, PropertyWorkSlice, CeoEventsSlice, EmpireOperationsSlice, ControlNetworkSlice, WorldVenuesSlice, EmpireEngagementSlice, RivalStrategySlice, CityLifeSlice, EmpireHQSlice, CitySlice {
   saveVersion: number;
   saveOwnerId: string | null;
   lastFrontIncomeAt: number;

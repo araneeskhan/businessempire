@@ -503,6 +503,8 @@ export default function DashboardScreen() {
   const [commsOpen, setCommsOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  // Home opens on the city builder (plots around Empire HQ); the 3D district town is one tap away.
+  const [homeMode, setHomeMode] = useState<'city' | 'town'>('city');
   const inboxUnread = useInboxUnread();
   const [operationsSection, setOperationsSection] = useState<OperationsSection | null>(null);
   const [operationsPropertyId, setOperationsPropertyId] = useState('');
@@ -691,7 +693,8 @@ export default function DashboardScreen() {
 
       {townView ? <TownHub signedIn={Boolean(townUserId)} sharedStep={sharedStep} onWork={openTownWork} paused={worldOpen || inventoryOpen || profileOpen || settingsOpen || saveChoiceOpen || drawerOpen || notifPanelOpen || !!townProperty || commsOpen || inboxOpen || chatOpen} onOpen={openTownBuilding} onDaily={()=>goTab('Portfolio','challenges')} onInventory={()=>setInventoryOpen(true)}
         onWorld={()=>openWorldMap()} onChat={()=>setChatOpen(true)} onQuests={()=>goTab('Portfolio','goals')}
-        onAlliance={()=>navigation.navigate('Alliance')} onInbox={()=>setInboxOpen(true)} inbox={inboxUnread.total} header={<TownHud
+        onAlliance={()=>navigation.navigate('Alliance')} onInbox={()=>setInboxOpen(true)} inbox={inboxUnread.total}
+        mode={homeMode} onToggleMode={()=>setHomeMode(m=>m==='city'?'town':'city')} onOpenHQ={()=>navigation.navigate('HQ')} onMarket={()=>goTab('Empire','stocks')} header={<TownHud
         name={empireNamee.trim()?empireName(empireNamee):translateLabel('My Empire')} avatarId={avatarId}
         hqLevel={hqLevel} hqTitle={translateLabel(hqLevelDef(hqLevel).title)} notifications={notifCount}
         onProfile={()=>{haptics.tap();setHasOpenedProfile(true);setProfileOpen(true);}}

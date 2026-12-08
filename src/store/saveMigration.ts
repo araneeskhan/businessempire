@@ -14,6 +14,7 @@
 //   - Returning the state object at the end of every case falls through to the next.
 
 import { sanitizeWorldArmy } from '../data/worldArmyStats';
+import { sanitizeCityBuilds, sanitizeCityPlots, seedCityPlots } from '../data/cityBuilder';
 import { migrateCrimeEnergyCap } from '../data/crimePlanning';
 import { RESOURCE_START } from '../data/armyResources';
 import { clampWallLevel } from '../data/cityWall';
@@ -53,7 +54,7 @@ function defaultElection(): Record<string, unknown> {
   };
 }
 
-export const SAVE_VERSION = 52;
+export const SAVE_VERSION = 53;
 
 export function migrateSave(
   persisted: Record<string, unknown>,
@@ -818,6 +819,14 @@ export function migrateSave(
   if (v < 51) s.wildTiles = {};
   // v52: one online army — the cached World-army figures start empty and fill on the first World snapshot.
   if (v < 52) s.worldArmy = { troops: 0, wins: 0, power: 0, at: 0 };
+  // v53: the city builder. A save that has already played opens with the buildings it
+  // already has standing on its plots (never an empty field); a fresh save starts empty.
+  if (v < 53) {
+    const hq = typeof s.hqLevel === 'number' ? s.hqLevel : 1;
+    const owned = s.ownedProperties && typeof s.ownedProperties === 'object' ? Object.keys(s.ownedProperties).length : 0;
+    s.cityPlots = seedCityPlots(hq, typeof s.wallLevel === 'number' ? s.wallLevel : 0, hq > 1 || owned > 0);
+    s.cityBuilds = [];
+  }
   s.saveVersion = SAVE_VERSION;
   return s;
 }
@@ -907,6 +916,8 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
   out.troopTiers = sanitizeTroopTiers(out.troopTiers);
   out.wildTiles = sanitizeWildTiles(out.wildTiles);
   out.worldArmy = sanitizeWorldArmy(out.worldArmy);
+  out.cityPlots = sanitizeCityPlots(out.cityPlots);
+  out.cityBuilds = sanitizeCityBuilds(out.cityBuilds);
   out.chatMutedCodes = Array.isArray(out.chatMutedCodes) ? out.chatMutedCodes.filter((c: unknown): c is string => typeof c === 'string' && c.length > 0 && c.length <= 32).slice(-200) : [];
   for (const key of ['materials', 'fuel'] as const) { const v = (out as Record<string, unknown>)[key]; (out as Record<string, unknown>)[key] = typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0; }
   out.routeCampaigns = normalizeRouteCampaigns(out.routeCampaigns);
