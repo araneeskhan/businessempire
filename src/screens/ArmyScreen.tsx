@@ -5,8 +5,7 @@
  * screens are no longer reachable; the whole game needs an account.
  */
 import { useState, useEffect } from 'react';
-import { OnlineArmyDistrict } from '../components/districts/DistrictBriefs';
-import { useFacilityBack, useFacilityRoute } from '../components/districts/FacilityDistrict';
+import { useFacilityBack } from '../hooks/useFacilityBack';
 import { useDirectEntryBack } from '../hooks/useDirectEntryBack';
 import { useFocusSection } from '../lib/navFocus';
 import { CommsModal } from '../components/CommsModal';
@@ -16,10 +15,9 @@ import { ARMY_HOME, armyDestination, type ArmyDestination } from '../lib/armyNav
 import { ProfileModal } from '../components/ProfileModal';
 
 export default function ArmyScreen() {
-  const [districtOpen, setDistrictOpen] = useState(false), [mapOpen, setMapOpen] = useState(false);
-  useFacilityRoute(districtOpen);
+  const [mapOpen, setMapOpen] = useState(false);
   const exitSection = useDirectEntryBack();
-  useFacilityBack(!districtOpen, exitSection);
+  useFacilityBack(true, exitSection);
   const userId = useAuthStore(s => s.user?.id);
   const [destination, setDestination] = useState<ArmyDestination>(ARMY_HOME);
   const [sequence, setSequence] = useState(0);
@@ -27,31 +25,23 @@ export default function ArmyScreen() {
   const [contact, setContact] = useState<string | null>(null);
   const [targetCode, setTargetCode] = useState('');
   useEffect(() => {
-    setDistrictOpen(false); setMapOpen(false); setDestination(ARMY_HOME);
+    setMapOpen(false); setDestination(ARMY_HOME);
     setTargetCode(''); setContact(null); setProfileOpen(false);
   }, [userId]);
   useFocusSection('Army', focus => {
-    setDistrictOpen(false);
     setSequence(n => n + 1);
     setDestination(armyDestination(focus));
-  }, () => { setDistrictOpen(false); setMapOpen(false); setDestination(ARMY_HOME); setTargetCode(''); setContact(null); setProfileOpen(false); });
-  const openFacility = (id: string) => {
-    setSequence(n => n + 1);
-    setDestination(id === 'inventory' || id === 'mines' || id === 'generals' ? { ...ARMY_HOME, section: id } : id === 'reports' ? { ...ARMY_HOME, tab: 'reports' } : id === 'activity' ? { ...ARMY_HOME, tab: 'activity' } : id === 'gate' ? { ...ARMY_HOME, tab: 'map' } : id === 'barracks' ? { ...ARMY_HOME, section: 'training' } : id === 'hospital' ? { ...ARMY_HOME, section: 'medical' } : id === 'research' || id === 'walls' ? { ...ARMY_HOME, section: 'development' } : id === 'supplies' ? { ...ARMY_HOME, section: 'treasury' } : ARMY_HOME);
-    setDistrictOpen(false);
-  };
-  const openList = () => { setDestination(ARMY_HOME); setSequence(n => n + 1); setDistrictOpen(false); };
+  }, () => { setMapOpen(false); setDestination(ARMY_HOME); setTargetCode(''); setContact(null); setProfileOpen(false); });
   // One army (owner decision, Dec 2026): the Army tab IS the World army.
   // There is no home/"offline" army screen any more, and no guests.
   return <>
-    {districtOpen ? <OnlineArmyDistrict onEnter={openFacility} onList={openList} />
-      : <WorldCommand embedded initialTab={destination.tab} initialWarSection={destination.section} initialPlayerCode={targetCode} routeSeq={sequence}
+    <WorldCommand embedded initialTab={destination.tab} initialWarSection={destination.section} initialPlayerCode={targetCode} routeSeq={sequence}
           onClose={() => {}} onContact={setContact} onOpenProfile={() => setProfileOpen(true)}
-          onOpenHub={exitSection} />}
+          onOpenHub={exitSection} />
     {mapOpen&&<WorldModal initialTab="map" onClose={()=>setMapOpen(false)}
       onContact={code=>{setMapOpen(false);setContact(code);}} onOpenProfile={()=>setProfileOpen(true)}/>}
-    {profileOpen && <ProfileModal visible onClose={() => setProfileOpen(false)} onOpenWorld={() => { setProfileOpen(false);setMapOpen(false);setDistrictOpen(false); setDestination({ ...ARMY_HOME, tab: 'map' }); setSequence(n => n + 1); }} />}
+    {profileOpen && <ProfileModal visible onClose={() => setProfileOpen(false)} onOpenWorld={() => { setProfileOpen(false);setMapOpen(false);setDestination({ ...ARMY_HOME, tab: 'map' }); setSequence(n => n + 1); }} />}
     {contact !== null && <CommsModal visible initialQuery={contact} initialContactCode={contact} onClose={() => setContact(null)}
-      onOpenWorld={code => { setContact(null);setDistrictOpen(false); setTargetCode(code); setDestination({ ...ARMY_HOME, tab: 'map' }); setSequence(n => n + 1); }} />}
+      onOpenWorld={code => { setContact(null);setTargetCode(code); setDestination({ ...ARMY_HOME, tab: 'map' }); setSequence(n => n + 1); }} />}
   </>;
 }

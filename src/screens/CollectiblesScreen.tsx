@@ -1,6 +1,6 @@
 import React, { memo, useState, useCallback, useMemo, useRef } from "react";
 import { StatStrip, statCellStyle } from '../components/ui/StatStrip';
-import { View, StyleSheet, ScrollView, Pressable,useWindowDimensions } from "react-native";
+import { View, StyleSheet, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useGameStore } from "../store/gameStore";
 import { useScreenNow } from "../context/ClockContext";
@@ -11,9 +11,7 @@ import {
   LIQUIDATION_DISCOUNT,
   VIP_AUCTION_COOLDOWN_MS,
   isAwardOnly,
-  type CollectibleDef,
-  type CollectibleCategory,
-} from "../data/collectibles";
+  type CollectibleDef } from "../data/collectibles";
 import { fmt, fmtTime } from "../theme/tokens";
 import { useToast } from "../components/ui";
 import {

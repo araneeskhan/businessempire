@@ -18,10 +18,9 @@
 import { getPlayerLevel } from '../data/properties';
 import React, { useState, useCallback } from 'react';
 import {
-  ScrollView, StyleSheet, View, ActivityIndicator, Linking, Text
+  ScrollView, StyleSheet, View, ActivityIndicator, Linking
 } from 'react-native';
 import { DistrictScreen } from '../components/town/DistrictScreen';
-import { LinearGradient } from 'expo-linear-gradient';
 
 import { useGameStore, restartEmpire }  from '../store/gameStore';
 import { useAuthStore }  from '../store/authStore';

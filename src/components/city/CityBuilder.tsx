@@ -28,7 +28,7 @@ import { fmt } from '../../theme/tokens';
 import { haptics } from '../../theme/haptics';
 import { fmtDuration } from '../../utils/formatDuration';
 import { t, translateLabel } from '../../i18n';
-import { canUpgradeHQ, hqLevelDef, HQ_MAX_LEVEL } from '../../data/empireHQ';
+import {  hqLevelDef, HQ_MAX_LEVEL } from '../../data/empireHQ';
 import { canBuildWall, MAX_WALL_LEVEL, WALL_DEFENSE_STEP } from '../../data/cityWall';
 import { upgradeQuote, WORLD_UPGRADES } from '../../data/worldMilitary';
 import type { WorldAccount, WorldJob, WorldUpgrade } from '../../data/world';
@@ -394,7 +394,7 @@ function WorldPanel({ building, account, jobs, offset, now, onWorld, onClose }: 
         : account.credits < quote.credits ? 'Not enough war credits' : null;
       return <Well key={key} contentStyle={st.pad}>
         <View style={st.row}><ValueSm localize size={14} style={st.flex}>{rule.name}</ValueSm>
-          <Caption size={12}>{t('Level {{v1}} / {{v2}}', { v1: quote.level, v2: WORLD_MAX_LEVEL })}</Caption></View>
+          <Caption size={12}>{t('Level {{v1}} of {{v2}}', { v1: quote.level, v2: WORLD_MAX_LEVEL })}</Caption></View>
         <Caption localize size={11}>{rule.benefit}</Caption>
         {job && end > now ? <View style={st.meta}><Hammer size={12} color="#C9A35C" /><Caption size={12} ink="warn">{fmtDuration(end - now)}</Caption></View>
           : !done && <View style={st.meta}><Caption size={12} ink={account.credits >= quote.credits ? 'good' : 'bad'}>{t('{{v1}} credits', { v1: quote.credits.toLocaleString() })}</Caption>

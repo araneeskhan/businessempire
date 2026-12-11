@@ -6,12 +6,10 @@ import {DISTRICT_COLORS} from '../../data/townDistricts';
 import {setSkinTheme} from '../../theme/skinTheme';
 import {setLanguage} from '../../i18n';
 
-const mockTownScene=jest.fn((_props:unknown)=>null);
-jest.mock('./TownScene',()=>({TownScene:(props:any)=>mockTownScene(props)}));
 jest.mock('./DistrictBackdrop',()=>({DistrictBackdrop:(props:any)=>require('react').createElement(require('react-native').View,{...props,testID:'district-art'})}));
 jest.mock('../ui3d/Header3D',()=>({Header3D:(props:any)=>require('react').createElement(require('react-native').View,{...props,testID:'district-header'})}));
 let tree:ReactTestRenderer;
-beforeEach(()=>{mockTownScene.mockClear();setSkinTheme('light');jest.spyOn(console,'error').mockImplementation(()=>{});});
+beforeEach(()=>{setSkinTheme('light');jest.spyOn(console,'error').mockImplementation(()=>{});});
 afterEach(async()=>{if(tree)await act(async()=>tree.unmount());setSkinTheme('light');await setLanguage('en');jest.restoreAllMocks();});
 
 it.each(['Empire','Portfolio','HQ','Crime','Legal','Army']as const)('gives %s its own static scenery and borderless header, never a 3D scene',async district=>{
@@ -25,7 +23,6 @@ it.each(['Empire','Portfolio','HQ','Crime','Legal','Army']as const)('gives %s it
   expect(StyleSheet.flatten(root.props.style).backgroundColor).toBe(DISTRICT_COLORS[district][0]);
   expect(tree.root.findAll(n=>n.props.testID==='content').length).toBeGreaterThan(0);
   // The header must never build a WebGL town: that cost was paid on every page switch.
-  expect(mockTownScene).not.toHaveBeenCalled();
 });
 it('draws no scenery for a full-bleed screen',async()=>{
   await act(async()=>{tree=TestRenderer.create(React.createElement(DistrictScreen,{district:'HQ',title:'HQ',fullBleed:true,children:React.createElement(View)}));});

@@ -34,7 +34,7 @@ jest.mock('./CommandBase', () => ({ CommandBase: () => null }));
 jest.mock('lucide-react-native', () => {
   const icons: Record<string, () => null> = {};
   for (const name of ['ArrowLeft', 'ArrowDownLeft', 'ArrowUpRight', 'ArrowRight', 'Building2', 'Check', 'ChevronRight', 'Clock3', 'Crosshair', 'Eye',
-    'Flag', 'HeartPulse', 'LockKeyhole', 'Map', 'Minus', 'Package', 'Plus', 'Shield', 'Swords', 'Truck', 'Users', 'Wallet']) icons[name] = () => null;
+    'Flag', 'HeartPulse', 'LockKeyhole', 'Map', 'Minus', 'Package', 'Plus', 'Shield', 'Swords', 'Truck', 'Users', 'Wallet', 'X']) icons[name] = () => null;
   return icons;
 });
 jest.mock('react-native-svg', () => {

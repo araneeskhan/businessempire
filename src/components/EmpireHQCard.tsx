@@ -20,7 +20,7 @@ import { useGameStore } from '../store/gameStore';
 import { selectHQSnapshot, selectHQUpgradeState } from '../store/hqSelector';
 import { toNumberSafe } from '../lib/num';
 import { useScreenNow } from '../context/ClockContext';
-import { canUpgradeHQ, hqLevelDef, hqProgress, isFeatureUnlocked, HQ_MAX_LEVEL, type HQDestination, type HQFeature } from '../data/empireHQ';
+import {  hqLevelDef, hqProgress, isFeatureUnlocked, HQ_MAX_LEVEL, type HQDestination, type HQFeature } from '../data/empireHQ';
 import { mainOrder, sideOrders, requirementMessage, type BossOrder } from '../data/bossOrders';
 import { protectionStatus, type ProtectionVerdict } from '../data/protection';
 import { chapterFor, deriveValeArmy } from '../data/nemesis';
@@ -209,7 +209,7 @@ function ProtectionRow({ verdict, atRisk, cover }: { verdict: ProtectionVerdict;
  */
 export const BossOrderBanner = memo(function BossOrderBanner({ onGo }: EmpireHQCardProps) {
   useLanguage();
-  const { hqLevel, order } = useHQView();
+  const { order } = useHQView();
   const onUpgrade = useUpgradeAction();
   const coachRef = useBossOrderCoachmark();
   const button = order.kind === 'upgrade'

@@ -1,6 +1,6 @@
 import React, { useState, useMemo, memo, useCallback, useRef, useEffect, RefObject } from 'react';
 import { useToast } from '../components/ui';
-import { View, StyleSheet, ScrollView, Pressable, Image, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, Pressable, Image } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -22,12 +22,9 @@ import { TIER_GLYPH } from '../components/glyphs';
 import {
   Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D, Tabs3D, Icon3D, Divider3D,
   T3D, Value, ValueSm, Caption, Label,
-  materialForColor, inkOnDark, glyphOn, type MaterialName, type InkRole,
-} from '../components/ui3d';
+  materialForColor, glyphOn, type MaterialName, type InkRole } from '../components/ui3d';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { useGuidedView } from '../hooks/useGuidedView';
-import { PropertyDistrict } from '../components/properties/PropertyDistrict';
-import type { PropertyLot } from '../data/propertyDistrict';
 import { toNumberSafe } from '../lib/num';
 
 function workDuration(ms: number) {
@@ -338,13 +335,11 @@ function PropertyIncomeStat() {
 
 // ── Embeddable content (no SafeAreaView) ─────────────────────────────────────
 export const PropertiesContent = memo(function PropertiesContent({ onBack, onHome }: { onBack?: () => void; onHome?: () => void } = {}) {
-  const { height: windowHeight } = useWindowDimensions();
   const toast = useToast();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [buyKey,     setBuyKey]     = useState<string>('x1');
   const { guided } = useGuidedView();
   const [allProperties, setAllProperties] = useState(false);
-  const [view, setView] = useState('list');  // round 50: no district map
   const buyOpt   = BUY_OPTS.find(o => o.key === buyKey) ?? BUY_OPTS[0];
   const buyCount = guided ? 1 : buyOpt.n;
 
@@ -363,8 +358,8 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
   // Coachmark refs — registered globally so CoachmarkOverlay can measure them
   const buyBtnRef = useRef<View>(null);
   const cardRef   = useRef<View>(null);
-  useRegisterCoachmark(view === 'list' && tutorialStep === 2 ? 'buy-first-property' : null, buyBtnRef);
-  useRegisterCoachmark(view === 'list' && tutorialStep === 3 ? 'property-card' : null, cardRef);
+  useRegisterCoachmark(tutorialStep === 2 ? 'buy-first-property' : null, buyBtnRef);
+  useRegisterCoachmark(tutorialStep === 3 ? 'property-card' : null, cardRef);
 
   // Auto-advance step 2 → 3 when the first property is purchased
   const hasAnyOwned = useMemo(
@@ -383,19 +378,6 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
   }, 0), [ownedProperties]);
 
   const totalDiscount = useGameStore(s => getActivePropertyDiscount(s));
-  const refurbishmentJobs = useGameStore(s => s.propertyRefurbishments);
-  const upgradeJobs = useGameStore(s => s.propertyUpgrades);
-  const districtLots = useMemo<PropertyLot[]>(() => PROPERTY_CATALOG.map(def => {
-    const property = ownedProperties[def.id];
-    const job = pendingPurchases[def.id] ?? refurbishmentJobs[def.id] ?? upgradeJobs[def.id];
-    return { id: def.id, name: def.name, tier: def.tier, count: property?.count ?? 0, level: property?.upgradeLevel ?? 0,
-      condition: property?.condition ?? 100, cost: Math.ceil((property?.nextCost ?? def.cost) * (1 - totalDiscount)),
-      income: property ? getPropertyBaseNetPerSecond(def, property, enterprises.includes(def.id)) : 0,
-      work: pendingPurchases[def.id] ? 'purchase' : refurbishmentJobs[def.id] ? 'refurbish' : upgradeJobs[def.id] ? 'upgrade' : 'none',
-      startedAt: job?.startedAt, completesAt: job?.completesAt };
-  }), [ownedProperties, totalDiscount, enterprises, pendingPurchases, refurbishmentJobs, upgradeJobs]);
-  const tutorialList = false;
-  const districtView = view === 'district' && !tutorialList;
 
   const multiCost = useCallback((id: string, n: number): { total: number; rawTotal: number } => {
     const def       = PROPERTY_CATALOG.find(p => p.id === id)!;
@@ -479,10 +461,6 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
     );
   }, [buyCount, multiCost, tutorialStep, tutorialMoney, list, enterprises, handleSelect, handleBuy, totalDiscount]);
 
-  if (districtView) return <View style={s.root}>
-    <PropertyDistrict lots={districtLots} active={!selectedId} onSelect={handleSelect} onList={() => setView('list')} onBack={onBack} onHome={onHome} />
-    {!!selectedId && <PropertyDetailModal propertyId={selectedId} immersive onClose={() => setSelectedId(null)} />}
-  </View>;
 
   return (
     <SafeAreaView edges={onBack ? ['top'] : []} style={[s.root, s.listRoot]}>
@@ -494,7 +472,7 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
           {onBack && <IconBtn3D size={40} material="steel" accessibilityLabel="Back" icon={<Icons.chevronLeft size={18} color="#FFFFFF" />} onPress={onBack} />}
           <View style={s.titleBlock}><Label localize>Real Estate</Label><T3D localize variant="display" size={24} numberOfLines={1}>Properties</T3D></View>
         </View>
-        {guided && !districtView && <Caption localize size={12}>Buy a business, wait for it to open, then reinvest its income.</Caption>}
+        {guided && <Caption localize size={12}>Buy a business, wait for it to open, then reinvest its income.</Caption>}
         {(pendingUnits > 0 || repairsInProgress > 0 || upgradesInProgress > 0) && (
           <Caption size={11} style={{ marginTop: 4 }}>
             {pendingUnits > 0 ? `${pendingUnits} ${pendingUnits === 1 ? 'unit' : 'units'} awaiting handover` : ''}
@@ -504,7 +482,7 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
           </Caption>
         )}
 
-        {!guided && !districtView && <Tabs3D
+        {!guided && <Tabs3D
           tabs={BUY_OPTS.map(o => ({ key: o.key, label: o.label }))}
           active={buyKey}
           onChange={setBuyKey}
@@ -512,7 +490,7 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
           style={s.buySelector}
         />}
 
-        {(!districtView || windowHeight >= 600) && <View style={!districtView ? { padding: 8 } : undefined}>
+        {<View style={{ padding: 8 }}>
           <View style={s.statsStrip}>
             <StatCell value={String(ownedTypes)}  label={`${totalProps} owned`} />
             <PropertyIncomeStat />
@@ -542,7 +520,7 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
 
       {/* Lazily mounted — a closed detail sheet should cost nothing. */}
       {!!selectedId && (
-        <PropertyDetailModal propertyId={selectedId} immersive={districtView} onClose={() => setSelectedId(null)} />
+        <PropertyDetailModal propertyId={selectedId} onClose={() => setSelectedId(null)} />
       )}
     </SafeAreaView>
   );

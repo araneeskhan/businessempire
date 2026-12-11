@@ -1,4 +1,4 @@
-import React, { useState, memo, useCallback, useMemo } from "react";
+import React, { useState, memo, useCallback } from "react";
 import { UnderworldSwitch } from '../components/districts/UnderworldSwitch';
 import { StatStrip, statCellStyle } from '../components/ui/StatStrip';
 import { useGuidedView } from '../hooks/useGuidedView';
@@ -7,8 +7,7 @@ import { ProgressiveTabs } from '../components/ProgressiveTabs';
 import { FeatureGuide } from '../components/FeatureGuide';
 import { View, StyleSheet, ScrollView, Pressable } from "react-native";
 import { DistrictScreen } from '../components/town/DistrictScreen';
-import { LegalDistrict } from '../components/districts/DistrictBriefs';
-import { useFacilityBack,useFacilityRoute } from '../components/districts/FacilityDistrict';
+import { useFacilityBack } from '../hooks/useFacilityBack';
 import { useDirectEntryBack } from '../hooks/useDirectEntryBack';
 import { useScreenNow, ClockActivityProvider } from "../context/ClockContext";
 import { OperationsBrief } from '../components/EmpireOperations';
@@ -28,7 +27,6 @@ import {
   VAULT_ACCESS_MIN_TRUST,
 } from "../data/frontBusinesses";
 import { fmt, fmtTime } from "../theme/tokens";
-import { haptics } from "../theme/haptics";
 import { useToast, EmojiIcon } from "../components/ui";
 import {
   Tabs3D,
@@ -201,29 +199,6 @@ function WellIcon({ name, size = 14 }: { name: GlyphName; size?: number }) {
   return <Icon3D name={name} size={size} material={glyphOn(surface)} flat />;
 }
 
-/**
- * ⚠️ A separator must derive from its surface, never a literal.
- * `assessDivider` used to be a hard-coded `rgba(255,255,255,0.12)` border —
- * invisible on this screen's shipping LIGHT skin, the same trap `Panel.Row`
- * and the Season ladder's `LadderRail` document elsewhere in this codebase.
- */
-function HRule() {
-  const surface = useSurface();
-  const isLight = (surface as any)?.tone === "light";
-  return (
-    <View
-      style={[
-        s.hrule,
-        {
-          backgroundColor: isLight
-            ? "rgba(15,23,42,0.14)"
-            : "rgba(255,255,255,0.14)",
-        },
-      ]}
-      pointerEvents="none"
-    />
-  );
-}
 
 // ─── Sub-tabs ─────────────────────────────────────────────────────────────────
 type LegalTab =
@@ -1644,10 +1619,8 @@ const AlertsTab = memo(function AlertsTab() {
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function LegalScreen() {
-  const [districtOpen,setDistrictOpen]=useState(false);
-  useFacilityRoute(districtOpen);
   const exitSection=useDirectEntryBack();
-  useFacilityBack(!districtOpen,exitSection);
+  useFacilityBack(true,exitSection);
   const { guided } = useGuidedView();
   const [tab, setTab] = useState<LegalTab>("overview");
   const [visitedTabs, setVisitedTabs] = useState<Set<LegalTab>>(
@@ -1664,8 +1637,8 @@ export default function LegalScreen() {
   // The garnishment warning lands on Overview, an unread alert on Alerts, the
   // audit on Vault — the three things that notification could have meant.
   useFocusSection("Legal", (f) => {
-    if (LEGAL_FOCUS.has(f)) {handleTabChange(f as LegalTab);setDistrictOpen(false);}
-  }, () => setDistrictOpen(false));
+    if (LEGAL_FOCUS.has(f)) handleTabChange(f as LegalTab);
+  });
   const openCase = useGameStore((st) => st.activeLegalCase);
   const legalDebt = useGameStore((st) => st.legalDebt);
   const govTrust = useGameStore((st) => st.govTrust);
@@ -1690,7 +1663,6 @@ export default function LegalScreen() {
     },
   ];
 
-  if(districtOpen)return <LegalDistrict onEnter={id=>{handleTabChange(id as LegalTab);setDistrictOpen(false);}} onList={()=>{handleTabChange('overview');setDistrictOpen(false);}}/>;
   return (
     <DistrictScreen district="Legal"
         eyebrow={`Trust ${govTrust}/100 · ${status.label}`}

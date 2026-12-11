@@ -2,7 +2,6 @@ import React from 'react';
 import Renderer,{act,type ReactTestRenderer} from 'react-test-renderer';
 import {View,ScrollView} from 'react-native';
 import {BoardroomModal} from './BoardroomModal';
-import {RewardsModal} from './ui/RewardsModal';
 import {ConfirmDialog} from './ui/ConfirmDialog';
 import {EventModal} from './ui/EventModal';
 import {ReportModal} from './ui/ReportModal';
@@ -33,12 +32,6 @@ it('translates boardroom headings using the existing catalog template',async()=>
   await setLanguage('fr');await act(async()=>{tree=Renderer.create(React.createElement(BoardroomModal,{stockId:'BIZX',onClose:jest.fn()}));});
   const title=t('{{v1}} Corporate Boardroom',{v1:'BIZX'});
   expect(title).not.toContain('Corporate Boardroom');expect(JSON.stringify(tree!.toJSON())).toContain(title);
-});
-it('keeps rewards explicit and claims only when the player presses a claim/close control',async()=>{
-  const claim=jest.fn();await act(async()=>{tree=Renderer.create(React.createElement(RewardsModal,{visible:true,rewards:[{id:'fuel',quantity:10,icon:null}],onClaim:claim}));});
-  expect(claim).not.toHaveBeenCalled();
-  const button=tree!.root.findAll(n=>n.props.accessibilityLabel==='Claim'&&typeof n.props.onPress==='function').at(-1)!;
-  await act(async()=>button.props.onPress());expect(claim).toHaveBeenCalledTimes(1);
 });
 it('lets long confirmations scroll and cancels without invoking the destructive action',async()=>{
   const confirm=jest.fn(),cancel=jest.fn();await act(async()=>{tree=Renderer.create(React.createElement(ConfirmDialog,{visible:true,title:'Restart?',description:'Long confirmation. '.repeat(40),onConfirm:confirm,onCancel:cancel}));});

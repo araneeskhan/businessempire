@@ -6,7 +6,7 @@ import { useScreenNow } from "../context/ClockContext";
 import { BackHandler, View, StyleSheet, ScrollView, Pressable, useWindowDimensions } from "react-native";
 import { GameModal as Modal } from "../components/GameModal";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Globe, Menu } from "lucide-react-native";
+import {  Menu } from "lucide-react-native";
 import {
   useGameStore,
   ECONOMIC_PHASES,
@@ -77,7 +77,6 @@ import type { NotifTab, NotifFocus } from "../data/notifications";
 import { requestFocus } from "../lib/navFocus";
 import { fmt, fmtTime, fmtMult } from "../theme/tokens";
 import { haptics } from "../theme/haptics";
-import { Icons } from "../theme/icons";
 import {
   Panel,
   Well,
@@ -103,7 +102,6 @@ import {
   type InkRole,
   type GlyphName,
 } from "../components/ui3d";
-import { useSkinThemeName, toggleSkinTheme } from "../theme/skinTheme";
 import { ALL_GOALS, formatGoalAmount, getGoalProgress } from "../data/goals";
 import { goalProgressState } from "../store/goalSelector";
 import { CYCLE_GLYPH } from "./HQScreen";
@@ -474,7 +472,6 @@ export default function DashboardScreen() {
   const loans = useGameStore((s) => s.loans);
   const empireNamee = useGameStore((s) => s.empireNamee);
   const avatarId = useGameStore((s) => s.avatarId);
-  const themeName = useSkinThemeName();
   const { width, height } = useWindowDimensions();
 
   // ── UI state ───────────────────────────────────────────────────────────────
@@ -532,16 +529,6 @@ export default function DashboardScreen() {
   const [worldResources, setWorldResources] = useState(false);
   const [worldLootItem, setWorldLootItem] = useState<ArmyItem>();
   const [townProperty, setTownProperty] = useState<string | null>(null);
-  const townUserId = useAuthStore(s => s.user?.id);
-  const sharedStep = useWorldInbox(s => {
-    if (!townUserId) return undefined;
-    if (s.userId !== townUserId || !s.snapshot?.account) return 'join' as const;
-    const { account, jobs, mining_receipts } = s.snapshot;
-    if (mining_receipts?.length || account.wins + account.losses > 0) return undefined;
-    if (account.troops.infantry + account.troops.armor + account.troops.artillery === 0 || jobs.some(job => job.kind === 'train'))
-      return 'training' as const;
-    return jobs.some(job => job.kind === 'mine') ? undefined : 'explore' as const;
-  });
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const [worldQuery, setWorldQuery] = useState('');
   const [commsContact, setCommsContact] = useState('');

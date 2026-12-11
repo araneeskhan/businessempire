@@ -32,15 +32,12 @@ import { useToast, ToastPortal } from './ui';
 import { HQProgressSummary } from './EmpireHQCard';
 import {
   Header3D, Panel, Well, Btn3D, IconBtn3D, Bar3D, Slot3D, Surface3D,
-  Icon3D, AvatarEmblem, T3D, Value, ValueSm, Caption, Label, SurfaceProvider, Tabs3D, glyphOn,
-  materialForColor, resolveMaterial,
-  type MaterialName, type InkRole, type GlyphName,
-} from './ui3d';
+  Icon3D, AvatarEmblem, T3D, Value, ValueSm, Caption, Label, Tabs3D, glyphOn, resolveMaterial,
+  type MaterialName, type InkRole, type GlyphName } from './ui3d';
 import { useSkinTheme } from '../theme/skinTheme';
-import { useScreenNow } from '../context/ClockContext';
 import { haptics } from '../theme/haptics';
 import { Icons } from '../theme/icons';
-import { fmt, fmtMult, fmtTime } from '../theme/tokens';
+import { fmt, fmtMult } from '../theme/tokens';
 import { empireName, empireNameError, normalizeIdentityName, normalizePlayerBio, EMPIRE_NAME_MAX } from '../utils/playerName';
 import { usePlayerName } from '../hooks/usePlayerProfile';
 import { getAvatar } from '../data/avatars';

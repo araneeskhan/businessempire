@@ -5,7 +5,7 @@ import { useAuthStore } from '../store/authStore';
 import { Screen3D, IconBtn3D, Icon3D, Value, ValueSm, Caption, Label, Surface3D, Slot3D } from './ui3d';
 import { Icons } from '../theme/icons';
 import { useGameStore } from '../store/gameStore';
-import { UsersRound, CalendarDays, Map, Flag, ChevronRight, ChevronLeft, PackageOpen } from 'lucide-react-native';
+import { UsersRound, CalendarDays, Map, Flag, ChevronRight, ChevronLeft } from 'lucide-react-native';
 import { t, useLanguage } from '../i18n';
 import { useSkinTheme } from '../theme/skinTheme';
 import type { MaterialName } from '../theme/skin';

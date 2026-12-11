@@ -1,15 +1,13 @@
 import { translateLabel } from '../i18n';
 import { StatStrip, statCellStyle } from '../components/ui/StatStrip';
-import { xpForLevel, getPropertyBaseNetPerSecond } from "../data/properties";
+import {  getPropertyBaseNetPerSecond } from "../data/properties";
 import React, { useState, useEffect, useCallback, useMemo, memo } from "react";
 import { useScreenNow } from "../context/ClockContext";
 import {
   View,
   StyleSheet,
   ScrollView,
-  Pressable,
-  TextInput,
-} from "react-native";
+  Pressable } from "react-native";
 import {
   useGameStore,
   PROPERTY_CATALOG,
@@ -18,9 +16,7 @@ import {
   AUCTION_DURATION_MS,
   CONTRABAND_CATALOG,
   TERRITORY_CATALOG,
-  DEAL_RARITY_LABEL,
-  getPlayerLevel,
-} from "../store/gameStore";
+  DEAL_RARITY_LABEL } from "../store/gameStore";
 import { StocksDesk } from '../components/stocks/StocksDesk';
 // These three sections are gated by the Empire HQ spine (data/empireHQ.ts) —
 // the same table the HQ card prints its unlocks from, so the gate and the
@@ -31,7 +27,6 @@ import { featureBucket } from "../data/telemetry";
 import {
   CONTRACT_SLOTS,
   CONTRACT_TIERS,
-  STREAK_MAX,
   contractPayout,
   contractProgress,
   formatContractAmount,
@@ -40,13 +35,11 @@ import {
   FACTION_CATALOG,
   FACTION_RIVALS,
   CLAUSE_CATALOG,
-  type SpecialClause,
   type ActiveContract,
   type ContractMetric,
   type ContractOffer,
   type ContractResult,
-  type ContractTier,
-} from "../data/contracts";
+  type ContractTier } from "../data/contracts";
 import { type VentureSector } from "../data/ventures";
 import { type TerritoryId } from "../data/territories";
 import { type DealType } from "../data/blackMarket";
@@ -58,10 +51,8 @@ import {
   mergeCost,
   mergeIncomeGain,
   mergePaybackSec,
-  mergeState,
   MERGE_THRESHOLD,
-  ENTERPRISE_MULT,
-} from "../data/mergers";
+  ENTERPRISE_MULT } from "../data/mergers";
 // The two-sided quote helpers (`buyCost`/`sellRevenue`/`effectiveHalfSpread`)
 // went with the Trading tab. `contrabandMarket.ts` still governs the sell side
 // through the slice, and its spread rules are still what stop a round trip
@@ -70,7 +61,6 @@ import { CONTRABAND_GLYPH } from "../components/blackmarket/glyphs";
 import { FloorTab } from "../components/blackmarket/FloorTab";
 import { StashTab } from "../components/blackmarket/StashTab";
 import { ConfirmDialog, EmptyState, useToast } from "../components/ui";
-import { useSkinThemeName } from "../theme/skinTheme";
 import { Icons } from "../theme/icons";
 import { fmt, fmtIPS, fmtMult } from "../theme/tokens";
 import {
@@ -1275,8 +1265,6 @@ const ContractsTab = memo(function ContractsTab() {
 
   const slotsUsed = activeContracts.length;
   const slotsFull = slotsUsed >= CONTRACT_SLOTS;
-  const bonusPct = Math.round((streakMultiplier(streak) - 1) * 100);
-  const streakPct = Math.min(streak / STREAK_MAX, 1);
   const rerollIn = Math.max(0, rerollAt - now);
   const canReroll = rerollIn === 0;
 

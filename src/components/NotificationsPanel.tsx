@@ -14,7 +14,6 @@
  */
 import React, { useCallback, useMemo } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
-import { useIsFocused } from '@react-navigation/native';
 
 import { useGameStore } from '../store/gameStore';
 import { useAuthStore } from '../store/authStore';
@@ -34,10 +33,9 @@ import { useToast } from './ui/Toast';
 import { haptics } from '../theme/haptics';
 import {
   Modal3D, Panel, Well, Surface3D, Btn3D, Icon3D, Slot3D,
-  T3D, Value, ValueSm, BodyBold, Caption, Label,
+  T3D, Value, BodyBold, Caption, Label,
   glyphOn, useSurface,
-  type MaterialName, type GlyphName,
-} from './ui3d';
+  type MaterialName, type GlyphName } from './ui3d';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
 

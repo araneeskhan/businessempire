@@ -16,28 +16,23 @@ import { FleetWorkProgress, FleetWorkshopResult } from '../components/FleetWorkP
 import { AdRescueButton } from '../components/AdRescueButton';
 import { fuelDeliveryQuote } from '../data/adBoosts';
 import { useBannerPlacement } from '../hooks/useBannerPlacement';
-import { FeatureGuide } from '../components/FeatureGuide';
 import { ProgressiveTabs } from '../components/ProgressiveTabs';
-import { TransportDistrict, type TransportManagementTab } from '../components/transport/TransportDistrict';
 import { ShowcaseCard } from '../components/ui3d/ShowcaseCard';
-import { useFacilityBack } from '../hooks/useFacilityBack';
-import { ArrowLeft, Map } from 'lucide-react-native';
+import { ArrowLeft } from 'lucide-react-native';
 import type { OperationDef } from '../data/operations';
 import { fmt, fmtTime } from '../theme/tokens';
 import { Icons } from '../theme/icons';
-import { haptics } from '../theme/haptics';
 import { useToast, ConfirmDialog } from '../components/ui';
 import { OperationsBrief } from '../components/EmpireOperations';
 import { engagementFleetBusy } from '../data/empireEngagement';
 import { ControlNetworkBrief } from '../components/ControlNetwork';
 import { ActionCue } from '../components/ActionCue';
 import {
-  Header3D, Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Modal3D, Icon3D, IconBtn3D, Divider3D,
+   Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Modal3D, Icon3D, IconBtn3D, Divider3D,
   FleetVehicleArt,
   T3D, Value, ValueSm, Body, Caption, Label,
-  materialForColor, inkOnDark, glyphOn, useSurface, INK_MATERIAL,
-  type MaterialName, type InkRole,
-} from '../components/ui3d';
+  materialForColor, glyphOn, useSurface, INK_MATERIAL,
+  type MaterialName, type InkRole } from '../components/ui3d';
 import { useScreenNow } from '../context/ClockContext';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { toNumberSafe } from '../lib/num';

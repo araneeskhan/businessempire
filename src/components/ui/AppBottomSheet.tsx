@@ -17,8 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icons } from '../../theme/icons';
 import { ToastPortal } from './Toast';
 import {
-  bg, border, text, typography, radius, space, surface,
-} from '../../theme/tokens';
+   space } from '../../theme/tokens';
 import { duration, swipeThreshold, spring } from '../../theme/motion';
 import { haptics } from '../../theme/haptics';
 

@@ -180,7 +180,7 @@ it('takes a player from an item to matching map sites and shows delivered loot s
   };
   await act(async () => { renderer = Renderer.create(React.createElement(ArmyInventory, { snapshot:rewardSnapshot, busy:false, offset:0, onAction, onExplore })); });
   expect(JSON.stringify(renderer.toJSON())).toContain('Found at Raider camp');
-  await act(async () => buttons('Find sites')[0].props.onPress());
+  await act(async () => buttons('Find')[0].props.onPress());
   expect(onExplore).toHaveBeenCalledWith('speed_5m');
   expect(onAction).not.toHaveBeenCalled();
   const tabs = renderer.root.findAll(node => node.props.testID === 'inventory-tabs' && node.props.onChange);

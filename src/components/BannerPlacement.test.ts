@@ -10,7 +10,6 @@ import { BANNER_PLACEMENTS, BANNER_DOCK_HEIGHT, bannerFitsScreen, bannerForRoute
 import { setAdPresentation } from '../lib/adPresentation';
 
 let mockLinked = true, mockBanner = 'banner-unit', mockTutorial = 100;
-jest.mock('../navigation/TabBar3D', () => ({ TabBar3D: () => null, TAB_BAR_TOTAL_H: 70, TAB_BAR_MIN_BOTTOM_PADDING: 10 }));
 jest.mock('../components/ui/CoachmarkOverlay', () => ({ TUTORIAL_DONE: 9 }));
 jest.mock('../hooks/useTabBadges', () => ({ useTabBadges: () => ({ Empire: 0, Army: 0, Crime: 0, Legal: 0, Portfolio: 0, HQ: 0 }) }));
 jest.mock('../store/gameStore', () => ({ useGameStore: (selector: any) => selector({ tutorialStep: mockTutorial }) }));

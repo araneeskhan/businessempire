@@ -5,8 +5,7 @@ import { ProgressiveTabs } from '../components/ProgressiveTabs';
 import React, { useState, memo, useCallback } from 'react';
 import { View, StyleSheet, ScrollView, Pressable, useWindowDimensions } from 'react-native';
 import { DistrictScreen } from '../components/town/DistrictScreen';
-import { CrimeDistrict } from '../components/districts/DistrictBriefs';
-import { useFacilityBack,useFacilityRoute } from '../components/districts/FacilityDistrict';
+import { useFacilityBack } from '../hooks/useFacilityBack';
 import { useDirectEntryBack } from '../hooks/useDirectEntryBack';
 import { useIsFocused } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
@@ -1108,7 +1107,6 @@ const CourseRow = memo(function CourseRow({ course, stat, material, first, crime
 const ActiveTrainingPanel = memo(function ActiveTrainingPanel({ activeTraining }: any) {
   const checkCrimeTraining = useGameStore(s => s.checkCrimeTraining);
   const now = useScreenNow();
-  const toast = useToast();
 
   const course = TRAINING_CATALOG.find(c => c.id === activeTraining.courseId);
   const rem = activeTraining.completesAt - now;
@@ -1912,10 +1910,8 @@ function HeroCard({ onDrawer }: { onDrawer: () => void }) {
 // ROOT
 // ═══════════════════════════════════════════════════════════════════════════════
 export default function CrimeScreen() {
-  const [districtOpen,setDistrictOpen]=useState(false);
-  useFacilityRoute(districtOpen);
   const exitSection=useDirectEntryBack();
-  useFacilityBack(!districtOpen,exitSection);
+  useFacilityBack(true,exitSection);
   const offlineCrimeReport = useGameStore(st => st.offlineCrimeReport);
   const dismissOfflineCrimeReport = useGameStore(st => st.dismissOfflineCrimeReport);
   // The offline report is written by the resume pass, whatever tab the player
@@ -1934,11 +1930,10 @@ export default function CrimeScreen() {
 
   // "3 crew members idle" lands on Crew. Guarded — see lib/navFocus.ts.
   useFocusSection('Crime', f => {
-    if (CRIME_FOCUS.has(f)) {setActiveTab(f as SubTab);setDistrictOpen(false);}
-  }, () => {setDistrictOpen(false);setDrawerOpen(false);});
+    if (CRIME_FOCUS.has(f)) setActiveTab(f as SubTab);
+  }, () => setDrawerOpen(false));
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  if(districtOpen)return <CrimeDistrict onEnter={id=>{setActiveTab(id as SubTab);setDistrictOpen(false);}} onList={()=>{setActiveTab('crimes');setDistrictOpen(false);}}/>;
   return (
     <DistrictScreen district="Crime" eyebrow="The Backstreets" title={SUB_TABS.find(row=>row.key===activeTab)?.label??'Crime'} onBack={exitSection}
       actions={<UnderworldSwitch current="Crime" accent="#C9A7F2"/>}>

@@ -1,6 +1,6 @@
 import React, { memo, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { ArrowLeft, ArrowRight, Boxes, Factory, LockKeyhole, Map, Package, ShoppingCart, Truck, Warehouse } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, Boxes, Factory, LockKeyhole, Package, ShoppingCart, Truck, Warehouse } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../store/gameStore';
@@ -10,9 +10,7 @@ import { facilityStatus, industryRestockPlan, industryRouteBenefit } from '../da
 import { DeskButton, DeskCaption, DeskLabel, DeskPanel, DeskProgress, DeskTabs, DeskTitle, DeskValue, useDeskPalette } from '../components/ui/ManagementUI';
 import { ConfirmDialog, useToast } from '../components/ui';
 import { IndustryPlant } from '../components/IndustryPlant';
-import { Btn3D, IconBtn3D, Modal3D, T3D, Well } from '../components/ui3d';
-import { IndustryDistrict, type IndustryManagementTab } from '../components/industry/IndustryDistrict';
-import { useFacilityBack } from '../hooks/useFacilityBack';
+import { Btn3D, IconBtn3D, T3D, Well } from '../components/ui3d';
 import { OperationsModal } from '../components/EmpireOperations';
 import { fmt } from '../theme/tokens';
 import { MegaProjectsContent } from './MegaProjectsScreen';

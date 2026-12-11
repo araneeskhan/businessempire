@@ -15,10 +15,9 @@ import { requestFocus, useFocusSection } from '../lib/navFocus';
 import { isDirectTownEntry } from '../navigation/townNavigation';
 import { useFacilityBack } from '../hooks/useFacilityBack';
 import {
-  Btn3D, Slot3D,
+   Slot3D,
   T3D, Caption, Label,
-  type MaterialName, type InkRole, type GlyphName,
-} from '../components/ui3d';
+  type MaterialName, type InkRole, type GlyphName } from '../components/ui3d';
 import { PropertiesContent }     from './PropertiesScreen';
 import { TransportationContent } from './TransportationScreen';
 import { IndustryContent }       from './IndustryScreen';
@@ -37,10 +36,7 @@ import {
 import { useGuidedView } from '../hooks/useGuidedView';
 import { GuideViewSwitch } from '../components/GuideViewSwitch';
 import { NextStepCard } from '../components/NextStepCard';
-import { EmpireCapital } from '../components/empire/EmpireCapital';
 import type { EmpireDestination } from '../data/empireCapital';
-import { INDUSTRY_FACILITIES } from '../data/industry';
-import { facilityStatus } from '../data/industryPlanning';
 import { toNumberSafe } from '../lib/num';
 
 
@@ -184,13 +180,12 @@ const EMPIRE_FOCUS = new Set<string>([
 
 // ─── Main screen ─────────────────────────────────────────────────────────────
 const EmpireHubView = React.memo(function EmpireHubView({
-  onSelectSector,capital,onList,onCapital,onHome,
+  onSelectSector,onHome,
 }: {
   onSelectSector: (sector: EmpireSection) => void;
-  capital:boolean;onList:()=>void;onCapital:()=>void;onHome:()=>void;
+  onHome:()=>void;
 }) {
   const { guided } = useGuidedView();
-  const cash=useGameStore(s=>toNumberSafe(s.money));
   const capacity=useGameStore(s=>s.getWarehouseCapacity());
   // ── Store selectors ──
   const incomePerSecond       = useGameStore(s => s.incomePerSecond);
@@ -314,8 +309,6 @@ const EmpireHubView = React.memo(function EmpireHubView({
     ],
   };
 
-  if(capital)return <EmpireCapital destinations={SECTORS} stats={sectionStats} income={totalIPS} cash={cash} propertyCount={totalProps} projectCount={constructingProjectsCount+activeContracts.length+activeVentures.length} onEnter={onSelectSector} onList={onList} onHome={onHome}
-    working={{industry:INDUSTRY_FACILITIES.some(def=>facilityStatus(def,facilities[def.id],warehouseStock,whCap,whUsed)==='running'),transport:totalFleets>0,megaprojects:constructingProjectsCount>0}}/>;
   // ── Landing ────────────────────────────────────────────────────────────────
   return (
     <DistrictScreen district="Empire" eyebrow="Business Empire" title="Your Empire">
@@ -367,16 +360,12 @@ const EmpireHubView = React.memo(function EmpireHubView({
 export default function EmpireScreen({ navigation, route }: { navigation?: { setParams: (params: object) => void; navigate: (name: string, params?: object) => void; addListener?: (event: 'tabPress', cb: () => void) => () => void }; route?: { params?: { townEntry?: string; challengeEntry?: string; challengeFromTown?: boolean } } } = {}) {
   const [active, setActive] = useState<EmpireSection | null>(null);
   const [cityEntry,setCityEntry]=useState<'people'|undefined>(undefined);
-  // Round 50 (one city): Business is a plain list. The "Empire Capital" district
-  // map is gone; the city on Home is the only map.
-  const capital=false;
   const tutorialStep = useGameStore(s => s.tutorialStep);
   const immersiveProperties = active === 'properties';
   const immersiveTransport = active === 'transport';
   const immersiveIndustry = active === 'industry';
   const immersiveCity = active === 'city';
   const immersive = immersiveProperties || immersiveTransport || immersiveIndustry || immersiveCity;
-  const immersiveCapital=active===null&&capital;
   const goBack = () => {
     if (active && route?.params?.challengeEntry === active) {
       requestFocus({ tab: 'Portfolio', focus: 'challenges' });
@@ -391,7 +380,6 @@ export default function EmpireScreen({ navigation, route }: { navigation?: { set
   // Re-pressing the Business tab while inside a sector returns to the sector list.
   useEffect(() => navigation?.addListener?.('tabPress', () => setActive(null)), [navigation]);
   useEffect(()=>{if(active!=='city')setCityEntry(undefined);},[active]);
-  useEffect(() => { navigation?.setParams({ immersiveProperties, immersiveTransport, immersiveIndustry,immersiveCapital,immersiveCity }); }, [immersiveProperties, immersiveTransport, immersiveIndustry,immersiveCapital,immersiveCity, navigation]);
   useEffect(() => { if (tutorialStep === 2) setActive('properties'); }, [tutorialStep]);
 
   useFocusEffect(useCallback(() => {
@@ -430,7 +418,7 @@ export default function EmpireScreen({ navigation, route }: { navigation?: { set
     );
   }
 
-  const hub=<EmpireHubView onSelectSector={section=>{navigation?.setParams({townEntry:undefined});setActive(section);}} capital={capital} onList={()=>{}} onCapital={()=>{}} onHome={()=>navigation?.navigate('Dashboard',{view:'town'})}/>;
+  const hub=<EmpireHubView onSelectSector={section=>{navigation?.setParams({townEntry:undefined});setActive(section);}} onHome={()=>navigation?.navigate('Dashboard',{view:'town'})}/>;
   return hub;
 }
 

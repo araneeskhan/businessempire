@@ -10,7 +10,7 @@ import { DistrictScreen } from '../town/DistrictScreen';
 import { AdvancedOptions } from '../AdvancedOptions';
 import {SearchField3D} from '../ui3d/SearchField3D';
 import { ArrowLeft, Check, ChevronDown, Clock3, ChevronUp, Crosshair, Eye, Flag, HeartPulse, MessageCircle, Package, RefreshCw, Search, Shield, Swords, UserPlus, Wallet, X } from 'lucide-react-native';
-import { Screen3D, Header3D, Btn3D, IconBtn3D, Tabs3D, Well, Caption, Label, Value, ValueSm, Input3D, Modal3D, SurfaceProvider, T3D } from '../ui3d';
+import { Screen3D, Header3D, Btn3D, IconBtn3D, Tabs3D, Well, Caption, Label, Value, ValueSm, Modal3D, SurfaceProvider, T3D } from '../ui3d';
 import { ToastPortal } from '../ui/Toast';
 import { useToast } from '../ui';
 import { WorldFormationPresets } from './WorldFormationPresets';
@@ -32,7 +32,7 @@ import { inkFor } from '../../theme/skin';
 import { readWorldReports, useWorldInbox } from '../../store/worldStore';
 import { armyReportGroup, latestArmyReportTime, reportIsUnread } from '../../data/armyReports';
 import { ARMY_ITEMS, armyItemEntries, type ArmyItem } from '../../data/armyExpedition';
-import { emptyWorldArmy, parseWorldCoords, WORLD_ALL_UNITS, WORLD_CAMPAIGN_UNITS, WORLD_UNIT_RULES, worldArmyCount, worldUnitCount, worldUnitsFor,
+import { emptyWorldArmy, parseWorldCoords, WORLD_ALL_UNITS, WORLD_CAMPAIGN_UNITS, WORLD_UNIT_RULES, worldArmyCount, worldUnitCount,
   type WorldAccount, type WorldAction, type WorldArmy, type WorldBounds, type WorldEstate, type WorldJob, type WorldReport, type WorldStance, type WorldUnit } from '../../data/world';
 import { affordableMarchSuggestion, combatEstimate, deploymentSlots, marchFormationIssue, missionQuote, WORLD_MILITARY_VERSION, WORLD_STANCES } from '../../data/worldMilitary';
 import { raidBlockReason, RAID_OPT_IN_REQUIRED } from '../../data/worldRaidEligibility';

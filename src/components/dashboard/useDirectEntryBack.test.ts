@@ -12,12 +12,13 @@ jest.mock('@react-navigation/native',()=>({
 let invoke:()=>void=()=>{};
 function Probe({onHub}:{onHub:()=>void}){invoke=useDirectEntryBack(onHub);return null;}
 afterEach(()=>{mockParams={};jest.clearAllMocks();});
-it('returns dashboard-linked reports to town and ordinary entries to their hub',async()=>{
+it('always returns to the city (round 50: one map, no district hubs)',async()=>{
   const hub=jest.fn();let renderer:ReactTestRenderer;
   mockParams={townEntry:'reports'};
   await act(async()=>{renderer=Renderer.create(React.createElement(Probe,{onHub:hub}));});
-  invoke();expect(mockNavigate).toHaveBeenCalledWith('Dashboard',{view:'town'});expect(hub).not.toHaveBeenCalled();
+  invoke();expect(mockNavigate).toHaveBeenCalledWith('Dashboard',{view:'town'});
   mockParams={};await act(async()=>renderer!.update(React.createElement(Probe,{onHub:hub})));
-  invoke();expect(hub).toHaveBeenCalledTimes(1);
+  invoke();expect(mockNavigate).toHaveBeenCalledTimes(2);expect(mockNavigate).toHaveBeenLastCalledWith('Dashboard',{view:'town'});
+  expect(hub).not.toHaveBeenCalled();
   await act(async()=>renderer!.unmount());
 });

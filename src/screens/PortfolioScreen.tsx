@@ -8,8 +8,7 @@ import { VenueCapitalRecord } from '../components/world/VenuePanel';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { View, StyleSheet, ScrollView, ActivityIndicator, Animated, Pressable } from 'react-native';
 import { DistrictScreen, DistrictStats } from '../components/town/DistrictScreen';
-import {PortfolioDistrict} from '../components/districts/ExecutiveDistricts';
-import {useFacilityBack,useFacilityRoute} from '../components/districts/FacilityDistrict';
+import {useFacilityBack} from '../hooks/useFacilityBack';
 import {useDirectEntryBack} from '../hooks/useDirectEntryBack';
 import {
   useGameStore, PROPERTY_CATALOG, ACHIEVEMENT_DEFS,
@@ -21,8 +20,7 @@ import { currentPlayerName } from '../store/playerProfileStore';
 import { fetchLeaderboard, fetchMyRank, type LeaderboardRow } from '../hooks/useCloudSync';
 import {
   ALL_GOALS, formatGoalAmount, getActiveGoals, getGuidedGoals, getClaimableGoals, getGoalProgress,
-  getSystemGoals, getCurrentChapter, GOAL_CHAPTERS, GOAL_SYSTEMS, type GoalDef, type GoalSystem,
-} from '../data/goals';
+  getSystemGoals, getCurrentChapter, GOAL_SYSTEMS, type GoalDef } from '../data/goals';
 import { activeChallengeFor, getChallengeProgress, type ChallengeSnapshot, type ChallengeType } from '../data/challenges';
 import { goalProgressState } from '../store/goalSelector';
 import { challengeSnapshot } from '../store/slices/dailyChallengesSlice';
@@ -37,11 +35,10 @@ import { useToast } from '../components/ui';
 import { TIER_GLYPH } from '../components/glyphs';
 import { ChronicleTab } from '../components/ChronicleTab';
 import {
-  Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D,
+   Panel, Well, Btn3D, Bar3D, Slot3D,
   Icon3D, glyphOn, AvatarCircle,
   T3D, Title, Value, ValueSm, BodyBold, Caption, Label,
-  type MaterialName, type InkRole, type GlyphName,
-} from '../components/ui3d';
+  type MaterialName, type InkRole, type GlyphName } from '../components/ui3d';
 import { resolveAvatarId } from '../data/avatars';
 import { Icons } from '../theme/icons';
 import { fmt, fmtIPS, fmtMult } from '../theme/tokens';
@@ -395,20 +392,16 @@ export default function PortfolioScreen({ navigation, route }: {
     navigation.navigate('Empire', { challengeEntry: focus, challengeFromTown: route?.params?.townEntry === 'challenges' });
   }, [navigation, route?.params?.townEntry]);
   const step=useGameStore(s=>s.tutorialStep);
-  const [districtOpen,setDistrictOpen]=useState(false);
-  const immersive=districtOpen;
-  useFacilityRoute(immersive);
   const exitSection=useDirectEntryBack();
-  useFacilityBack(!districtOpen,exitSection);
+  useFacilityBack(true,exitSection);
   const { guided } = useGuidedView();
   const [active, setActive] = useState<Tab>('goals');
-  useBannerPlacement(immersive?null:active === 'goals' ? 'portfolioGoals' : active === 'stats' ? 'portfolioStats'
+  useBannerPlacement(active === 'goals' ? 'portfolioGoals' : active === 'stats' ? 'portfolioStats'
     : active === 'ledger' ? 'portfolioLedger' : active === 'achievements' ? 'portfolioAchievements' : null);
   const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>(['goals']));
   const badges = usePortfolioBadges();
 
   const handleTabChange = useCallback((tab: Tab) => {
-    setDistrictOpen(false);
     setActive(tab);
     setVisitedTabs(prev => (prev.has(tab) ? prev : new Set(prev).add(tab)));
   }, []);
@@ -419,13 +412,12 @@ export default function PortfolioScreen({ navigation, route }: {
     if (PORTFOLIO_FOCUS.has(f)) {
       handleTabChange(f as Tab);
     }
-  }, () => setDistrictOpen(false));
+  });
 
   // New-player tour step 6 — spotlights this whole sub-tab row.
   const tabsRef = useRef<View>(null);
-  useRegisterCoachmark(!immersive && step===6 ? 'portfolio-highlight' : null, tabsRef);
+  useRegisterCoachmark(step===6 ? 'portfolio-highlight' : null, tabsRef);
 
-  if(immersive)return <PortfolioDistrict badges={badges} onEnter={id=>{if(PORTFOLIO_FOCUS.has(id)||id==='achievements')handleTabChange(id as Tab);}} onList={()=>setDistrictOpen(false)}/>;
   return (
     <DistrictScreen district="Portfolio" eyebrow="Goals & rewards" title="Quests">
 

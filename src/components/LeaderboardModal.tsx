@@ -2,13 +2,11 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { View, StyleSheet, ScrollView, ActivityIndicator, Pressable, RefreshControl } from 'react-native';
 import {
   Modal3D, Panel, Well, Btn3D, IconBtn3D, Slot3D, Icon3D, Tabs3D,
-  T3D, Title, Value, ValueSm, BodyBold, Caption, Label, glyphOn,
-  AvatarCircle, type Tab3DItem, type MaterialName,
-} from './ui3d';
+  T3D, ValueSm, Caption, Label, glyphOn,
+  AvatarCircle, type Tab3DItem, type MaterialName } from './ui3d';
 import { Icons } from '../theme/icons';
 import { fmt } from '../theme/tokens';
 import { useGameStore, RIVAL_CATALOG, getRivalNW } from '../store/gameStore';
-import { useAuthStore } from '../store/authStore';
 import { usePlayerName } from '../hooks/usePlayerProfile';
 import { currentPlayerName } from '../store/playerProfileStore';
 import { fetchLeaderboard, fetchMyRank, getCachedLeaderboard, type LeaderboardRow } from '../hooks/useCloudSync';
@@ -50,7 +48,6 @@ export function LeaderboardModal({ visible, onClose, onOpenComms, onContact }: {
   const [error, setError] = useState(false);
   const [trueRank, setTrueRank] = useState<number | null>(null);
 
-  const user = useAuthStore(st => st.user);
   const nw = useGameStore(st => st.netWorth)();
   const totalEarned = useGameStore(st => st.totalEarned).toNumber();
   const prestigeCount = useGameStore(st => st.prestigeCount);

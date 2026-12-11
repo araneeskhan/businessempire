@@ -2,8 +2,7 @@ import React, { useState, useRef, memo, useCallback, useMemo } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { DistrictScreen, DistrictStats } from '../components/town/DistrictScreen';
-import {HeadquartersDistrict} from '../components/districts/ExecutiveDistricts';
-import {useFacilityBack,useFacilityRoute} from '../components/districts/FacilityDistrict';
+import {useFacilityBack} from '../hooks/useFacilityBack';
 import {useDirectEntryBack} from '../hooks/useDirectEntryBack';
 import { useNavigation } from '@react-navigation/native';
 import { useScreenNow } from '../context/ClockContext';
@@ -25,14 +24,12 @@ import { useBannerPlacement } from '../hooks/useBannerPlacement';
 import { RESEARCH_RUSH_MS } from '../data/adBoosts';
 import { ResearchDef, type EconomicPhase } from '../data/research';
 import { researchBenefits, researchMultiplier, researchProjectQuote } from '../data/researchProgress';
-import { PrestigeUpgradeDef } from '../data/prestigeUpgrades';
 import { useToast } from '../components/ui';
 import {
-  Tabs3D, Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Icon3D,
+   Panel, Well, Btn3D, Bar3D, Slot3D, Surface3D, Icon3D,
   T3D, Value, ValueSm, BodyBold, Caption, Label,
   materialForColor, glyphOn, useInk,
-  type MaterialName, type InkRole, type GlyphName,
-} from '../components/ui3d';
+  type MaterialName, type InkRole, type GlyphName } from '../components/ui3d';
 import { Icons, type IconName } from '../theme/icons';
 import { fmt, fmtMult } from '../theme/tokens';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
@@ -111,11 +108,6 @@ const PRESTIGE_TIER_LABEL: Record<number, string> = {
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function useCountdown(targetMs: number) {
-  const now = useScreenNow();
-  return Math.max(0, targetMs - now);
-}
-
 function fmtDuration(ms: number) {
   const s = Math.ceil(ms / 1000);
   if (s <= 0)   return '0s';
@@ -126,15 +118,6 @@ function fmtDuration(ms: number) {
 
 // ── Shared presentation ───────────────────────────────────────────────────────
 
-/** A recessed KPI cell. */
-function Cell({ value, label, ink = 'primary' }: { value: string; label: string; ink?: InkRole }) {
-  return (
-    <Well style={s.flex1} contentStyle={s.cell}>
-      <Value localize size={13} ink={ink} align="center" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{value}</Value>
-      <Label localize size={9} align="center" numberOfLines={2}>{label}</Label>
-    </Well>
-  );
-}
 
 /** Small material-tinted status chip. */
 function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
@@ -1538,34 +1521,29 @@ const HQTabsBar = memo(function HQTabsBar({
 
 export default function HQScreen() {
   const step=useGameStore(s=>s.tutorialStep);
-  const [districtOpen,setDistrictOpen]=useState(false);
-  const immersive=districtOpen;
-  useFacilityRoute(immersive);
   const exitSection=useDirectEntryBack();
-  useFacilityBack(!districtOpen,exitSection);
+  useFacilityBack(true,exitSection);
   const { guided } = useGuidedView();
   const [activeTab, setActiveTab] = useState<Tab>('economy');
-  useBannerPlacement(immersive?null:activeTab === 'economy' ? 'hqEconomy' : activeTab === 'advisors' ? 'hqAdvisors'
+  useBannerPlacement(activeTab === 'economy' ? 'hqEconomy' : activeTab === 'advisors' ? 'hqAdvisors'
     : activeTab === 'research' ? 'hqResearch' : activeTab === 'legacy' ? 'hqLegacy' : null);
   const activeResearch = useGameStore(st => st.activeResearch);
   const auditActive = useGameStore(st => st.auditActive);
   const hiredAdvisors = useGameStore(st => st.hiredAdvisors);
 
   const handleTabChange = useCallback((nextTab: Tab) => {
-    setDistrictOpen(false);
     setActiveTab(nextTab);
   }, []);
 
   // "Research complete" lands on R&D. Guarded — see lib/navFocus.ts.
   useFocusSection('HQ', f => {
     if (HQ_FOCUS.has(f)) handleTabChange(f as Tab);
-  }, () => setDistrictOpen(false));
+  });
 
   // New-player tour step 8 — spotlights this whole sub-tab row.
   const tabsRef = useRef<View>(null);
-  useRegisterCoachmark(!immersive && step===8 ? 'hq-highlight' : null, tabsRef);
+  useRegisterCoachmark(step===8 ? 'hq-highlight' : null, tabsRef);
 
-  if(immersive)return <HeadquartersDistrict onEnter={id=>{if(HQ_FOCUS.has(id))handleTabChange(id as Tab);}} onList={()=>setDistrictOpen(false)}/>;
   return (
     <DistrictScreen district="HQ" eyebrow="Headquarters" title="Empire HQ" onBack={exitSection}>
       <HQHero />
