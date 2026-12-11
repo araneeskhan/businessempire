@@ -411,7 +411,7 @@ export const createOffshoreSlice: StateCreator<GameState, [], [], OffshoreSlice>
   getOffshoreTaxShield: () => {
     const s = get();
     const policy = taxPolicy(s, Date.now());
-    const hourlyIncome = s.incomePerSecond().toNumber() / garnishMultiplier(s.taxArrears) * 3600;
+    const hourlyIncome = toNumberSafe(s.incomePerSecond()) / garnishMultiplier(s.taxArrears) * 3600;
     return {
       totalShieldedPerHour: Math.floor(hourlyIncome * policy.routing),
       effectiveTaxRateDiscount: policy.havenDiscount,

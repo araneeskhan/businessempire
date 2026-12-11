@@ -3,6 +3,7 @@ jest.mock('../lib/analytics', () => ({ track: jest.fn(), initAnalytics: jest.fn(
 import { useGameStore } from './gameStore';
 import { migrateSave } from './saveMigration';
 import { WALL_LEVELS, wallDefenseBonus } from '../data/cityWall';
+import { wallBuildSeconds } from '../data/cityBuilder';
 import { D } from '../lib/num';
 
 const st = () => useGameStore.getState();
@@ -11,10 +12,16 @@ beforeEach(() => {
   useGameStore.setState({ ...useGameStore.getInitialState(), money: D(1e9), hqLevel: 3, wallLevel: 0 } as never);
 });
 
-it('builds a level, charging its cost, and refuses above the HQ level', () => {
+it('builds a level on a timer, charging its cost up front, and refuses above the HQ level', () => {
   expect(st().buildWall()).toBe(true);
-  expect(st().wallLevel).toBe(1);
   expect(st().money.toNumber()).toBeCloseTo(1e9 - WALL_LEVELS[0].cost, 0);
+  expect(st().wallLevel).toBe(0);                   // the level lands when the timer ends
+  const job = st().cityBuilds.find(b => b.kind === 'wall')!;
+  expect(job.endsAt - job.startedAt).toBe(wallBuildSeconds(1) * 1000);
+  expect(st().buildWall()).toBe(false);             // already under construction
+  st().tickCityBuilds(job.endsAt);
+  expect(st().wallLevel).toBe(1);
+  expect(st().cityBuilds).toHaveLength(0);
   expect(st().buildWall()).toBe(false); // level 2 needs HQ 4
   useGameStore.setState({ hqLevel: 4, money: D(0) } as never);
   expect(st().buildWall()).toBe(false); // no cash

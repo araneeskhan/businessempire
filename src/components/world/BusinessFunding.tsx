@@ -21,11 +21,12 @@ import { useGameStore } from '../../store/gameStore';
 import type { WorldSnapshot } from '../../data/world';
 import { FUNDING_PRESETS, creditPrice, fundingIssue, fundingQuote } from '../../data/worldFunding';
 import type { MilitaryAction } from './WorldWarRoom';
+import { toNumberSafe } from '../../lib/num';
 
 export function BusinessFunding({ snapshot, busy, onAction }: { snapshot?: WorldSnapshot; busy: boolean; onAction: MilitaryAction }) {
   const hqLevel = useGameStore(s => s.hqLevel);
   // Rounded to the dollar so the panel re-renders when affordability can change, not every tick.
-  const cash = useGameStore(s => Math.floor(s.money.toNumber()));
+  const cash = useGameStore(s => Math.floor(toNumberSafe(s.money)));
   const [choice, setChoice] = useState(1);
   const account = snapshot?.account;
   if (!snapshot?.business_funding || !account) return null;

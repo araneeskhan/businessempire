@@ -21,6 +21,7 @@ import { SceneCameraTools } from '../districts/SceneCameraTools';
 import { SceneGestureOverlay, SceneLabel } from '../districts/SceneGestureOverlay';
 import { SceneEntryMarker } from '../districts/SceneEntryMarker';
 import { SceneWarningBadge } from '../districts/SceneWarningBadge';
+import { toNumberSafe } from '../../lib/num';
 
 export type TransportManagementTab = 'overview' | 'fleet' | 'routes' | 'drivers' | 'upgrades' | 'regions' | 'hubs';
 export const TransportDistrict = memo(function TransportDistrict({ active, onOpenFleet, onManage, onBack, onHome }: {
@@ -31,7 +32,7 @@ export const TransportDistrict = memo(function TransportDistrict({ active, onOpe
   const [size,setSize]=useState({width:0,height:0}),[headerHeight,setHeaderHeight]=useState(180),[markers,setMarkers]=useState<PropertyMarker[]>([]);
   const [category,setCategory]=useState<'all'|FleetCategory>('all'),[selectedId,setSelectedId]=useState<string|null>(null),[failed,setFailed]=useState(false),[revision,setRevision]=useState(0);
   const fleets=useGameStore(s=>s.ownedFleets),regions=useGameStore(s=>s.unlockedRegions),jobs=useGameStore(s=>s.fleetUpgradeJobs),seized=useGameStore(s=>s.seizedFleets);
-  const cash=useGameStore(s=>s.money.toNumber()),income=useGameStore(s=>s.transportIncomePerSec()),fuel=useGameStore(s=>s.fuelReserve),capacity=useGameStore(s=>s.fuelCapacity);
+  const cash=useGameStore(s=>toNumberSafe(s.money)),income=useGameStore(s=>s.transportIncomePerSec()),fuel=useGameStore(s=>s.fuelReserve),capacity=useGameStore(s=>s.fuelCapacity);
   const lots=useMemo<TransportLot[]>(()=>FLEET_CATALOG.filter(def=>category==='all'||def.category===category).map(def=>({
     id:def.id,name:def.name,category:def.category,count:fleets[def.id]?.count??0,level:fleets[def.id]?.level??0,
     locked:regions.length<def.requiresRegions,seized:seized.includes(def.id),working:!!jobs[def.id],completesAt:jobs[def.id]?.completesAt,

@@ -97,9 +97,16 @@ export const activeBuilds = (builds: readonly CityBuild[] | undefined, now: numb
   (builds ?? []).filter(b => b.endsAt > now);
 export const pendingBuilds = (builds: readonly CityBuild[] | undefined) => builds ?? [];
 
+/**
+ * Jobs holding a builder. With `now`, a job whose timer has ended no longer
+ * holds one (it lands on the next tick); without it every queued job counts.
+ */
+export const busyBuilds = (builds: readonly CityBuild[] | undefined, now?: number) =>
+  now === undefined ? pendingBuilds(builds) : activeBuilds(builds, now);
+
 /** Why a new local job cannot start (all builders busy), or null. */
-export function builderIssue(builds: readonly CityBuild[] | undefined, hqLevel: number): string | null {
-  return pendingBuilds(builds).length >= builderCount(hqLevel)
+export function builderIssue(builds: readonly CityBuild[] | undefined, hqLevel: number, now?: number): string | null {
+  return busyBuilds(builds, now).length >= builderCount(hqLevel)
     ? (builderCount(hqLevel) > 1 ? 'Both builders are busy' : 'Your builder is busy') : null;
 }
 
@@ -126,17 +133,21 @@ export interface PlaceVerdict { ok: boolean; reason?: string }
 export function canPlace(input: {
   plot: string; id: CityBuildingId; hqLevel: number; cash: number; worldReady: boolean;
   plots: Readonly<Record<string, CityBuildingId>>; builds: readonly CityBuild[] | undefined; wallCost?: number;
+  /** Current wall level: a wall that already has levels is placed for free, with no builder. */
+  wallLevel?: number; now?: number;
 }): PlaceVerdict {
-  const { plot, id, hqLevel, cash, worldReady, plots, builds } = input;
+  const { plot, id, hqLevel, cash, worldReady, plots, builds, now } = input;
+  const standingWall = id === 'wall' && (input.wallLevel ?? 0) > 0;
   const index = CITY_PLOTS.indexOf(plot as CityPlotId);
   const def = CITY_BUILDING[id];
   if (index < 0 || !def) return { ok: false, reason: 'Unknown plot' };
   if (index >= plotsUnlocked(hqLevel)) return { ok: false, reason: `Opens at HQ ${plotUnlockHQ(index)}` };
   if (plotOccupant(plots, builds, plot)) return { ok: false, reason: 'This plot is taken' };
   if (isPlaced(plots, builds, id)) return { ok: false, reason: 'Already built' };
+  if (standingWall) return { ok: true };
   if (hqLevel < def.minHQ) return { ok: false, reason: `Needs HQ ${def.minHQ}` };
   if (def.source === 'world' && !worldReady) return { ok: false, reason: 'Enter the World first' };
-  const issue = builderIssue(builds, hqLevel);
+  const issue = builderIssue(builds, hqLevel, now);
   if (issue) return { ok: false, reason: issue };
   const cost = def.source === 'wall' ? input.wallCost ?? 0 : def.placeCost;
   if (cash < cost) return { ok: false, reason: 'Not enough cash' };
@@ -149,12 +160,25 @@ export function canPlace(input: {
  */
 export function seedCityPlots(hqLevel: number, wallLevel: number, progressed: boolean): Record<string, CityBuildingId> {
   if (!progressed) return {};
-  const order: CityBuildingId[] = ['barracks', 'market', 'hospital', ...(wallLevel > 0 ? ['wall' as const] : []), 'lab', 'fort'];
+  // A wall that already has levels comes right after the barracks, so it is
+  // never the one left off the map when there are fewer plots than buildings.
+  const order: CityBuildingId[] = ['barracks', ...(wallLevel > 0 ? ['wall' as const] : []), 'market', 'hospital', 'lab', 'fort'];
   const open = plotsUnlocked(hqLevel);
   const out: Record<string, CityBuildingId> = {};
   order.filter(id => hqLevel >= CITY_BUILDING[id].minHQ || (id === 'wall' && wallLevel > 0))
     .slice(0, open).forEach((id, i) => { out[CITY_PLOTS[i]] = id; });
   return out;
+}
+
+/**
+ * A wall with levels must stand somewhere: put it on the first free unlocked
+ * plot. Placement only — the level is untouched. Returns the same object when
+ * nothing changes.
+ */
+export function ensureWallPlaced(plots: Record<string, CityBuildingId>, wallLevel: number, hqLevel: number): Record<string, CityBuildingId> {
+  if (!(wallLevel > 0) || Object.values(plots).includes('wall')) return plots;
+  const free = CITY_PLOTS.slice(0, plotsUnlocked(hqLevel)).find(p => !plots[p]);
+  return free ? { ...plots, [free]: 'wall' } : plots;
 }
 
 export function sanitizeCityPlots(value: unknown): Record<string, CityBuildingId> {

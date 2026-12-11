@@ -240,7 +240,7 @@ export const createMetaSlice: StateCreator<GameState, [], [], MetaSlice> = (set,
     // Cap foreground-tick delta at 5s - anything larger belongs to offline earnings
     const elapsedMs  = Math.max(0, Math.min(now - lastTickTime, 5_000));
     const elapsed    = elapsedMs / 1000;
-    let incomeRate = incomePerSecond().toNumber();
+    let incomeRate = toNumberSafe(incomePerSecond());
     const vehicles = FLEET_CATALOG.reduce((sum, fleet) => sum + operatingFleetCount(state, fleet.id), 0);
     if (vehicles > 0 && elapsed > 0) {
       const sinceFuelTick = Math.max(0, (now - elapsedMs - state.lastTransportTick) / 1000);

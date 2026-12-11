@@ -18,7 +18,7 @@ import { useToast } from '../ui';
 import { useGameStore } from '../../store/gameStore';
 import { useAuthStore } from '../../store/authStore';
 import { useWorldInbox } from '../../store/worldStore';
-import { selectHQSnapshot } from '../../store/hqSelector';
+import { selectHQUpgradeState } from '../../store/hqSelector';
 import { useScreenNow } from '../../context/ClockContext';
 import { useArmyNavigation } from '../../hooks/useArmyNavigation';
 import { syncWorldNow } from '../../hooks/useWorldArmySync';
@@ -32,7 +32,7 @@ import { canUpgradeHQ, hqLevelDef, HQ_MAX_LEVEL } from '../../data/empireHQ';
 import { canBuildWall, MAX_WALL_LEVEL, WALL_DEFENSE_STEP } from '../../data/cityWall';
 import { upgradeQuote, WORLD_UPGRADES } from '../../data/worldMilitary';
 import type { WorldAccount, WorldJob, WorldUpgrade } from '../../data/world';
-import { CITY_BUILDING, CITY_BUILDINGS, CITY_PLOTS, buildFor, builderCount, canPlace, hqBuildSeconds, plotOccupant, plotUnlockHQ,
+import { CITY_BUILDING, CITY_BUILDINGS, CITY_PLOTS, buildFor, builderCount, builderIssue, busyBuilds, canPlace, hqBuildSeconds, plotOccupant, plotUnlockHQ,
   plotsUnlocked, wallBuildSeconds, type CityBuild, type CityBuildingId, type CityStructure } from '../../data/cityBuilder';
 import { CityBuildingArt, EmptyPlotArt, LandmarkArt, ScaffoldArt, type CityLandmarkArt } from './CityBuildingArt';
 import type { TownDestination } from '../../data/town';
@@ -206,7 +206,8 @@ function BuildTimer({ endsAt }: { endsAt: number }) {
 }
 
 function BuilderBadge({ builds, hqLevel, top, right }: { builds: CityBuild[] | undefined; hqLevel: number; top: number; right: number }) {
-  const busy = (builds ?? []).length, total = builderCount(hqLevel);
+  const now = useScreenNow(1000);
+  const busy = busyBuilds(builds, now).length, total = builderCount(hqLevel);
   return <View pointerEvents="none" style={[st.builders, { top, right }]} testID="city-builders">
     <Hammer size={13} color={busy >= total ? '#F8B4A0' : '#BDF2C9'} />
     <T3D size={11} stroke={0} color="#FFF4DA" style={st.timerText}>{t('Builders {{v1}}/{{v2}}', { v1: total - busy, v2: total })}</T3D>
@@ -222,12 +223,16 @@ function BuildMenu({ plot, worldReady, onClose, onWorld }: { plot: string; world
   const place = useGameStore(st2 => st2.placeCityBuilding);
   const cash = toNumberSafe(s.money);
   const wall = canBuildWall(s.wallLevel ?? 0, s.hqLevel ?? 1, cash);
+  const wallLevel = s.wallLevel ?? 0;
   const rows = CITY_BUILDINGS.map(def => {
-    const verdict = canPlace({ plot, id: def.id, hqLevel: s.hqLevel ?? 1, cash, worldReady, plots: s.cityPlots ?? {}, builds: s.cityBuilds, wallCost: wall.to?.cost });
+    const verdict = canPlace({ plot, id: def.id, hqLevel: s.hqLevel ?? 1, cash, worldReady, plots: s.cityPlots ?? {}, builds: s.cityBuilds,
+      wallCost: wall.to?.cost, wallLevel, now: Date.now() });
     const built = verdict.reason === 'Already built';
-    const cost = def.source === 'wall' ? wall.to?.cost ?? 0 : def.placeCost;
-    const seconds = def.source === 'wall' ? wallBuildSeconds(1) : def.placeSeconds;
-    const wallReason = def.id === 'wall' && verdict.ok && !wall.ok ? (wall.blocker === 'hq' ? `Needs HQ ${wall.to?.minHQLevel ?? 3}` : 'Not enough cash') : null;
+    // A wall bought before the city builder only needs a plot: free and instant.
+    const standing = def.id === 'wall' && wallLevel > 0;
+    const cost = standing ? 0 : def.source === 'wall' ? wall.to?.cost ?? 0 : def.placeCost;
+    const seconds = standing ? 0 : def.source === 'wall' ? wallBuildSeconds(1) : def.placeSeconds;
+    const wallReason = def.id === 'wall' && !standing && verdict.ok && !wall.ok ? (wall.blocker === 'hq' ? `Needs HQ ${wall.to?.minHQLevel ?? 3}` : 'Not enough cash') : null;
     return { def, ok: verdict.ok && !wallReason, reason: wallReason ?? verdict.reason, built, cost, seconds };
   }).filter(r => !r.built);
   const build = (id: CityBuildingId) => {
@@ -304,7 +309,8 @@ function HQPanel({ now, onOpenHQ }: { now: number; onOpenHQ: () => void }) {
     <ValueSm size={16}>{fmtDuration(Math.max(0, job.endsAt - now))}</ValueSm>
   </Well>;
   if (level >= HQ_MAX_LEVEL) return <Caption localize align="center">Your HQ is at the top level.</Caption>;
-  const verdict = canUpgradeHQ(level, selectHQSnapshot(s), toNumberSafe(s.money));
+  const up = selectHQUpgradeState(s, now);
+  const verdict = up.ok ? { ok: true as const } : { ok: false as const, reason: up.blocker ?? 'Cannot upgrade yet' };
   const next = level + 1;
   return <View style={st.stack}>
     <Well contentStyle={st.pad}>
@@ -336,7 +342,7 @@ function WallPanel({ now }: { now: number }) {
     <ValueSm size={16}>{fmtDuration(Math.max(0, job.endsAt - now))}</ValueSm>
   </Well>;
   const verdict = canBuildWall(level, s.hqLevel ?? 1, toNumberSafe(s.money));
-  const busy = (s.cityBuilds ?? []).length >= builderCount(s.hqLevel ?? 1);
+  const busy = !!builderIssue(s.cityBuilds, s.hqLevel ?? 1, now);
   const reason = level >= MAX_WALL_LEVEL ? 'Your wall is at the top level.' : busy ? 'Your builder is busy'
     : !verdict.ok ? verdict.blocker === 'hq' ? `Needs HQ ${verdict.to?.minHQLevel}` : 'Not enough cash' : null;
   return <View style={st.stack}>

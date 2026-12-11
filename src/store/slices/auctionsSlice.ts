@@ -3,6 +3,7 @@ import { generateAuction, AUCTION_COOLDOWN_MS, type ActiveAuction } from '../../
 import { RESEARCH_CATALOG } from '../../data/research';
 import { STOCK_CATALOG } from '../../data/stocks';
 import type { GameState } from '../types';
+import { toNumberSafe } from '../../lib/num';
 
 export interface AuctionsSlice {
   activeAuction: ActiveAuction | null;
@@ -25,7 +26,7 @@ export const createAuctionsSlice: StateCreator<GameState, [], [], AuctionsSlice>
     if (msSinceLastEnd < AUCTION_COOLDOWN_MS && state.lastAuctionEnd > 0) return;
 
     const seed    = Math.floor(Math.random() * 1_000_000);
-    const auction = generateAuction(state.incomePerSecond().toNumber(), state.netWorth(), seed);
+    const auction = generateAuction(toNumberSafe(state.incomePerSecond()), state.netWorth(), seed);
     set({ activeAuction: auction });
   },
 
@@ -105,7 +106,7 @@ export const createAuctionsSlice: StateCreator<GameState, [], [], AuctionsSlice>
 
       if (won) {
         updates.money = state.money.subtract(auction.playerBid);
-        const ips = state.incomePerSecond().toNumber();
+        const ips = toNumberSafe(state.incomePerSecond());
 
         switch (auction.type) {
           case 'cash_package': {

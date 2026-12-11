@@ -48,6 +48,7 @@ import { SYNERGIES } from '../data/synergies';
 import { outstandingDebt, overdueBalance } from '../data/loans';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import { toNumberSafe } from '../lib/num';
 
 
 
@@ -187,7 +188,7 @@ const WealthMilestonesSection = React.memo(function WealthMilestonesSection() {
       headerTone="gold" style={s.sectionHead}>
       {WEALTH_MILESTONES.map((m, i) => {
         const reached  = totalEarned.gte(m.threshold);
-        const progress = Math.min(1, totalEarned.toNumber() / m.threshold);
+        const progress = Math.min(1, toNumberSafe(totalEarned) / m.threshold);
         return (
           <Panel.Row key={m.label} first={i === 0}>
             <View style={s.rowGap}>
@@ -198,7 +199,7 @@ const WealthMilestonesSection = React.memo(function WealthMilestonesSection() {
                   <ValueSm localize size={14} ink={reached ? 'money' : 'primary'}>{m.label}</ValueSm>
                   {reached
                     ? <ValueSm localize size={12} ink="good">Reached</ValueSm>
-                    : <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} away"} values={{v1: (fmt(m.threshold - totalEarned.toNumber()))}} /></Caption>}
+                    : <Caption localize size={11}><GameLocalizedMessage2 message={"{{v1}} away"} values={{v1: (fmt(m.threshold - toNumberSafe(totalEarned)))}} /></Caption>}
                 </View>
                 {!reached && <Bar3D value={progress} material="gold" height={14} style={s.barTopSm} />}
               </View>
@@ -239,7 +240,7 @@ const PrestigeActionBtn = React.memo(function PrestigeActionBtn({
           <Caption localize size={12} ink="primary" numberOfLines={2}>
             {canPrestige
               ? <GameLocalizedMessage message={"Ready — resets for {{v1}} permanent income"} values={{v1: (fmtMult(nextPrestigeMult))}} />
-              : <GameLocalizedMessage message={"Needs {{v1}} lifetime · {{v2}} away"} values={{v1: (fmt(1_000_000_000_000)), v2: (fmt(Math.max(0, 1_000_000_000_000 - totalEarned.toNumber())))}} />}
+              : <GameLocalizedMessage message={"Needs {{v1}} lifetime · {{v2}} away"} values={{v1: (fmt(1_000_000_000_000)), v2: (fmt(Math.max(0, 1_000_000_000_000 - toNumberSafe(totalEarned))))}} />}
           </Caption>
         </View>
         <View style={s.alignEnd}>
@@ -251,7 +252,7 @@ const PrestigeActionBtn = React.memo(function PrestigeActionBtn({
       </View>
       {!canPrestige && (
         <Bar3D
-          value={Math.min(totalEarned.toNumber(), 1_000_000_000_000) / 1_000_000_000_000}
+          value={Math.min(toNumberSafe(totalEarned), 1_000_000_000_000) / 1_000_000_000_000}
           material="gold" height={16} style={s.barTop}
         />
       )}

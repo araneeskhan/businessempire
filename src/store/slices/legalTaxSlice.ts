@@ -161,7 +161,7 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
     get().tickTaxOffice();
     const s = get();
     if (!(s.taxArrears > 0)) return 0;
-    const paying = Math.min(amount, s.taxArrears, s.money.toNumber());
+    const paying = Math.min(amount, s.taxArrears, toNumberSafe(s.money));
     if (paying <= 0) return 0;
     const left = Math.max(0, s.taxArrears - paying);
     const notif = left <= 0
@@ -388,7 +388,7 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
   bribeInspector: () => {
     const s = get();
     if (s.suspicionPoints <= 0) return false;
-    const cost = Math.floor(s.incomePerSecond().toNumber() * 3600 * 0.5 + 10_000);
+    const cost = Math.floor(toNumberSafe(s.incomePerSecond()) * 3600 * 0.5 + 10_000);
     if (s.money.lt(cost)) return false;
     const reduction = Math.min(s.suspicionPoints, 25);
     const notif = { id: `bribe_${Date.now()}`, type: 'bribe', title: 'Inspector Bribed', body: `Suspicion reduced by ${reduction} points. They won't talk.`, t: Date.now(), read: false, severity: 'warning' as const };
@@ -400,7 +400,7 @@ export const createLegalTaxSlice: StateCreator<GameState, [], [], LegalTaxSlice>
   payAuditFine: () => {
     const s = get();
     if (!s.auditActive) return false;
-    const fine = Math.max(50_000, Math.floor(s.incomePerSecond().toNumber() * 3600 * 2));
+    const fine = Math.max(50_000, Math.floor(toNumberSafe(s.incomePerSecond()) * 3600 * 2));
     if (s.money.lt(fine)) return false;
     const notif = { id: `audit_fine_${Date.now()}`, type: 'audit_resolved', title: 'Audit Resolved', body: `Paid a $${fine.toLocaleString()} settlement. Vault unfrozen.`, t: Date.now(), read: false, severity: 'success' as const };
     set({ money: s.money.subtract(fine), auditActive: false, auditEndsAt: 0, lastVaultInterestTick: Date.now(),

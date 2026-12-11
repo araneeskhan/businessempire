@@ -1,5 +1,6 @@
 import { getPlayerLevel, getPropertyBaseNetPerSecond, PROPERTY_CATALOG } from './properties';
 import type { GameState } from '../store/types';
+import { toNumberSafe } from '../lib/num';
 
 export type JourneyState = Pick<GameState, 'money' | 'xp' | 'prestigeCount' | 'ownedProperties' |
   'ownedFleets' | 'facilities' | 'activeContracts' | 'stockHoldings' | 'enterprises' |
@@ -48,7 +49,7 @@ export type JourneyStep = {
 
 export function nextJourneyStep(state: JourneyState, buyDiscount = 0, upgradeDiscount = 0): JourneyStep {
   const progress = journeyProgress(state);
-  const money = typeof state.money === 'number' ? state.money : state.money.toNumber();
+  const money = typeof state.money === 'number' ? state.money : toNumberSafe(state.money);
   const busy = (id: string) => !!state.pendingPropertyPurchases[id] || !!state.propertyUpgrades[id] || !!state.propertyRefurbishments[id];
   const work = ([
     ['purchase', state.pendingPropertyPurchases], ['upgrade', state.propertyUpgrades], ['refurbishment', state.propertyRefurbishments],

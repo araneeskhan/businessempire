@@ -41,6 +41,7 @@ import { EmpireCapital } from '../components/empire/EmpireCapital';
 import type { EmpireDestination } from '../data/empireCapital';
 import { INDUSTRY_FACILITIES } from '../data/industry';
 import { facilityStatus } from '../data/industryPlanning';
+import { toNumberSafe } from '../lib/num';
 
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -189,7 +190,7 @@ const EmpireHubView = React.memo(function EmpireHubView({
   capital:boolean;onList:()=>void;onCapital:()=>void;onHome:()=>void;
 }) {
   const { guided } = useGuidedView();
-  const cash=useGameStore(s=>s.money.toNumber());
+  const cash=useGameStore(s=>toNumberSafe(s.money));
   const capacity=useGameStore(s=>s.getWarehouseCapacity());
   // ── Store selectors ──
   const incomePerSecond       = useGameStore(s => s.incomePerSecond);
@@ -218,7 +219,7 @@ const EmpireHubView = React.memo(function EmpireHubView({
   const ownedCollectibles     = useGameStore(s => s.ownedCollectibles) ?? {};
   const getCloutPerks         = useGameStore(s => s.getCloutPerks);
 
-  const totalIPS     = incomePerSecond().toNumber();
+  const totalIPS     = toNumberSafe(incomePerSecond());
   const transIPS     = transportIncomePerSec();
   // Keyed by the MAP KEY: an owned entry need not carry its own `id` field, and
   // reading `owned.id` showed $0.00/s on the Real Estate card for such saves.

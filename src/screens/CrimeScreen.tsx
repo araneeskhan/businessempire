@@ -59,6 +59,7 @@ import {
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage3 } from "../i18n/LocalizedText";
+import { toNumberSafe } from '../lib/num';
 
 
 
@@ -392,8 +393,8 @@ interface BustCardProps {
 const BustCard = memo(function BustCard({
   bustUntil, bustedCrimeDef, bailCost, lawyerCost, hasJudge, wantedLevel, onBail, onLawyer,
 }: BustCardProps) {
-  const canBail = useGameStore(s => (typeof s.money === 'number' ? s.money : s.money.toNumber()) >= bailCost);
-  const canLawyer = useGameStore(s => (typeof s.money === 'number' ? s.money : s.money.toNumber()) >= lawyerCost);
+  const canBail = useGameStore(s => (typeof s.money === 'number' ? s.money : toNumberSafe(s.money)) >= bailCost);
+  const canLawyer = useGameStore(s => (typeof s.money === 'number' ? s.money : toNumberSafe(s.money)) >= lawyerCost);
   const now = useScreenNow();
   const remaining = Math.max(0, bustUntil - now);
   if (remaining <= 0) return null;
@@ -509,7 +510,7 @@ const WitnessBanner = memo(function WitnessBanner({ crimeStats }: { crimeStats: 
       <View style={s.actionRow}>
         <Btn3D label="Pay" sublabel={freeWitnessPayReady ? 'FREE' : fmt(witnessPayCost)} material="blue" size="sm" style={s.flex1}
           onPress={() => {
-            const money = useGameStore.getState().money.toNumber();
+            const money = toNumberSafe(useGameStore.getState().money);
             if (!freeWitnessPayReady && money < witnessPayCost) {
               toast.show({ variant: 'error', title: 'Cannot pay', subtitle: `Need ${fmt(witnessPayCost)}` });
               return;
@@ -522,7 +523,7 @@ const WitnessBanner = memo(function WitnessBanner({ crimeStats }: { crimeStats: 
         />
         <Btn3D label="Intimidate" sublabel={fmt(witnessIntimidateCost)} material="orange" size="sm" style={s.flex1}
           onPress={() => {
-            const money = useGameStore.getState().money.toNumber();
+            const money = toNumberSafe(useGameStore.getState().money);
             if (money < witnessIntimidateCost) {
               toast.show({ variant: 'error', title: 'Not enough money', subtitle: `Need ${fmt(witnessIntimidateCost)} to pull this off` });
               return;
@@ -1266,7 +1267,7 @@ const GearCard = memo(function GearCard({ gear, isOwned, crimeStats }: any) {
   );
 });
 const MoneyCell = memo(function MoneyCell() {
-  const money = useGameStore(s => s.money.toNumber());
+  const money = useGameStore(s => toNumberSafe(s.money));
   return <Cell value={fmt(money)} label="Cash" ink="money" />;
 });
 

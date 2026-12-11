@@ -4,6 +4,7 @@ import type { ActionResult } from '../../data/empireOperations';
 import { WORLD_VENUES, newVenue, venueQuote, venueRule, stadiumTicket, stadiumTarget, stadiumPosition, stadiumPrecision, stadiumPayout,
   type VenueId, type VenueDevelopment, type StadiumMatch, type VenueReport } from '../../data/worldVenues';
 import { clampMetric, newDistrictState } from '../../data/livingDistricts';
+import { toNumberSafe } from '../../lib/num';
 
 export interface WorldVenuesSlice {
   worldVenues: Partial<Record<VenueId, VenueDevelopment>>; stadiumMatch: StadiumMatch | null;
@@ -20,7 +21,7 @@ export const createWorldVenuesSlice: StateCreator<GameState, [], [], WorldVenues
     get().tickWorldVenues(); const s = get(), now = Date.now(), venue = s.worldVenues[id] ?? newVenue();
     if (venue.project || venue.level >= 3) return fail(venue.project ? 'Development is already underway' : 'Venue fully developed');
     if (Object.values(s.worldVenues).filter(v => v?.project).length >= 2) return fail('Two district projects are already active');
-    const quote = venueQuote(id, venue.level, s.incomePerSecond().toNumber());
+    const quote = venueQuote(id, venue.level, toNumberSafe(s.incomePerSecond()));
     if (s.money.lt(quote.cost)) return fail('Not enough business cash');
     set({ money: s.money.subtract(quote.cost), worldVenues: { ...s.worldVenues, [id]: { ...venue,
       project: { level: quote.next, cost: quote.cost, startedAt: now, completesAt: now + quote.seconds * 1000 } } } });
@@ -31,7 +32,7 @@ export const createWorldVenuesSlice: StateCreator<GameState, [], [], WorldVenues
     if (s.stadiumMatch) return fail('Finish your current match first');
     const entries = day <= s.stadiumDay ? s.stadiumEntries : 0;
     if (entries >= 3) return fail('Three matches played today. The stadium reopens tomorrow');
-    const ticket = stadiumTicket(s.incomePerSecond().toNumber()), id = s.venueSeq + 1;
+    const ticket = stadiumTicket(toNumberSafe(s.incomePerSecond())), id = s.venueSeq + 1;
     if (s.money.lt(ticket)) return fail('Not enough business cash for a ticket');
     set({ money: s.money.subtract(ticket), stadiumDay: Math.max(day, s.stadiumDay), stadiumEntries: entries + 1, venueSeq: id,
       stadiumMatch: { id, startedAt: now, shotAt: now, expiresAt: now + 60_000, ticket, scores: [] } });

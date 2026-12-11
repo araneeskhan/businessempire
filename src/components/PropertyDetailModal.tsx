@@ -35,6 +35,7 @@ import { AdvancedOptions } from './AdvancedOptions';
 import { t } from '../i18n';
 import { PropertyPreview } from './properties/PropertyPreview';
 import { ShowcaseCard } from './ui3d/ShowcaseCard';
+import { toNumberSafe } from '../lib/num';
 
 
 
@@ -344,7 +345,7 @@ export function PropertyDetailModal({ propertyId, onClose, immersive = false }: 
         {!owned?.count && <Caption localize size={11}>Rent starts when construction finishes.</Caption>}
         {!!owned?.count && !busy && <ProjectUpgradeQuote title="Property improvements" cost={upgradeCost}
           duration={propertyUpgradeDurationMs(def.id, owned.upgradeLevel)} gain={upgradeGain}
-          shortage={Math.max(0, money.gte(upgradeCost) ? 0 : upgradeCost - money.toNumber())} />}
+          shortage={Math.max(0, money.gte(upgradeCost) ? 0 : upgradeCost - toNumberSafe(money))} />}
         {fittingOut && <Caption localize size={11}>Finish the current fit-out before starting another property project.</Caption>}
         {!busy && (!canBuy || owned && !canUpgrade) && <Caption localize size={11} ink="warn">Your cash balance determines which projects you can start.</Caption>}
         <Caption localize size={11}>Base income includes upkeep. Economy, taxes and bonuses change your final earnings.</Caption>

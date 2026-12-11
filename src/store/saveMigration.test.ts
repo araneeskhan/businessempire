@@ -1,4 +1,4 @@
-import { migrateSave, normalizeSaveFields, SAVE_VERSION } from './saveMigration';
+import { ensureStateShape, migrateSave, normalizeSaveFields, SAVE_VERSION } from './saveMigration';
 import { Decimal } from '../lib/num';
 
 describe('migrateSave', () => {
@@ -592,3 +592,17 @@ describe('migrateSave — v25 → v26 recent loan timestamps', () => {
   });
 });
 
+
+describe('v52 → current: the city builder', () => {
+  it('opens a played save with its levelled wall standing on the map', () => {
+    const out = migrateSave({ money: '1e9', hqLevel: 3, wallLevel: 2,
+      ownedProperties: { apartment: { count: 3, upgradeLevel: 0, hasManager: false, nextCost: 150, upgradeCost: 50 } } }, 52);
+    expect(Object.values(out.cityPlots as Record<string, string>)).toContain('wall');
+    expect(out.cityBuilds).toEqual([]);
+    expect(out.wallLevel).toBe(2);
+  });
+  it('keeps a balance past 1e308 through normalisation', () => {
+    const out = ensureStateShape({ money: '1e400', hqLevel: 1 } as Record<string, unknown>) as { money: { toString(): string } };
+    expect(String(out.money)).toMatch(/e\+?400/);
+  });
+});

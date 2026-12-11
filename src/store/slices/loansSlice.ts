@@ -12,6 +12,7 @@ import {
   type ActiveLoan,
 } from '../../data/loans';
 import type { GameState } from '../types';
+import { toNumberSafe } from '../../lib/num';
 
 export interface LoansSlice {
   loans: ActiveLoan[];
@@ -40,7 +41,7 @@ export const createLoansSlice: StateCreator<GameState, [], [], LoansSlice> = (se
 
     // Priced on INCOME, never net worth: borrowed cash raises net worth, so a
     // net-worth loan fed the next loan (see data/loans.ts).
-    const principal = loanPrincipal(tier, state.incomePerSecond().toNumber());
+    const principal = loanPrincipal(tier, toNumberSafe(state.incomePerSecond()));
     if (principal <= 0) return false;
 
     const loan: ActiveLoan = {

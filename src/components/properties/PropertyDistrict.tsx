@@ -21,6 +21,7 @@ import { SceneEntryMarker } from '../districts/SceneEntryMarker';
 import { SceneWarningBadge } from '../districts/SceneWarningBadge';
 import { useRegisterCoachmark } from '../../context/CoachmarkContext';
 import { useGraphicsQuality } from '../../hooks/useGraphicsQuality';
+import { toNumberSafe } from '../../lib/num';
 
 export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, onSelect, onList, onBack, onHome }: {
   lots: PropertyLot[]; active: boolean; onSelect: (id: string) => void; onList: () => void;
@@ -30,7 +31,7 @@ export const PropertyDistrict = memo(function PropertyDistrict({ lots, active, o
   const [query, setQuery] = useState(''), [owned, setOwned] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 }), [markers, setMarkers] = useState<PropertyMarker[]>([]), [failed, setFailed] = useState(false), [revision, setRevision] = useState(0);
-  const insets = useSafeAreaInsets(), cash = useGameStore(state => state.money.toNumber());
+  const insets = useSafeAreaInsets(), cash = useGameStore(state => toNumberSafe(state.money));
   const [headerHeight, setHeaderHeight] = useState(174);
   const tutorialStep = useGameStore(state => state.tutorialStep);
   const tutorialId = tutorialStep === 2 ? 'apartment' : tutorialStep === 3 ? lots.find(lot => lot.count > 0)?.id : undefined;

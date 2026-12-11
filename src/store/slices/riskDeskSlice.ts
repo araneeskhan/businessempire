@@ -9,6 +9,7 @@ import {
   type OperationId, type OperationApproach, type OperationChoice, type EvidenceTask,
   type CasePlea, type PlannedOperation, type LegalCase, type RiskReport, type RiskCareer,
 } from '../../data/riskDesk';
+import { toNumberSafe } from '../../lib/num';
 
 export type RiskActionResult = { ok: true } | { ok: false; reason: string };
 const fail = (reason: string): RiskActionResult => ({ ok: false, reason });
@@ -48,7 +49,7 @@ export const createRiskDeskSlice: StateCreator<GameState, [], [], RiskDeskSlice>
     const c = s.activeLegalCase;
     if (!c) return;
     const { amount, won } = caseCharge(c, plea);
-    const paid = Math.min(amount, Math.max(0, s.money.toNumber()));
+    const paid = Math.min(amount, Math.max(0, toNumberSafe(s.money)));
     set({
       activeLegalCase: null, money: s.money.subtract(paid), legalDebt: s.legalDebt + amount - paid,
       govTrust: cap(s.govTrust + (won ? 8 : plea === 'cooperate' ? 6 : plea === 'settle' ? 1 : -8)),
@@ -93,7 +94,7 @@ export const createRiskDeskSlice: StateCreator<GameState, [], [], RiskDeskSlice>
       if (s.activeLegalCase?.preparation) return fail('Counsel is already preparing case evidence');
       if (s.taxPeriod?.review && !s.taxPeriod.review.completed) return fail('Counsel is reconciling the tax filing');
       if (s.caseExposure <= 0 && s.suspicionPoints <= 0 && s.authorityInvestigationEndsAt <= now) return fail('No outstanding records exposure to review');
-      const cost = Math.floor(riskBudget(s.incomePerSecond().toNumber()) * 0.35);
+      const cost = Math.floor(riskBudget(toNumberSafe(s.incomePerSecond())) * 0.35);
       if (s.money.lt(cost)) return fail('Insufficient cash for compliance review');
       set({ money: s.money.subtract(cost), complianceReview: { endsAt: now + 120_000, cost },
         riskCareer: { ...s.riskCareer, legalCosts: s.riskCareer.legalCosts + cost } });
@@ -105,7 +106,7 @@ export const createRiskDeskSlice: StateCreator<GameState, [], [], RiskDeskSlice>
       const def = RISK_OPERATIONS.find(d => d.id === id);
       if (!def || !['patient', 'direct'].includes(approach)) return fail('Unknown operation plan');
       if (s.plannedOperation) return fail('Your operations team is not available');
-      const budget = riskBudget(s.incomePerSecond().toNumber());
+      const budget = riskBudget(toNumberSafe(s.incomePerSecond()));
       const reason = operationRequirements(riskDeskOpen(s.hqLevel, getPlayerLevel(s.xp)), now, s.operationCooldownAt, s.bustUntil,
         s.crimeEnergy, def.energy, s.crimeStats[def.stat], def.required, s.money.gte(budget));
       if (reason) return fail(reason);
@@ -136,7 +137,7 @@ export const createRiskDeskSlice: StateCreator<GameState, [], [], RiskDeskSlice>
       if (s.activeLegalCase) { set({ caseExposure: exposure }); return; }
       if (exposure < CASE_THRESHOLD) { if (amount > 0) set({ caseExposure: exposure }); return; }
       const c: LegalCase = { id: `case_${now}_${s.riskCareer.casesClosed}`, title: s.storyArc?.kind === 'litigation' ? 'Procurement dispute inquiry' : s.activeSmugRoutes.length || s.heat >= 40 ? 'Cargo manifest investigation' : Object.keys(s.tenantLeases).length ? 'Property conduct inquiry' : 'Financial conduct inquiry', openedAt: now, deadlineAt: now + CASE_DEADLINE_MS,
-        evidence: cap(exposure + s.wantedLevel * 4 + Math.floor((100 - s.deliveryReputation) / 10)), defense: 0, liability: riskBudget(s.incomePerSecond().toNumber()) * 2,
+        evidence: cap(exposure + s.wantedLevel * 4 + Math.floor((100 - s.deliveryReputation) / 10)), defense: 0, liability: riskBudget(toNumberSafe(s.incomePerSecond())) * 2,
         roll: Math.random(), completed: [], preparation: null };
       set({ activeLegalCase: c, caseExposure: exposure - CASE_THRESHOLD });
       report({ id: `${c.id}_opened`, kind: 'case', at: now, title: 'Inquiry opened', detail: 'An evidence trail has reached the legal desk. Prepare your response before the filing deadline.', outcome: 'warning', cash: 0 });
@@ -168,7 +169,7 @@ export const createRiskDeskSlice: StateCreator<GameState, [], [], RiskDeskSlice>
       const s = get();
       const requested = amount === undefined ? s.legalDebt : amount;
       if (!Number.isFinite(requested) || requested <= 0) return fail('Choose a positive payment');
-      const payment = Math.min(requested, s.legalDebt, Math.max(0, s.money.toNumber()));
+      const payment = Math.min(requested, s.legalDebt, Math.max(0, toNumberSafe(s.money)));
       if (!(payment > 0)) return fail('No payable balance or insufficient cash');
       set({ money: s.money.subtract(payment), legalDebt: Math.max(0, s.legalDebt - payment) });
       return ok;

@@ -2,14 +2,15 @@ import type { StateCreator } from 'zustand';
 import { generateDailyChallenges, getDayString, getChallengeProgress, type ChallengeSnapshot, type ChallengeDef, type ActiveChallenge } from '../../data/challenges';
 import type { OwnedProperty } from '../../data/properties';
 import type { GameState } from '../types';
+import { toNumberSafe } from '../../lib/num';
 
 export function challengeSnapshot(state: GameState): ChallengeSnapshot {
   return {
-    totalEarned: state.totalEarned.toNumber(), totalUpg: state.totalUpgradesDone,
+    totalEarned: toNumberSafe(state.totalEarned), totalUpg: state.totalUpgradesDone,
     totalProps: Object.values(state.ownedProperties ?? {}).reduce((sum, p) => sum + p.count, 0),
     contractsDone: state.contractsCompleted,
     totalShares: Object.values(state.stockHoldings ?? {}).reduce((sum, count) => sum + count, 0),
-    ips: state.incomePerSecond().toNumber(), nw: state.netWorth(),
+    ips: toNumberSafe(state.incomePerSecond()), nw: state.netWorth(),
     dailyClaimed: Date.now() - state.lastDailyBonus < 24 * 3600_000 && state.dailyStreak > 0,
   };
 }
@@ -38,7 +39,7 @@ export const createDailyChallengesSlice: StateCreator<GameState, [], [], DailyCh
     // reach_ips/reach_networth are absolute milestones — only offered when
     // not already exceeded (see generateDailyChallenges / isEligible).
     const defs = generateDailyChallenges({
-      ips: state.incomePerSecond().toNumber(),
+      ips: toNumberSafe(state.incomePerSecond()),
       netWorth: state.netWorth(),
     });
     const { totalEarned, ownedProperties, totalUpgradesDone, contractsCompleted, stockHoldings } = state;
@@ -47,7 +48,7 @@ export const createDailyChallengesSlice: StateCreator<GameState, [], [], DailyCh
 
     const active: ActiveChallenge[] = defs.map(def => {
       let startValue = 0;
-      if (def.type === 'earn_cash')          startValue = totalEarned.toNumber();
+      if (def.type === 'earn_cash')          startValue = toNumberSafe(totalEarned);
       if (def.type === 'buy_properties')     startValue = totalProps;
       if (def.type === 'upgrade_property')   startValue = totalUpgradesDone;
       if (def.type === 'complete_contract')  startValue = contractsCompleted;

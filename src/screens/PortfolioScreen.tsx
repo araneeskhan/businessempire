@@ -48,6 +48,7 @@ import { fmt, fmtIPS, fmtMult } from '../theme/tokens';
 import { ActionCue } from '../components/ActionCue';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import { toNumberSafe } from '../lib/num';
 
 
 
@@ -337,7 +338,7 @@ const PortfolioHero = React.memo(function PortfolioHero() {
   const unlockedAchs    = useGameStore(s => s.unlockedAchievements);
 
   const nw  = netWorth();
-  const ips = incomePerSecond().toNumber();
+  const ips = toNumberSafe(incomePerSecond());
 
   return (
     <View style={s.heroWrap}>
@@ -1197,7 +1198,7 @@ const StatsTab = React.memo(function StatsTab({ active: _active = true }: { acti
 
   // Session tracker — measure earned via totalEarned delta, not money
   const [sessionStart] = useState(() => ({
-    totalEarned: useGameStore.getState().totalEarned.toNumber(),
+    totalEarned: toNumberSafe(useGameStore.getState().totalEarned),
     time: Date.now(),
   }));
 

@@ -4,6 +4,7 @@ import { RESEARCH_CATALOG } from '../../data/research';
 import { VENTURE_CATALOG } from '../../data/ventures';
 import { STOCK_CATALOG } from '../../data/stocks';
 import type { GameState } from '../types';
+import { toNumberSafe } from '../../lib/num';
 
 export interface PowerCardsSlice {
   lastPowerCardTime: number;
@@ -34,7 +35,7 @@ export const createPowerCardsSlice: StateCreator<GameState, [], [], PowerCardsSl
 
     const card = drawRandomCard();
     const now  = Date.now();
-    const ips  = state.incomePerSecond().toNumber();
+    const ips  = toNumberSafe(state.incomePerSecond());
 
     // Apply effect immediately; reset the active-seconds counter for the next card
     let updates: Partial<GameState> = { drawnCard: card, lastPowerCardTime: now, powerCardActiveSec: 0 };

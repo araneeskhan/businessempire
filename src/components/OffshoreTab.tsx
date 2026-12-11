@@ -22,6 +22,7 @@ import {
   type MaterialName,
 } from './ui3d';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { toNumberSafe } from '../lib/num';
 
 
 function Chip({ label, material = 'slate' }: { label: string; material?: MaterialName }) {
@@ -116,7 +117,7 @@ const HavenCard = memo(function HavenCard({
   const setMaxTransfer = useCallback(() => {
     if (wireMode === 'deposit') {
       const remainingCap = Math.max(0, def.vaultCap - vaultBalance);
-      const availableCash = money.toNumber();
+      const availableCash = toNumberSafe(money);
       const maxPossible = Math.min(remainingCap, availableCash);
       setTransferAmt(String(Math.floor(maxPossible)));
     } else {
@@ -189,7 +190,7 @@ const HavenCard = memo(function HavenCard({
 
           <Btn3D
             label={`Charter Entity in ${def.name}`}
-            sublabel={canAffordLicense ? fmt(def.licenseFee) : `Need ${fmt(def.licenseFee - money.toNumber())}`}
+            sublabel={canAffordLicense ? fmt(def.licenseFee) : `Need ${fmt(def.licenseFee - toNumberSafe(money))}`}
             material={def.material}
             size="md"
             fullWidth
@@ -328,7 +329,7 @@ export const OffshoreTab = memo(function OffshoreTab() {
   const now = useScreenNow(1000);
   const isInquestActive = interpolInvestigationEndsAt > now;
 
-  const hourlyGrossIncome = Math.floor(incomePerSecond().toNumber() * 3600);
+  const hourlyGrossIncome = Math.floor(toNumberSafe(incomePerSecond()) * 3600);
 
   // Financial aggregates
   const { totalOffshoreVault, totalHourlyRetainers, totalHourlyYield } = useMemo(() => {
@@ -491,7 +492,7 @@ export const OffshoreTab = memo(function OffshoreTab() {
 
           <Btn3D
             label="Retain International Defense Counsel"
-            sublabel={money.gte(COUNSEL_RETAINER_COST) ? fmt(COUNSEL_RETAINER_COST) : `Need ${fmt(COUNSEL_RETAINER_COST - money.toNumber())}`}
+            sublabel={money.gte(COUNSEL_RETAINER_COST) ? fmt(COUNSEL_RETAINER_COST) : `Need ${fmt(COUNSEL_RETAINER_COST - toNumberSafe(money))}`}
             material="red"
             size="md"
             fullWidth

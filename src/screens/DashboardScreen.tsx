@@ -111,6 +111,7 @@ import { AUCTION_GLYPH } from "./FinanceScreen";
 import { empireName } from "../utils/playerName";
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { t, translateLabel, useLanguage } from '../i18n';
+import { toNumberSafe } from '../lib/num';
 
 
 
@@ -175,9 +176,9 @@ const HeroPanel = memo(function HeroPanel({
 }: {
   onOpenWallet?: () => void;
 }) {
-  const numMoney = useGameStore((s) => s.money.toNumber());
+  const numMoney = useGameStore((s) => toNumberSafe(s.money));
   const numNw = useGameStore((s) => s.netWorth());
-  const numIps = useGameStore((s) => s.incomePerSecond().toNumber());
+  const numIps = useGameStore((s) => toNumberSafe(s.incomePerSecond()));
   const heroMoney = fmtHero(numMoney);
   const nwParts = useGameStore(useShallow((s) => s.netWorthParts()));
   const pctOf = (v: number) => (nwParts.assets > 0 ? Math.round((v / nwParts.assets) * 100) : 0);
@@ -387,7 +388,7 @@ function AuctionPanel() {
 }
 
 function IncomeStatCell() {
-  const income = useGameStore(s => s.incomePerSecond().toNumber());
+  const income = useGameStore(s => toNumberSafe(s.incomePerSecond()));
   return <StatCell icon="trending" value={fmt(income)} label="Income/sec" ink="good" />;
 }
 

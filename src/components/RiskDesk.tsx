@@ -18,6 +18,7 @@ import { AdvancedOptions } from './AdvancedOptions';
 import { t } from '../i18n';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import { toNumberSafe } from '../lib/num';
 
 
 
@@ -95,7 +96,7 @@ export function OperationBoard({ embedded = false }: { embedded?: boolean } = {}
   const [crew, setCrew] = useState<string[]>([]);
   const feedback = useRiskFeedback();
   const st = useGameStore.getState();
-  const budget = riskBudget(st.incomePerSecond().toNumber());
+  const budget = riskBudget(toNumberSafe(st.incomePerSecond()));
   const selectedCrew = crew.filter(id => hired.includes(id) && !assigned[id]);
   const start = (id: OperationId) => feedback(st.startPlannedOperation(id, approach, selectedCrew), 'Reconnaissance started');
   const title = op ? RISK_OPERATIONS.find(d => d.id === op.template)?.name : undefined;
@@ -173,7 +174,7 @@ export function CaseworkBoard() {
       {debt > 0 && <>
         <Caption localize size={11}>Pay in installments to keep cash available for your businesses.</Caption>
         <View style={s.crew}>{[25, 50, 100].map(percent => {
-          const payment = Math.min(debt, Math.max(0, money.toNumber()) * percent / 100);
+          const payment = Math.min(debt, Math.max(0, toNumberSafe(money)) * percent / 100);
           return <Btn3D key={percent} label={percent === 100 ? 'Pay maximum' : t('Use {{v1}}% of cash', { v1: percent })}
             sublabel={fmt(payment)} material={percent === 100 ? 'orange' : 'paper'} size="sm" disabled={payment <= 0}
             onPress={() => feedback(st.payLegalDebt(payment), 'Judgment balance reduced')} />;
@@ -204,7 +205,7 @@ export function CaseworkBoard() {
     <Panel padding={12} title="Compliance program" headerTone="teal">
       <Caption localize size={11}>A records review reduces queued exposure by 15 and suspicion by 12, and releases authority income holds. Filed case evidence and tax audits remain unchanged.</Caption>
       <Btn3D label={review ? 'Review in progress' : 'Commission records review'}
-        sublabel={review ? `${fmtTime(review.endsAt - now)} remaining` : cooldown > now ? `Team available in ${fmtTime(cooldown - now)}` : `${fmt(riskBudget(st.incomePerSecond().toNumber()) * 0.35)} / 2 minutes / trust +3`}
+        sublabel={review ? `${fmtTime(review.endsAt - now)} remaining` : cooldown > now ? `Team available in ${fmtTime(cooldown - now)}` : `${fmt(riskBudget(toNumberSafe(st.incomePerSecond())) * 0.35)} / 2 minutes / trust +3`}
         material="teal" size="md" fullWidth disabled={!!review || cooldown > now} muted={exposure <= 0 && suspicion <= 0 && authorityHold <= now}
         onPress={() => feedback(st.startComplianceReview(), 'Compliance review commissioned')} />
     </Panel>

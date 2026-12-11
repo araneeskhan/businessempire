@@ -8,6 +8,7 @@ import { type ActionResult, type OperationsReport, type StoryKind, freightTransi
 import { clampMetric, newDistrictState } from '../../data/livingDistricts';
 import { FINISHED_GOODS } from '../../data/industry';
 import { FLEET_CATALOG, ROUTE_CATALOG } from '../../data/transportation';
+import { toNumberSafe } from '../../lib/num';
 
 export interface EmpireEngagementSlice {
   venueBookings: VenueBooking[]; venueDayUses: Partial<Record<VenueId, { day: number; count: number }>>;
@@ -44,7 +45,7 @@ export const createEmpireEngagementSlice: StateCreator<GameState, [], [], Empire
     if (fleet && !s.activeRoutes.some(id => { const r = ROUTE_CATALOG.find(r => r.id === id); return r && (r.fleetCategory === vehicle?.category || r.fleetCategory === 'all'); })) return fail('Activate a matching transport route');
     if (fleet && s.fuelReserve < 40) return fail('Event transport needs 40 fuel');
     const quote = venueBookingQuote(venue, plan, s.worldVenues[venue]?.level ?? 0, s.livingDistricts[rule.district],
-      s.incomePerSecond().toNumber(), pricing, support, sponsor, !!fleet)!;
+      toNumberSafe(s.incomePerSecond()), pricing, support, sponsor, !!fleet)!;
     if (s.money.lt(quote.cost)) return fail('Not enough business cash for this commitment');
     const success = Math.random() >= quote.risk;
     const booking: VenueBooking = { id: `booking-${venue}-${now}`, venue, plan, startedAt: now, dueAt: now + quote.duration * 1000,
@@ -74,7 +75,7 @@ export const createEmpireEngagementSlice: StateCreator<GameState, [], [], Empire
     if (lease.renewed || lease.expiresAt - now > 10 * 60_000) return fail('Renewal opens in the final ten minutes, once per lease');
     const minimumCondition = leaseRenewalCondition(lease);
     if ((property.condition ?? 100) < minimumCondition || property.carePolicy !== lease.service && property.carePolicy !== 'full_service') return fail(`Meet the service commitment and ${minimumCondition}% condition before renewal`);
-    const cost = operationsFee(s.incomePerSecond().toNumber(), 8);
+    const cost = operationsFee(toNumberSafe(s.incomePerSecond()), 8);
     if (s.money.lt(cost)) return fail('Not enough cash for renewal administration');
     set({ money: s.money.subtract(cost), tenantLeases: { ...s.tenantLeases, [propertyId]: { ...lease, renewed: true, expiresAt: lease.expiresAt + 60 * 60_000 } } });
     get()._logTx('expense', 'Lease renewed at existing terms', -cost); return ok;
@@ -85,7 +86,7 @@ export const createEmpireEngagementSlice: StateCreator<GameState, [], [], Empire
     const s = get(), lease = s.tenantLeases[propertyId], now = Date.now();
     if (!s.ownedProperties[propertyId]?.count || !lease || lease.expiresAt <= now || lease.requestResolved
       || now < lease.signedAt + 5 * 60_000) return fail('No open request from these tenants');
-    const cost = choice === 'service' ? operationsFee(s.incomePerSecond().toNumber(), 12) : 0;
+    const cost = choice === 'service' ? operationsFee(toNumberSafe(s.incomePerSecond()), 12) : 0;
     if (s.money.lt(cost)) return fail('Not enough cash for the service visit');
     set({ money: s.money.subtract(cost), tenantLeases: { ...s.tenantLeases, [propertyId]: { ...lease, requestResolved: true,
       occupancy: Math.min(0.98, lease.occupancy + (choice === 'service' ? 0.04 : 0.07)), rent: choice === 'concession' ? Math.max(0.8, lease.rent - 0.05) : lease.rent } },

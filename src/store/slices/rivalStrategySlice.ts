@@ -4,6 +4,7 @@ import { newRivalStrategy, makeRivalPlan, rivalResponseQuote, RIVAL_MOVES, RIVAL
 import { LIVING_DISTRICTS, districtForProperty, newDistrictState, clampMetric } from '../../data/livingDistricts';
 import { RIVAL_CATALOG } from '../../data/rivals';
 import type { ActionResult, OperationsReport } from '../../data/empireOperations';
+import { toNumberSafe } from '../../lib/num';
 
 export interface RivalStrategySlice {
   rivalStrategy: RivalStrategyState;
@@ -35,7 +36,7 @@ export const createRivalStrategySlice: StateCreator<GameState, [], [], RivalStra
     if (!eligible.length || r.nextAt > now) return;
     if (!r.nextAt) { set({ rivalStrategy: { ...r, nextAt: now + 120_000 } }); return; }
     const district = eligible[r.sequence % eligible.length].id;
-    const planNext = makeRivalPlan(r.sequence, district, s.incomePerSecond().toNumber(), s.engagementCareer.contracts, now, r.agreements?.[district]?.response, s.cityLife.districts[district]?.plan);
+    const planNext = makeRivalPlan(r.sequence, district, toNumberSafe(s.incomePerSecond()), s.engagementCareer.contracts, now, r.agreements?.[district]?.response, s.cityLife.districts[district]?.plan);
     set({ rivalStrategy: { ...r, sequence: planNext.id, plan: planNext } });
   },
   respondRivalStrategy: (planId, response) => {

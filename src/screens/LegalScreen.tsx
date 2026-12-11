@@ -58,6 +58,7 @@ import { PoliticsTab } from "../components/PoliticsTab";
 import { OffshoreTab } from "../components/OffshoreTab";
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import { toNumberSafe } from '../lib/num';
 
 
 
@@ -263,7 +264,7 @@ const AuditBanner = memo(function AuditBanner({
       : (m as any).gte?.(auditFineCost) ?? false;
   });
   const currentMoney = useGameStore((st) =>
-    typeof st.money === "number" ? st.money : st.money.toNumber()
+    typeof st.money === "number" ? st.money : toNumberSafe(st.money)
   );
 
   return (
@@ -491,11 +492,11 @@ const OverviewTab = memo(function OverviewTab() {
   const activeWaivers = useGameStore((st) => (st as any).activeWaivers || []);
 
   const bribeCost = Math.floor(
-    incomePerSecond().toNumber() * 3600 * 0.5 + 10_000
+    toNumberSafe(incomePerSecond()) * 3600 * 0.5 + 10_000
   );
   const auditFineCost = Math.max(
     50_000,
-    Math.floor(incomePerSecond().toNumber() * 3600 * 2)
+    Math.floor(toNumberSafe(incomePerSecond()) * 3600 * 2)
   );
 
   const status = getTrustStatus(govTrust, auditActive);
@@ -1230,7 +1231,7 @@ const VaultFrozenNotice = memo(function VaultFrozenNotice({
 const CashOnHandCell = memo(function CashOnHandCell() {
   const money = useGameStore((st) => st.money);
   return (
-    <Cell value={fmt(money.toNumber())} label="Cash on Hand" ink="money" />
+    <Cell value={fmt(toNumberSafe(money))} label="Cash on Hand" ink="money" />
   );
 });
 
@@ -1402,7 +1403,7 @@ const VaultTab = memo(function VaultTab() {
                 onPick={(pct) =>
                   setDepositAmt(
                     String(
-                      Math.floor(useGameStore.getState().money.toNumber() * pct)
+                      Math.floor(toNumberSafe(useGameStore.getState().money) * pct)
                     )
                   )
                 }

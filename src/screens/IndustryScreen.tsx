@@ -21,6 +21,7 @@ import { useBannerPlacement } from '../hooks/useBannerPlacement';
 import { FeatureGuide } from '../components/FeatureGuide';
 import { useScreenNow } from '../context/ClockContext';
 import { industryUpgradeDurationMs } from '../store/slices/industrySlice';
+import { toNumberSafe } from '../lib/num';
 
 function workTime(ms: number) {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
@@ -191,7 +192,7 @@ const WarehouseDesk = memo(function WarehouseDesk({ onRequestSale }: { onRequest
     <DeskTitle size={16}>Raw materials</DeskTitle>
     {(Object.keys(RAW_MATERIALS) as RawMaterialId[]).map(id => {
       const rule = RAW_MATERIALS[id], held = state.stock[id] ?? 0, free = Math.max(0, state.capacity - total);
-      const max = Math.min(free, Math.floor(state.money.toNumber() / rule.costPerUnit));
+      const max = Math.min(free, Math.floor(toNumberSafe(state.money) / rule.costPerUnit));
       return <DeskPanel key={id}><View style={s.row}><Package size={18} color={palette.blue} /><View style={s.flex}><DeskTitle size={14}>{rule.name}</DeskTitle>
         <DeskCaption size={10}>{fmt(rule.costPerUnit)} per pallet</DeskCaption></View><DeskValue size={18}>{held.toLocaleString()}</DeskValue></View>
         <View style={s.actions}>{[10, 100].map(qty => <DeskButton key={qty} label={'Buy ' + qty} tone="secondary" compact style={s.action} disabled={qty > max} onPress={() => buy(id, qty)} />)}

@@ -20,6 +20,7 @@ import { fmt } from '../theme/tokens';
 import { t, useLanguage } from '../i18n';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import { toNumberSafe } from '../lib/num';
 
 
 
@@ -62,7 +63,7 @@ export const TenantPanel = memo(function TenantPanel({ propertyId }: { propertyI
   const reach = campaign?.segment === selectedSegment && campaign.expiresAt > now ? campaign.reach : 0;
   const state = useGameStore.getState(), previous = state.leaseCampaigns[propertyId];
   const nextReach = previous?.segment === selectedSegment && now - previous.startedAt < 30 * 60_000 ? Math.max(0.25, previous.reach * 0.6) : 1;
-  const income = state.incomePerSecond().toNumber();
+  const income = toNumberSafe(state.incomePerSecond());
   const terms = { propertyId, property: owned, segment: selectedSegment, specialization: model.id, rent: selectedRent,
     minutes: Number(term), reach, fitout, housingResearch: research, district, income, now };
   const quote = quoteTenantLease(terms), promotedQuote = quoteTenantLease({ ...terms, reach: nextReach });

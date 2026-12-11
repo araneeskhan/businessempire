@@ -98,6 +98,7 @@ import {
 } from "../components/ui3d";
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import { toNumberSafe } from '../lib/num';
 
 
 
@@ -1682,7 +1683,7 @@ const VentureOpportunityCard = memo(function VentureOpportunityCard({
     const currentMoney =
       typeof useGameStore.getState().money === "number"
         ? (useGameStore.getState().money as any)
-        : useGameStore.getState().money.toNumber();
+        : toNumberSafe(useGameStore.getState().money);
     onAmtChange(String(Math.min(def.maxInvest, currentMoney)));
   }, [def.maxInvest, onAmtChange]);
 
@@ -2192,7 +2193,7 @@ const DealsSubTab = memo(function DealsSubTab({
   const dealMins = Math.floor(dealRefreshIn / 60_000);
   const dealSecs = Math.floor((dealRefreshIn % 60_000) / 1000);
 
-  const ips = useGameStore((s) => s.incomePerSecond().toNumber());
+  const ips = useGameStore((s) => toNumberSafe(s.incomePerSecond()));
   const rerollCost =
     Math.max(5_000, ips * 60) * Math.pow(2, bmRerollCount ?? 0);
   const canAffordReroll = useGameStore((s) => {

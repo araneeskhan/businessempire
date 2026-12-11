@@ -5,10 +5,11 @@ import {useGameStore} from '../../store/gameStore';
 import {fmt,fmtIPS} from '../../theme/tokens';
 import {HQLevelStrip} from '../EmpireHQCard';
 import {t} from '../../i18n';
+import { toNumberSafe } from '../../lib/num';
 
 type Actions={onEnter:(id:string)=>void;onList:()=>void};
 export function PortfolioDistrict({badges,...actions}:Actions&{badges:Partial<Record<string,number>>}){
-  const state=useGameStore(useShallow(s=>({worth:s.netWorth(),income:s.incomePerSecond().toNumber(),goals:s.claimedGoalIds.length,
+  const state=useGameStore(useShallow(s=>({worth:s.netWorth(),income:toNumberSafe(s.incomePerSecond()),goals:s.claimedGoalIds.length,
     trophies:s.unlockedAchievements.length,challenges:s.completedChallengeIds.length})));
   const facilities:FacilityInfo[]=[
     {id:'goals',title:'Goals',action:'Choose a goal',description:'Choose your next milestone.',value:String(state.goals),label:'Goals',attention:badges.goals,
@@ -26,7 +27,7 @@ export function PortfolioDistrict({badges,...actions}:Actions&{badges:Partial<Re
     metrics={[{label:'Net Worth',value:fmt(state.worth)},{label:'Per Sec',value:fmtIPS(state.income)},{label:'Trophies',value:String(state.trophies)}]} {...actions}/>;
 }
 export function HeadquartersDistrict(actions:Actions){
-  const state=useGameStore(useShallow(s=>({income:s.incomePerSecond().toNumber(),reputation:s.reputation,research:s.activeResearch,
+  const state=useGameStore(useShallow(s=>({income:toNumberSafe(s.incomePerSecond()),reputation:s.reputation,research:s.activeResearch,
     completed:s.completedResearch.length,advisors:s.hiredAdvisors.length,upgrades:s.purchasedUpgrades.length,
     tokens:s.prestigeTokens,prestige:s.prestigeCount,audit:s.auditActive,case:!!s.activeLegalCase,debt:s.legalDebt})));
   const facilities:FacilityInfo[]=[

@@ -37,6 +37,7 @@ import { Icons, type IconName } from '../theme/icons';
 import { fmt, fmtMult } from '../theme/tokens';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import { toNumberSafe } from '../lib/num';
 
 
 
@@ -212,7 +213,7 @@ const HQHero = memo(function HQHero() {
   const prestigeTokens  = useGameStore(st => st.prestigeTokens);
 
   const phaseDef = ECONOMIC_PHASES[economicPhase];
-  const ips = incomePerSecond().toNumber();
+  const ips = toNumberSafe(incomePerSecond());
   const repInk: InkRole = reputation >= 70 ? 'good' : reputation >= 40 ? 'warn' : 'bad';
   const phaseMult = phaseDef.incomeMult >= 1
     ? `+${Math.round((phaseDef.incomeMult - 1) * 100)}%`
@@ -1049,7 +1050,7 @@ const EconomyTab = memo(function EconomyTab() {
   }, [buyForeclosureDeal, toast]);
 
   const phaseDef       = ECONOMIC_PHASES[economicPhase];
-  const ips = incomePerSecond().toNumber();
+  const ips = toNumberSafe(incomePerSecond());
 
   const CYCLE = [
     ECONOMIC_PHASES.expansion, ECONOMIC_PHASES.peak,

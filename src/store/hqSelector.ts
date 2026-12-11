@@ -7,7 +7,9 @@
  */
 import type { GameState } from './types';
 import { netWorth } from './derived';
-import { emptyHQSnapshot, type HQSnapshot } from '../data/empireHQ';
+import { HQ_MAX_LEVEL, canUpgradeHQ, clampHQLevel, emptyHQSnapshot, hqLevelDef, type HQSnapshot } from '../data/empireHQ';
+import { buildFor, builderIssue } from '../data/cityBuilder';
+import { toNumberSafe } from '../lib/num';
 
 const count = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0);
 
@@ -36,4 +38,35 @@ export function hqSnapshotOf(s: HQSourceState, netWorthValue: number): HQSnapsho
 
 export function selectHQSnapshot(s: GameState): HQSnapshot {
   return hqSnapshotOf(s, netWorth(s));
+}
+
+/**
+ * One answer to "can the HQ be upgraded right now", shared by the HQ card, the
+ * city's HQ sheet and the header button so the three can never disagree.
+ * Read imperatively on a clock; never pass it to `useGameStore` (fresh object).
+ */
+export interface HQUpgradeState {
+  /** An HQ job is queued or running. */
+  building: boolean;
+  /** When that job ends (local clock), or 0. */
+  endsAt: number;
+  /** Ready to press Upgrade now. */
+  ok: boolean;
+  /** Why not (already translated-ready English copy), or null. */
+  blocker: string | null;
+  cost: number;
+  to: number;
+}
+
+export function selectHQUpgradeState(s: GameState, now: number): HQUpgradeState {
+  const level = clampHQLevel(s.hqLevel);
+  const job = buildFor(s.cityBuilds, 'hq');
+  const next = level < HQ_MAX_LEVEL ? hqLevelDef(level + 1) : null;
+  const base = { building: !!job, endsAt: job?.endsAt ?? 0, cost: next?.cost ?? 0, to: next?.level ?? level };
+  if (job) return { ...base, ok: false, blocker: 'Your HQ is already being upgraded' };
+  const busy = builderIssue(s.cityBuilds, level, now);
+  if (busy) return { ...base, ok: false, blocker: busy };
+  const verdict = canUpgradeHQ(level, selectHQSnapshot(s), toNumberSafe(s.money));
+  return verdict.ok ? { ...base, ok: true, blocker: null, cost: verdict.cost, to: verdict.to }
+    : { ...base, ok: false, blocker: verdict.reason };
 }

@@ -9,6 +9,7 @@ import { engagementFleetBusy, newRelationship, STORY_CONTACTS } from '../../data
 import { quoteTenantLease } from '../../data/tenantLeasing';
 import type { PropertySpecializationId } from '../../data/propertySpecializations';
 import { track } from '../../lib/analytics';
+import { toNumberSafe } from '../../lib/num';
 
 export interface EmpireOperationsSlice {
   tenantLeases: Record<string, TenantLease>; leaseCampaigns: Record<string, LeaseCampaign>;
@@ -24,7 +25,7 @@ export interface EmpireOperationsSlice {
 }
 const fail = (reason: string): ActionResult => ({ ok: false, reason });
 const ok: ActionResult = { ok: true };
-const quote = (s: GameState, seconds: number) => operationsFee(s.incomePerSecond().toNumber(), seconds);
+const quote = (s: GameState, seconds: number) => operationsFee(toNumberSafe(s.incomePerSecond()), seconds);
 const uid = (now: number) => `${now}_${Math.random().toString(36).slice(2, 10)}`;
 export const createEmpireOperationsSlice: StateCreator<GameState, [], [], EmpireOperationsSlice> = (set, get) => ({
   tenantLeases: {}, leaseCampaigns: {}, deliveryJobs: [], deliveryResults: [], deliveryReputation: 50,
@@ -44,7 +45,7 @@ export const createEmpireOperationsSlice: StateCreator<GameState, [], [], Empire
     const district = districtForProperty(id);
     const terms = quoteTenantLease({ propertyId: id, property, segment, specialization, rent, minutes, reach,
       fitout: s.propertyFitouts[id], housingResearch: s.venueResearch.housing,
-      district: district ? s.livingDistricts[district] : undefined, income: s.incomePerSecond().toNumber(), now });
+      district: district ? s.livingDistricts[district] : undefined, income: toNumberSafe(s.incomePerSecond()), now });
     if (!terms) return fail('This operating model does not support those lease terms');
     if (terms.reason) return fail(terms.reason);
     if (s.money.lt(terms.fee)) return fail('Not enough cash for lease administration');

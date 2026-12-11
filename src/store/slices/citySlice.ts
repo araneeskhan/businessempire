@@ -41,13 +41,19 @@ export const createCitySlice: StateCreator<GameState, [], [], CitySlice> = (set,
     const s = get();
     const def = CITY_BUILDING[id];
     if (!def) return { ok: false, reason: 'Unknown building' };
-    const wall = id === 'wall' ? canBuildWall(s.wallLevel ?? 0, s.hqLevel ?? 1, toNumberSafe(s.money)) : null;
-    if (wall && (s.wallLevel ?? 0) > 0) return { ok: false, reason: 'Already built' };
-    const verdict = canPlace({ plot, id, hqLevel: s.hqLevel ?? 1, cash: toNumberSafe(s.money), worldReady,
-      plots: s.cityPlots ?? {}, builds: s.cityBuilds, wallCost: wall?.to?.cost });
-    if (!verdict.ok) return { ok: false, reason: verdict.reason ?? 'Cannot build here' };
-    if (wall && !wall.ok) return { ok: false, reason: wall.blocker === 'hq' ? `Needs HQ ${wall.to?.minHQLevel ?? 3}` : 'Not enough cash' };
     const now = Date.now();
+    const wallLevel = s.wallLevel ?? 0;
+    const wall = id === 'wall' ? canBuildWall(wallLevel, s.hqLevel ?? 1, toNumberSafe(s.money)) : null;
+    const verdict = canPlace({ plot, id, hqLevel: s.hqLevel ?? 1, cash: toNumberSafe(s.money), worldReady,
+      plots: s.cityPlots ?? {}, builds: s.cityBuilds, wallCost: wall?.to?.cost, wallLevel, now });
+    if (!verdict.ok) return { ok: false, reason: verdict.reason ?? 'Cannot build here' };
+    // A wall that already has levels (bought before the city builder) only needs
+    // a plot: placed at once, for free, with no builder and no level change.
+    if (id === 'wall' && wallLevel > 0) {
+      set(st => ({ cityPlots: { ...(st.cityPlots ?? {}), [plot]: 'wall' } }));
+      return { ok: true };
+    }
+    if (wall && !wall.ok) return { ok: false, reason: wall.blocker === 'hq' ? `Needs HQ ${wall.to?.minHQLevel ?? 3}` : 'Not enough cash' };
     if (wall?.ok) {
       const job: CityBuild = { id: cityBuildId(now), kind: 'wall', building: 'wall', plot, toLevel: wall.to.level,
         startedAt: now, endsAt: now + wallBuildSeconds(wall.to.level) * 1000, cost: wall.to.cost };
@@ -68,22 +74,35 @@ export const createCitySlice: StateCreator<GameState, [], [], CitySlice> = (set,
     const done = builds.filter(b => b.endsAt <= now);
     if (!done.length) return [];
     const s = get();
-    let hqLevel = s.hqLevel ?? 1, wallLevel = s.wallLevel ?? 0;
+    let hqLevel = s.hqLevel ?? 1, wallLevel = s.wallLevel ?? 0, refund = 0;
+    const refunded = new Set<string>();
     const plots = { ...(s.cityPlots ?? {}) };
-    for (const job of done) {
-      if (job.kind === 'hq' && job.toLevel) hqLevel = Math.max(hqLevel, clampHQLevel(job.toLevel));
+    for (const job of [...done].sort((a, b) => a.endsAt - b.endsAt)) {
+      if (job.kind === 'hq') {
+        // An HQ job only ever raises the level by one. A job that no longer
+        // matches (an older build, an edited save) is refunded, never applied:
+        // skipping levels would skip their requirements.
+        const to = job.toLevel ? clampHQLevel(job.toLevel) : 0;
+        if (to === hqLevel + 1) hqLevel = to;
+        else { refund += Number.isFinite(job.cost) && job.cost > 0 ? job.cost : 0; refunded.add(job.id); }
+        continue;
+      }
+      // Wall levels change raid maths only, never income, so no derived cache
+      // needs invalidating for them.
       if (job.kind === 'wall' && job.toLevel) wallLevel = Math.max(wallLevel, job.toLevel);
       if (job.plot && job.building !== 'hq' && !plots[job.plot] && !Object.values(plots).includes(job.building as CityBuildingId))
         plots[job.plot] = job.building as CityBuildingId;
     }
     const raisedHQ = hqLevel > (s.hqLevel ?? 1);
-    set({ hqLevel, wallLevel, cityPlots: plots, cityBuilds: builds.filter(b => b.endsAt > now) });
+    set(st => ({ hqLevel, wallLevel, cityPlots: plots, cityBuilds: builds.filter(b => b.endsAt > now),
+      // A refund returns cash already paid; it is not income (totalEarned untouched).
+      ...(refund > 0 ? { money: st.money.add(refund) } : {}) }));
     if (raisedHQ) {
       invalidateDerivedCaches();
       get().logChronicleEvent?.({ message: `HQ upgraded to ${hqLevelDef(hqLevel).title} (level ${hqLevel}).`,
         glyph: 'crown', material: 'gold', tab: 'Dashboard' });
       track('hq_level_up', { bucket: hqBucket(hqLevel) });
     }
-    return done;
+    return refunded.size ? done.filter(job => !refunded.has(job.id)) : done;
   },
 });

@@ -24,6 +24,7 @@ import {
 } from '../data/loans';
 import { LocalizedMessage as GameLocalizedMessage } from '../i18n/LocalizedText';
 import { LocalizedMessage as GameLocalizedMessage2 } from '../i18n/LocalizedText';
+import { toNumberSafe } from '../lib/num';
 
 const EMPTY_TIMESTAMPS: number[] = [];
 
@@ -62,7 +63,7 @@ const ActiveDebtSection = React.memo(function ActiveDebtSection() {
                   ? <Caption localize size={11} ink="bad"><GameLocalizedMessage2 message={"Overdue · {{v1}}% of income withheld"} values={{v1: (Math.round(LOAN_GARNISH_RATE * 100))}} /></Caption>
                   : <Caption localize size={11}><GameLocalizedMessage2 message={"Due in {{v1}} · collected from cash"} values={{v1: (fmtTime(Math.max(0, loanDueAt(loan) - now)))}} /></Caption>}
                 {!canRepay && (
-                  <Caption localize size={11}><GameLocalizedMessage2 message={"Short by {{v1}}"} values={{v1: (fmt(loan.totalDue - money.toNumber()))}} /></Caption>
+                  <Caption localize size={11}><GameLocalizedMessage2 message={"Short by {{v1}}"} values={{v1: (fmt(loan.totalDue - toNumberSafe(money)))}} /></Caption>
                 )}
               </View>
               <Btn3D
@@ -91,7 +92,7 @@ const LoansSection = React.memo(function LoansSection() {
   const takeLoan = useGameStore(s => s.takeLoan);
   const toast = useToast();
   const now = useScreenNow(1000);
-  const ips = useGameStore(s => s.incomePerSecond().toNumber());
+  const ips = useGameStore(s => toNumberSafe(s.incomePerSecond()));
   const recent = getRecentLoanTimestamps(recentLoanTimestamps, now);
   const remainingThisHour = Math.max(0, MAX_LOANS_PER_HOUR - recent.length);
   const msUntilNext = getTimeUntilNextLoan(recentLoanTimestamps, now);

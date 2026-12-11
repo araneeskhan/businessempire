@@ -756,7 +756,7 @@ export const createArmySlice: StateCreator<GameState, [], [], ArmySlice> = (set,
   buildWall: () => {
     const s = get();
     // The wall is a city building: a level takes real time on a builder (data/cityBuilder.ts).
-    if (buildFor(s.cityBuilds, 'wall') || builderIssue(s.cityBuilds, s.hqLevel ?? 1)) return false;
+    if (buildFor(s.cityBuilds, 'wall') || builderIssue(s.cityBuilds, s.hqLevel ?? 1, Date.now())) return false;
     const verdict = canBuildWall(s.wallLevel ?? 0, s.hqLevel ?? 1, toNumberSafe(s.money));
     if (!verdict.ok) return false;
     const to = verdict.to, now = Date.now();

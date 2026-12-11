@@ -2,6 +2,7 @@ import { migrateSave, ensureStateShape, SAVE_VERSION, migrateToEmpireHQ } from '
 import { SAVE_KEYS } from './saveSchema';
 import { useGameStore } from './gameStore';
 import { D } from '../lib/num';
+import { hqBuildSeconds } from '../data/cityBuilder';
 
 describe('Empire HQ persistence and migration', () => {
   it('is persisted locally and to the cloud', () => {
@@ -57,9 +58,25 @@ describe('upgradeHQ', () => {
     const before = useGameStore.getState();
     expect(before.hasFeature('army')).toBe(false);
     const result = useGameStore.getState().upgradeHQ();
-    expect(result).toEqual({ ok: true, level: 2 });
+    expect(result).toMatchObject({ ok: true, level: 2 });
+    expect(useGameStore.getState().money.toNumber()).toBe(9_500);
+    expect(useGameStore.getState().hqLevel).toBe(1);          // construction takes real time
+    expect(useGameStore.getState().upgradeHQ().ok).toBe(false); // one HQ job at a time
+    const endsAt = (result as { endsAt: number }).endsAt;
+    expect(endsAt - Date.now()).toBeLessThanOrEqual(hqBuildSeconds(2) * 1000);
+    useGameStore.getState().tickCityBuilds(endsAt);
     const after = useGameStore.getState();
+    expect(after.hqLevel).toBe(2);
     expect(after.money.toNumber()).toBe(9_500);
     expect(after.hasFeature('army')).toBe(true);
+  });
+
+  it('refunds an HQ job that would skip a level instead of applying it', () => {
+    useGameStore.setState({ hqLevel: 1, money: D(0), cityBuilds: [
+      { id: 'x', kind: 'hq', building: 'hq', toLevel: 4, startedAt: 0, endsAt: 1, cost: 700 }] } as never);
+    expect(useGameStore.getState().tickCityBuilds(10)).toEqual([]);
+    expect(useGameStore.getState().hqLevel).toBe(1);
+    expect(useGameStore.getState().money.toNumber()).toBe(700);
+    expect(useGameStore.getState().cityBuilds).toHaveLength(0);
   });
 });

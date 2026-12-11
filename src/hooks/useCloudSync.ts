@@ -32,6 +32,7 @@ export const useSyncStore = create<SyncState>(set => ({
 export { SAVE_KEYS } from '../store/saveSchema';
 import { extractGameSave } from '../store/saveSchema';
 import { throttledStorage } from '../store/throttledStorage';
+import { toNumberSafe } from '../lib/num';
 
 function extractSave(): Record<string, unknown> {
   return { ...extractGameSave(useGameStore.getState()), saveVersion: SAVE_VERSION };
@@ -181,7 +182,7 @@ async function commitLocal(id: string, revision: number): Promise<SaveRow | null
   const metric = (value: number) => Number.isFinite(value) ? Math.max(0, Math.min(1e300, value)) : 0;
   const { data, error } = await supabase.rpc('commit_game_save', {
     expected_revision: revision, payload: { ...extractSave(), saveOwnerId: id },
-    reported_worth: metric(gs.netWorth()), reported_earned: metric(gs.totalEarned.toNumber()),
+    reported_worth: metric(gs.netWorth()), reported_earned: metric(toNumberSafe(gs.totalEarned)),
     reported_prestige: gs.prestigeCount, reported_shield: shieldUntil(gs.gameStartTime, gs.armyShieldBroken),
   });
   if (error) throw error;

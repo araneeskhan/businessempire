@@ -11,6 +11,7 @@ import { Panel, Btn3D, T3D, Caption, Label, useInk } from './ui3d';
 import { t, useLanguage } from '../i18n';
 import { fmt } from '../theme/tokens';
 import { useShallow } from 'zustand/react/shallow';
+import { toNumberSafe } from '../lib/num';
 
 export function NextStepCard({ onExplore }: { onExplore: () => void }) {
   const language = useLanguage();
@@ -46,7 +47,7 @@ export function NextStepCard({ onExplore }: { onExplore: () => void }) {
         {step.kind === 'waiting' ? <PropertyWorkProgress propertyId={def.id} /> : <View style={s.numbers}>
           <Caption>{t('Cost: {{amount}}', { amount: fmt(step.cost) })}</Caption>
           <T3D variant="value" size={14} ink="good">{t('Base income: +{{amount}}/s', { amount: fmt(step.incomeGain) })}</T3D>
-          {!step.affordable && <Caption ink="warn">{t('Save {{amount}} more', { amount: fmt(Math.max(0, step.cost - state.money.toNumber())) })}</Caption>}
+          {!step.affordable && <Caption ink="warn">{t('Save {{amount}} more', { amount: fmt(Math.max(0, step.cost - toNumberSafe(state.money))) })}</Caption>}
         </View>}
       </>}
       <Btn3D label={step.kind === 'expand' ? 'Explore businesses' : step.kind === 'waiting' ? 'View progress' : 'Review this choice'} material="teal" fullWidth size="sm"

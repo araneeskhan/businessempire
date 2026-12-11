@@ -1,8 +1,9 @@
 import type { StateCreator } from 'zustand';
 import type { GameState } from '../types';
-import { canUpgradeHQ, clampHQLevel, hqLevelDef, type HQFeature, isFeatureUnlocked } from '../../data/empireHQ';
-import { selectHQSnapshot } from '../hqSelector';
-import { buildFor, builderIssue, cityBuildId, hqBuildSeconds } from '../../data/cityBuilder';
+import { hqLevelDef, type HQFeature, isFeatureUnlocked } from '../../data/empireHQ';
+import { selectHQUpgradeState } from '../hqSelector';
+import { cityBuildId, hqBuildSeconds } from '../../data/cityBuilder';
+import { toNumberSafe } from '../../lib/num';
 
 export interface EmpireHQSlice {
   /** 1..HQ_MAX_LEVEL — the single progression spine. Persisted. */
@@ -28,14 +29,12 @@ export const createEmpireHQSlice: StateCreator<GameState, [], [], EmpireHQSlice>
 
   upgradeHQ: () => {
     const s = get();
-    const level = clampHQLevel(s.hqLevel);
-    if (buildFor(s.cityBuilds, 'hq')) return { ok: false, reason: 'Your HQ is already being upgraded' };
-    const busy = builderIssue(s.cityBuilds, level);
-    if (busy) return { ok: false, reason: busy };
-    // Never trust the caller: requirements and cash are re-measured here.
-    const verdict = canUpgradeHQ(level, selectHQSnapshot(s), s.money.toNumber());
-    if (!verdict.ok) return verdict;
-    const now = Date.now(), endsAt = now + hqBuildSeconds(verdict.to) * 1000;
+    const now = Date.now();
+    // Never trust the caller: requirements, builders and cash are re-measured here.
+    const up = selectHQUpgradeState(s, now);
+    if (!up.ok) return { ok: false, reason: up.blocker ?? 'Cannot upgrade yet' };
+    const verdict = { cost: up.cost, to: up.to };
+    const endsAt = now + hqBuildSeconds(verdict.to) * 1000;
     set(state => ({ money: state.money.subtract(verdict.cost),
       cityBuilds: [...(state.cityBuilds ?? []), { id: cityBuildId(now), kind: 'hq', building: 'hq', toLevel: verdict.to, startedAt: now, endsAt, cost: verdict.cost }] }));
     get().logChronicleEvent?.({
@@ -47,7 +46,7 @@ export const createEmpireHQSlice: StateCreator<GameState, [], [], EmpireHQSlice>
 
   payFromBusiness: amount => {
     if (!Number.isFinite(amount) || amount <= 0) return false;
-    if (get().money.toNumber() < amount) return false;
+    if (toNumberSafe(get().money) < amount) return false;
     set(state => ({ money: state.money.subtract(amount) }));
     return true;
   },

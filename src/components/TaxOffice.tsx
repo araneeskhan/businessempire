@@ -16,6 +16,7 @@ import { AdRescueButton } from './AdRescueButton';
 import { Panel, Well, Btn3D, Bar3D, Modal3D, Input3D, Icon3D, Label, Caption, BodyBold, Value, ValueSm, glyphOn } from './ui3d';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import { toNumberSafe } from '../lib/num';
 
 
 
@@ -44,7 +45,7 @@ export const TaxOffice = memo(function TaxOffice() {
   const progress = review ? Math.min(1, Math.max(0, (now - review.startedAt) / TAX_REVIEW_MS)) : 0;
   const reviewStage = progress < 0.34 ? 'Gathering receipts' : progress < 0.72 ? 'Reconciling expense records' : 'Submitting filing records';
   const reviewDisabled = !!review || counselBusy || !reviewAffordable || balance < 1000 || now + TAX_REVIEW_MS >= due;
-  const ips = useGameStore.getState().incomePerSecond().toNumber();
+  const ips = toNumberSafe(useGameStore.getState().incomePerSecond());
   const eta = arrearsEtaMs(arrears, ips);
 
   const pay = (target: 'filing' | 'debt', requested: number) => {

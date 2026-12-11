@@ -11,6 +11,7 @@ import { fmt, fmtTime } from '../../theme/tokens';
 import { ConfirmDialog, useToast } from '../ui';
 import { DeskButton, DeskCaption, DeskLabel, DeskPanel, DeskProgress, DeskTabs, DeskTitle, DeskValue, useDeskPalette } from '../ui/ManagementUI';
 import type { ProtestResponse } from '../../store/slices/megaProjectsSlice';
+import { toNumberSafe } from '../../lib/num';
 
 export type ProjectStatus = 'Available' | 'Building' | 'Blocked' | 'Ready' | 'Secured';
 const projectIcons = { deepwater_cargo_port: Anchor, metro_airport_terminal: Plane, highspeed_maglev_rail: TrainFront, clean_energy_supergrid: Zap, orbital_launch_complex: Rocket };
@@ -68,7 +69,7 @@ function PhasePlan({ def, project, phase, onOpenIndustry }: { def: MegaProjectDe
   const stage = def.stages[phase], phases = commissionedPhases(def, project), palette = useDeskPalette(), toast = useToast();
   const [award, setAward] = useState(false), [planning, setPlanning] = useState(false);
   const state = useGameStore(useShallow(s => ({ stock: s.warehouseStock, facilities: s.facilities, capacity: s.getWarehouseCapacity(),
-    enoughCash: s.money.gte(stage.cashCost), cashGap: Math.max(0, stage.cashCost - s.money.toNumber()) })));
+    enoughCash: s.money.gte(stage.cashCost), cashGap: Math.max(0, stage.cashCost - toNumberSafe(s.money)) })));
   const plan = projectMaterialPlan(stage, state.stock, state.facilities), complete = phase < phases;
   const current = phase === phases, constructing = current && project?.status === 'constructing';
   const opposition = PROJECT_OPPOSITION[def.id]?.[stage.stageNumber], enough = state.enoughCash && plan.ready;

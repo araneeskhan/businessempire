@@ -22,6 +22,7 @@ import { fmt } from '../../theme/tokens';
 import { formatDelta } from '../../utils/formatMoney';
 import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../../i18n/LocalizedText";
+import { toNumberSafe } from '../../lib/num';
 
 
 
@@ -228,8 +229,8 @@ const StockTicket = memo(function StockTicket({ stock, initialSide, onClose, onB
   const [side, setSide] = useState<StockOrderSide>(initialSide), [quantity, setQuantity] = useState(1), [confirmShort, setConfirmShort] = useState(false);
   const theme = useSkinTheme(), toast = useToast(), now = useScreenNow(1000), { height } = useWindowDimensions();
   const price = state.price?.price ?? stock.basePrice, history = state.price?.history ?? [], quota = stockQuota(state.window, getPlayerLevel(state.xp), now);
-  const max = side === 'buy' ? maxAffordableStock(price, state.money.toNumber(), quota.buy.remaining) : side === 'sell' ? Math.min(state.held, quota.sell.remaining)
-    : side === 'short' ? maxAffordableStock(price, state.money.toNumber(), quota.limit, true) : Math.min(state.short?.shares ?? 0, quota.limit);
+  const max = side === 'buy' ? maxAffordableStock(price, toNumberSafe(state.money), quota.buy.remaining) : side === 'sell' ? Math.min(state.held, quota.sell.remaining)
+    : side === 'short' ? maxAffordableStock(price, toNumberSafe(state.money), quota.limit, true) : Math.min(state.short?.shares ?? 0, quota.limit);
   const count = Math.min(quantity, max), opening = shortOpeningQuote(price, count), closing = state.short ? shortClosingQuote(state.short, price, count) : null;
   const cost = price * count, fee = side === 'short' ? opening.fee : side === 'cover' ? 0 : cost * STOCK_FEE;
   const total = side === 'short' ? opening.total : side === 'cover' ? closing?.returnedCash ?? 0 : side === 'sell' ? cost - fee : cost + fee;
@@ -308,7 +309,7 @@ const StockTicket = memo(function StockTicket({ stock, initialSide, onClose, onB
       <Btn3D label="Max" material={count === max && max > 0 ? 'gold' : theme.panel} size="sm" style={s.preset} disabled={!max} onPress={() => setQuantity(max)} /></View>
     <Well contentStyle={s.quote}><Quote label={side === 'short' ? 'Margin collateral' : side === 'cover' ? 'Released collateral' : 'Share value'} value={fmt(side === 'short' ? opening.collateral : side === 'cover' ? closing?.collateral ?? 0 : cost)} />
       <Quote label={side === 'cover' ? 'Trading P&L' : 'Transaction fee (2%)'} value={side === 'cover' ? formatDelta(closing?.pnl ?? 0) : fmt(fee)} />
-      <Quote label="Cash available" value={fmt(state.money.toNumber())} /></Well>
+      <Quote label="Cash available" value={fmt(toNumberSafe(state.money))} /></Well>
     {side === 'buy' || side === 'sell' ? <View style={s.quota}>
       <View style={s.heading}><Label localize size={10}><GameLocalizedMessage2 message={"{{v1}} quota"} values={{v1: (ORDER_LABEL[side])}} /></Label><ValueSm size={12}>{quota[side].remaining} / {quota.limit}</ValueSm></View>
       <Bar3D value={(quota.limit - quota[side].remaining) / quota.limit} material={orderMaterial} height={12} animate={false} />

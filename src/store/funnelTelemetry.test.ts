@@ -13,8 +13,13 @@ const lastCall = () => mocked.mock.calls[mocked.mock.calls.length - 1] as [strin
 
 it('an HQ upgrade counts the level reached', () => {
   useGameStore.setState({ hqLevel: 1, hqLegacyAccess: [], money: D(10_000), ownedProperties: apartments } as never);
-  expect(useGameStore.getState().upgradeHQ().ok).toBe(true);
+  const result = useGameStore.getState().upgradeHQ();
+  expect(result.ok).toBe(true);
+  // One emitter: the level is counted when the construction finishes.
+  expect(mocked.mock.calls.some(c => c[0] === 'hq_level_up')).toBe(false);
+  useGameStore.getState().tickCityBuilds((result as { endsAt: number }).endsAt);
   expect(lastCall()).toEqual(['hq_level_up', { bucket: 'hq_2' }]);
+  expect(mocked.mock.calls.filter(c => c[0] === 'hq_level_up')).toHaveLength(1);
 });
 
 it('a refused HQ upgrade counts nothing', () => {

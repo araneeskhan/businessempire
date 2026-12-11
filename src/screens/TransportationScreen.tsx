@@ -40,6 +40,7 @@ import {
 } from '../components/ui3d';
 import { useScreenNow } from '../context/ClockContext';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
+import { toNumberSafe } from '../lib/num';
 
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -1192,7 +1193,7 @@ const RoutesTab = memo(function RoutesTab() {
   const smugRoutes  = activeSmugRoutes ?? [];
   const fleets      = ownedFleets      ?? {};
   const regionCount = (unlockedRegions ?? []).length;
-  const ips         = incomePerSecond().toNumber();
+  const ips         = toNumberSafe(incomePerSecond());
   const networkMult = 1 + routes.length * 0.1;
 
   const anyRouteRegionLocked = ROUTE_CATALOG.some(r => r.requiresRegions > regionCount);

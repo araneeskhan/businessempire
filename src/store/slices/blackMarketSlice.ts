@@ -2,6 +2,7 @@ import type { StateCreator } from 'zustand';
 import { generateBlackMarketDeals, DEAL_REFRESH_SEC, type BlackMarketDeal } from '../../data/blackMarket';
 import { RESEARCH_CATALOG } from '../../data/research';
 import type { GameState } from '../types';
+import { toNumberSafe } from '../../lib/num';
 
 export interface BlackMarketSlice {
   blackMarketDeals: BlackMarketDeal[];
@@ -54,8 +55,8 @@ export const createBlackMarketSlice: StateCreator<GameState, [], [], BlackMarket
     // Running hot earns underworld trust: a 4th deal slot at heat >= 60
     const dealCount = (state.heat ?? 0) >= 60 ? 4 : 3;
     const deals = generateBlackMarketDeals(
-      state.incomePerSecond().toNumber(),
-      state.money.toNumber(),
+      toNumberSafe(state.incomePerSecond()),
+      toNumberSafe(state.money),
       state.stockPrices,
       seed,
       dealCount,
@@ -71,14 +72,14 @@ export const createBlackMarketSlice: StateCreator<GameState, [], [], BlackMarket
   rerollBlackMarket: () => {
     const state = get();
     // Pay the fixer for a fresh slate — cost doubles per re-roll this cycle
-    const cost = Math.max(5_000, state.incomePerSecond().toNumber() * 60) * Math.pow(2, state.bmRerollCount ?? 0);
+    const cost = Math.max(5_000, toNumberSafe(state.incomePerSecond()) * 60) * Math.pow(2, state.bmRerollCount ?? 0);
     if (state.money.lt(cost)) return false;
 
     const seed = Math.floor(Math.random() * 100_000);
     const dealCount = (state.heat ?? 0) >= 60 ? 4 : 3;
     const deals = generateBlackMarketDeals(
-      state.incomePerSecond().toNumber(),
-      state.money.toNumber(),
+      toNumberSafe(state.incomePerSecond()),
+      toNumberSafe(state.money),
       state.stockPrices,
       seed,
       dealCount,

@@ -13,6 +13,7 @@ import type { GameState } from '../types';
 import { useAuthStore } from '../authStore';
 import { useWorldInbox } from '../worldStore';
 import { worldArmyCount } from '../../data/world';
+import { toNumberSafe } from '../../lib/num';
 
 function eligibleForPlayer(event: CeoEventDef, state: GameState) {
   const userId = useAuthStore.getState().user?.id;
@@ -238,7 +239,7 @@ export const createCeoEventsSlice: StateCreator<GameState, [], [], CeoEventsSlic
       if (!state.ceoEventExpiresAt || state.ceoEventIncomeSnapshot <= 0) set({
         ...(!state.ceoEventExpiresAt ? { ceoEventOpenedAt: now, ceoEventExpiresAt: now + EVENT_RESPONSE_MS } : {}),
         ceoEventIncomeSnapshot: state.ceoEventIncomeSnapshot > 0 ? state.ceoEventIncomeSnapshot
-          : eventIncomeQuote(state.incomePerSecond().toNumber()),
+          : eventIncomeQuote(toNumberSafe(state.incomePerSecond())),
       });
       return;
     }
@@ -264,7 +265,7 @@ export const createCeoEventsSlice: StateCreator<GameState, [], [], CeoEventsSlic
     }
 
     set({ activeCeoEvent: event, ceoEventOpenedAt: now, ceoEventExpiresAt: now + EVENT_RESPONSE_MS,
-      ceoEventIncomeSnapshot: eventIncomeQuote(state.incomePerSecond().toNumber()) });
+      ceoEventIncomeSnapshot: eventIncomeQuote(toNumberSafe(state.incomePerSecond())) });
   },
 
   /**
@@ -283,7 +284,7 @@ export const createCeoEventsSlice: StateCreator<GameState, [], [], CeoEventsSlic
     const outcome = eventOutcome(event, choice);
     if (!outcome) return false;
     const quotedIncome = state.ceoEventIncomeSnapshot > 0
-      ? state.ceoEventIncomeSnapshot : eventIncomeQuote(state.incomePerSecond().toNumber());
+      ? state.ceoEventIncomeSnapshot : eventIncomeQuote(toNumberSafe(state.incomePerSecond()));
     if (eventChoiceBlocker(state, outcome, quotedIncome)) return false;
     const { updates, surges } = applyCeoEffects(state, outcome.effects, quotedIncome);
     const kind = eventKind(event);

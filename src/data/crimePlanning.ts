@@ -5,6 +5,7 @@ import { getPlayerLevel } from './properties';
 import { MAX_OFFLINE_SECONDS } from './rewardTiming';
 import { RISK_OPERATIONS } from './riskDesk';
 import type { GameState } from '../store/types';
+import { toNumberSafe } from '../lib/num';
 
 export type CrimeContext = Pick<GameState, 'xp' | 'hqLevel' | 'money' | 'crimeStats' | 'crimeEnergy' | 'crimeMaxEnergy'
   | 'lastEnergyRegen' | 'bustUntil' | 'statBoostExpiry' | 'statBoostAmount' | 'hiredCrew'
@@ -110,7 +111,7 @@ export function planCrime(crime: CrimeDef, state: CrimeContext, deployedCrew: st
   const heatGain = crime.heatGain * ((state.unlockedInfamyPerks ?? []).includes('ghost_protocol') ? 0.75 : 1);
   const cooldownMult = state.bribedOfficials.reduce((m, id) => m * (CORRUPT_OFFICIALS.find(o => o.id === id)?.bustCooldownMult ?? 1), 1)
     * ((state.unlockedInfamyPerks ?? []).includes('iron_will') ? 0.6 : 1) * (state.crimeStats.iq >= 10 ? 0.8 : 1);
-  const cash = Math.max(0, state.money.toNumber());
+  const cash = Math.max(0, toNumberSafe(state.money));
   // Priced on the JOB, never on the bank balance: 5% of cash made every job a
   // guaranteed loss for an established empire (a $40K shoplift risked $1B).
   const arrestFine = Math.min(cash, Math.floor(crime.cashMax * 3 * hqScale));

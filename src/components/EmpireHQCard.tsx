@@ -17,7 +17,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { requestFocus } from '../lib/navFocus';
 import { useGameStore } from '../store/gameStore';
-import { selectHQSnapshot } from '../store/hqSelector';
+import { selectHQSnapshot, selectHQUpgradeState } from '../store/hqSelector';
+import { toNumberSafe } from '../lib/num';
 import { useScreenNow } from '../context/ClockContext';
 import { canUpgradeHQ, hqLevelDef, hqProgress, isFeatureUnlocked, HQ_MAX_LEVEL, type HQDestination, type HQFeature } from '../data/empireHQ';
 import { mainOrder, sideOrders, requirementMessage, type BossOrder } from '../data/bossOrders';
@@ -66,13 +67,15 @@ function useHQView() {
   const view = useMemo(() => {
     const s = useGameStore.getState();
     const snap = selectHQSnapshot(s);
-    const cash = s.money.toNumber();
+    const cash = toNumberSafe(s.money);
     const troopCount = COMBAT_CLASSES.reduce((n, id) => n + (s.troops?.[id] ?? 0), 0);
     const ch = s.nemesisIntroduced && !s.nemesisDefeated ? chapterFor(s.nemesisChapter) : null;
     const gate = ch ? s.nemesisGate() : null;
     const vale = ch && gate ? { chapter: ch.index, label: translateLabel(ch.gate.label), kind: ch.gate.kind,
       current: gate.current, target: gate.target, met: gate.met } : null;
+    const up = selectHQUpgradeState(s, now);
     return {
+      upgradeBlocker: up.building || up.ok ? null : up.blocker,
       protection: isFeatureUnlocked(hqLevel, 'army', s.hqLegacyAccess) ? protectionStatus({
         cashOnHand: cash, vault: s.legalVaultBalance ?? 0, garrisonPower: s.armyPower(),
         threatPower: compositionPower(deriveValeArmy(s.nemesisChapter, troopCount)),
@@ -111,7 +114,7 @@ function HQBuildTimer({ endsAt }: { endsAt: number }) {
 
 export const EmpireHQCard = memo(function EmpireHQCard({ onGo }: EmpireHQCardProps) {
   useLanguage();
-  const { hqLevel, progress, order, side, protection } = useHQView();
+  const { hqLevel, progress, order, side, protection, upgradeBlocker } = useHQView();
   const onUpgrade = useUpgradeAction();
   const coachRef = useBossOrderCoachmark();
   const def = hqLevelDef(hqLevel);
@@ -120,6 +123,8 @@ export const EmpireHQCard = memo(function EmpireHQCard({ onGo }: EmpireHQCardPro
   const hqBuild = useGameStore(s => buildFor(s.cityBuilds, 'hq')?.endsAt ?? 0);
   const action = hqBuild
     ? <HQBuildTimer endsAt={hqBuild} />
+    : order.kind === 'upgrade' && upgradeBlocker
+    ? <Btn3D label={translateLabel(upgradeBlocker)} material="dim" fullWidth size="sm" disabled onPress={() => {}} />
     : order.kind === 'upgrade'
     ? <Btn3D label={t('Upgrade HQ · {{v1}}', { v1: fmt(next?.cost ?? 0) })} material="green" fullWidth glow onPress={onUpgrade} />
     : order.kind === 'save'
@@ -240,9 +245,7 @@ export const HQHeaderButton = memo(function HQHeaderButton({ onPress }: { onPres
   const now = useScreenNow(2_000);
   const hqLevel = useGameStore(s => s.hqLevel);
   const ready = useMemo(() => {
-    const s = useGameStore.getState();
-    if (buildFor(s.cityBuilds, 'hq')) return false;   // already under construction
-    return canUpgradeHQ(hqLevel, selectHQSnapshot(s), s.money.toNumber()).ok;
+    return selectHQUpgradeState(useGameStore.getState(), now).ok;
     // `now` is the refresh clock; the snapshot is read imperatively on purpose.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now, hqLevel]);
@@ -263,7 +266,7 @@ export const HQLevelStrip = memo(function HQLevelStrip() {
   const navigation = useNavigation<any>();
   const { hqLevel, progress } = useHQView();
   const [open, setOpen] = React.useState(false);
-  const ready = canUpgradeHQ(hqLevel, selectHQSnapshot(useGameStore.getState()), useGameStore.getState().money.toNumber()).ok;
+  const ready = selectHQUpgradeState(useGameStore.getState(), Date.now()).ok;
   const met = progress.requirements.filter(r => r.met).length, total = progress.requirements.length;
   const onGo = useCallback((d: HQDestination) => {
     setOpen(false);

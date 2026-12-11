@@ -13,6 +13,7 @@ import { fmt } from '../../theme/tokens';
 import { militaryTime } from './WorldWarRoom';
 import { VenueManagement } from '../EngagementPanels';
 import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+import { toNumberSafe } from '../../lib/num';
 
 
 const VENUE_OUTCOME: Record<VenueId, string> = {
@@ -38,8 +39,8 @@ export const VenuePanel = memo(function VenuePanel({ id, initialSection = 'manag
   const [tab, setTab] = useState<string>(initialSection);
   const now = useScreenNow(1000);
   const ink = useInk(), toast = useToast();
-  const quote = venueQuote(id, venue.level, useGameStore.getState().incomePerSecond().toNumber());
-  const ticket = stadiumTicket(useGameStore.getState().incomePerSecond().toNumber());
+  const quote = venueQuote(id, venue.level, toNumberSafe(useGameStore.getState().incomePerSecond()));
+  const ticket = stadiumTicket(toNumberSafe(useGameStore.getState().incomePerSecond()));
   const money = useGameStore.getState().money;
   const today = day >= Math.floor(now / 86400000) ? entries : 0;
   useEffect(() => { useGameStore.getState().tickWorldVenues(); }, [id]);

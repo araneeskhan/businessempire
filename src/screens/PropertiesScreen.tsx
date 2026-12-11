@@ -28,6 +28,7 @@ import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText"
 import { useGuidedView } from '../hooks/useGuidedView';
 import { PropertyDistrict } from '../components/properties/PropertyDistrict';
 import type { PropertyLot } from '../data/propertyDistrict';
+import { toNumberSafe } from '../lib/num';
 
 function workDuration(ms: number) {
   const seconds = Math.ceil(ms / 1000);
@@ -331,7 +332,7 @@ function AffordableStat() {
 }
 
 function PropertyIncomeStat() {
-  const income = useGameStore(s => s.incomePerSecond().toNumber());
+  const income = useGameStore(s => toNumberSafe(s.incomePerSecond()));
   return <StatCell value={fmtIPS(income)} label="Empire / sec" ink="good" />;
 }
 
@@ -357,7 +358,7 @@ export const PropertiesContent = memo(function PropertiesContent({ onBack, onHom
   const buyPropertyMultiple = useGameStore(s => s.buyPropertyMultiple);
   const tutorialStep        = useGameStore(s => s.tutorialStep);
   const advanceTutorial     = useGameStore(s => s.advanceTutorial);
-  const tutorialMoney       = useGameStore(s => s.tutorialStep === 2 ? (typeof s.money === 'number' ? s.money : s.money.toNumber()) : 0);
+  const tutorialMoney       = useGameStore(s => s.tutorialStep === 2 ? (typeof s.money === 'number' ? s.money : toNumberSafe(s.money)) : 0);
 
   // Coachmark refs — registered globally so CoachmarkOverlay can measure them
   const buyBtnRef = useRef<View>(null);

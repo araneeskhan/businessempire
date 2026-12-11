@@ -36,6 +36,7 @@ import { MarchPill } from '../army/MarchesPanel';
 import { GLASS, GLASS_INK } from '../ui/glass';
 import { TownFunctionBar, TownSideRail, chatRailIcon, type RailButton } from './TownRails';
 import { CityBuilder } from '../city/CityBuilder';
+import { toNumberSafe } from '../../lib/num';
 
 /**
  * Cash is the hero number; income and net worth sit beside it at a smaller size
@@ -45,8 +46,8 @@ const TownBalances = memo(function TownBalances() {
   useLanguage();
   const {width,fontScale} = useWindowDimensions();
   const compact = width < 365 || fontScale > 1.3;
-  const money = useGameStore(s => s.money.toNumber());
-  const income = useGameStore(s => s.incomePerSecond().toNumber());
+  const money = useGameStore(s => toNumberSafe(s.money));
+  const income = useGameStore(s => toNumberSafe(s.incomePerSecond()));
   const worth = useGameStore(s => s.netWorth());
 
   return (

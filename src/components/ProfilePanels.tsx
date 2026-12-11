@@ -16,13 +16,14 @@ import { useToast } from './ui';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
 import {t,useLanguage} from '../i18n';
+import { toNumberSafe } from '../lib/num';
 
 
 
 export const ProfileFinancialOverview = memo(function ProfileFinancialOverview() {
   useLanguage();
   const netWorth = useGameStore(s => s.netWorth());
-  const ips = useGameStore(s => s.incomePerSecond().toNumber());
+  const ips = useGameStore(s => toNumberSafe(s.incomePerSecond()));
   const streak = useGameStore(s => s.dailyStreak);
   const pending = useGameStore(s => Object.values(s.pendingPropertyPurchases).reduce((sum, job) => sum + job.quantity, 0));
   return <View style={styles.overview}>
@@ -55,7 +56,7 @@ function EmpireAge() {
 }
 
 export const ProfileIncomeHour = memo(function ProfileIncomeHour() {
-  const income = useGameStore(s => s.incomePerSecond().toNumber());
+  const income = useGameStore(s => toNumberSafe(s.incomePerSecond()));
   return <Stat value={fmt(income * 3600)} label="Net income / hr" />;
 });
 

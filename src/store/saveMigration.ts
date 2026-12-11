@@ -14,7 +14,7 @@
 //   - Returning the state object at the end of every case falls through to the next.
 
 import { sanitizeWorldArmy } from '../data/worldArmyStats';
-import { sanitizeCityBuilds, sanitizeCityPlots, seedCityPlots } from '../data/cityBuilder';
+import { ensureWallPlaced, sanitizeCityBuilds, sanitizeCityPlots, seedCityPlots } from '../data/cityBuilder';
 import { migrateCrimeEnergyCap } from '../data/crimePlanning';
 import { RESOURCE_START } from '../data/armyResources';
 import { clampWallLevel } from '../data/cityWall';
@@ -849,6 +849,7 @@ export function migrateSave(
 // function so they can't drift apart again.
 
 export const ARRAY_FIELDS = [
+  'cityBuilds',
   'chatMutedCodes',
   'venueBookings', 'fitoutJobs', 'engagementReports', 'acceptedSupplyOffers',
   'purchasedUpgrades', 'unlockedAchievements', 'loans', 'recentLoanTimestamps', 'claimedGoalIds',
@@ -878,7 +879,7 @@ export const OBJECT_FIELDS = [
   'assignedCrew', 'crewLastRun', 'runs',
   'ownedFronts', 'activeBoosts', 'activeSynergies',
   'ownedFleets', 'fleetSubUpgrades', 'fleetUpgradeJobs',
-  'troops', 'hospital', 'intelDossiers', 'militaryResearchLevels', 'targetCooldowns', 'armyPresets', 'armyCampaignWins', 'troopTiers', 'wildTiles', 'worldArmy',
+  'troops', 'hospital', 'intelDossiers', 'militaryResearchLevels', 'targetCooldowns', 'armyPresets', 'armyCampaignWins', 'troopTiers', 'wildTiles', 'worldArmy', 'cityPlots',
   'heroShards', 'heroXp', 'ownedHeroes', 'nextFreeRecruitAt',
   'boostUses', 'warehouseStock', 'facilities', 'industryUpgradeJobs', 'boardrooms', 'analystAffinity',
   'megaProjects', 'incorporatedHavens', 'ownedCollectibles', 'hiredExecs',
@@ -916,7 +917,9 @@ export function ensureStateShape<T extends Record<string, unknown>>(state: T): T
   out.troopTiers = sanitizeTroopTiers(out.troopTiers);
   out.wildTiles = sanitizeWildTiles(out.wildTiles);
   out.worldArmy = sanitizeWorldArmy(out.worldArmy);
-  out.cityPlots = sanitizeCityPlots(out.cityPlots);
+  // A wall with levels always stands on the map (placement only, no version bump).
+  out.cityPlots = ensureWallPlaced(sanitizeCityPlots(out.cityPlots),
+    typeof out.wallLevel === 'number' ? out.wallLevel : 0, typeof out.hqLevel === 'number' ? out.hqLevel : 1);
   out.cityBuilds = sanitizeCityBuilds(out.cityBuilds);
   out.chatMutedCodes = Array.isArray(out.chatMutedCodes) ? out.chatMutedCodes.filter((c: unknown): c is string => typeof c === 'string' && c.length > 0 && c.length <= 32).slice(-200) : [];
   for (const key of ['materials', 'fuel'] as const) { const v = (out as Record<string, unknown>)[key]; (out as Record<string, unknown>)[key] = typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0; }

@@ -8,6 +8,7 @@ import {
 import { contractIncomeMult } from '../derived';
 import { mergeCost } from '../../data/mergers';
 import type { GameState } from '../types';
+import { toNumberSafe } from '../../lib/num';
 
 export interface MergersContractsSlice {
   enterprises: string[];
@@ -48,9 +49,9 @@ export interface MergersContractsSlice {
 export function contractMetrics(state: GameState): ContractMetrics {
   const boost = contractIncomeMult(state);
   return {
-    totalEarned:           state.totalEarned.toNumber(),
+    totalEarned:           toNumberSafe(state.totalEarned),
     transportEarned:       state.totalTransportEarned ?? 0,
-    incomePerSec:          state.incomePerSecond().toNumber() / (boost || 1),
+    incomePerSec:          toNumberSafe(state.incomePerSecond()) / (boost || 1),
     transportIncomePerSec: state.transportIncomePerSec() / (boost || 1),
     propertyUnits:         Object.values(state.ownedProperties ?? {}).reduce((s, p) => s + (p?.count ?? 0), 0),
     fleetUnits:            Object.values(state.ownedFleets ?? {}).reduce((s: number, e: any) => s + (e?.count ?? 0), 0),

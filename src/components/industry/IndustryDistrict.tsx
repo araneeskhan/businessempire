@@ -24,6 +24,7 @@ import type {PropertyMarker,PropertySceneHandle} from '../properties/propertyEng
 import {SceneCameraTools} from '../districts/SceneCameraTools';
 import {SceneGestureOverlay,SceneLabel} from '../districts/SceneGestureOverlay';
 import {SceneEntryMarker} from '../districts/SceneEntryMarker';
+import { toNumberSafe } from '../../lib/num';
 
 export type IndustryManagementTab='factories'|'warehouse'|'projects';
 export const IndustryDistrict=memo(function IndustryDistrict({active,onOpenFactory,onManage,onFreight,onBack,onHome}:{
@@ -33,7 +34,7 @@ export const IndustryDistrict=memo(function IndustryDistrict({active,onOpenFacto
   const [size,setSize]=useState({width:0,height:0}),[headerHeight,setHeaderHeight]=useState(180),[markers,setMarkers]=useState<PropertyMarker[]>([]),[selectedId,setSelectedId]=useState<string|null>(null);
   const [filter,setFilter]=useState('all'),[failed,setFailed]=useState(false),[revision,setRevision]=useState(0);
   const state=useGameStore(useShallow(s=>({facilities:s.facilities,stock:s.warehouseStock,tier:s.warehouseTier,xp:s.xp,capacity:s.getWarehouseCapacity(),lastTick:s.lastIndustryTick,projects:s.megaProjects})));
-  const cash=useGameStore(s=>s.money.toNumber()),total=Object.values(state.stock).reduce((sum,qty)=>sum+qty,0);
+  const cash=useGameStore(s=>toNumberSafe(s.money)),total=Object.values(state.stock).reduce((sum,qty)=>sum+qty,0);
   const all=useMemo<IndustryLot[]>(()=>[...INDUSTRY_FACILITIES.map(def=>industryFactoryLot(def,state.facilities[def.id],state.stock,state.capacity,total,getPlayerLevel(state.xp),state.lastTick)),
     {id:'warehouse',name:'Central Warehouse',kind:'warehouse',status:'warehouse',level:state.tier,progressMs:0,cycleMs:1,snapshotAt:state.lastTick,occupied:total,capacity:state.capacity},
     {id:'projects',name:'Mega-projects',kind:'projects',status:'projects',level:1,progressMs:0,cycleMs:1,snapshotAt:state.lastTick,projectsBuilding:Object.values(state.projects).filter(project=>project.status==='constructing').length}],

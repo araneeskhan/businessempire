@@ -14,6 +14,7 @@ import { FLEET_CATALOG, ROUTE_CATALOG } from '../data/transportation';
 import { FINISHED_GOODS } from '../data/industry';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { AdvancedOptions } from './AdvancedOptions';
+import { toNumberSafe } from '../lib/num';
 
 
 const timeLeft = (at: number, now: number) => {
@@ -39,7 +40,7 @@ export const VenueManagement = memo(function VenueManagement({ venue }: { venue:
   const availableFleets = FLEET_CATALOG.filter(f => fleets[f.id]?.count && !state.seizedFleets.includes(f.id) && !state.fleetUpgradeJobs[f.id]
     && !engagementFleetBusy(state, f.id) && routes.some(id => { const r = ROUTE_CATALOG.find(r => r.id === id); return r && (r.fleetCategory === f.category || r.fleetCategory === 'all'); }));
   const chosenFleet = commercial && availableFleets.some(f => f.id === fleet) ? fleet : '';
-  const quote = venueBookingQuote(venue, plan, development?.level ?? 0, districts[rule.district], state.incomePerSecond().toNumber(),
+  const quote = venueBookingQuote(venue, plan, development?.level ?? 0, districts[rule.district], toNumberSafe(state.incomePerSecond()),
     commercial ? pricing : 'market', support, commercial && sponsor, !!chosenFleet)!;
   const today = uses && uses.day >= Math.floor(now / 86_400_000) ? uses.count : 0;
   const reason = today >= 2 ? 'Two activities hosted today' : bookings.length >= 2 ? 'Both event teams are assigned'
@@ -95,8 +96,8 @@ export const PropertyDecisions = memo(function PropertyDecisions({ propertyId, s
   const active = !!lease && lease.expiresAt > now;
   const request = active && !lease.requestResolved && now >= lease.signedAt + 5 * 60_000;
   const renewal = active && !lease.renewed && lease.expiresAt - now <= 10 * 60_000;
-  const cost = operationsFee(state.incomePerSecond().toNumber(), 12);
-  const renewalCost = operationsFee(state.incomePerSecond().toNumber(), 8);
+  const cost = operationsFee(toNumberSafe(state.incomePerSecond()), 12);
+  const renewalCost = operationsFee(toNumberSafe(state.incomePerSecond()), 8);
   const renewalCondition = lease ? leaseRenewalCondition(lease) : 60;
   const renewalReason = (property.condition ?? 100) < renewalCondition ? `Restore condition to ${renewalCondition}%`
     : lease && property.carePolicy !== lease.service && property.carePolicy !== 'full_service' ? 'Meet the signed service commitment'
