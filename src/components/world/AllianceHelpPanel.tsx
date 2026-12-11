@@ -22,6 +22,7 @@ import {
 } from '../../data/allianceHelp';
 import { askAllianceHelp, giveAllianceHelp, readAllianceHelp } from '../../lib/allianceHelp';
 import { fmtDuration } from '../../utils/formatDuration';
+import { userMessage } from '../../lib/userMessage';
 
 function jobTitle(kind: string, unit: string | null | undefined, count: number | null | undefined, upgrade: string | null | undefined) {
   const unitName = unit && unit in WORLD_UNIT_RULES ? WORLD_UNIT_RULES[unit as WorldUnit].name : '';
@@ -43,7 +44,7 @@ export function AllianceHelpPanel({ jobs, inAlliance, offset, refreshWorld }: {
     if (reading.current || !inAlliance) return;
     reading.current = true;
     try { const feed = await readAllianceHelp(); setList(feed.requests ?? []); setError(''); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Connection unavailable'); }
+    catch (e) { setError(userMessage(e, 'Connection unavailable')); }
     finally { reading.current = false; }
   }, [inAlliance]);
 
@@ -59,7 +60,7 @@ export function AllianceHelpPanel({ jobs, inAlliance, offset, refreshWorld }: {
     if (acting.current) return;
     acting.current = true; setBusy(id);
     try { toast.show({ variant: 'success', title: await run() }); await refresh(); await refreshWorld().catch(() => undefined); }
-    catch (e) { toast.show({ variant: 'warning', title: translateLabel('Action not confirmed'), subtitle: e instanceof Error ? e.message : undefined }); }
+    catch (e) { toast.show({ variant: 'warning', title: translateLabel('Action not confirmed'), subtitle: userMessage(e, '') || undefined }); }
     finally { acting.current = false; setBusy(null); }
   };
 

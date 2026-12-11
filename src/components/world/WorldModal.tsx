@@ -58,6 +58,7 @@ import { CommandButton, CommandCaption, CommandLabel, CommandPanel, CommandTitle
 import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../../i18n/LocalizedText";
 import {t,useLanguage} from '../../i18n';
+import { userMessage } from '../../lib/userMessage';
 
 
 
@@ -320,7 +321,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
         if (ticket !== regionTicket.current) return;
         setEstates(region.estates); setTruncated(region.truncated); setRegionError('');
         setSelected(current => current && !current.mine ? region.estates.find(e => e.player_code === current.player_code) ?? current : current);
-      }).catch(e => { if (ticket === regionTicket.current) setRegionError(e instanceof Error ? e.message : 'Region unavailable'); });
+      }).catch(e => { if (ticket === regionTicket.current) setRegionError(userMessage(e, 'Region unavailable')); });
     }, 250);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
     return () => { clearTimeout(timer); regionTicket.current++; };
@@ -340,7 +341,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
             setDestination({ x: visit.x, y: visit.y, seq: Date.now() }); setQuery('');
           }
         }
-      }).catch(e => { if (ticket === searchTicket.current) setSearchError(e instanceof Error ? e.message : 'Search unavailable'); })
+      }).catch(e => { if (ticket === searchTicket.current) setSearchError(userMessage(e, 'Search unavailable')); })
         .finally(() => { if (ticket === searchTicket.current) setSearching(false); });
     }, 450);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
@@ -447,7 +448,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
         setRequestedFriends(previous => [...previous.filter(code => code !== picked.player_code), picked.player_code].slice(-120));
         toast.show({ variant: 'success', title: 'Friend request sent' });
       }
-    } catch (e) { if (live.current && identity.current === owner) toast.show({ variant: 'error', title: 'Request not sent', subtitle: e instanceof Error ? e.message : 'Try again shortly' }); }
+    } catch (e) { if (live.current && identity.current === owner) toast.show({ variant: 'error', title: 'Request not sent', subtitle: userMessage(e, 'Try again shortly') }); }
     finally { friendLock.current = false; if (live.current) setFriendBusy(false); }
   };
   const panelBg = commandPalette.panel;
@@ -458,6 +459,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
     else if (onOpenHub) onOpenHub();
     else backToCommand();
   };
+  const [dockHeight, setDockHeight] = useState(MAP_DOCK_HEIGHT);
   const dockShown = tab === 'map' && !!account && atHomeWorld && !picked && !mineSelected && !searchOpen && !playersOpen;
   const dockActions: DockAction[] = [
     { key: 'march', label: 'March', glyph: 'army', material: 'red', badge: marchCount || undefined, onPress: () => visitFacility('command') },
@@ -501,7 +503,7 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
           <Btn3D label="View defense" material="steel" size="xs" onPress={() => openArmy('forces', 'command')} />
         </View>}
         <View style={styles.flex}>
-          <WorldMap key={mapWorldId} bottomInset={dockShown ? MAP_DOCK_HEIGHT : 0} estates={displayedEstates} selected={picked?.player_code ?? null} home={atHomeWorld ? home : NEUTRAL_CENTER}
+          <WorldMap key={mapWorldId} bottomInset={dockShown ? dockHeight : 0} estates={displayedEstates} selected={picked?.player_code ?? null} home={atHomeWorld ? home : NEUTRAL_CENTER}
             chromeInset={toolbarHeight + 20} controlsCovered={searchOpen || playersOpen}
             destination={destination} jobs={atHomeWorld ? jobs : EMPTY_JOBS} incoming={atHomeWorld ? incoming : undefined}
             onSelect={pick} onRegion={onRegion} onHome={returnHome} serverOffset={serverOffset} online={!!account}
@@ -570,7 +572,8 @@ export const WorldCommand = memo(function WorldCommand({ onClose, onContact, onO
                 onClose={closePlayers} onSelect={visitEstate} />
             </View>}
           </View>
-          {dockShown && <MapChatDock enabled={active && !chatOpen} actions={dockActions} onOpenChat={() => setChatOpen(true)} />}
+          {dockShown && <MapChatDock enabled={active && !chatOpen} actions={dockActions} onOpenChat={() => setChatOpen(true)}
+            onHeight={h => setDockHeight(prev => (prev === h ? prev : h))} />}
           {!searchOpen && !playersOpen && (!!regionError || truncated) && <View pointerEvents="none" style={[styles.regionNotice, {backgroundColor: panelBg}]}>
             {regionError ? <Caption size={11} ink="warn">{regionError}</Caption>
               : <Caption localize size={11}>Dense district. Zoom in to reveal more estates.</Caption>}

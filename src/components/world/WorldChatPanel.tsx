@@ -23,6 +23,7 @@ import { worldRequestId } from '../../lib/world';
 import { readWorldChat, reportWorldChat, sendWorldChat } from '../../lib/worldChat';
 import { useChatNudge } from '../../hooks/useChatNudge';
 import { CHAT_MAX_LENGTH, chatPollMs, worldChatTopic, chatDraftIssue, lastChatId, mergeChat, visibleChat, type ChatReportReason, type WorldChatMessage } from '../../data/worldChat';
+import { userMessage } from '../../lib/userMessage';
 
 export function WorldChatPanel() {
   const toast = useToast(), focused = useIsFocused();
@@ -51,7 +52,7 @@ export function WorldChatPanel() {
           setList(listRef.current);
           if (typeof feed.world_id === 'number') setWorldId(feed.world_id);
           setError('');
-        } catch (e) { setError(e instanceof Error ? e.message : 'Connection unavailable'); }
+        } catch (e) { setError(userMessage(e, 'Connection unavailable')); }
       } while (readAgain.current);
     } finally { reading.current = false; }
   }, []);
@@ -76,7 +77,7 @@ export function WorldChatPanel() {
       pending.current = null;
       setDraft(current => current.trim() === body ? '' : current);
       await refresh();
-    } catch (e) { toast.show({ variant: 'warning', title: translateLabel('Message not sent'), subtitle: e instanceof Error ? e.message : undefined }); }
+    } catch (e) { toast.show({ variant: 'warning', title: translateLabel('Message not sent'), subtitle: userMessage(e, '') || undefined }); }
     finally { sending.current = false; setBusy(false); }
   };
 
@@ -85,7 +86,7 @@ export function WorldChatPanel() {
       const r = await reportWorldChat(m.id, reason);
       toast.show({ variant: 'success', title: translateLabel('Report submitted') });
       if (r.hidden) setList(current => current.filter(x => x.id !== m.id));
-    } catch (e) { toast.show({ variant: 'warning', title: translateLabel('Could not report'), subtitle: e instanceof Error ? e.message : undefined }); }
+    } catch (e) { toast.show({ variant: 'warning', title: translateLabel('Could not report'), subtitle: userMessage(e, '') || undefined }); }
     setOpen(null);
   };
 

@@ -26,6 +26,7 @@ import { useScreenNow } from '../../context/ClockContext';
 import { reserveIssue } from '../../data/worldTactics';
 import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
 import { t } from '../../i18n';
+import { userMessage } from '../../lib/userMessage';
 
 
 const NO_JOBS: WorldJob[] = [];
@@ -65,7 +66,7 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'o
       do {
         readAgain.current = false;
         try { const snapshot = await readWorldOperations(); if (ticket === live.current) { offset.current = Date.parse(snapshot.server_now) - Date.now(); setData(snapshot); setError(''); unavailable.current = false; } }
-        catch (e) { if (ticket === live.current) { const message = e instanceof Error ? e.message : 'Connection unavailable'; setError(message); unavailable.current = message.includes('not been installed'); } }
+        catch (e) { if (ticket === live.current) { const message = userMessage(e, 'Connection unavailable'); setError(message); unavailable.current = message.includes('not been installed'); } }
       } while (ticket === live.current && readAgain.current);
     }
     finally { if (ticket === live.current) reading.current = false; }
@@ -106,7 +107,7 @@ export function WorldOperations({ account, refreshWorld, onFindEstate, mode = 'o
       try { await refreshWorld(); }
       catch { if (ticket === live.current) toast.show({ variant: 'warning', title: 'Action completed', subtitle: 'The latest army data could not be refreshed. Refresh to try again.' }); }
       return true;
-    } catch (e) { if (ticket === live.current) toast.show({ variant: 'warning', title: 'Action not confirmed', subtitle: e instanceof Error ? e.message : 'Retry shortly' }); return false; }
+    } catch (e) { if (ticket === live.current) toast.show({ variant: 'warning', title: 'Action not confirmed', subtitle: userMessage(e, 'Retry shortly') }); return false; }
     finally { if (ticket === live.current) { sending.current = false; setBusy(false); } }
   };
   const blockPlayer = async (playerCode: string) => {

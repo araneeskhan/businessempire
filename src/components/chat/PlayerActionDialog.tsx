@@ -14,6 +14,7 @@ import { requestSocialFriend } from '../../lib/comms';
 import { blockChatPlayer, reportChat, type ChatRoom } from '../../lib/chatFeeds';
 import { useGameStore } from '../../store/gameStore';
 import { ChatShield, TagPill } from './chatShared';
+import { userMessage } from '../../lib/userMessage';
 
 export interface ChatPlayer { code: string; name: string; badge?: string; message?: { room: ChatRoom; id: number } }
 
@@ -42,7 +43,7 @@ export function PlayerActionDialog({ player, onClose, onMessage, onViewEstate }:
       await requestSocialFriend(player.code);
       setRequested(r => [...r, player.code]);
       toast.show({ variant: 'success', title: translateLabel('Friend request sent') });
-    } catch (e) { toast.show({ variant: 'warning', title: translateLabel('Could not update friends'), subtitle: e instanceof Error ? e.message : undefined }); }
+    } catch (e) { toast.show({ variant: 'warning', title: translateLabel('Could not update friends'), subtitle: userMessage(e, '') || undefined }); }
   });
   const block = () => run(async () => {
     if (!player) return;
@@ -59,7 +60,7 @@ export function PlayerActionDialog({ player, onClose, onMessage, onViewEstate }:
       await reportChat(player.message.room, player.message.id, 'abuse');
       toast.show({ variant: 'success', title: translateLabel('Report submitted') });
       onClose();
-    } catch (e) { toast.show({ variant: 'warning', title: translateLabel('Could not report'), subtitle: e instanceof Error ? e.message : undefined }); }
+    } catch (e) { toast.show({ variant: 'warning', title: translateLabel('Could not report'), subtitle: userMessage(e, '') || undefined }); }
   });
 
   const isMuted = !!player && (muted ?? []).includes(player.code);

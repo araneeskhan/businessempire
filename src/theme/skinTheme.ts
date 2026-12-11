@@ -63,3 +63,9 @@ export function useSkinThemeName(): SkinThemeName {
 export function useSkinTheme(): SkinTheme {
   return themes[useSkinThemeName()];
 }
+
+// DEV-ONLY theme handle, like __GAME_STORE__: lets a debugger or a browser
+// session flip light/dark without the removed header toggle. Stripped from release builds.
+if (typeof __DEV__ !== 'undefined' && __DEV__) {
+  (globalThis as unknown as Record<string, unknown>).__SKIN_THEME__ = setSkinTheme;
+}

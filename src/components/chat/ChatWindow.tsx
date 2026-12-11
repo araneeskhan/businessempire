@@ -28,6 +28,7 @@ import { ALLIANCE_CHAT_MAX_LENGTH, allianceLines, allianceTag, sendChat, useChat
 import { listSocialThreads, markSocialRead, readSocialMessages, sendSocialMessage, type SocialMessage, type SocialThread } from '../../lib/comms';
 import { ChatShield, TagPill, chatTime } from './chatShared';
 import { PlayerActionDialog, type ChatPlayer } from './PlayerActionDialog';
+import { userMessage } from '../../lib/userMessage';
 
 export type ChatTab = 'world' | 'alliance' | 'private';
 interface Conversation { code: string; name: string; threadId?: string }
@@ -118,7 +119,7 @@ function RoomView({ room, onPlayer, onFindAlliance }: { room: ChatRoom; onPlayer
     try {
       await sendChat(room, body);
       setDraft(current => current.trim() === body ? '' : current);
-    } catch (e) { toast.show({ variant: 'warning', title: translateLabel('Message not sent'), subtitle: e instanceof Error ? e.message : undefined }); }
+    } catch (e) { toast.show({ variant: 'warning', title: translateLabel('Message not sent'), subtitle: userMessage(e, '') || undefined }); }
     finally { sending.current = false; setBusy(false); }
   };
 
@@ -183,7 +184,7 @@ function useThreads(onThreads: (rows: SocialThread[]) => void, everyMs: number) 
   const latest = useRef(onThreads); latest.current = onThreads;
   const read = useCallback(async () => {
     try { latest.current(await listSocialThreads()); setError(''); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Connection unavailable'); }
+    catch (e) { setError(userMessage(e, 'Connection unavailable')); }
   }, []);
   useEffect(() => {
     void read();
@@ -235,7 +236,7 @@ function ConversationView({ conversation, onBack, onPlayer, onThreads }: {
       const rows = await readSocialMessages(id);
       setMessages(rows); setError('');
       void markSocialRead(id).catch(() => {});
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not open this conversation.'); }
+    } catch (e) { setError(userMessage(e, 'Could not open this conversation.')); }
     finally { reading.current = false; }
   }, []);
   useEffect(() => {
@@ -256,7 +257,7 @@ function ConversationView({ conversation, onBack, onPlayer, onThreads }: {
       const id = threadId ?? rows.find(th => th.player_code === conversation.code)?.thread_id;
       if (id && id !== threadId) setThreadId(id);
       else await read(id);
-    } catch (e) { toast.show({ variant: 'warning', title: translateLabel('Message not sent'), subtitle: e instanceof Error ? e.message : undefined }); }
+    } catch (e) { toast.show({ variant: 'warning', title: translateLabel('Message not sent'), subtitle: userMessage(e, '') || undefined }); }
     finally { sending.current = false; setBusy(false); }
   };
 

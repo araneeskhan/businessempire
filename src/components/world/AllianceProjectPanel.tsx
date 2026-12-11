@@ -15,6 +15,7 @@ import { t } from '../../i18n';
 import { ConfirmDialog, useToast } from '../ui';
 import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../../i18n/LocalizedText";
+import { userMessage } from '../../lib/userMessage';
 
 
 
@@ -43,7 +44,7 @@ export function AllianceProjectPanel({ account, role, refreshWorld, onObjectives
       pending.current = null; toast.show({ variant: 'success', title: action === 'contribute' ? 'Contribution recorded' : action === 'schedule' ? 'Rally scheduled' : 'Attendance updated', dismissAfter: 1500 });
       try { await refresh(); await refreshWorld(); }
       catch { if (ticket === live.current) toast.show({ variant: 'warning', title: 'Action completed', subtitle: 'The latest alliance data could not be refreshed. Refresh to try again.' }); }
-    } catch (e) { if (ticket === live.current) toast.show({ variant: 'warning', title: 'Action not confirmed', subtitle: e instanceof Error ? e.message : 'Retry shortly' }); }
+    } catch (e) { if (ticket === live.current) toast.show({ variant: 'warning', title: 'Action not confirmed', subtitle: userMessage(e, 'Retry shortly') }); }
     finally { if (ticket === live.current) { sending.current = false; setBusy(false); } }
   };
   const p = data?.project;

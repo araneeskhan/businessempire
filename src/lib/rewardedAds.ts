@@ -3,6 +3,7 @@ import { getAdPresentation, setAdPresentation } from './adPresentation';
 import { initializeAdsSdk, loadAdsSdk } from './adsSdk';
 import { levelPlayConfig } from './levelPlayConfig';
 import type { AdFormat } from '../data/adBoosts';
+import { userMessage } from './userMessage';
 export type { AdFormat } from '../data/adBoosts';
 
 export type AdResult =
@@ -125,7 +126,7 @@ export async function showRewardedAd(format: AdFormat = 'rewarded', onReward?: (
     if (result.status === 'earned') credit();
     return result;
   } catch (error) {
-    return { status: 'error', reason: error instanceof Error ? error.message : 'Unable to show an ad.' };
+    return { status: 'error', reason: userMessage(error, 'Unable to show an ad.') };
   } finally {
     if (ownsPresentation) setAdPresentation('idle');
   }

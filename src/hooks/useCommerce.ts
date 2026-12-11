@@ -7,6 +7,7 @@ import { readCommerce, commerceQueue } from '../lib/commerce';
 import { worldRequestId } from '../lib/world';
 import type { CommerceRequest } from '../lib/commerceQueue';
 import type { CommerceAction, CommerceGood, CommerceSnapshot } from '../data/commerce';
+import { userMessage } from '../lib/userMessage';
 
 export function useCommerce(good: CommerceGood | null, page: number) {
   const owner = useAuthStore(s => s.user?.id), focused = useIsFocused(), clock = useScreenNow(30_000);
@@ -24,7 +25,7 @@ export function useCommerce(good: CommerceGood | null, page: number) {
       setState({ owner, data, offset: Date.parse(data.server_now) - Date.now() }); setError('');
     } catch (e) {
       if (ticket === generation.current) {
-        const message = e instanceof Error ? e.message : 'Exchange unavailable';
+        const message = userMessage(e, 'Exchange unavailable');
         setError(message.startsWith('World connection timed out') ? 'Exchange refresh timed out. Refresh to update the displayed balances.' : message);
         unavailable.current = message.includes('not been installed');
       }
@@ -35,7 +36,7 @@ export function useCommerce(good: CommerceGood | null, page: number) {
     setLoading(false); setBusy(false); setError(''); setReceipt(''); setPending(null); setState({ owner, data: null, offset: 0 });
     const ticket = generation.current;
     if (owner) void commerceQueue.pending(owner).then(r => { if (ticket === generation.current) setPending(r); })
-      .catch(e => { if (ticket === generation.current) setError(e instanceof Error ? e.message : 'Pending operation unavailable'); });
+      .catch(e => { if (ticket === generation.current) setError(userMessage(e, 'Pending operation unavailable')); });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
     return () => { generation.current++; };
   }, [owner, good, page]);
@@ -52,11 +53,11 @@ export function useCommerce(good: CommerceGood | null, page: number) {
         const confirmedAction = action ?? pending?.action;
         setReceipt(confirmedAction ? labels[confirmedAction] : 'Operation confirmed'); setError(''); await refresh();
       }
-    } catch (e) { if (ticket === generation.current) setError(e instanceof Error ? e.message : 'Operation not confirmed'); }
+    } catch (e) { if (ticket === generation.current) setError(userMessage(e, 'Operation not confirmed')); }
     finally {
       if (ticket === generation.current) {
         try { const r = await commerceQueue.pending(owner); if (ticket === generation.current) setPending(r); }
-        catch (e) { if (ticket === generation.current) setError(e instanceof Error ? e.message : 'Operation not confirmed'); }
+        catch (e) { if (ticket === generation.current) setError(userMessage(e, 'Operation not confirmed')); }
         if (ticket === generation.current) { sending.current = false; setBusy(false); }
       }
     }

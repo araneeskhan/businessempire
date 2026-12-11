@@ -9,6 +9,7 @@ import { Btn3D, Caption, IconBtn3D, Input3D, Label, Panel, ValueSm } from '../ui
 import { StatStrip } from '../ui/StatStrip';
 import { Cell } from '../army/armyShared';
 import { useToast } from '../ui';
+import { userMessage } from '../../lib/userMessage';
 
 export function AllianceDiscovery({ member, allianceId, role, offset, onChanged, onOwnPower }: {
   member: boolean; allianceId?: string; role?: string; offset: number; onChanged: () => Promise<void>;
@@ -27,7 +28,7 @@ export function AllianceDiscovery({ member, allianceId, role, offset, onChanged,
       const result = await readAllianceDirectory(term);
       if (ticket === generation.current && useAuthStore.getState().user?.id === userId) { setData(result); setError(''); }
     } catch (e) {
-      if (ticket === generation.current) setError(e instanceof Error ? e.message : 'Alliance directory unavailable');
+      if (ticket === generation.current) setError(userMessage(e, 'Alliance directory unavailable'));
     } finally { if (ticket === generation.current) reading.current = false; }
   }, [term, userId]);
   useEffect(() => {
@@ -52,7 +53,7 @@ export function AllianceDiscovery({ member, allianceId, role, offset, onChanged,
       toast.show({ variant: 'success', title: action === 'apply' ? 'Application sent' : action === 'cancel' ? 'Application withdrawn' : action === 'accept' ? 'Member accepted' : 'Application declined' });
       await refresh(); await onChanged();
     } catch (e) {
-      if (ticket === generation.current) toast.show({ variant: 'warning', title: 'Action not confirmed', subtitle: e instanceof Error ? e.message : 'Retry shortly' });
+      if (ticket === generation.current) toast.show({ variant: 'warning', title: 'Action not confirmed', subtitle: userMessage(e, 'Retry shortly') });
     } finally { if (ticket === generation.current) { sending.current = false; setBusy(false); } }
   };
   const officers = role === 'leader' || role === 'officer';

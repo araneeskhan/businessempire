@@ -644,3 +644,18 @@ export const skin = {
 } as const;
 
 export default skin;
+
+/**
+ * The city map's ground (grass, roads, trees). A scene palette, not a surface
+ * material: the map is painted, and the HUD over it is glass in both themes.
+ */
+export interface CityGroundPalette {
+  grassTop: string; grassBottom: string; light: string; road: string; kerb: string; paving: string;
+  shadow: string; treeDark: string; treeLight: string;
+}
+export const CITY_GROUND: Record<'light' | 'dark', CityGroundPalette> = {
+  light: { grassTop: '#7FA45A', grassBottom: '#557A3C', light: '#FFF3C4', road: '#C8B087', kerb: '#B89C70', paving: '#D9C49B',
+    shadow: 'rgba(0,0,0,0.18)', treeDark: '#3F6B34', treeLight: '#5C8E45' },
+  dark: { grassTop: '#3D5A33', grassBottom: '#243A22', light: '#C9D8FF', road: '#7D7158', kerb: '#665B45', paving: '#8C7F62',
+    shadow: 'rgba(0,0,0,0.32)', treeDark: '#21391E', treeLight: '#355A2C' },
+};

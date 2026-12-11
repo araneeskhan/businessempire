@@ -7,7 +7,7 @@
  * exists (player threads, World battle reports, Vale's letters), and tapping a
  * row opens the screen that owns it.
  */
-import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Mail, MailOpen, MessageSquareText, PenSquare, X } from 'lucide-react-native';
@@ -67,6 +67,15 @@ export function InboxModal({ onClose, onOpenReports, onOpenThread, onOpenComms, 
 }) {
   const unread = useInboxUnread();
   const [tab, setTab] = useState<Tab>(unread.reports ? 'reports' : unread.system ? 'system' : 'messages');
+  // Counts can arrive after the mailbox opens (the World snapshot loads late):
+  // follow them once, until the player picks a tab themselves.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (touched.current) return;
+    const next: Tab = unread.reports ? 'reports' : unread.system ? 'system' : 'messages';
+    setTab(prev => (prev === next ? prev : next));
+  }, [unread.reports, unread.system]);
+  const pickTab = useCallback((next: Tab) => { touched.current = true; setTab(next); }, []);
   const [reportFilter, setReportFilter] = useState<ReportFilter>('all');
   const [messageFilter, setMessageFilter] = useState<MessageFilter>('all');
   const { list: reports, readThrough } = useBattleReports();
@@ -132,7 +141,7 @@ export function InboxModal({ onClose, onOpenReports, onOpenThread, onOpenComms, 
           </View>
         </View>
         <View style={st.tabs}>
-          <Tabs3D active={tab} material="gold" onChange={key => setTab(key as Tab)} tabs={[
+          <Tabs3D active={tab} material="gold" onChange={key => pickTab(key as Tab)} tabs={[
             { key: 'messages', label: 'Messages', badge: messagesUnread || undefined },
             { key: 'reports', label: 'Reports', badge: unread.reports || undefined },
             { key: 'system', label: 'System', badge: unread.system || undefined },

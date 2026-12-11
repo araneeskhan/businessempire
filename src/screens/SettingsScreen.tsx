@@ -52,6 +52,7 @@ import { LanguageSettings } from '../components/LanguagePicker';
 import { t, useLanguage } from '../i18n';
 import { directionProps } from '../i18n/layoutDirection';
 import { GuideViewSwitch } from '../components/GuideViewSwitch';
+import { userMessage } from '../lib/userMessage';
 
 // ─── constants ────────────────────────────────────────────────────────────────
 
@@ -217,7 +218,7 @@ export default function SettingsScreen({ onBack }: Props) {
       toast.show({ variant: 'success', title: 'Account deleted', subtitle: 'Your empire has been erased.' });
     } catch (err) {
       haptics.error();
-      const msg = err instanceof Error ? err.message : 'Unknown error';
+      const msg = userMessage(err, 'Unknown error');
       toast.show({ variant: 'error', title: 'Deletion failed', subtitle: msg });
     } finally {
       setDeleting(false);

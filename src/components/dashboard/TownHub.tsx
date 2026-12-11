@@ -3,7 +3,7 @@
  *
  * The plot city (components/city/CityBuilder.tsx) is the only map in the game:
  * Empire HQ in the middle, the core buildings on plots around it, and the
- * business landmarks (Business · Port · Factory · Underworld · Courthouse) on
+ * business landmarks (Business · Port · Factory · Underworld) on
  * its edge, each opening its screen. Around it sit exactly four HUD groups:
  *
  *   top      → header (profile · HQ · alerts · menu) + balances + march pill
@@ -14,12 +14,12 @@
  * The old 3D district town, its labels, camera tools and "Places" index are gone.
  */
 import { isFeatureUnlocked } from '../../data/empireHQ';
-import React, { memo, useCallback, useRef, useState } from 'react';
+import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { ArrowUpRight, Building2, Coins, Fuel, Landmark, TrendingUp } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { T3D } from '../ui3d';
+import { Icon3D, T3D } from '../ui3d';
 import { useGameStore } from '../../store/gameStore';
 import { useRegisterCoachmark } from '../../context/CoachmarkContext';
 import { TOWN_BUILDINGS, townTutorialDestination, type TownDestination } from '../../data/town';
@@ -36,6 +36,8 @@ import { MarchPill } from '../army/MarchesPanel';
 import { GLASS, GLASS_INK } from '../ui/glass';
 import { TownFunctionBar, TownSideRail, chatRailIcon, type RailButton } from './TownRails';
 import { CityBuilder } from '../city/CityBuilder';
+import { CITY_GROUND } from '../../theme/skin';
+import { useSkinThemeName } from '../../theme/skinTheme';
 import { toNumberSafe } from '../../lib/num';
 
 /**
@@ -46,9 +48,14 @@ const TownBalances = memo(function TownBalances() {
   useLanguage();
   const {width,fontScale} = useWindowDimensions();
   const compact = width < 365 || fontScale > 1.3;
+  // Cash is the only live subscription. Income and net worth walk every catalog,
+  // so they are read on the shared 1 s clock instead of on every store write.
   const money = useGameStore(s => toNumberSafe(s.money));
-  const income = useGameStore(s => toNumberSafe(s.incomePerSecond()));
-  const worth = useGameStore(s => s.netWorth());
+  const tick = useScreenNow(1000);
+  const { income, worth } = useMemo(() => {
+    const st = useGameStore.getState();
+    return { income: toNumberSafe(st.incomePerSecond()), worth: toNumberSafe(st.netWorth()) };
+  }, [tick]);
 
   return (
     <View pointerEvents="none" style={s.balanceBand}>
@@ -105,7 +112,7 @@ export const TownHub = memo(function TownHub({
   onOpenHQ,
   onMarket,
 }: {
-  /** Opens a landmark's screen (Business, Port, Factory, Underworld, Courthouse, Markets). */
+  /** Opens a landmark's screen (Business, Port, Factory, Underworld, Markets). */
   onOpen: (destination: TownDestination) => void;
   onInventory?: () => void;
   onDaily?: () => void;
@@ -121,6 +128,7 @@ export const TownHub = memo(function TownHub({
   onMarket?: () => void;
 }) {
   const language = useLanguage(), focused = useIsFocused();
+  const themeName = useSkinThemeName();
   const insets = useSafeAreaInsets();
   const guideRef = useRef<View>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
@@ -134,9 +142,12 @@ export const TownHub = memo(function TownHub({
   const { hasProperty, finishAt, workLabel, needsRepair, fuelEmpty, workId, repairId } = useTownWork();
   const progress = useTownProgress();
   const nextTask = daily?.find(task => !completed?.includes(task.id));
+  const cityEmpty = useGameStore(state => Object.keys(state.cityPlots ?? {}).length === 0 && !(state.cityBuilds ?? []).some(b => b.kind === 'place'));
+  const [buildRequest, setBuildRequest] = useState(0);
   const compact = viewport.height > 0 && viewport.height < 600;
 
-  let action: { destination: TownDestination; title: string; detail?: string; route?: TownWorkRoute } | undefined;
+  // 'City' = an action on this map itself (open the Build menu), not another screen.
+  let action: { destination: TownDestination | 'City'; title: string; detail?: string; route?: TownWorkRoute } | undefined;
   if (guide && guide.destination !== 'Empire') action = { destination: guide.destination, title: guide.label };
   else if (onWork && !guide && legalOpen && (progress.legalDebt || progress.hasCase)) {
     action = { destination: 'Legal', title: progress.legalDebt ? 'Pay judgment debt' : 'Respond to your inquiry',
@@ -144,6 +155,8 @@ export const TownHub = memo(function TownHub({
       route: { kind: 'tab', tab: 'Legal', focus: 'casework' } };
   } else if (!guide && fuelEmpty) {
     action = { destination: 'Transport', title: 'Refuel your fleet', detail: 'Restore income from your vehicles.' };
+  } else if (!guide && hasProperty && cityEmpty && !workLabel && !needsRepair) {
+    action = { destination: 'City', title: 'Place your first building', detail: 'Tap an empty plot around your HQ.' };
   } else if (workLabel || needsRepair || !hasProperty || guide) {
     const propertyId = workId ?? repairId ?? (!hasProperty ? 'apartment' : undefined);
     action = { destination: 'Empire', title: workLabel ?? (needsRepair ? 'Needs refurbishment' : 'Build your first apartment'),
@@ -174,11 +187,11 @@ export const TownHub = memo(function TownHub({
     ...(onInbox ? [{ key: 'mail', label: 'Mail', emblem: 'mail' as const, badge: inbox || undefined, onPress: onInbox, testID: 'town-inbox' }] : []),
   ];
 
-  return <View {...directionProps(language.rtl ? 'rtl' : 'ltr', [s.root, { backgroundColor: '#6E9450' }])} testID="town-hub">
+  return <View {...directionProps(language.rtl ? 'rtl' : 'ltr', [s.root, { backgroundColor: CITY_GROUND[themeName === 'dark' ? 'dark' : 'light'].grassBottom }])} testID="town-hub">
     <View {...directionProps('ltr', s.stage)} onLayout={measure} testID="town-scene">
       <CityBuilder width={viewport.width} height={viewport.height} topInset={hudHeight} bottomInset={dockHeight}
         onOpenHQ={() => onOpenHQ?.()} onWorld={() => onWorld?.()} onMarket={() => onMarket ? onMarket() : open('Markets')}
-        onLandmark={open} />
+        onLandmark={open} buildRequest={buildRequest} />
     </View>
 
     <View pointerEvents="box-none" onLayout={event => setHudHeight(Math.ceil(event.nativeEvent.layout.height))} style={s.topOverlay}>
@@ -198,10 +211,10 @@ export const TownHub = memo(function TownHub({
         <TownFunctionBar items={functionBar} />
         {(destination || onDaily) && <Pressable ref={guideRef} accessibilityRole="button"
           accessibilityLabel={translateLabel(actionTitle)} accessibilityHint={actionLabel ? t(actionLabel) : undefined}
-          testID="town-next-action" onPress={() => action?.route && onWork ? onWork(action.route) : destination ? open(destination) : onDaily?.()}
+          testID="town-next-action" onPress={() => destination === 'City' ? setBuildRequest(n => n + 1) : action?.route && onWork ? onWork(action.route) : destination ? open(destination) : onDaily?.()}
           style={({ pressed }) => [GLASS, s.task, compact && s.taskCompact, pressed && s.pressed]}>
           <View style={s.taskIcon}>
-            {destination === 'Empire' ? <Building2 size={19} color="#F4D08E"/> : destination === 'Transport' ? <Fuel size={18} color="#F4D08E"/>
+            {destination === 'City' ? <Icon3D name="hammer" material="gold" size={20} flat /> : destination === 'Empire' ? <Building2 size={19} color="#F4D08E"/> : destination === 'Transport' ? <Fuel size={18} color="#F4D08E"/>
               : <IllustratedEmblem name={destination ? 'compass' : 'scroll'} size={24} />}
           </View>
           <View style={s.taskCopy}>

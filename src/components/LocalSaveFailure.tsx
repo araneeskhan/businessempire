@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useGameStore, useHydrationStore } from '../store/gameStore';
+import { userMessage } from '../lib/userMessage';
 
 export function LocalSaveFailure() {
   const [busy, setBusy] = useState(false);
@@ -15,7 +16,7 @@ export function LocalSaveFailure() {
     <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={async () => {
       setBusy(true);
       try { await useGameStore.persist.rehydrate(); }
-      catch (error) { useHydrationStore.setState({ error: error instanceof Error ? error.message : 'Saved progress could not be read.' }); }
+      catch (error) { useHydrationStore.setState({ error: userMessage(error, 'Saved progress could not be read.') }); }
       finally { if (mounted.current) setBusy(false); }
     }}><Text style={styles.buttonText}>{busy ? 'Reading save...' : 'Try again'}</Text></Pressable>
   </View>;

@@ -28,7 +28,7 @@ export const ArmySectionCard = memo(function ArmySectionCard({ title, descriptio
       {!!badge && badge > 0 && <Badge3D value={badge} style={s.badge} />}</View>
     <View style={s.body}>
       <Value localize size={15} numberOfLines={1}>{title}</Value>
-      {nextUp ?? <Caption localize size={11.5} ink="primary" numberOfLines={1}>{description}</Caption>}
+      {nextUp ?? <Caption localize size={11.5} ink="primary" numberOfLines={2}>{description}</Caption>}
       {!!stats.length && <View style={s.stats}>
         {stats.slice(0, 3).map(stat => <View key={stat.lbl} style={s.stat}>
           <ValueSm localize size={12.5} ink={stat.ink} numberOfLines={1}>{stat.val}</ValueSm>

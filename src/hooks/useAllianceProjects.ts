@@ -4,6 +4,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { create } from 'zustand';
 import { useAuthStore } from '../store/authStore';
 import { readAllianceProjects, type AllianceProjectsSnapshot } from '../lib/allianceProjects';
+import { userMessage } from '../lib/userMessage';
 
 const inbox = create<{ owner: string | null; data: AllianceProjectsSnapshot | null; offset: number }>(() => ({ owner: null, data: null, offset: 0 }));
 export function useAllianceProjects(enabled = true) {
@@ -23,7 +24,7 @@ export function useAllianceProjects(enabled = true) {
         inbox.setState({ owner, data: result, offset: Date.parse(result.server_now) - Date.now() });
       unavailable.current = false; setError('');
     } catch (e) {
-      if (ticket === generation.current) { const message = e instanceof Error ? e.message : 'Connection unavailable'; setError(message); unavailable.current = message.includes('not been installed'); }
+      if (ticket === generation.current) { const message = userMessage(e, 'Connection unavailable'); setError(message); unavailable.current = message.includes('not been installed'); }
     } finally { if (ticket === generation.current) { reading.current = false; setLoading(false); } }
   }, [owner, enabled]);
   useEffect(() => {

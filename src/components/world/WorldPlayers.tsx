@@ -12,6 +12,7 @@ import { EstateArt } from './EstateArt';
 import { useSkinThemeName } from '../../theme/skinTheme';
 import { t, useLanguage } from '../../i18n';
 import { LocalizedMessage as GameLocalizedMessage } from "../../i18n/LocalizedText";
+import { userMessage } from '../../lib/userMessage';
 
 
 export const WorldPlayers = memo(function WorldPlayers({ owner, worldId, active, offset: serverOffset, maxHeight, onSelect, onClose, account, power = 0, global = false }: {
@@ -49,7 +50,7 @@ export const WorldPlayers = memo(function WorldPlayers({ owner, worldId, active,
         setHasMore(result.has_more); setError('');
       } catch (e) {
         if (alive) setError(e instanceof WorldUnavailableError ? 'Player browser needs the updated supabase/world.sql.'
-          : e instanceof Error ? e.message : 'Player estates are unavailable.');
+          : userMessage(e, 'Player estates are unavailable.'));
       } finally { running = false; if (alive) setLoading(false); }
     };
     void load();

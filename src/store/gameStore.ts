@@ -149,6 +149,7 @@ import {
 } from '../data/properties';
 import { GLOBAL_UPGRADES } from '../data/globalUpgrades';
 import type { GameState } from './types';
+import { userMessage } from '../lib/userMessage';
 export type { GameState } from './types';
 
 // ─── Store ────────────────────────────────────────────────────────────────────
@@ -287,7 +288,7 @@ export const useGameStore = create<GameState>()(
       },
       onRehydrateStorage: () => (state, error) => {
         if (error) {
-          useHydrationStore.setState({ error: error instanceof Error ? error.message : 'Saved progress could not be read.' });
+          useHydrationStore.setState({ error: userMessage(error, 'Saved progress could not be read.') });
           return;
         }
         if (state) {

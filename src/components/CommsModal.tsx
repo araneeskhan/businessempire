@@ -21,6 +21,7 @@ import {
 } from '../lib/comms';
 import { LocalizedMessage as GameLocalizedMessage } from "../i18n/LocalizedText";
 import { LocalizedMessage as GameLocalizedMessage2 } from "../i18n/LocalizedText";
+import { userMessage } from '../lib/userMessage';
 
 
 
@@ -100,7 +101,7 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
       setHasMore(rows.length === PAGE_SIZE);
       setSearchTerm(term);
     } catch (e) {
-      if (id === requestId.current) setError(e instanceof Error ? e.message : 'Player directory is unavailable.');
+      if (id === requestId.current) setError(userMessage(e, 'Player directory is unavailable.'));
     } finally {
       if (id === requestId.current) setLoading(false);
     }
@@ -155,7 +156,7 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
           }
         }
       },
-      e => { if (live) setError(e instanceof Error ? e.message : 'Community is unavailable.'); },
+      e => { if (live) setError(userMessage(e, 'Community is unavailable.')); },
     ).finally(() => { if (live && id === requestId.current) setLoading(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest async generation/current engine on cleanup, not the value captured at mount.
     return () => { live = false; sessionId.current++; requestId.current++; messageRequestId.current++; };
@@ -210,7 +211,7 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
     } catch (e) {
       if (session === sessionId.current) toast.show(updatedOnServer
         ? { variant: 'warning', title: 'Friendship updated', subtitle: 'Could not refresh Community.' }
-        : { variant: 'error', title: 'Could not update friends', subtitle: e instanceof Error ? e.message : 'Try again shortly' });
+        : { variant: 'error', title: 'Could not update friends', subtitle: userMessage(e, 'Try again shortly') });
     } finally { if (session === sessionId.current) { editing.current = false; setBusy(false); } }
   };
 
@@ -239,7 +240,7 @@ export function CommsModal({ visible, onClose, initialQuery = '', initialContact
         toast.show({ variant: 'warning', title: 'Message sent', subtitle: 'Could not refresh chat. Try re-opening the conversation.' });
       }
     } catch (e) {
-      if (session === sessionId.current) toast.show({ variant: 'error', title: 'Message not sent', subtitle: e instanceof Error ? e.message : 'Try again shortly' });
+      if (session === sessionId.current) toast.show({ variant: 'error', title: 'Message not sent', subtitle: userMessage(e, 'Try again shortly') });
     } finally {
       if (session === sessionId.current) { sending.current = false; setBusy(false); }
     }

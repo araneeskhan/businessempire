@@ -20,13 +20,16 @@ import { chatTime } from './chatShared';
 
 export interface DockAction { key: string; label: string; glyph: GlyphName; material: 'red' | 'teal' | 'blue' | 'gold' | 'purple'; badge?: number; onPress: () => void }
 
-/** Height the dock takes from the bottom of the map, so map controls sit above it. */
+/** Height the dock takes before it has been measured, so map controls start above it. */
 export const MAP_DOCK_HEIGHT = 128;
 
-export const MapChatDock = memo(function MapChatDock({ enabled, actions, onOpenChat }: {
+export const MapChatDock = memo(function MapChatDock({ enabled, actions, onOpenChat, onHeight }: {
   enabled: boolean; actions: DockAction[]; onOpenChat: () => void;
+  /** Reports the dock's real height (large text and the chat strip change it). */
+  onHeight?: (height: number) => void;
 }) {
-  return <View pointerEvents="box-none" style={s.dock} testID="map-chat-dock">
+  return <View pointerEvents="box-none" style={s.dock} testID="map-chat-dock"
+    onLayout={onHeight ? e => onHeight(Math.ceil(e.nativeEvent.layout.height)) : undefined}>
     <View pointerEvents="box-none" style={s.actions}>
       {actions.map(a => <View key={a.key} style={s.action}>
         <IconBtn3D size={46} shape="circle" material={a.material} accessibilityLabel={a.label} onPress={a.onPress}

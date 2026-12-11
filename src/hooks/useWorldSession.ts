@@ -7,6 +7,7 @@ import type { WorldAction, WorldSnapshot } from '../data/world';
 import { normalizeWorldSnapshot, WORLD_MILITARY_VERSION } from '../data/worldMilitary';
 import { armyJobsWithExpeditions } from '../data/armyExpedition';
 import { loadWorldInbox, publishWorldInbox, useWorldInbox } from '../store/worldStore';
+import { userMessage } from '../lib/userMessage';
 
 export function useWorldSession() {
   const userId = useAuthStore(s => s.user?.id);
@@ -48,7 +49,7 @@ export function useWorldSession() {
     }
     catch (e) {
       if (ticket === epoch.current) {
-        setError(e instanceof Error ? e.message : 'World connection unavailable');
+        setError(userMessage(e, 'World connection unavailable'));
         setUnavailable(e instanceof WorldUnavailableError);
       }
     } finally { if (ticket === epoch.current) reading.current = false; }
@@ -90,7 +91,7 @@ export function useWorldSession() {
       try { data = await readWorld(); } catch { /* Keep the successfully enrolled estate visible. */ }
       if (ticket === epoch.current) accept(data);
     }
-    catch (e) { if (ticket === epoch.current) setError(e instanceof Error ? e.message : 'Could not enter world'); }
+    catch (e) { if (ticket === epoch.current) setError(userMessage(e, 'Could not enter world')); }
     finally { if (ticket === epoch.current) { submitting.current = false; setBusy(false); } }
   }, [userId, accept]);
 
@@ -121,7 +122,7 @@ export function useWorldSession() {
       return ticket === epoch.current;
     } catch (e) {
       if (ticket === epoch.current) {
-        commandFailure.current = e instanceof Error ? e.message : 'Command unavailable';
+        commandFailure.current = userMessage(e, 'Command unavailable');
         setError(commandFailure.current);
       }
       return false;

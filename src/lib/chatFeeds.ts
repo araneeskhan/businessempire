@@ -19,6 +19,7 @@ import { blockSocialPlayer } from './comms';
 import { worldRequestId } from './world';
 import { useChatNudge } from '../hooks/useChatNudge';
 import { allianceChatTopic, chatPollMs, lastChatId, mergeChat, worldChatTopic, type ChatReportReason, type WorldChatMessage } from '../data/worldChat';
+import { userMessage } from './userMessage';
 
 export type ChatRoom = 'world' | 'alliance';
 export const ALLIANCE_CHAT_MAX_LENGTH = 500;   // mirrors WorldOperations' composer
@@ -45,7 +46,7 @@ export const useChatFeeds = create<ChatFeeds>(() => ({
 const guards: Record<ChatRoom, { busy: boolean; again: boolean }> = {
   world: { busy: false, again: false }, alliance: { busy: false, again: false },
 };
-const errorText = (e: unknown) => e instanceof Error ? e.message : 'Connection unavailable';
+const errorText = (e: unknown) => userMessage(e, 'Connection unavailable');
 
 async function guarded(room: ChatRoom, read: () => Promise<void>) {
   const g = guards[room];

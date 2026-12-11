@@ -1014,6 +1014,15 @@ export const GLYPHS = {
    *  which is deliberate: the two marks are read as opposites and drawing them
    *  from the same two bars is what keeps their weight and cap radius matched
    *  at the small sizes both run at. */
+  /** Construction: a hammer, handle bottom-left to head top-right. */
+  hammer: (c, d) => (
+    <>
+      <Path d="M4.6 25 L17.6 12 L20.2 14.6 L7.2 27.6 Z" fill={c} />
+      <Path d="M28.1 13.8 L23.8 18.1 L13.9 8.2 L18.2 3.9 Z" fill={c} />
+      <Path d="M25.5 13.8 L23.8 15.5 L16.5 8.2 L18.2 6.5 Z" fill={d} />
+    </>
+  ),
+
   plus: (c) => (
     <>
       <Rect x={14.4} y={4.6} width={3.2} height={22.8} rx={1.6} fill={c} />
