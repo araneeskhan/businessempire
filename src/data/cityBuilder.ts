@@ -63,7 +63,7 @@ export const CITY_BUILDINGS: readonly CityBuildingDef[] = [
     minHQ: 3, source: 'world', worldKeys: ['weapons', 'armor', 'logistics'], placeCost: 0, placeSeconds: 60 },
   { id: 'fort', name: 'Fortress', blurb: 'Fortifications that strengthen your estate when it is attacked.', glyph: 'shield',
     minHQ: 3, source: 'world', worldKeys: ['fort'], placeCost: 0, placeSeconds: 45 },
-  { id: 'wall', name: 'City Wall', blurb: 'Raises defense at home and guards your cash from raids.', glyph: 'wall',
+  { id: 'wall', name: 'City wall', blurb: 'Raises defense at home and guards your cash from raids.', glyph: 'wall',
     minHQ: 3, source: 'wall', placeCost: 0, placeSeconds: 0 },
 ];
 export const CITY_BUILDING = Object.fromEntries(CITY_BUILDINGS.map(b => [b.id, b])) as Record<CityBuildingId, CityBuildingDef>;
