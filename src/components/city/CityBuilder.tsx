@@ -161,7 +161,11 @@ const CityGround = memo(function CityGround({ width, height, layout }: { width: 
   const trees = useMemo(() => Array.from({ length: 18 }, (_, i) => {
     const a = (i * 137.5) * Math.PI / 180, r = 1.35 + ((i * 53) % 40) / 100;
     return { x: cx + Math.cos(a) * rx * r, y: cy + Math.sin(a) * ry * r, s: 7 + (i % 4) * 2 };
-  }).filter(p => p.x > 0 && p.x < width && p.y > 0 && p.y < height), [cx, cy, rx, ry, width, height]);
+  }).filter(p => p.x > 0 && p.x < width && p.y > 0 && p.y < height
+    // Never under a building, landmark or name tag: a tree there reads as part of it.
+    && ![...spots, ...Object.values(layout.corners)].some(q => Math.abs(q.x - p.x) < layout.labelW / 2 + p.s && Math.abs(q.y - p.y) < layout.size / 2 + 24 + p.s)
+    && !(Math.abs(cx - p.x) < layout.hq / 2 + p.s + 10 && Math.abs(cy - p.y) < layout.hq / 2 + 30)),
+  [cx, cy, rx, ry, width, height, spots, layout.corners, layout.labelW, layout.size, layout.hq]);
   return <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
     <Defs>
       <LinearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={CITY_GROUND.grassTop} /><Stop offset="1" stopColor={CITY_GROUND.grassBottom} /></LinearGradient>
@@ -348,7 +352,7 @@ function HQPanel({ now, onOpenHQ }: { now: number; onOpenHQ: () => void }) {
       <Btn3D label="Upgrade" size="sm" material={verdict.ok ? 'green' : 'dim'} disabled={!verdict.ok} style={st.flex} testID="city-upgrade-hq"
         onPress={() => {
           const r = upgradeHQ();
-          if (r.ok) { haptics.success(); toast.show({ variant: 'success', title: t('HQ construction started · ready in {{v1}}', { v1: fmtDuration(r.endsAt - Date.now()) }) }); }
+          if (r.ok) { haptics.success(); toast.show({ variant: 'success', title: t('HQ construction started · ready in {{v1}}', { v1: fmtDuration(hqBuildSeconds(r.level) * 1000) }) }); }
           else toast.show({ variant: 'warning', title: translateLabel(r.reason) });
         }} />
     </View>

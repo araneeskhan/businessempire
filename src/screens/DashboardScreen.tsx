@@ -895,7 +895,6 @@ export default function DashboardScreen() {
         onControl={() => setControlSection('territory')}
         onEvents={() => setEventsOpen(true)}
         onWorld={openWorldMap}
-        onInventory={()=>setInventoryOpen(true)}
         onCommunity={() => { setCommsQuery(''); setCommsContact(''); setCommsOpen(true); }}
         onLeaderboard={() => setLeaderboardOpen(true)}
         onProfile={() => { setHasOpenedProfile(true); setProfileOpen(true); }}

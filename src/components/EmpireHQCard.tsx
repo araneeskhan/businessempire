@@ -29,7 +29,7 @@ import { COMBAT_CLASSES } from '../data/troops';
 import { Panel, Btn3D, T3D, Caption, Label, Bar3D, Well, Icon3D, IconBtn3D, Modal3D, type GlyphName } from './ui3d';
 import { fmt } from '../theme/tokens';
 import { fmtDuration } from '../utils/formatDuration';
-import { buildFor } from '../data/cityBuilder';
+import { buildFor, hqBuildSeconds } from '../data/cityBuilder';
 import { haptics } from '../theme/haptics';
 import { showToastImperative } from '../lib/toastDispatch';
 import { t, translateLabel, useLanguage } from '../i18n';
@@ -97,7 +97,7 @@ function useUpgradeAction() {
     if (result.ok) {
       haptics.success();
       const opened = hqLevelDef(result.level).unlocks.map(f => translateLabel(FEATURE_LABEL[f])).join(', ');
-      showToastImperative({ variant: 'success', title: t('HQ construction started · ready in {{v1}}', { v1: fmtDuration(result.endsAt - Date.now()) }),
+      showToastImperative({ variant: 'success', title: t('HQ construction started · ready in {{v1}}', { v1: fmtDuration(hqBuildSeconds(result.level) * 1000) }),
         subtitle: opened ? t('Opens when it finishes: {{v1}}', { v1: opened }) : undefined });
     } else {
       haptics.tap();

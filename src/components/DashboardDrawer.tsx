@@ -21,7 +21,6 @@ export function DashboardDrawer({ visible, onClose, onEvents, onOperations, onCo
   onLeaderboard: () => void;
   onProfile: () => void;
   onSettings: () => void;
-  onInventory?: () => void;
   /** The Empire report (Home's old dashboard of cards). */
   onReport?: () => void;
 }) {
