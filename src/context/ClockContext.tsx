@@ -92,12 +92,13 @@ export function useNow(resolutionMs: number = 1_000, active = true): number {
  * Like `useNow`, but stops subscribing while the containing screen is not
  * focused — a background tab then costs nothing. Only valid inside a navigator.
  */
-export function useScreenNow(resolutionMs: number = 1_000): number {
+export function useScreenNow(resolutionMs: number = 1_000, enabled = true): number {
   const isFocused = useIsFocused();
   const isActive = useContext(ClockActivityContext);
+  const on = enabled && isFocused && isActive;
   const sub = useCallback(
-    (listener: () => void) => (isFocused && isActive ? subscribe(listener) : noopSubscribe()),
-    [isFocused, isActive],
+    (listener: () => void) => (on ? subscribe(listener) : noopSubscribe()),
+    [on],
   );
   const getSnapshot = useCallback(() => bucket(resolutionMs), [resolutionMs]);
   return useSyncExternalStore(sub, getSnapshot, getSnapshot);

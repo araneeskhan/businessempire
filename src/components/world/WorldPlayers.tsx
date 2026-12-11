@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import Svg from 'react-native-svg';
 import { ChevronLeft, ChevronRight, RefreshCw, Users, X } from 'lucide-react-native';
 import { Caption, IconBtn3D, Label, Tabs3D, ValueSm, useInk } from '../ui3d';
@@ -53,7 +53,8 @@ export const WorldPlayers = memo(function WorldPlayers({ owner, worldId, active,
       } finally { running = false; if (alive) setLoading(false); }
     };
     void load();
-    const timer = setInterval(() => { void load(); }, 30_000);
+    // Never poll while the app is in the background.
+    const timer = setInterval(() => { if (AppState.currentState === 'active') void load(); }, 30_000);
     return () => { alive = false; clearInterval(timer); };
   }, [scope, worldId, active, page, refresh, global]);
   const visible = useMemo(() => {

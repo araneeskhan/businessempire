@@ -364,7 +364,7 @@ const EmpireHubView = React.memo(function EmpireHubView({
   );
 });
 
-export default function EmpireScreen({ navigation, route }: { navigation?: { setParams: (params: object) => void; navigate: (name: string, params?: object) => void }; route?: { params?: { townEntry?: string; challengeEntry?: string; challengeFromTown?: boolean } } } = {}) {
+export default function EmpireScreen({ navigation, route }: { navigation?: { setParams: (params: object) => void; navigate: (name: string, params?: object) => void; addListener?: (event: 'tabPress', cb: () => void) => () => void }; route?: { params?: { townEntry?: string; challengeEntry?: string; challengeFromTown?: boolean } } } = {}) {
   const [active, setActive] = useState<EmpireSection | null>(null);
   const [cityEntry,setCityEntry]=useState<'people'|undefined>(undefined);
   // Round 50 (one city): Business is a plain list. The "Empire Capital" district
@@ -388,6 +388,8 @@ export default function EmpireScreen({ navigation, route }: { navigation?: { set
   };
   // Living City manages its own nested Android Back stack.
   useFacilityBack(active !== null && active !== 'city', goBack);
+  // Re-pressing the Business tab while inside a sector returns to the sector list.
+  useEffect(() => navigation?.addListener?.('tabPress', () => setActive(null)), [navigation]);
   useEffect(()=>{if(active!=='city')setCityEntry(undefined);},[active]);
   useEffect(() => { navigation?.setParams({ immersiveProperties, immersiveTransport, immersiveIndustry,immersiveCapital,immersiveCity }); }, [immersiveProperties, immersiveTransport, immersiveIndustry,immersiveCapital,immersiveCity, navigation]);
   useEffect(() => { if (tutorialStep === 2) setActive('properties'); }, [tutorialStep]);

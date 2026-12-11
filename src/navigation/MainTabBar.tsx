@@ -82,7 +82,9 @@ export const MainTabBar = memo(function MainTabBar({ state, navigation }: Bottom
           track('hq_locked_view', { bucket: featureBucket(tab.feature!) });
           showToastImperative({ variant: 'info', title: t(tab.label), subtitle: t('Upgrade your HQ to level {{v1}} to open this', { v1: featureUnlockLevel(tab.feature!) }) });
         } : () => {
-          // Tapping the tab you are on returns to its front page (the town for Home).
+          // Tapping the tab you are on returns to its front page (the town for Home);
+          // screens with a drill-down listen for this `tabPress` and close it.
+          if (current === tab.route) navigation.emit({ type: 'tabPress', target: state.routes[state.index].key, canPreventDefault: true });
           go(tab.route, tab.id === 'home' ? { view: 'town' } : undefined);
         };
         return <Pressable key={tab.id} onPress={onPress} accessibilityRole="tab"

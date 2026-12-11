@@ -80,23 +80,18 @@ const REFRESH_MS = 10_000;
  */
 export function useNotifBadge(): number {
   const [count, setCount] = React.useState(0);
-  const isFocused = useIsFocused();
+  // The shared clock stops while the screen is unfocused or the app is in the background.
+  const tick = useScreenNow(5_000);
   React.useEffect(() => {
-    if (!isFocused) return;
-    const refresh = () => {
-      const s = useGameStore.getState();
-      const now = Date.now();
-      const all = selectNotifications(s, now);
-      const userId = useAuthStore.getState().user?.id;
-      const inbox = useWorldInbox.getState();
-      const incoming = inbox.userId === userId ? inbox.snapshot?.incoming.length ?? 0 : 0;
-      const next = urgentCount(visibleNotifications(all, s.notifSnoozes, now)) + worldUnreadCount(userId) + incoming;
-      setCount(prev => (prev === next ? prev : next));
-    };
-    refresh();
-    const t = setInterval(refresh, 5_000);
-    return () => clearInterval(t);
-  }, [isFocused]);
+    const s = useGameStore.getState();
+    const now = Date.now();
+    const all = selectNotifications(s, now);
+    const userId = useAuthStore.getState().user?.id;
+    const inbox = useWorldInbox.getState();
+    const incoming = inbox.userId === userId ? inbox.snapshot?.incoming.length ?? 0 : 0;
+    const next = urgentCount(visibleNotifications(all, s.notifSnoozes, now)) + worldUnreadCount(userId) + incoming;
+    setCount(prev => (prev === next ? prev : next));
+  }, [tick]);
   return count;
 }
 

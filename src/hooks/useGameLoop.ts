@@ -236,6 +236,8 @@ export function useGameLoop() {
     const handleAppStateChange = (nextState: AppStateStatus) => {
       if (nextState === 'active') {
         isActiveRef.current = true;
+        // Construction that finished while away lands before anything else reads the HQ level.
+        actionsRef.current.tickCityBuilds();
         actionsRef.current.tickRiskDesk();
         actionsRef.current.tickEmpireOperations();
         actionsRef.current.tickControlNetwork();

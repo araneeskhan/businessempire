@@ -164,18 +164,12 @@ function usePortfolioBadges(): Partial<Record<Tab, number>> {
     computePortfolioBadges(claimedGoalIds, dailyChallenges, activeChallenges, completedChallengeIds)
   );
 
+  // The shared clock pauses while Quests is unfocused or the app is in the background.
+  const now = useScreenNow(5000);
   useEffect(() => {
-    const update = () => {
-      const next = computePortfolioBadges(claimedGoalIds, dailyChallenges, activeChallenges, completedChallengeIds);
-      setBadges(prev => {
-        if (prev.goals === next.goals && prev.challenges === next.challenges) return prev;
-        return next;
-      });
-    };
-    update();
-    const timer = setInterval(update, 5000);
-    return () => clearInterval(timer);
-  }, [claimedGoalIds, dailyChallenges, activeChallenges, completedChallengeIds]);
+    const next = computePortfolioBadges(claimedGoalIds, dailyChallenges, activeChallenges, completedChallengeIds);
+    setBadges(prev => (prev.goals === next.goals && prev.challenges === next.challenges ? prev : next));
+  }, [claimedGoalIds, dailyChallenges, activeChallenges, completedChallengeIds, now]);
 
   return badges;
 }
@@ -732,12 +726,7 @@ const GoalsTab = React.memo(function GoalsTab({ active = true }: { active?: bool
 
   // Lazy refresh progState every 3s so goal bars advance smoothly without 1s thrashing
   // Only tick when GoalsTab is active
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(() => setTick(t => t + 1), 3000);
-    return () => clearInterval(timer);
-  }, [active]);
+  const tick = useScreenNow(3000, active);
 
   const progState = useMemo(() => {
     return goalProgressState(useGameStore.getState());
@@ -978,14 +967,10 @@ const ChallengesTab = React.memo(function ChallengesTab({ active = true, onOpenB
 
   // Lazy refresh snapshot every 2s when active, pausing when inactive
   const [snap, setSnap] = useState<ChallengeSnapshot>(getChallengeSnapshotFromStore);
+  const snapTick = useScreenNow(2000, active);
   useEffect(() => {
-    if (!active) return;
-    setSnap(getChallengeSnapshotFromStore());
-    const timer = setInterval(() => {
-      setSnap(getChallengeSnapshotFromStore());
-    }, 2000);
-    return () => clearInterval(timer);
-  }, [active]);
+    if (active) setSnap(getChallengeSnapshotFromStore());
+  }, [active, snapTick]);
 
   useEffect(() => {
     setSnap(getChallengeSnapshotFromStore());
